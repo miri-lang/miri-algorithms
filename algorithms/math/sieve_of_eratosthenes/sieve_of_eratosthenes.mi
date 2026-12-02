@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+
+// Sieve of Eratosthenes. Walks the numbers from 2 upward; a number nobody has
+// crossed out is prime, and its multiples are crossed out. Crossing out starts
+// at the prime's square, because every smaller multiple has a smaller prime
+// factor and is already crossed out.
+//
+// Time: O(n log log n).
+// Space: O(n) for the table of crossed-out numbers.
+
+use system.collections.list
+
+/// Returns every prime not greater than `limit`, in ascending order.
+fn primes_up_to(limit int) [int]
+    var primes = List<int>()
+    if limit < 2: return primes
+    var crossed_out = List<bool>()
+    crossed_out.resize(limit + 1, false)
+    for candidate in 2..=limit
+        if crossed_out[candidate]: continue
+        primes.push(candidate)
+        var multiple = candidate * candidate
+        while multiple <= limit
+            crossed_out[multiple] = true
+            multiple += candidate
+    primes

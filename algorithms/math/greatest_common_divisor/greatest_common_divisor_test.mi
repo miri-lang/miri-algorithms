@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.greatest_common_divisor
+
+@test
+fn gcd_of_two_composites()
+    assert_eq(gcd(84, 36), 12)
+
+@test
+fn gcd_does_not_depend_on_argument_order()
+    assert_eq(gcd(36, 84), 12)
+
+@test
+fn coprime_numbers_have_gcd_one()
+    assert_eq(gcd(17, 31), 1)
+    assert_eq(gcd(35, 64), 1)
+
+@test
+fn gcd_with_zero_is_the_other_number()
+    assert_eq(gcd(0, 9), 9)
+    assert_eq(gcd(9, 0), 9)
+
+@test
+fn gcd_of_zero_and_zero_is_zero()
+    assert_eq(gcd(0, 0), 0)
+
+@test
+fn gcd_of_a_number_with_itself_is_the_number()
+    assert_eq(gcd(42, 42), 42)
+
+@test
+fn gcd_of_a_multiple_is_the_smaller_number()
+    assert_eq(gcd(7, 49), 7)
+
+@test
+fn gcd_is_never_negative()
+    assert_eq(gcd(-12, 18), 6)
+    assert_eq(gcd(12, -18), 6)
+    assert_eq(gcd(-12, -18), 6)
+    assert_eq(gcd(-5, 0), 5)
+
+@test
+fn gcd_of_large_numbers()
+    assert_eq(gcd(1000000007 * 12, 1000000007 * 18), 1000000007 * 6)
+
+@test
+fn consecutive_fibonacci_numbers_are_coprime()
+    var previous = 1
+    var current = 1
+    for _ in 0..80
+        assert_eq(gcd(previous, current), 1)
+        let next = previous + current
+        previous = current
+        current = next
+
+@test
+fn lcm_of_two_numbers()
+    assert_eq(lcm(4, 6), 12)
+    assert_eq(lcm(21, 6), 42)
+
+@test
+fn lcm_of_coprime_numbers_is_their_product()
+    assert_eq(lcm(7, 9), 63)
+
+@test
+fn lcm_with_zero_is_zero()
+    assert_eq(lcm(0, 5), 0)
+    assert_eq(lcm(5, 0), 0)
+
+@test
+fn lcm_is_never_negative()
+    assert_eq(lcm(-4, 6), 12)
+    assert_eq(lcm(4, -6), 12)
+
+@test
+fn gcd_times_lcm_is_the_product()
+    for a in 1..40
+        for b in 1..40
+            assert_eq(gcd(a, b) * lcm(a, b), a * b)

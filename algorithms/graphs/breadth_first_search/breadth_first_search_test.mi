@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.breadth_first_search
+
+// 0 - 1 - 3
+// |   |
+// 2 - 4   5 (isolated)
+fn sample_graph() [[int]]
+    List([List([1, 2]), List([0, 3, 4]), List([0, 4]), List([1]), List([1, 2]), List<int>()])
+
+@test
+fn visits_vertices_level_by_level()
+    assert_eq(breadth_first_order(sample_graph(), 0), List([0, 1, 2, 3, 4]))
+
+@test
+fn the_order_depends_on_the_start_vertex()
+    assert_eq(breadth_first_order(sample_graph(), 3), List([3, 1, 0, 4, 2]))
+
+@test
+fn an_isolated_vertex_reaches_only_itself()
+    assert_eq(breadth_first_order(sample_graph(), 5), List([5]))
+
+@test
+fn a_single_vertex_graph_is_visited()
+    assert_eq(breadth_first_order(List([List<int>()]), 0), List([0]))
+
+@test
+fn a_cycle_is_walked_once()
+    let ring = List([List([1]), List([2]), List([0])])
+    assert_eq(breadth_first_order(ring, 0), List([0, 1, 2]))
+
+@test
+fn directed_edges_are_followed_one_way()
+    let chain = List([List([1]), List([2]), List<int>()])
+    assert_eq(breadth_first_order(chain, 1), List([1, 2]))
+
+@test
+fn a_self_loop_and_parallel_edges_do_not_repeat_a_vertex()
+    let graph = List([List([0, 1, 1]), List([0])])
+    assert_eq(breadth_first_order(graph, 0), List([0, 1]))
+
+@test
+fn distances_count_the_edges_on_a_shortest_path()
+    assert_eq(shortest_distances(sample_graph(), 0), List([Some(0), Some(1), Some(1), Some(2), Some(2), None]))
+
+@test
+fn distances_take_the_shorter_of_two_routes()
+    // 0 -> 1 -> 2 -> 3 and the shortcut 0 -> 3.
+    let graph = List([List([1, 3]), List([2]), List([3]), List<int>()])
+    assert_eq(shortest_distances(graph, 0), List([Some(0), Some(1), Some(2), Some(1)]))
+
+@test
+fn distances_along_a_long_path_grow_by_one()
+    var path = List<[int]>()
+    for vertex in 0..499
+        path.push(List([vertex + 1]))
+    path.push(List<int>())
+    let distances = shortest_distances(path, 0)
+    for vertex in 0..500
+        assert_eq(distances[vertex], Some(vertex))

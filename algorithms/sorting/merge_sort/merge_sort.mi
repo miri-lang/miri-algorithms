@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: MIT
+
+// Merge sort, top-down. Splits the list in half, sorts each half, and merges
+// the two sorted halves by repeatedly taking the smaller front element. A tie
+// takes from the left half, so the sort is stable.
+//
+// Time: O(n log n) in every case.
+// Space: O(n) for the merged output, O(log n) recursion depth.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn merge_sort<T>(items [T]) [T]
+    if items.length() < 2: return items
+    let middle = items.length() / 2
+    merge(merge_sort(items.take(middle)), merge_sort(items.skip(middle)))
+
+/// Merges two ascending lists into one ascending list.
+fn merge<T>(left [T], right [T]) [T]
+    var merged = List<T>()
+    merged.reserve(left.length() + right.length())
+    var l = 0
+    var r = 0
+    while l < left.length() and r < right.length()
+        if right[r] < left[l]
+            merged.push(right[r])
+            r += 1
+        else
+            merged.push(left[l])
+            l += 1
+    while l < left.length()
+        merged.push(left[l])
+        l += 1
+    while r < right.length()
+        merged.push(right[r])
+        r += 1
+    merged

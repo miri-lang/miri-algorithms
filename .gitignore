@@ -1,0 +1,12 @@
+.DS_Store
+__pycache__/
+
+# The compiler checkout CI builds inside the workspace.
+/miri/
+
+# Skill packs installed by `miri skill install`, and per-machine agent state.
+/.claude/
+/.agents/
+
+# Local notes and scratch work.
+/notes/

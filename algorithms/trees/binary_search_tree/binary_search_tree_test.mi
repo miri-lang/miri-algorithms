@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.binary_search_tree
+
+fn tree_of(keys [int]) Tree<int>
+    var tree Tree<int> = Tree.Empty
+    for key in keys
+        tree = insert(tree, key)
+    tree
+
+@test
+fn an_empty_tree_holds_nothing()
+    let tree Tree<int> = Tree.Empty
+    assert_eq(size(tree), 0)
+    assert_eq(height(tree), 0)
+    assert(not contains(tree, 1))
+    assert(in_order(tree).is_empty())
+
+@test
+fn an_inserted_key_is_found()
+    let tree = tree_of(List([5, 3, 8]))
+    assert(contains(tree, 5))
+    assert(contains(tree, 3))
+    assert(contains(tree, 8))
+
+@test
+fn a_key_never_inserted_is_not_found()
+    let tree = tree_of(List([5, 3, 8]))
+    assert(not contains(tree, 4))
+    assert(not contains(tree, 0))
+    assert(not contains(tree, 9))
+
+@test
+fn keys_come_back_in_ascending_order()
+    assert_eq(in_order(tree_of(List([5, 3, 8, 1, 4, 9, 7]))), List([1, 3, 4, 5, 7, 8, 9]))
+
+@test
+fn a_duplicate_key_is_kept_once()
+    let tree = tree_of(List([2, 1, 2, 3, 1]))
+    assert_eq(size(tree), 3)
+    assert_eq(in_order(tree), List([1, 2, 3]))
+
+@test
+fn sorted_insertions_degenerate_into_a_chain()
+    assert_eq(height(tree_of(List([1, 2, 3, 4, 5]))), 5)
+
+@test
+fn balanced_insertions_keep_the_tree_shallow()
+    assert_eq(height(tree_of(List([4, 2, 6, 1, 3, 5, 7]))), 3)
+
+@test
+fn inserting_leaves_the_old_tree_as_it_was()
+    let before = tree_of(List([2, 1, 3]))
+    let after = insert(before, 4)
+    assert_eq(size(before), 3)
+    assert(not contains(before, 4))
+    assert_eq(size(after), 4)
+    assert(contains(after, 4))
+
+@test
+fn strings_are_ordered_alphabetically()
+    var tree Tree<String> = Tree.Empty
+    for word in ["pear", "apple", "fig"]
+        tree = insert(tree, word)
+    assert_eq(in_order(tree), List(["apple", "fig", "pear"]))
+    assert(contains(tree, "fig"))
+    assert(not contains(tree, "kiwi"))
+
+@test
+fn a_thousand_keys_come_back_sorted()
+    var tree Tree<int> = Tree.Empty
+    var keys = List<int>()
+    var value = 31
+    for _ in 0..1000
+        value = (value * 43 + 19) % 7919
+        keys.push(value)
+        tree = insert(tree, value)
+    let expected = keys.unique()
+    var sorted = expected
+    sorted.sort()
+    assert_eq(size(tree), expected.length())
+    assert_eq(in_order(tree), sorted)

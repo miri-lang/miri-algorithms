@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+
+// FNV-1a, 64-bit: a fast, non-cryptographic hash. Starting from a fixed
+// offset basis, each byte is folded in with an exclusive or and the state is
+// then multiplied by a fixed prime, wrapping at 64 bits. Text is hashed
+// through its UTF-8 bytes, so the result matches every other implementation.
+//
+// Time: O(n) for n bytes.
+// Space: O(1) for bytes; O(n) to encode text first.
+
+use system.collections.list
+use system.math
+
+const OFFSET_BASIS u64 = 14695981039346656037
+const PRIME u64 = 1099511628211
+
+/// Returns the FNV-1a hash of `bytes`.
+fn fnv1a(bytes [u8]) u64
+    var hash = OFFSET_BASIS
+    for byte in bytes
+        hash = wrapping_mul(hash ^ byte as u64, PRIME)
+    hash
+
+/// Returns the FNV-1a hash of the UTF-8 encoding of `text`.
+fn fnv1a_text(text String) u64
+    fnv1a(utf8_bytes(text))
+
+/// Returns the UTF-8 encoding of `text`, one to four bytes per character.
+fn utf8_bytes(text String) [u8]
+    var bytes = List<u8>()
+    for character in text
+        let code = character.code_at(0) ?? 0
+        if code < 0x80
+            bytes.push(code as u8)
+        else if code < 0x800
+            bytes.push((0xC0 + code / 0x40) as u8)
+            bytes.push(continuation(code))
+        else if code < 0x10000
+            bytes.push((0xE0 + code / 0x1000) as u8)
+            bytes.push(continuation(code / 0x40))
+            bytes.push(continuation(code))
+        else
+            bytes.push((0xF0 + code / 0x40000) as u8)
+            bytes.push(continuation(code / 0x1000))
+            bytes.push(continuation(code / 0x40))
+            bytes.push(continuation(code))
+    bytes
+
+/// Returns the continuation byte carrying the low six bits of `bits`.
+fn continuation(bits int) u8
+    (0x80 + bits % 0x40) as u8

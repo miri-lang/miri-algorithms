@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MIT
+
+// Greatest common divisor by Euclid's algorithm: a divisor of two numbers
+// also divides the remainder of one by the other, so the pair (a, b) can be
+// replaced by (b, a mod b) until the remainder is zero. The least common
+// multiple follows from gcd(a, b) * lcm(a, b) = |a * b|.
+//
+// Time: O(log min(|a|, |b|)) divisions.
+// Space: O(1).
+
+/// Returns the largest integer dividing both `a` and `b`. The result is never
+/// negative, and `gcd(0, 0)` is 0.
+fn gcd(a int, b int) int
+    var dividend = a
+    var divisor = b
+    while divisor != 0
+        let remainder = dividend % divisor
+        dividend = divisor
+        divisor = remainder
+    -dividend if dividend < 0 else dividend
+
+/// Returns the smallest non-negative integer both `a` and `b` divide, which
+/// is 0 when either is 0.
+fn lcm(a int, b int) int
+    if a == 0 or b == 0: return 0
+    // Dividing before multiplying keeps the intermediate value small.
+    let multiple = a / gcd(a, b) * b
+    -multiple if multiple < 0 else multiple

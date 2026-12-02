@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.merge_sort
+
+@test
+fn sorts_an_unordered_list()
+    assert_eq(merge_sort(List([5, 2, 9, 1, 7, 3])), List([1, 2, 3, 5, 7, 9]))
+
+@test
+fn an_empty_list_stays_empty()
+    assert(merge_sort(List<int>()).is_empty())
+
+@test
+fn a_single_element_is_already_sorted()
+    assert_eq(merge_sort(List([42])), List([42]))
+
+@test
+fn an_odd_length_list_is_sorted()
+    assert_eq(merge_sort(List([3, 1, 2])), List([1, 2, 3]))
+
+@test
+fn a_reversed_list_is_sorted()
+    assert_eq(merge_sort(List([6, 5, 4, 3, 2, 1])), List([1, 2, 3, 4, 5, 6]))
+
+@test
+fn duplicates_are_kept()
+    assert_eq(merge_sort(List([2, 2, 1, 2, 1])), List([1, 1, 2, 2, 2]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let input = List([3, 1, 2])
+    let sorted = merge_sort(input)
+    assert_eq(input, List([3, 1, 2]))
+    assert_eq(sorted, List([1, 2, 3]))
+
+@test
+fn strings_sort_alphabetically()
+    assert_eq(merge_sort(List(["delta", "alpha", "charlie", "bravo"])), List(["alpha", "bravo", "charlie", "delta"]))
+
+@test
+fn merge_interleaves_two_sorted_lists()
+    assert_eq(merge(List([1, 4, 6]), List([2, 3, 7, 8])), List([1, 2, 3, 4, 6, 7, 8]))
+
+@test
+fn merge_with_an_empty_side_returns_the_other()
+    assert_eq(merge(List<int>(), List([1, 2])), List([1, 2]))
+    assert_eq(merge(List([1, 2]), List<int>()), List([1, 2]))
+
+@test
+fn agrees_with_the_standard_sort_on_a_longer_list()
+    var items = List<int>()
+    var value = 23
+    for _ in 0..1000
+        value = (value * 37 + 11) % 2003
+        items.push(value)
+    var expected = items
+    expected.sort()
+    assert_eq(merge_sort(items), expected)

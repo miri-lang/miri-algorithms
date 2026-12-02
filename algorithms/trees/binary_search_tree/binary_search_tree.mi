@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+// Binary search tree as a persistent value. A tree is either empty or a node
+// holding a key, with every smaller key in its left subtree and every larger
+// key in its right one. Inserting returns a new tree that shares each
+// untouched subtree with the old one, so the old tree stays as it was.
+//
+// Time: O(h) for `insert` and `contains`, where h is the height: O(log n) for
+// keys inserted in random order, O(n) for keys inserted in sorted order.
+// Space: O(h) recursion depth; an insert builds O(h) new nodes.
+
+use system.collections.list
+use system.math
+
+/// A set of keys kept in search order.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns `tree` with `key` added. A tree that already holds `key` is
+/// returned unchanged.
+fn insert<T>(tree Tree<T>, key T) Tree<T>
+    match tree
+        Tree.Empty: Tree.Node(Tree.Empty, key, Tree.Empty)
+        Tree.Node(left, held, right)
+            if key < held: Tree.Node(insert(left, key), held, right)
+            else if key > held: Tree.Node(left, held, insert(right, key))
+            else: tree
+
+/// Returns whether `tree` holds `key`.
+fn contains<T>(tree Tree<T>, key T) bool
+    match tree
+        Tree.Empty: false
+        Tree.Node(left, held, right)
+            if key < held: contains(left, key)
+            else if key > held: contains(right, key)
+            else: true
+
+/// Returns the number of keys in `tree`.
+fn size<T>(tree Tree<T>) int
+    match tree
+        Tree.Empty: 0
+        Tree.Node(left, _, right): size(left) + 1 + size(right)
+
+/// Returns the number of nodes on the longest path from the root down.
+fn height<T>(tree Tree<T>) int
+    match tree
+        Tree.Empty: 0
+        Tree.Node(left, _, right): 1 + max(height(left), height(right))
+
+/// Returns the keys of `tree` in ascending order.
+fn in_order<T>(tree Tree<T>) [T]
+    append_in_order(tree, List<T>())
+
+/// Returns `keys` followed by the keys of `tree` in ascending order.
+fn append_in_order<T>(tree Tree<T>, keys [T]) [T]
+    match tree
+        Tree.Empty: keys
+        Tree.Node(left, held, right)
+            var collected = append_in_order(left, keys)
+            collected.push(held)
+            append_in_order(right, collected)

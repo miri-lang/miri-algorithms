@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+
+// Breadth-first search over a graph given as adjacency lists: `graph[v]`
+// holds the neighbours of vertex `v`, and vertices are numbered from zero.
+// The search visits the start vertex, then everything one edge away, then two
+// edges away, and so on, by keeping the frontier in a first-in, first-out
+// queue. A vertex is first reached along a shortest path, which is what
+// `shortest_distances` records.
+//
+// Time: O(V + E).
+// Space: O(V) for the queue and the per-vertex bookkeeping.
+
+use system.collections.list
+use system.collections.queue
+
+/// Returns the vertices reachable from `start` in the order they are visited.
+fn breadth_first_order(graph [[int]], start int) [int]
+    var order = List<int>()
+    var visited = List<bool>()
+    visited.resize(graph.length(), false)
+    visited[start] = true
+    let frontier = Queue<int>()
+    frontier.enqueue(start)
+    while let Some(vertex) = frontier.dequeue()
+        order.push(vertex)
+        for neighbour in graph[vertex]
+            if visited[neighbour]: continue
+            visited[neighbour] = true
+            frontier.enqueue(neighbour)
+    order
+
+/// Returns, for every vertex, the number of edges on a shortest path from
+/// `start` to it, or `None` when no path reaches it.
+fn shortest_distances(graph [[int]], start int) [int?]
+    var distances = List<int?>()
+    distances.resize(graph.length(), None)
+    distances[start] = Some(0)
+    let frontier = Queue<int>()
+    frontier.enqueue(start)
+    while let Some(vertex) = frontier.dequeue()
+        let reached = (distances[vertex] ?? 0) + 1
+        for neighbour in graph[vertex]
+            if distances[neighbour] != None: continue
+            distances[neighbour] = Some(reached)
+            frontier.enqueue(neighbour)
+    distances

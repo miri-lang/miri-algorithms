@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+
+// Binary search over an ascending list. Keeps a half-open window that must
+// contain the target if it is present, and halves the window on every step.
+// `lower_bound` is the primitive; `binary_search` is an exact-match lookup
+// built on it.
+//
+// Time: O(log n) comparisons.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the first index whose element is not less than `target`, or the
+/// list's length when every element is smaller. `items` must be ascending.
+fn lower_bound<T>(items [T], target T) int
+    var low = 0
+    var high = items.length()
+    while low < high
+        let middle = low + (high - low) / 2
+        if items[middle] < target
+            low = middle + 1
+        else
+            high = middle
+    low
+
+/// Returns the index of the first element equal to `target`, or `None` when
+/// the list does not hold it. `items` must be ascending.
+fn binary_search<T>(items [T], target T) int?
+    let index = lower_bound(items, target)
+    if index < items.length() and items[index] == target: return Some(index)
+    None

@@ -1,0 +1,68 @@
+name: CI
+
+# The gate always runs against the newest commit of the compiler, never a
+# release: the corpus is a test of the language as it is today. The schedule
+# is what catches a compiler change that breaks a ready program or fixes a
+# blocked one when nothing changed here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch: {}
+  # Lets the compiler's repository start a run as soon as its `main` moves.
+  repository_dispatch:
+    types: [miri-updated]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the corpus
+        uses: actions/checkout@v4
+
+      - name: Find the compiler's newest commit
+        id: miri
+        run: |
+          sha="$(git ls-remote https://github.com/miri-lang/miri.git refs/heads/main | cut -f1)"
+          test -n "$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the compiler
+        uses: actions/checkout@v4
+        with:
+          repository: miri-lang/miri
+          ref: ${{ steps.miri.outputs.sha }}
+          path: miri
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            miri -> target
+            miri/src/runtime/core -> target
+            miri/src/runtime/gpu -> target
+
+      # The compiler finds its standard library and its runtime libraries
+      # beside its own binary, so it is used from where it was built.
+      - name: Build the compiler and its runtimes
+        run: make -C miri release
+
+      - name: Run the corpus gate
+        env:
+          MIRI: ${{ github.workspace }}/miri/target/release/miri
+          MIRI_REVISION: ${{ steps.miri.outputs.sha }}
+        run: python3 tools/corpus.py check

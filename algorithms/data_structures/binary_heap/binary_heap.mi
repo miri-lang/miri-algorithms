@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+
+// Binary min-heap: a priority queue that always hands out its smallest
+// element. The elements form a complete binary tree stored level by level in
+// a list, so the children of the element at index i sit at 2i + 1 and 2i + 2,
+// and every parent is no larger than its children. A push appends and sifts
+// the new element up; a pop moves the last element to the root and sifts it
+// down.
+//
+// Time: O(log n) for push and pop, O(1) for peek.
+// Space: O(n).
+
+use system.collections.list
+
+/// A priority queue over any ordered element type.
+class MinHeap<T>
+    private var items [T]
+
+    fn init()
+        self.items = List<T>()
+
+    /// Returns the number of elements held.
+    public fn length() int
+        self.items.length()
+
+    /// Returns whether the heap holds no element.
+    public fn is_empty() bool
+        self.items.is_empty()
+
+    /// Returns the smallest element without removing it.
+    public fn peek() T?
+        self.items.first()
+
+    /// Adds `item` to the heap.
+    public fn push(item T)
+        self.items.push(item)
+        self.sift_up(self.items.length() - 1)
+
+    /// Removes and returns the smallest element, or `None` when the heap is
+    /// empty.
+    public fn pop() T?
+        if self.items.is_empty(): return None
+        self.swap(0, self.items.length() - 1)
+        let smallest = self.items.pop()
+        self.sift_down(0)
+        smallest
+
+    private fn sift_up(start int)
+        var child = start
+        while child > 0
+            let parent = (child - 1) / 2
+            if self.items[parent] <= self.items[child]: break
+            self.swap(parent, child)
+            child = parent
+
+    private fn sift_down(start int)
+        var parent = start
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var smallest = parent
+            if left < self.items.length() and self.items[left] < self.items[smallest]: smallest = left
+            if right < self.items.length() and self.items[right] < self.items[smallest]: smallest = right
+            if smallest == parent: break
+            self.swap(parent, smallest)
+            parent = smallest
+
+    private fn swap(first int, second int)
+        let held = self.items[first]
+        self.items[first] = self.items[second]
+        self.items[second] = held

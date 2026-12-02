@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+
+// Edit distance (Levenshtein). The distance between two prefixes is the
+// cheapest of three moves: substitute the last characters (free when they
+// match), delete the last character of the source, or insert the last
+// character of the target. Each row of the table depends only on the row
+// above it, so two rows are kept instead of the whole table.
+//
+// Time: O(n * m) for strings of n and m characters.
+// Space: O(m).
+
+use system.collections.list
+use system.math
+
+/// Returns the smallest number of single-character insertions, deletions and
+/// substitutions that turn `source` into `target`.
+fn edit_distance(source String, target String) int
+    // previous[j] is the distance from the source prefix read so far to the
+    // first j characters of the target.
+    var previous = List<int>()
+    for j in 0..=target.length()
+        previous.push(j)
+    for removed, i in source
+        var current = List([i + 1])
+        for added, j in target
+            let substitution = previous[j] + (0 if removed == added else 1)
+            let deletion = previous[j + 1] + 1
+            let insertion = current[j] + 1
+            current.push(min(substitution, min(deletion, insertion)))
+        previous = current
+    previous[target.length()]

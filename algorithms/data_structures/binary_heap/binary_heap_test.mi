@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.binary_heap
+
+fn drain(heap MinHeap<int>) [int]
+    var drained = List<int>()
+    while not heap.is_empty()
+        drained.push(heap.pop() ?? 0)
+    drained
+
+@test
+fn a_new_heap_is_empty()
+    let heap = MinHeap<int>()
+    assert(heap.is_empty())
+    assert_eq(heap.length(), 0)
+    assert_eq(heap.peek(), None)
+
+@test
+fn popping_an_empty_heap_gives_none()
+    let heap = MinHeap<int>()
+    assert_eq(heap.pop(), None)
+    assert(heap.is_empty())
+
+@test
+fn peek_shows_the_smallest_element_and_keeps_it()
+    let heap = MinHeap<int>()
+    heap.push(5)
+    heap.push(2)
+    heap.push(8)
+    assert_eq(heap.peek(), Some(2))
+    assert_eq(heap.length(), 3)
+
+@test
+fn elements_come_out_in_ascending_order()
+    let heap = MinHeap<int>()
+    for item in [5, 2, 8, 1, 9, 3]
+        heap.push(item)
+    assert_eq(drain(heap), List([1, 2, 3, 5, 8, 9]))
+
+@test
+fn duplicates_are_all_kept()
+    let heap = MinHeap<int>()
+    for item in [4, 1, 4, 1, 4]
+        heap.push(item)
+    assert_eq(drain(heap), List([1, 1, 4, 4, 4]))
+
+@test
+fn pushes_and_pops_can_interleave()
+    let heap = MinHeap<int>()
+    heap.push(7)
+    heap.push(3)
+    assert_eq(heap.pop(), Some(3))
+    heap.push(1)
+    heap.push(9)
+    assert_eq(heap.pop(), Some(1))
+    assert_eq(heap.pop(), Some(7))
+    assert_eq(heap.pop(), Some(9))
+    assert_eq(heap.pop(), None)
+
+@test
+fn a_single_element_is_pushed_and_popped()
+    let heap = MinHeap<int>()
+    heap.push(42)
+    assert_eq(heap.pop(), Some(42))
+    assert(heap.is_empty())
+
+@test
+fn negative_numbers_come_out_first()
+    let heap = MinHeap<int>()
+    for item in [0, -7, 3, -2]
+        heap.push(item)
+    assert_eq(drain(heap), List([-7, -2, 0, 3]))
+
+@test
+fn strings_come_out_alphabetically()
+    let heap = MinHeap<String>()
+    for word in ["pear", "apple", "fig"]
+        heap.push(word)
+    assert_eq(heap.pop(), Some("apple"))
+    assert_eq(heap.pop(), Some("fig"))
+    assert_eq(heap.pop(), Some("pear"))
+
+@test
+fn a_thousand_elements_come_out_sorted()
+    let heap = MinHeap<int>()
+    var items = List<int>()
+    var value = 29
+    for _ in 0..1000
+        value = (value * 41 + 13) % 5003
+        items.push(value)
+        heap.push(value)
+    items.sort()
+    assert_eq(heap.length(), 1000)
+    assert_eq(drain(heap), items)

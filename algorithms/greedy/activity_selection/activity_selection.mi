@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+
+// Activity selection. Given activities that each occupy a time interval,
+// picks as many as possible so that no two overlap. The greedy choice is to
+// always take the activity that finishes first among those still compatible:
+// it leaves the most room for everything after it.
+//
+// Time: O(n log n) for the sort, O(n) for the scan.
+// Space: O(n) for the sorted copy and the selection.
+
+use system.collections.list
+
+/// A half-open time interval: it occupies `start` up to, not including,
+/// `finish`.
+struct Activity
+    start int
+    finish int
+
+/// Returns a largest set of activities no two of which overlap, in the order
+/// they take place. An activity may start at the moment another finishes.
+fn select_activities(activities [Activity]) [Activity]
+    var selected = List<Activity>()
+    for activity in activities.sorted_by(fn(a Activity, b Activity) int: a.finish - b.finish)
+        if let Some(previous) = selected.last()
+            if activity.start < previous.finish: continue
+        selected.push(activity)
+    selected

@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.edit_distance
+
+@test
+fn kitten_to_sitting_takes_three_edits()
+    assert_eq(edit_distance("kitten", "sitting"), 3)
+
+@test
+fn equal_strings_are_zero_apart()
+    assert_eq(edit_distance("miri", "miri"), 0)
+
+@test
+fn two_empty_strings_are_zero_apart()
+    assert_eq(edit_distance("", ""), 0)
+
+@test
+fn an_empty_source_costs_one_insertion_per_character()
+    assert_eq(edit_distance("", "abc"), 3)
+
+@test
+fn an_empty_target_costs_one_deletion_per_character()
+    assert_eq(edit_distance("abcd", ""), 4)
+
+@test
+fn a_single_substitution_costs_one()
+    assert_eq(edit_distance("cat", "cut"), 1)
+
+@test
+fn a_single_insertion_costs_one()
+    assert_eq(edit_distance("cat", "cart"), 1)
+
+@test
+fn a_single_deletion_costs_one()
+    assert_eq(edit_distance("cart", "cat"), 1)
+
+@test
+fn strings_with_nothing_in_common_cost_the_longer_length()
+    assert_eq(edit_distance("abc", "xyzw"), 4)
+
+@test
+fn the_distance_is_symmetric()
+    assert_eq(edit_distance("flaw", "lawn"), 2)
+    assert_eq(edit_distance("lawn", "flaw"), 2)
+
+@test
+fn letter_case_matters()
+    assert_eq(edit_distance("Miri", "miri"), 1)
+
+@test
+fn characters_outside_ascii_count_as_one_each()
+    assert_eq(edit_distance("naïve", "naive"), 1)
+    assert_eq(edit_distance("日本語", "日本"), 1)
+
+@test
+fn a_longer_pair_matches_a_known_distance()
+    assert_eq(edit_distance("intention", "execution"), 5)
+    assert_eq(edit_distance("saturday", "sunday"), 3)

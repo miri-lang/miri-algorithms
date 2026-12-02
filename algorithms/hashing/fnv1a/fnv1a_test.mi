@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_ne}
+use local.fnv1a
+
+@test
+fn no_bytes_hash_to_the_offset_basis()
+    assert_eq(fnv1a(List<u8>()), 0xcbf29ce484222325)
+    assert_eq(fnv1a_text(""), 0xcbf29ce484222325)
+
+@test
+fn a_single_letter_matches_the_reference_vector()
+    assert_eq(fnv1a_text("a"), 0xaf63dc4c8601ec8c)
+
+@test
+fn short_words_match_the_reference_vectors()
+    assert_eq(fnv1a_text("foo"), 0xdcb27518fed9d577)
+    assert_eq(fnv1a_text("foobar"), 0x85944171f73967e8)
+
+@test
+fn bytes_and_text_agree_on_ascii()
+    let bytes [u8] = List([102, 111, 111])
+    assert_eq(fnv1a(bytes), fnv1a_text("foo"))
+
+@test
+fn a_zero_byte_still_changes_the_hash()
+    let zero [u8] = List([0])
+    assert_eq(fnv1a(zero), 0xaf63bd4c8601b7df)
+
+@test
+fn the_order_of_bytes_matters()
+    assert_ne(fnv1a_text("ab"), fnv1a_text("ba"))
+
+@test
+fn letter_case_matters()
+    assert_ne(fnv1a_text("Miri"), fnv1a_text("miri"))
+
+@test
+fn the_same_text_always_hashes_alike()
+    assert_eq(fnv1a_text("reference counting"), fnv1a_text("reference counting"))
+
+@test
+fn ascii_encodes_to_one_byte_per_character()
+    let expected [u8] = List([104, 105])
+    assert_eq(utf8_bytes("hi"), expected)
+
+@test
+fn a_two_byte_character_is_encoded()
+    let expected [u8] = List([195, 169])
+    assert_eq(utf8_bytes("é"), expected)
+
+@test
+fn a_three_byte_character_is_encoded()
+    let expected [u8] = List([226, 130, 172])
+    assert_eq(utf8_bytes("€"), expected)
+
+@test
+fn a_four_byte_character_is_encoded()
+    let expected [u8] = List([240, 159, 152, 128])
+    assert_eq(utf8_bytes("😀"), expected)
+
+@test
+fn the_encoding_is_as_long_as_the_text_is_in_bytes()
+    let text = "naïve café — 日本語"
+    assert_eq(utf8_bytes(text).length(), text.size())
+
+@test
+fn text_outside_ascii_hashes_through_its_bytes()
+    let bytes [u8] = List([195, 169])
+    assert_eq(fnv1a_text("é"), fnv1a(bytes))
