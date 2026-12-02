@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.sort_by_key
+
+/// A record with a key and a label. It has no ordering of its own: each test
+/// supplies the key that decides the order.
+class Record
+    key int
+    label String
+
+/// Counts how many times it is asked for a key, and passes the value through.
+class Counter
+    var calls int
+
+    public fn count(value int) int
+        self.calls += 1
+        value
+
+/// Returns the labels of `records`, in their order.
+fn labels(records [Record]) [String]
+    var order = List<String>()
+    for record in records
+        order.push(record.label)
+    order
+
+@test
+fn sorts_strings_by_length()
+    assert_eq(sort_by_key(List(["ccc", "a", "bb"]), fn(word String) int: word.length()), List(["a", "bb", "ccc"]))
+
+@test
+fn an_empty_list_stays_empty()
+    assert(sort_by_key(List<int>(), fn(n int) int: n).is_empty())
+
+@test
+fn a_single_element_is_already_sorted()
+    assert_eq(sort_by_key(List([42]), fn(n int) int: n), List([42]))
+
+@test
+fn a_list_already_in_key_order_is_unchanged()
+    assert_eq(sort_by_key(List([1, 2, 3, 4]), fn(n int) int: n), List([1, 2, 3, 4]))
+
+@test
+fn a_list_in_reverse_key_order_is_sorted()
+    assert_eq(sort_by_key(List([4, 3, 2, 1]), fn(n int) int: n), List([1, 2, 3, 4]))
+
+@test
+fn elements_with_equal_keys_keep_their_order()
+    let words = List(["ccc", "a", "bb", "dd", "e"])
+    assert_eq(sort_by_key(words, fn(word String) int: word.length()), List(["a", "e", "bb", "dd", "ccc"]))
+
+@test
+fn records_are_ordered_by_a_field_and_equal_fields_keep_their_order()
+    let records = List([Record(2, "a"), Record(1, "b"), Record(2, "c"), Record(1, "d")])
+    assert_eq(labels(sort_by_key(records, fn(record Record) int: record.key)), List(["b", "d", "a", "c"]))
+
+@test
+fn keys_can_be_strings()
+    let records = List([Record(1, "pear"), Record(2, "apple"), Record(3, "fig")])
+    assert_eq(labels(sort_by_key(records, fn(record Record) String: record.label)), List(["apple", "fig", "pear"]))
+
+@test
+fn the_key_decides_the_order_not_the_element_type()
+    assert_eq(sort_by_key(List([10, 9, 100]), fn(n int) String: f"{n}"), List([10, 100, 9]))
+
+@test
+fn negative_numbers_are_ordered_by_their_squares()
+    assert_eq(sort_by_key(List([-3, 1, -2, 2]), fn(n int) int: n * n), List([1, -2, 2, -3]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let input = List(["ccc", "a", "bb"])
+    let sorted = sort_by_key(input, fn(word String) int: word.length())
+    assert_eq(input, List(["ccc", "a", "bb"]))
+    assert_eq(sorted, List(["a", "bb", "ccc"]))
+
+@test
+fn the_key_is_computed_once_per_element()
+    let counter = Counter(0)
+    var items = List<int>()
+    for i in 0..100
+        items.push(i * 37 % 101)
+    let sorted = sort_by_key(items, fn(n int) int: counter.count(n))
+    assert_eq(counter.calls, 100)
+    assert_eq(sorted.length(), 100)
+
+@test
+fn agrees_with_a_stable_bucket_sort_on_a_longer_list()
+    var items = List<int>()
+    var value = 17
+    for _ in 0..1500
+        value = (value * 31 + 7) % 1009
+        items.push(value)
+    var expected = List<int>()
+    for digit in 0..10
+        for item in items
+            if item % 10 == digit
+                expected.push(item)
+    assert_eq(sort_by_key(items, fn(n int) int: n % 10), expected)

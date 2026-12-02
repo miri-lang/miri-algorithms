@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.patience_sort
+
+/// A record ordered by its key alone, so two records can compare equal and
+/// still be told apart by their labels.
+class Record implements Comparable
+    key int
+    label String
+
+    public fn compare(other Self) int
+        self.key - other.key
+
+/// The length of the longest non-decreasing subsequence of `items`, found by
+/// trying every subsequence ending at each position.
+fn longest_non_decreasing_run(items [int]) int
+    var best_ending_here = List<int>()
+    var longest = 0
+    for i in 0..items.length()
+        var length = 1
+        for j in 0..i
+            if items[j] <= items[i] and best_ending_here[j] + 1 > length
+                length = best_ending_here[j] + 1
+        best_ending_here.push(length)
+        if length > longest: longest = length
+    longest
+
+/// Returns a deterministic list of `count` numbers, each between 0 and 12.
+fn repeating_values(count int) [int]
+    var items = List<int>()
+    var value = 5
+    for _ in 0..count
+        value = (value * 31 + 7) % 1009
+        items.push(value % 13)
+    items
+
+@test
+fn sorts_an_unordered_list()
+    assert_eq(patience_sort(List([5, 2, 9, 1, 7])), List([1, 2, 5, 7, 9]))
+
+@test
+fn an_empty_list_stays_empty()
+    assert(patience_sort(List<int>()).is_empty())
+
+@test
+fn a_single_element_is_already_sorted()
+    assert_eq(patience_sort(List([42])), List([42]))
+
+@test
+fn a_sorted_list_is_unchanged()
+    assert_eq(patience_sort(List([1, 2, 3, 4])), List([1, 2, 3, 4]))
+
+@test
+fn a_reversed_list_is_sorted()
+    assert_eq(patience_sort(List([4, 3, 2, 1])), List([1, 2, 3, 4]))
+
+@test
+fn duplicates_are_kept()
+    assert_eq(patience_sort(List([3, 1, 3, 2, 1])), List([1, 1, 2, 3, 3]))
+
+@test
+fn negative_numbers_sort_below_zero()
+    assert_eq(patience_sort(List([0, -5, 3, -1])), List([-5, -1, 0, 3]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let input = List([3, 1, 2])
+    let sorted = patience_sort(input)
+    assert_eq(input, List([3, 1, 2]))
+    assert_eq(sorted, List([1, 2, 3]))
+
+@test
+fn strings_sort_alphabetically()
+    assert_eq(patience_sort(List(["pear", "apple", "fig"])), List(["apple", "fig", "pear"]))
+
+@test
+fn a_reversed_list_deals_onto_one_pile()
+    assert_eq(deal(List([4, 3, 2, 1])), List([List([4, 3, 2, 1])]))
+
+@test
+fn an_ascending_list_deals_onto_one_pile_per_element()
+    assert_eq(deal(List([1, 2, 3])), List([List([1]), List([2]), List([3])]))
+
+@test
+fn a_deal_places_each_element_on_the_leftmost_pile_it_fits()
+    assert_eq(deal(List([3, 1, 2])), List([List([3, 1]), List([2])]))
+
+@test
+fn equal_elements_never_share_a_pile()
+    assert_eq(deal(List([2, 2, 2])), List([List([2]), List([2]), List([2])]))
+
+@test
+fn an_empty_list_deals_no_piles()
+    assert(deal(List<int>()).is_empty())
+
+@test
+fn every_pile_descends_from_bottom_to_top()
+    for pile in deal(repeating_values(150))
+        for i in 1..pile.length()
+            assert(pile[i - 1] > pile[i])
+
+@test
+fn the_pile_count_is_the_longest_non_decreasing_run()
+    let items = repeating_values(120)
+    assert_eq(deal(items).length(), longest_non_decreasing_run(items))
+
+@test
+fn equal_elements_come_out_in_their_input_order()
+    let records = List([Record(2, "a"), Record(1, "b"), Record(2, "c"), Record(1, "d")])
+    var order = List<String>()
+    for record in patience_sort(records)
+        order.push(record.label)
+    assert_eq(order, List(["b", "d", "a", "c"]))
+
+@test
+fn agrees_with_the_standard_sort_on_a_longer_list()
+    var items = List<int>()
+    var value = 17
+    for _ in 0..200
+        value = (value * 31 + 7) % 1009
+        items.push(value)
+    var expected = items
+    expected.sort()
+    assert_eq(patience_sort(items), expected)
+
+@test
+fn agrees_with_the_standard_sort_when_many_values_repeat()
+    let items = repeating_values(300)
+    var expected = items
+    expected.sort()
+    assert_eq(patience_sort(items), expected)

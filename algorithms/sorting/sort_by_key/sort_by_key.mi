@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+
+// Sort by key in Miri. A stable sort ordered by a key function: `key(item)`
+// gives each element the value it is ordered by. The key of every element is
+// computed exactly once, before any comparison: the elements are paired with
+// their keys, and the merge sort compares the stored keys. Elements with equal
+// keys keep their order, so the sort is stable.
+//
+// Time: O(n log n) comparisons of keys in every case, and n calls to `key`.
+// Space: O(n) for the pairs and the merged output, O(log n) recursion depth.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order of `key(item)`. Keys
+/// must be ordered with `<`; `key` is called once for each element.
+fn sort_by_key<T, K>(items [T], key fn(T) K) [T]
+    var decorated = List<(K, T)>()
+    for item in items
+        decorated.push((key(item), item))
+    let ordered = merge_sort_pairs(decorated)
+    var sorted = List<T>()
+    for pair in ordered
+        sorted.push(pair.1)
+    sorted
+
+/// Returns the pairs in ascending order of their keys, stably.
+fn merge_sort_pairs<K, T>(pairs [(K, T)]) [(K, T)]
+    if pairs.length() < 2: return pairs
+    let middle = pairs.length() / 2
+    merge_pairs(merge_sort_pairs(pairs.take(middle)), merge_sort_pairs(pairs.skip(middle)))
+
+/// Merges two lists of pairs, each ordered by key, into one ordered list. A
+/// tie takes from `left`, which holds the earlier elements.
+fn merge_pairs<K, T>(left [(K, T)], right [(K, T)]) [(K, T)]
+    var merged = List<(K, T)>()
+    merged.reserve(left.length() + right.length())
+    var l = 0
+    var r = 0
+    while l < left.length() and r < right.length()
+        if right[r].0 < left[l].0
+            merged.push(right[r])
+            r += 1
+        else
+            merged.push(left[l])
+            l += 1
+    while l < left.length()
+        merged.push(left[l])
+        l += 1
+    while r < right.length()
+        merged.push(right[r])
+        r += 1
+    merged

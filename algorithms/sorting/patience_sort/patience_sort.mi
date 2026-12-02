@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: MIT
+
+// Patience sort in Miri, named after the solitaire game. The elements are
+// dealt one at a time onto piles: each goes on the leftmost pile whose top is
+// greater than it, or starts a new pile on the right when there is none. A
+// pile therefore runs from its largest card at the bottom to its smallest on
+// top, and the tops rise from left to right, so the pile for each element is
+// found by binary search. The piles are then merged by taking the smallest
+// top, with a min-heap of the tops. Equal tops are taken from the pile dealt
+// first, and equal elements always land on different piles in that order, so
+// the sort is stable.
+//
+// Time: O(n log n) in every case: a deal and a merge step each cost O(log n).
+// Space: O(n) for the piles and the heap, beyond the returned list.
+
+use system.collections.list
+
+/// The top of a pile that is still being merged, and the number of the pile
+/// it is on.
+struct Head<T>
+    value T
+    pile int
+
+/// Returns whether `a` comes before `b` in the merge: the smaller value
+/// first, and between equal values the one on the earlier pile.
+fn precedes<T>(a Head<T>, b Head<T>) bool
+    if a.value < b.value: true
+    else if b.value < a.value: false
+    else: a.pile < b.pile
+
+/// A min-heap of heads, held as a binary tree in a list: the children of the
+/// head at index `i` sit at `2 * i + 1` and `2 * i + 2`.
+class MinHeap<T>
+    private var heads [Head<T>]
+
+    fn init()
+        self.heads = List<Head<T>>()
+
+    /// Returns whether the heap holds no heads.
+    public fn is_empty() bool
+        self.heads.is_empty()
+
+    /// Adds `head` to the heap.
+    public fn push(head Head<T>)
+        self.heads.push(head)
+        var child = self.heads.length() - 1
+        while child > 0
+            let parent = (child - 1) / 2
+            if not precedes(self.heads[child], self.heads[parent]): break
+            self.swap(child, parent)
+            child = parent
+
+    /// Removes and returns the head that comes first. The heap must not be empty.
+    public fn pop() Head<T>
+        let first = self.heads[0]
+        self.swap(0, self.heads.length() - 1)
+        self.heads.pop()
+        var parent = 0
+        forever
+            var child = 2 * parent + 1
+            if child >= self.heads.length(): break
+            if child + 1 < self.heads.length() and precedes(self.heads[child + 1], self.heads[child]): child += 1
+            if not precedes(self.heads[child], self.heads[parent]): break
+            self.swap(child, parent)
+            parent = child
+        first
+
+    private fn swap(i int, j int)
+        let held = self.heads[i]
+        self.heads[i] = self.heads[j]
+        self.heads[j] = held
+
+/// Deals `items` onto piles, each returned from its bottom element to its top.
+/// Every pile is strictly descending, so equal elements are never on one pile,
+/// and the number of piles is the length of the longest non-decreasing
+/// subsequence of `items`. An empty list gives no piles.
+fn deal<T>(items [T]) [[T]]
+    var piles = List<List<T>>()
+    for item in items
+        // The pile tops rise from left to right, so the leftmost top greater
+        // than `item` is found by binary search.
+        var low = 0
+        var high = piles.length()
+        while low < high
+            let middle = (low + high) / 2
+            let top = piles[middle][piles[middle].length() - 1]
+            if top > item: high = middle
+            else: low = middle + 1
+        if low == piles.length()
+            piles.push(List([item]))
+        else
+            piles[low].push(item)
+    piles
+
+/// Merges piles, each descending from bottom to top, into one ascending list.
+fn merge_piles<T>(piles [[T]]) [T]
+    var heap = MinHeap<T>()
+    // How many elements of each pile are still to be merged; the next one is
+    // at the pile's top, which is the last element.
+    var remaining = List<int>()
+    for pile_index in 0..piles.length()
+        let pile = piles[pile_index]
+        remaining.push(pile.length())
+        heap.push(Head(pile[pile.length() - 1], pile_index))
+    var merged = List<T>()
+    while not heap.is_empty()
+        let head = heap.pop()
+        merged.push(head.value)
+        let pile = head.pile
+        remaining[pile] = remaining[pile] - 1
+        if remaining[pile] > 0
+            heap.push(Head(piles[pile][remaining[pile] - 1], pile))
+    merged
+
+/// Returns the elements of `items` in ascending order.
+fn patience_sort<T>(items [T]) [T]
+    merge_piles(deal(items))

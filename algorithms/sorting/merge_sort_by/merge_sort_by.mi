@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+
+// Merge sort with a comparator in Miri. `compare(a, b)` returns a
+// negative number when `a` belongs before `b`, zero when they are equal, and a
+// positive number when `a` belongs after `b`. The list is split in half, each
+// half is sorted, and the two sorted halves are merged by repeatedly taking
+// the front element that belongs first. A tie takes from the left half, which
+// holds the earlier elements, so elements the comparator calls equal keep
+// their order: the sort is stable.
+//
+// Time: O(n log n) comparisons in every case.
+// Space: O(n) for the merged output, O(log n) recursion depth.
+
+use system.collections.list
+
+/// Returns the elements of `items` ordered by `compare`. The comparator must
+/// be consistent: it returns zero only for elements that may stand in either
+/// order, and it orders the rest the same way every time it is asked.
+fn merge_sort_by<T>(items [T], compare fn(T, T) int) [T]
+    if items.length() < 2: return items
+    let middle = items.length() / 2
+    merge_by(merge_sort_by(items.take(middle), compare), merge_sort_by(items.skip(middle), compare), compare)
+
+/// Merges two lists, each already ordered by `compare`, into one ordered list.
+fn merge_by<T>(left [T], right [T], compare fn(T, T) int) [T]
+    var merged = List<T>()
+    merged.reserve(left.length() + right.length())
+    var l = 0
+    var r = 0
+    while l < left.length() and r < right.length()
+        if compare(right[r], left[l]) < 0
+            merged.push(right[r])
+            r += 1
+        else
+            merged.push(left[l])
+            l += 1
+    while l < left.length()
+        merged.push(left[l])
+        l += 1
+    while r < right.length()
+        merged.push(right[r])
+        r += 1
+    merged

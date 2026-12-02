@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+
+// Heapsort in Miri. Builds a max-heap inside the list, where the children of
+// the element at index i sit at 2i + 1 and 2i + 2 and no child is larger than
+// its parent. Then it repeatedly swaps the root, the largest element left, to
+// the end of the unsorted part and sifts the new root down through the heap
+// that remains. Building and taking from the heap share one sift-down loop:
+// each turn either sifts the next parent, from the last one back to the root,
+// or moves the root to the end and sifts the new root.
+//
+// The sifting is written inline: a helper cannot change the list it was given,
+// and passing the list back and forth would copy it at every step.
+//
+// Time: O(n log n) in every case.
+// Space: O(1) beyond the returned list.
+// Not stable: equal elements may leave their original order.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn heap_sort<T>(items [T]) [T]
+    var sorted = items
+    // The heap is sorted[0..end). Every index from `parents_left` up is a
+    // parent that has been sifted already, so construction is finished when it
+    // reaches zero.
+    var parents_left = sorted.length() / 2
+    var end = sorted.length()
+    while parents_left > 0 or end > 1
+        var parent = 0
+        if parents_left > 0
+            parents_left -= 1
+            parent = parents_left
+        else
+            // The root holds the largest element of the heap; it joins the sorted tail.
+            end -= 1
+            let held = sorted[0]
+            sorted[0] = sorted[end]
+            sorted[end] = held
+        forever
+            var largest = parent
+            let left = 2 * parent + 1
+            let right = left + 1
+            if left < end and sorted[left] > sorted[largest]: largest = left
+            if right < end and sorted[right] > sorted[largest]: largest = right
+            if largest == parent: break
+            let held = sorted[parent]
+            sorted[parent] = sorted[largest]
+            sorted[largest] = held
+            parent = largest
+    sorted

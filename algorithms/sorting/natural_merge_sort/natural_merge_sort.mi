@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+
+// Natural merge sort in Miri. Scans the list once for its natural runs, the
+// stretches that are already in ascending order, then merges neighbouring
+// runs pass by pass until one run is left. Each pass halves the number of
+// runs, so presorted stretches are never split and cost nothing extra. A tie
+// takes from the left run, so the sort is stable. Descending stretches are
+// not reversed: a strictly descending list is made of runs of length one.
+//
+// Time: O(n) when the input is already sorted; O(n log r) for r natural runs,
+// so O(n log n) at worst.
+// Space: O(n) for the list each pass writes, O(r) for the run boundaries.
+
+use system.collections.list
+use system.math.{min}
+
+/// Returns the elements of `items` in ascending order.
+fn natural_merge_sort<T>(items [T]) [T]
+    var sorted = items
+    var bounds = run_bounds(items)
+    while bounds.length() > 2
+        sorted = merge_pass(sorted, bounds)
+        bounds = surviving_bounds(bounds)
+    sorted
+
+/// Returns where each natural run of `items` starts, followed by the length of
+/// `items`, so run `k` is the slice from `bounds[k]` up to `bounds[k + 1]`.
+/// A run goes on while each element is not smaller than the one before it, so
+/// equal elements stay in the same run.
+fn run_bounds<T>(items [T]) [int]
+    var bounds = List<int>()
+    for i in 0..items.length()
+        if i == 0 or items[i] < items[i - 1]
+            bounds.push(i)
+    bounds.push(items.length())
+    bounds
+
+/// Returns the run boundaries after one merge pass. Each pair of runs becomes
+/// one run that starts where the left run started, so every other boundary
+/// survives.
+fn surviving_bounds(bounds [int]) [int]
+    let run_count = bounds.length() - 1
+    var kept = List<int>()
+    var run = 0
+    while run < run_count
+        kept.push(bounds[run])
+        run += 2
+    kept.push(bounds[run_count])
+    kept
+
+/// Returns `items` with each pair of neighbouring runs, as delimited by
+/// `bounds`, merged. An odd run out at the end is copied as it is.
+fn merge_pass<T>(items [T], bounds [int]) [T]
+    let run_count = bounds.length() - 1
+    var merged = List<T>()
+    var run = 0
+    while run < run_count
+        let start = bounds[run]
+        let middle = bounds[run + 1]
+        let end = bounds[min(run + 2, run_count)]
+        var left = start
+        var right = middle
+        while left < middle and right < end
+            if items[right] < items[left]
+                merged.push(items[right])
+                right += 1
+            else
+                merged.push(items[left])
+                left += 1
+        while left < middle
+            merged.push(items[left])
+            left += 1
+        while right < end
+            merged.push(items[right])
+            right += 1
+        run += 2
+    merged

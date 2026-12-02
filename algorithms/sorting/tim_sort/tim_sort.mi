@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: MIT
+
+// Timsort in Miri, the hybrid of merge sort and insertion sort that Tim
+// Peters designed. The list is cut into natural runs: an ascending stretch is
+// kept as it is, and a strictly descending one is reversed, which is safe for
+// stability because it holds no equal elements. A run shorter than the
+// minimum run length is extended to that length by binary insertion sort.
+// Each finished run is pushed on a stack, and the stack is merged whenever its
+// top runs break the invariants that keep the merges balanced. Galloping mode
+// is not implemented: every merge is a plain two-way merge.
+//
+// Time: O(n log n) in every case; O(n) when the input is one ascending or one
+// strictly descending run.
+// Space: O(n) for the runs and their merges, O(log n) for the run stack.
+
+use system.collections.list
+use system.math.{max, min}
+
+/// Returns the elements of `items` in ascending order.
+fn tim_sort<T>(items [T]) [T]
+    let length = items.length()
+    if length < 2: return items
+    let minimum = minimum_run_length(length)
+    var runs = List<[T]>()
+    var start = 0
+    while start < length
+        let run = run_from(items, start, minimum)
+        start += run.length()
+        runs.push(run)
+        runs = collapse(runs)
+    merge_all(runs)
+
+/// Returns the length of the shortest run for a list of `length` elements.
+/// A list shorter than 64 is a single run. Otherwise the result is between 32
+/// and 64, chosen so that the lengths of the runs come out as a power of two,
+/// or just under one, which keeps the merges balanced.
+fn minimum_run_length(length int) int
+    var remaining = length
+    var carry = 0
+    while remaining >= 64
+        // Halving drops the lowest bit; any dropped bit is kept as a carry.
+        carry = carry | (remaining & 1)
+        remaining = remaining / 2
+    remaining + carry
+
+/// Returns the sorted run that starts at `start`, covering at least
+/// `minimum` elements or the rest of the list.
+fn run_from<T>(items [T], start int, minimum int) [T]
+    let length = items.length()
+    var natural_end = start + 1
+    var run = List<T>()
+    if natural_end < length and items[natural_end] < items[start]
+        while natural_end < length and items[natural_end] < items[natural_end - 1]
+            natural_end += 1
+        // Strictly descending, so no two of these elements are equal and
+        // reversing them keeps the sort stable.
+        for offset in 0..natural_end - start
+            run.push(items[natural_end - 1 - offset])
+    else
+        while natural_end < length and not (items[natural_end] < items[natural_end - 1])
+            natural_end += 1
+        for i in start..natural_end
+            run.push(items[i])
+    let run_end = max(natural_end, min(start + minimum, length))
+    for i in natural_end..run_end
+        run.insert(insertion_point(run, items[i]), items[i])
+    run
+
+/// Returns the index at which `item` goes into the ascending list `run`: just
+/// after every element that is not greater than it, so equal elements keep
+/// their order.
+fn insertion_point<T>(run [T], item T) int
+    var low = 0
+    var high = run.length()
+    while low < high
+        let middle = (low + high) / 2
+        if item < run[middle]
+            high = middle
+        else
+            low = middle + 1
+    low
+
+/// Merges runs at the top of the stack until the invariants hold again. Each
+/// run must be longer than the two runs above it together, and the run above
+/// must be longer than the top one. The stack keeps the runs in input order,
+/// and only neighbours are merged, so the merges are stable.
+fn collapse<T>(runs [[T]]) [[T]]
+    var stack = runs
+    while stack.length() > 1
+        var n = stack.length() - 2
+        if n > 0 and stack[n - 1].length() <= stack[n].length() + stack[n + 1].length() or n > 1 and stack[n - 2].length() <= stack[n - 1].length() + stack[n].length()
+            if stack[n - 1].length() < stack[n + 1].length()
+                n -= 1
+            stack = merge_at(stack, n)
+        else if stack[n].length() <= stack[n + 1].length()
+            stack = merge_at(stack, n)
+        else
+            break
+    stack
+
+/// Merges what is left on the stack, from the top down, into one sorted list.
+fn merge_all<T>(runs [[T]]) [T]
+    var stack = runs
+    while stack.length() > 1
+        var n = stack.length() - 2
+        if n > 0 and stack[n - 1].length() < stack[n + 1].length()
+            n -= 1
+        stack = merge_at(stack, n)
+    stack[0]
+
+/// Returns the stack with the runs at `index` and `index + 1` merged into one.
+fn merge_at<T>(runs [[T]], index int) [[T]]
+    var stack = List<[T]>()
+    for position in 0..index
+        stack.push(runs[position])
+    stack.push(merge(runs[index], runs[index + 1]))
+    for position in index + 2..runs.length()
+        stack.push(runs[position])
+    stack
+
+/// Merges two ascending runs into one. A tie takes from `left`, which holds
+/// the earlier elements, so the merge is stable.
+fn merge<T>(left [T], right [T]) [T]
+    var merged = List<T>()
+    merged.reserve(left.length() + right.length())
+    var l = 0
+    var r = 0
+    while l < left.length() and r < right.length()
+        if right[r] < left[l]
+            merged.push(right[r])
+            r += 1
+        else
+            merged.push(left[l])
+            l += 1
+    while l < left.length()
+        merged.push(left[l])
+        l += 1
+    while r < right.length()
+        merged.push(right[r])
+        r += 1
+    merged

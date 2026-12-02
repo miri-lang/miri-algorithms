@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: MIT
+
+// Bottom-up merge sort in Miri. Starts with runs of width 1, merges each
+// neighbouring pair of runs into a run twice as wide, and repeats the pass
+// with doubled widths until one run spans the whole list. No recursion: each
+// pass reads the whole list and writes a new one. A tie takes from the left
+// run, so the sort is stable.
+//
+// Time: O(n log n) in every case.
+// Space: O(n) for the list each pass writes, O(1) beyond it.
+
+use system.collections.list
+use system.math.{min}
+
+/// Returns the elements of `items` in ascending order.
+fn bottom_up_merge_sort<T>(items [T]) [T]
+    var sorted = items
+    var width = 1
+    while width < sorted.length()
+        sorted = merge_pass(sorted, width)
+        width = width * 2
+    sorted
+
+/// Returns `items` with each pair of neighbouring runs of `width` elements
+/// merged. The last run of a pass may be shorter, or stand alone.
+fn merge_pass<T>(items [T], width int) [T]
+    var merged = List<T>()
+    var start = 0
+    while start < items.length()
+        let middle = min(start + width, items.length())
+        let end = min(middle + width, items.length())
+        var left = start
+        var right = middle
+        while left < middle and right < end
+            if items[right] < items[left]
+                merged.push(items[right])
+                right += 1
+            else
+                merged.push(items[left])
+                left += 1
+        while left < middle
+            merged.push(items[left])
+            left += 1
+        while right < end
+            merged.push(items[right])
+            right += 1
+        start = end
+    merged
