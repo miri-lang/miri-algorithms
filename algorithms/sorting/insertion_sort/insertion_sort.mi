@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// Insertion sort. Grows a sorted prefix one element at a time: each new
-// element is lifted out, the larger elements before it shift one slot to the
-// right, and it drops into the gap they leave. Equal elements keep their
+// Insertion sort in Miri. Grows a sorted prefix one element at a time: each
+// new element is lifted out, the larger elements before it shift one slot to
+// the right, and it drops into the gap they leave. Equal elements keep their
 // order, so the sort is stable.
 //
 // Time: O(n^2) comparisons and moves; O(n) when the input is already sorted.

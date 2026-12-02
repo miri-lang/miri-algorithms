@@ -1,4 +1,4 @@
-# Breadth-first search
+# Breadth-first search in Miri
 
 A graph is given as adjacency lists: `graph[v]` is the list of neighbours of
 vertex `v`, and the vertices are numbered `0` to `graph.length() - 1`. Edges
@@ -15,3 +15,7 @@ Write two functions:
   path reaches.
 
 Both run in O(V + E).
+
+---
+
+Solution: [`breadth_first_search.mi`](breadth_first_search.mi) · Tests: [`breadth_first_search_test.mi`](breadth_first_search_test.mi) · Part of [Miri Algorithms](../../../README.md), algorithms and data structures in the [Miri programming language](https://miri-lang.org).

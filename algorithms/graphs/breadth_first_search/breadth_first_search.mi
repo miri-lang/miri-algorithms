@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 
-// Breadth-first search over a graph given as adjacency lists: `graph[v]`
-// holds the neighbours of vertex `v`, and vertices are numbered from zero.
-// The search visits the start vertex, then everything one edge away, then two
-// edges away, and so on, by keeping the frontier in a first-in, first-out
-// queue. A vertex is first reached along a shortest path, which is what
-// `shortest_distances` records.
+// Breadth-first search in Miri, over a graph given as adjacency lists:
+// `graph[v]` holds the neighbours of vertex `v`, and vertices are numbered
+// from zero. The search visits the start vertex, then everything one edge
+// away, then two edges away, and so on, by keeping the frontier in a first-in,
+// first-out queue. A vertex is first reached along a shortest path, which is
+// what `shortest_distances` records.
 //
 // Time: O(V + E).
 // Space: O(V) for the queue and the per-vertex bookkeeping.

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-// Greatest common divisor by Euclid's algorithm: a divisor of two numbers
-// also divides the remainder of one by the other, so the pair (a, b) can be
-// replaced by (b, a mod b) until the remainder is zero. The least common
-// multiple follows from gcd(a, b) * lcm(a, b) = |a * b|.
+// Greatest common divisor in Miri, by Euclid's algorithm: a divisor of two
+// numbers also divides the remainder of one by the other, so the pair (a, b)
+// can be replaced by (b, a mod b) until the remainder is zero. The least
+// common multiple follows from gcd(a, b) * lcm(a, b) = |a * b|.
 //
 // Time: O(log min(|a|, |b|)) divisions.
 // Space: O(1).

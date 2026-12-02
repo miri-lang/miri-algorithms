@@ -1,0 +1,4 @@
+# The language statistics describe the library, not the script that checks it
+# or the files that script generates.
+tools/** linguist-detectable=false
+CATALOG.md linguist-generated

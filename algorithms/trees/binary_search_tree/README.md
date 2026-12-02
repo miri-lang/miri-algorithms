@@ -1,4 +1,4 @@
-# Binary search tree
+# Binary search tree in Miri
 
 Write a binary search tree as a persistent value: `Tree<T>` is either empty
 or a node holding a key, a left subtree of smaller keys and a right subtree
@@ -13,3 +13,7 @@ of larger keys. It works for any key type that can be compared.
 
 No balancing is required: `insert` and `contains` take time proportional to
 the height of the tree.
+
+---
+
+Solution: [`binary_search_tree.mi`](binary_search_tree.mi) · Tests: [`binary_search_tree_test.mi`](binary_search_tree_test.mi) · Part of [Miri Algorithms](../../../README.md), algorithms and data structures in the [Miri programming language](https://miri-lang.org).

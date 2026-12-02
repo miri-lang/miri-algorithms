@@ -1,4 +1,4 @@
-# Binary search
+# Binary search in Miri
 
 Write two functions over a list that is already in ascending order:
 
@@ -11,3 +11,7 @@ Write two functions over a list that is already in ascending order:
 Both work for any element type that can be compared, and both make O(log n)
 comparisons. The midpoint must be computed without overflowing on a very long
 list.
+
+---
+
+Solution: [`binary_search.mi`](binary_search.mi) · Tests: [`binary_search_test.mi`](binary_search_test.mi) · Part of [Miri Algorithms](../../../README.md), algorithms and data structures in the [Miri programming language](https://miri-lang.org).

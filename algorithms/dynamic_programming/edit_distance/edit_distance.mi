@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 
-// Edit distance (Levenshtein). The distance between two prefixes is the
-// cheapest of three moves: substitute the last characters (free when they
+// Edit distance (Levenshtein) in Miri. The distance between two prefixes is
+// the cheapest of three moves: substitute the last characters (free when they
 // match), delete the last character of the source, or insert the last
-// character of the target. Each row of the table depends only on the row
-// above it, so two rows are kept instead of the whole table.
+// character of the target. Each row of the table depends only on the row above
+// it, so two rows are kept instead of the whole table.
 //
 // Time: O(n * m) for strings of n and m characters.
 // Space: O(m).

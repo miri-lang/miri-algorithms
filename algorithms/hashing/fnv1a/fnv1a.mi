@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 
-// FNV-1a, 64-bit: a fast, non-cryptographic hash. Starting from a fixed
-// offset basis, each byte is folded in with an exclusive or and the state is
-// then multiplied by a fixed prime, wrapping at 64 bits. Text is hashed
-// through its UTF-8 bytes, so the result matches every other implementation.
+// FNV-1a hash (64-bit) in Miri: a fast, non-cryptographic hash. Starting from
+// a fixed offset basis, each byte is folded in with an exclusive or and the
+// state is then multiplied by a fixed prime, wrapping at 64 bits. Text is
+// hashed through its UTF-8 bytes, so the result matches every other
+// implementation.
 //
 // Time: O(n) for n bytes.
 // Space: O(1) for bytes; O(n) to encode text first.

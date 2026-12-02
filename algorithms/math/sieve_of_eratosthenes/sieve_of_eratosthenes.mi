@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-// Sieve of Eratosthenes. Walks the numbers from 2 upward; a number nobody has
-// crossed out is prime, and its multiples are crossed out. Crossing out starts
-// at the prime's square, because every smaller multiple has a smaller prime
-// factor and is already crossed out.
+// Sieve of Eratosthenes in Miri. Walks the numbers from 2 upward; a number
+// nobody has crossed out is prime, and its multiples are crossed out. Crossing
+// out starts at the prime's square, because every smaller multiple has a
+// smaller prime factor and is already crossed out.
 //
 // Time: O(n log log n).
 // Space: O(n) for the table of crossed-out numbers.

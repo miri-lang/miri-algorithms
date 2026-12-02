@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-// Activity selection. Given activities that each occupy a time interval,
-// picks as many as possible so that no two overlap. The greedy choice is to
-// always take the activity that finishes first among those still compatible:
-// it leaves the most room for everything after it.
+// Activity selection in Miri. Given activities that each occupy a time
+// interval, picks as many as possible so that no two overlap. The greedy
+// choice is to always take the activity that finishes first among those still
+// compatible: it leaves the most room for everything after it.
 //
 // Time: O(n log n) for the sort, O(n) for the scan.
 // Space: O(n) for the sorted copy and the selection.

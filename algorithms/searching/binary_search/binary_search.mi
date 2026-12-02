@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-// Binary search over an ascending list. Keeps a half-open window that must
-// contain the target if it is present, and halves the window on every step.
-// `lower_bound` is the primitive; `binary_search` is an exact-match lookup
-// built on it.
+// Binary search in Miri, over an ascending list. Keeps a half-open window that
+// must contain the target if it is present, and halves the window on every
+// step. `lower_bound` is the primitive; `binary_search` is an exact-match
+// lookup built on it.
 //
 // Time: O(log n) comparisons.
 // Space: O(1).

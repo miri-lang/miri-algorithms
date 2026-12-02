@@ -1,22 +1,67 @@
 # Agent Guide for Miri Algorithms
 
 This repository is a library of classic algorithms and data structures written
-in [Miri](https://miri-lang.org). You are adding to it as a careful author of
-example code: every file here is read as a model of how Miri should be written.
+in the [Miri programming language](https://miri-lang.org). You are adding to it
+as a careful author of example code: every file here is read as a model of how
+Miri should be written.
 
 ## 1. What the repository is for
 
-Keep both goals in mind for every decision:
+1. **Examples worth reading.** Each program is idiomatic, commented, tested
+   and paired with a plain statement of the problem it solves. Quality matters
+   more than count, and variety matters more than repetition.
+2. **Programs that keep the compiler honest.** The whole library is checked
+   against the newest commit of the Miri compiler on every change. Algorithms
+   combine collections, generics, recursion, closures and integer arithmetic
+   in ways small test cases do not, so now and then a program is refused,
+   miscompiled or cannot be formatted. That is a finding: it is reported and
+   the program is kept as it should be written, never worked around (§7).
 
-1. **A real, large corpus of Miri programs.** Each program is idiomatic,
-   commented, tested and paired with the task it answers. People read it as
-   examples; models learn the language from it. Quality matters more than
-   count, and variety matters more than repetition.
-2. **A test of the language.** Algorithms combine collections, generics,
-   recursion, closures and integer arithmetic in ways small test cases do not.
-   A program the compiler refuses, miscompiles, leaks on or cannot format is a
-   finding, and finding it is half the point. It is reported and kept, never
-   worked around (§7).
+## 1.1 Before you write any Miri
+
+Miri is not a dialect of a language you already know, and writing it from
+memory of other languages produces code the compiler refuses. The compiler
+ships its own reference for agents, the skill packs, and they always match the
+compiler they came from. Install them and read them first, every time the
+compiler is updated:
+
+```bash
+miri skill install --force                  # Claude Code: writes .claude/skills/
+miri skill install --force --agent agents   # other agents: the vendor-neutral path
+```
+
+- `miri-lang`: syntax, types, the traps, the check, fix and test loop. Read
+  it before writing a solution.
+- `miri-testing`: `miri test`, `@test`, the assertions. Read it before writing
+  a test file.
+- `miri-gpu`: kernels and `forall`. Needed only for data-parallel programs.
+
+Then ask the compiler instead of guessing a name or a signature:
+
+```bash
+miri view --type List --public                 # what can be called on a type
+miri view system.math --outline --public       # what a module offers
+miri explain MER_TYP_002                       # the rule behind a diagnostic
+```
+
+What this library uses most, and what is easiest to get wrong:
+
+- Types follow names, with no colon: `fn lower_bound<T>(items [T], target T) int`.
+  A list is `[T]`, a map `{K: V}`, a set `{T}`, an optional `T?`.
+- `List([1, 2, 3])` builds a list from a literal and `List<int>()` an empty
+  one; `{1: "a"}` and `{1, 2}` are map and set literals.
+- A closure is written `fn(a Activity, b Activity) int: a.finish - b.finish`.
+- `for item in items`, `for item, index in items`, `for i in 0..n`,
+  `for i in 0..=n`.
+- An optional is `Some(value)` or `None`; read it with `value ?? fallback`,
+  `if let Some(inner) = value`, `while let Some(next) = queue.dequeue()` or
+  `match`. `Result` patterns carry the prefix: `Result.Ok(v)`, `Result.Err(e)`.
+- A match arm with a one-line body has a colon, `None: 0`; an arm with a block
+  below it has none. `@test` sits on its own line above its `fn`. `miri fmt`
+  writes both for you.
+- Bitwise `&`, `|` and `^` exist; there is no shift operator.
+- A reserved word cannot be a name (`from`, `shared`, `out`, …); the compiler
+  answers "Expected identifier".
 
 ## 2. Planning lives outside this repository
 
@@ -41,7 +86,7 @@ holding exactly:
 
 | File | What it is |
 |---|---|
-| `task.md` | The task as it would be given to a programmer or a model. |
+| `README.md` | The task, as it would be given to someone asked to write the program. |
 | `<name>.mi` | The solution. |
 | `<name>_test.mi` | Its tests. |
 | `BLOCKED.md` | Only for a program the compiler cannot handle yet (§7). |
@@ -51,26 +96,36 @@ solution file, nothing else from this repository. A helper that is part of the
 algorithm lives in the solution file. Related algorithms (merge sort and
 bottom-up merge sort) are separate directories.
 
-`CATALOG.md` is generated from the tree: run `python3 tools/corpus.py catalog`
+`CATALOG.md` is generated from the tree: run `python3 tools/library.py catalog`
 after adding, renaming, blocking or unblocking an algorithm. Never edit it by
 hand.
 
 ### 3.1 The task statement
 
-`task.md` opens with `# Title` and then states the task in plain language:
-what to write, the names and meaning of the functions or types, the behaviour
-at the edges (empty input, duplicates, absent values, invalid arguments) and
-the cost that is required. It describes the problem, not this solution: a
-reader must be able to write the program from it without seeing the code.
+`README.md` opens with `# <Algorithm> in Miri` and then states the task in
+plain language: what to write, the names and meaning of the functions or
+types, the behaviour at the edges (empty input, duplicates, absent values,
+invalid arguments) and the cost that is required. It describes the problem,
+not this solution: a reader must be able to write the program from it without
+seeing the code.
+
+It closes with a `---` line and one line that links the solution, the tests
+and the library. The gate prints the exact line when it is missing:
+
+```markdown
+---
+
+Solution: [`insertion_sort.mi`](insertion_sort.mi) · Tests: [`insertion_sort_test.mi`](insertion_sort_test.mi) · Part of [Miri Algorithms](../../../README.md), algorithms and data structures in the [Miri programming language](https://miri-lang.org).
+```
 
 ### 3.2 The solution
 
 ```miri
 // SPDX-License-Identifier: MIT
 
-// Insertion sort. Grows a sorted prefix one element at a time: each new
-// element is lifted out, the larger elements before it shift one slot to the
-// right, and it drops into the gap they leave.
+// Insertion sort in Miri. Grows a sorted prefix one element at a time: each
+// new element is lifted out, the larger elements before it shift one slot to
+// the right, and it drops into the gap they leave.
 //
 // Time: O(n^2) comparisons and moves; O(n) when the input is already sorted.
 // Space: O(1) beyond the returned list.
@@ -90,9 +145,11 @@ fn insertion_sort<T>(items [T]) [T]
     sorted
 ```
 
-- **The header** is the license line, a blank line, then a comment that names
-  the algorithm, explains the idea a reader needs to follow the code, and
-  states the cost on a `// Time:` line and a `// Space:` line.
+- **The header** is the license line, a blank line, then a comment whose
+  first line names the algorithm and the language (`// <Algorithm> in Miri`),
+  so the file says what it is when it is read on its own. The comment goes on
+  to explain the idea a reader needs to follow the code, and states the cost
+  on a `// Time:` line and a `// Space:` line.
 - **A solution is a library.** No `main`, no printing, no `runtime`
   declarations, no `@test`.
 
@@ -159,17 +216,6 @@ obvious to read.
 `miri fmt` decides layout; the gate refuses a file that is not in its
 canonical form. Run `miri fmt <file>` rather than formatting by hand.
 
-**Looking things up**
-
-Do not guess a name or a signature. Install the skill packs once with
-`miri skill install` and read them; then ask the compiler:
-
-```bash
-miri view --type List --public                 # what can be called on a type
-miri view system.math --outline --public       # what a module offers
-miri explain MER_TYP_002                       # the rule behind a diagnostic
-```
-
 ## 5. Writing tests
 
 Tests are the specification of the algorithm, and they are what proves the
@@ -200,13 +246,13 @@ compiler ran it correctly. They must be comprehensive.
 miri check <name>.mi --format json     # errors and warnings, with repairs
 miri fmt <name>.mi                     # canonical layout
 miri test .                            # this algorithm's tests
-python3 tools/corpus.py catalog        # refresh CATALOG.md
-python3 tools/corpus.py check          # the whole gate, as CI runs it
+python3 tools/library.py catalog        # refresh CATALOG.md
+python3 tools/library.py check          # the whole gate, as CI runs it
 ```
 
-The gate (`tools/corpus.py check`) checks the layout of every algorithm, then
-runs `miri fmt --check`, `miri check` (no warnings allowed), `miri test
---verify-mir`, and the tests again under `MIRI_HEAP_GUARD=1`. It takes the
+The gate (`tools/library.py check`) checks the layout of every algorithm, then
+runs `miri fmt --check`, `miri check` (no warnings allowed), `miri test` with
+the compiler's verifier on, and the tests again under the heap guard. It takes the
 compiler from `--miri PATH`, then `$MIRI`, then `PATH`. Use a compiler built
 from the newest commit of the compiler's `main` branch: CI does, and an older
 compiler disagrees with it in both directions.
@@ -241,8 +287,8 @@ has caught up: delete its `BLOCKED.md`, regenerate the catalog, commit.
 Two things are not a blocked program:
 
 - **A missing language feature.** If the natural program needs something Miri
-  does not have yet, the algorithm is not added; the tracker records that it
-  waits on the feature.
+  does not have yet (a shift operator, for one), the algorithm is not added;
+  the tracker records that it waits on the feature.
 - **Your own choice of design.** Preferring one natural form over another for
   the algorithm's sake is authorship. Changing form only because the compiler
   objected to the first one is a workaround.

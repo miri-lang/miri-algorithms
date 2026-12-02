@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// Merge sort, top-down. Splits the list in half, sorts each half, and merges
-// the two sorted halves by repeatedly taking the smaller front element. A tie
-// takes from the left half, so the sort is stable.
+// Top-down merge sort in Miri. Splits the list in half, sorts each half, and
+// merges the two sorted halves by repeatedly taking the smaller front element.
+// A tie takes from the left half, so the sort is stable.
 //
 // Time: O(n log n) in every case.
 // Space: O(n) for the merged output, O(log n) recursion depth.

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The corpus gate and the catalog generator.
+"""The library's gate and its catalog generator.
 
-    python3 tools/corpus.py check [PATH ...]   run the gate (all algorithms, or those under PATH)
-    python3 tools/corpus.py catalog            rewrite CATALOG.md from the tree
+    python3 tools/library.py check [PATH ...]   run the gate (all algorithms, or those under PATH)
+    python3 tools/library.py catalog            rewrite CATALOG.md from the tree
 
-An algorithm is a directory `algorithms/<topic>/<name>/` holding `task.md`,
-`<name>.mi` and `<name>_test.mi`. One that the compiler cannot build or run
+An algorithm is a directory `algorithms/<topic>/<name>/` holding `README.md`
+(the task it answers), `<name>.mi` and `<name>_test.mi`. One that the compiler cannot build or run
 correctly yet also holds `BLOCKED.md`, which names the symptom.
 
 The gate runs the same steps on every algorithm: a structure check, then
-`miri fmt --check`, `miri check` and `miri test` (plain and under the heap
-guard). A ready algorithm must pass every step. A blocked one must pass the
+`miri fmt --check`, `miri check` and `miri test` (with the compiler's verifier
+on, and again under the heap guard). A ready algorithm must pass every step. A blocked one must pass the
 structure check and fail at least one compiler step; when it passes them all
 the compiler has caught up, and the gate fails until `BLOCKED.md` is deleted.
 
@@ -46,6 +46,8 @@ COST_LINE = re.compile(r"^// (Time|Space): (.+(?:\n// (?!Time:|Space:)\S.*)*)", 
 STDLIB_IMPORT = re.compile(r"^use (system(?:\.[a-z_0-9]+)+)", re.MULTILINE)
 MIN_TESTS = 5
 BLOCKED_FILE = "BLOCKED.md"
+TASK_FILE = "README.md"
+TITLE_SUFFIX = " in Miri"
 
 
 @dataclass
@@ -74,7 +76,17 @@ class Algorithm:
 
     @property
     def task(self) -> Path:
-        return self.directory / "task.md"
+        return self.directory / TASK_FILE
+
+    @property
+    def footer(self) -> str:
+        """The line that closes every task statement: where the code is, and what it is part of."""
+        return (
+            f"Solution: [`{self.solution.name}`]({self.solution.name}) · "
+            f"Tests: [`{self.tests.name}`]({self.tests.name}) · "
+            "Part of [Miri Algorithms](../../../README.md), algorithms and data structures in the "
+            "[Miri programming language](https://miri-lang.org)."
+        )
 
     @property
     def blocked(self) -> bool:
@@ -147,18 +159,20 @@ def check_structure(algorithm: Algorithm) -> list[str]:
     problems = []
     if not NAME.match(algorithm.name):
         problems.append("the directory is named in snake_case")
-    expected = {"task.md", algorithm.solution.name, algorithm.tests.name}
+    expected = {TASK_FILE, algorithm.solution.name, algorithm.tests.name}
     present = {entry.name for entry in algorithm.directory.iterdir() if not entry.name.startswith(".")}
     for missing in sorted(expected - present):
         problems.append(f"{missing} is missing")
     for extra in sorted(present - expected - {BLOCKED_FILE}):
-        problems.append(f"{extra} does not belong: an algorithm is task.md, its solution and its tests")
+        problems.append(f"{extra} does not belong: an algorithm is {TASK_FILE}, its solution and its tests")
     if problems:
         return problems
 
-    task = read(algorithm.task)
-    if not task.startswith("# ") or len(task.strip().splitlines()) < 3:
-        problems.append("task.md opens with a `# Title` line and states the task below it")
+    task = read(algorithm.task).strip().splitlines()
+    if len(task) < 3 or not task[0].startswith("# ") or not task[0].endswith(TITLE_SUFFIX):
+        problems.append(f"{TASK_FILE} opens with a `# <Algorithm>{TITLE_SUFFIX}` line and states the task below it")
+    elif task[-1] != algorithm.footer or task[-3:-1] != ["---", ""]:
+        problems.append(f"{TASK_FILE} closes with a `---` line, a blank line, and this line:\n      {algorithm.footer}")
 
     solution = read(algorithm.solution)
     tests = read(algorithm.tests)
@@ -166,9 +180,11 @@ def check_structure(algorithm: Algorithm) -> list[str]:
         if source.splitlines()[:1] != [LICENSE_LINE]:
             problems.append(f"{path.name} opens with `{LICENSE_LINE}`")
         if RUNTIME_DECLARATION.search(source):
-            problems.append(f"{path.name} declares a `runtime` function: a corpus program uses only the language and its standard library")
+            problems.append(f"{path.name} declares a `runtime` function: a program here uses only the language and its standard library")
         if MAIN_FUNCTION.search(source):
             problems.append(f"{path.name} declares `main`: an algorithm is a library, and its tests are its entry points")
+    if TITLE_SUFFIX.strip() not in "".join(solution.splitlines()[2:3]):
+        problems.append(f"{algorithm.solution.name} names the algorithm and the language in the first line of its header comment (`// <Algorithm>{TITLE_SUFFIX} ...`)")
     if {kind for kind, _ in COST_LINE.findall(solution)} != {"Time", "Space"}:
         problems.append(f"{algorithm.solution.name} states its cost in the header comment, on `// Time:` and `// Space:` lines")
     if TEST_ATTRIBUTE.search(solution):
@@ -304,18 +320,21 @@ def header_costs(algorithm: Algorithm) -> dict[str, str]:
 
 
 def title(algorithm: Algorithm) -> str:
-    return read(algorithm.task).splitlines()[0].removeprefix("# ").strip()
+    return read(algorithm.task).splitlines()[0].removeprefix("# ").removesuffix(TITLE_SUFFIX).strip()
 
 
 def render_catalog(algorithms: list[Algorithm]) -> str:
     ready = sum(1 for algorithm in algorithms if not algorithm.blocked)
     blocked = len(algorithms) - ready
     lines = [
-        "# Catalog",
+        "# Catalog of Miri Algorithms",
         "",
-        "<!-- Generated by `python3 tools/corpus.py catalog`. Do not edit by hand. -->",
+        "<!-- Generated by `python3 tools/library.py catalog`. Do not edit by hand. -->",
         "",
-        f"{len(algorithms)} algorithms: {ready} ready, {blocked} blocked on a compiler defect.",
+        "Every algorithm and data structure in this library, written in the",
+        "[Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.",
+        "",
+        f"{len(algorithms)} algorithms: {ready} ready, {blocked} waiting on a compiler fix.",
         "",
     ]
     topics: dict[str, list[Algorithm]] = {}
@@ -367,7 +386,7 @@ def write_summary(verdicts: list[Verdict], version: str, stale_catalog: bool) ->
     counts = {outcome: sum(1 for verdict in verdicts if verdict.outcome == outcome) for outcome in MARKS}
     revision = os.environ.get("MIRI_REVISION", "")
     lines = [
-        "## Corpus gate",
+        "## Library gate",
         "",
         f"Compiler: `{version}`" + (f" at `{revision}`" if revision else ""),
         "",
@@ -386,7 +405,7 @@ def write_summary(verdicts: list[Verdict], version: str, stale_catalog: bool) ->
             lines.append(f"- `{verdict.algorithm.label}`" + (f" ({steps})" if steps else ""))
         lines.append("")
     if stale_catalog:
-        lines += ["CATALOG.md is stale: run `python3 tools/corpus.py catalog`.", ""]
+        lines += ["CATALOG.md is stale: run `python3 tools/library.py catalog`.", ""]
     with open(target, "a", encoding="utf-8") as summary:
         summary.write("\n".join(lines))
 
@@ -415,7 +434,7 @@ def command_check(arguments: argparse.Namespace) -> int:
         print(f"  INVALID  {problem}")
     stale_catalog = not arguments.paths and (not CATALOG.exists() or read(CATALOG) != render_catalog(algorithms))
     if stale_catalog:
-        print("\nCATALOG.md is stale: run `python3 tools/corpus.py catalog`")
+        print("\nCATALOG.md is stale: run `python3 tools/library.py catalog`")
 
     counts = {outcome: sum(1 for verdict in verdicts if verdict.outcome == outcome) for outcome in MARKS}
     print(

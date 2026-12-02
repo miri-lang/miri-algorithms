@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// Binary search tree as a persistent value. A tree is either empty or a node
-// holding a key, with every smaller key in its left subtree and every larger
-// key in its right one. Inserting returns a new tree that shares each
+// Binary search tree in Miri, as a persistent value. A tree is either empty or
+// a node holding a key, with every smaller key in its left subtree and every
+// larger key in its right one. Inserting returns a new tree that shares each
 // untouched subtree with the old one, so the old tree stays as it was.
 //
 // Time: O(h) for `insert` and `contains`, where h is the height: O(log n) for

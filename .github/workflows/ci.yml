@@ -1,7 +1,7 @@
 name: CI
 
 # The gate always runs against the newest commit of the compiler, never a
-# release: the corpus is a test of the language as it is today. The schedule
+# release: the library is checked against the language as it is today. The schedule
 # is what catches a compiler change that breaks a ready program or fixes a
 # blocked one when nothing changed here.
 on:
@@ -29,10 +29,10 @@ jobs:
     timeout-minutes: 60
     steps:
       # This repository names its objects with SHA-256, which actions/checkout
-      # cannot fetch, so the corpus is cloned with git itself. `GITHUB_REF` is
+      # cannot fetch, so the library is cloned with git itself. `GITHUB_REF` is
       # the branch for a push or a scheduled run, and the merge ref for a pull
       # request.
-      - name: Check out the corpus
+      - name: Check out the library
         run: |
           git clone --quiet --no-checkout --depth 1 "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" .
           git fetch --quiet --depth 1 origin "${GITHUB_REF}"
@@ -53,10 +53,10 @@ jobs:
           ref: ${{ steps.miri.outputs.sha }}
           path: miri
 
-      - name: Set up Rust
+      - name: Set up the build toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Rust dependencies
+      - name: Cache build dependencies
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
@@ -69,8 +69,8 @@ jobs:
       - name: Build the compiler and its runtimes
         run: make -C miri release
 
-      - name: Run the corpus gate
+      - name: Run the gate
         env:
           MIRI: ${{ github.workspace }}/miri/target/release/miri
           MIRI_REVISION: ${{ steps.miri.outputs.sha }}
-        run: python3 tools/corpus.py check
+        run: python3 tools/library.py check

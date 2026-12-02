@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// Binary min-heap: a priority queue that always hands out its smallest
-// element. The elements form a complete binary tree stored level by level in
-// a list, so the children of the element at index i sit at 2i + 1 and 2i + 2,
+// Binary min-heap in Miri: a priority queue that always hands out its smallest
+// element. The elements form a complete binary tree stored level by level in a
+// list, so the children of the element at index i sit at 2i + 1 and 2i + 2,
 // and every parent is no larger than its children. A push appends and sifts
 // the new element up; a pop moves the last element to the root and sifts it
 // down.
