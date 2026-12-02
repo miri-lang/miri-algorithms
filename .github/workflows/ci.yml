@@ -28,8 +28,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      # This repository names its objects with SHA-256, which actions/checkout
+      # cannot fetch, so the corpus is cloned with git itself. `GITHUB_REF` is
+      # the branch for a push or a scheduled run, and the merge ref for a pull
+      # request.
       - name: Check out the corpus
-        uses: actions/checkout@v4
+        run: |
+          git clone --quiet --no-checkout --depth 1 "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --depth 1 origin "${GITHUB_REF}"
+          git checkout --quiet --detach FETCH_HEAD
+          git log -1 --format='%h %s'
 
       - name: Find the compiler's newest commit
         id: miri
