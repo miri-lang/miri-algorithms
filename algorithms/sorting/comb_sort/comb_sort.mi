@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+
+// Comb sort in Miri. Bubble sort compares neighbours, so small elements near
+// the end move toward the front one slot per pass. Comb sort compares
+// elements `gap` apart instead, starting with a gap the size of the list and
+// shrinking it by a factor of 1.3 each pass, so an element can cross a long
+// stretch in one swap. Once the gap reaches 1 the passes are bubble passes,
+// and the sort ends after a pass with no swap. The sort is not stable: a swap
+// across a gap can move an element past an equal one.
+//
+// Time: O(n^2) comparisons in the worst case.
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+use system.math
+
+/// Returns the elements of `items` in ascending order.
+fn comb_sort<T>(items [T]) [T]
+    var sorted = items
+    var gap = sorted.length()
+    var swapped = true
+    while gap > 1 or swapped
+        // Dividing by 1.3 in integers; the gap never falls below 1.
+        gap = max(gap * 10 / 13, 1)
+        swapped = false
+        for i in 0..sorted.length() - gap
+            if sorted[i] > sorted[i + gap]
+                let held = sorted[i]
+                sorted[i] = sorted[i + gap]
+                sorted[i + gap] = held
+                swapped = true
+    sorted

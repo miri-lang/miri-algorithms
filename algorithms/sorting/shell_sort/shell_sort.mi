@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: MIT
+
+// Shell sort in Miri. Runs insertion sort over the elements that are `gap`
+// apart, for a decreasing sequence of gaps. Each pass leaves the list closer
+// to sorted, so the last pass, with gap 1, has little left to move. The gaps
+// are Ciura's sequence 1, 4, 10, 23, 57, 132, 301, 701; past 701 each gap is
+// 2.25 times the one before it, rounded down, so long lists get the same
+// spacing. The sort is not stable: an element can jump over an equal one.
+//
+// Time: O(n^2) in the worst case; the gap sequence has no proven bound below that.
+// Space: O(log n) for the gap list beyond the returned list.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn shell_sort<T>(items [T]) [T]
+    var sorted = items
+    let length = sorted.length()
+    var gaps = List([1, 4, 10, 23, 57, 132, 301, 701])
+    // Gaps at or above the length leave the loop over `gap..length` empty, so
+    // the table can run past the list without changing the result.
+    var largest = 701
+    while largest * 9 / 4 < length
+        largest = largest * 9 / 4
+        gaps.push(largest)
+    for gap in gaps.reversed()
+        for i in gap..length
+            let key = sorted[i]
+            var slot = i
+            while slot >= gap and sorted[slot - gap] > key
+                sorted[slot] = sorted[slot - gap]
+                slot -= gap
+            sorted[slot] = key
+    sorted

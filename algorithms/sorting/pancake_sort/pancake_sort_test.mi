@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.pancake_sort
+
+/// Applies the flips in order to `items`, each reversing the prefix of the
+/// length it names. Written apart from the solution, so that a test replays
+/// the flips without relying on the code that made them.
+fn replay<T>(items [T], flips [int]) [T]
+    var replayed = items
+    for length in flips
+        var low = 0
+        var high = length - 1
+        while low < high
+            let held = replayed[low]
+            replayed[low] = replayed[high]
+            replayed[high] = held
+            low += 1
+            high -= 1
+    replayed
+
+@test
+fn sorts_an_unordered_list()
+    assert_eq(pancake_sort(List([5, 2, 9, 1, 7])).sorted, List([1, 2, 5, 7, 9]))
+
+@test
+fn an_empty_list_stays_empty_with_no_flips()
+    let result = pancake_sort(List<int>())
+    assert(result.sorted.is_empty())
+    assert(result.flips.is_empty())
+
+@test
+fn a_single_element_needs_no_flips()
+    let result = pancake_sort(List([42]))
+    assert_eq(result.sorted, List([42]))
+    assert(result.flips.is_empty())
+
+@test
+fn a_sorted_list_needs_no_flips()
+    let result = pancake_sort(List([1, 2, 3, 4]))
+    assert_eq(result.sorted, List([1, 2, 3, 4]))
+    assert(result.flips.is_empty())
+
+@test
+fn a_reversed_list_is_sorted()
+    assert_eq(pancake_sort(List([4, 3, 2, 1])).sorted, List([1, 2, 3, 4]))
+
+@test
+fn duplicates_are_kept()
+    assert_eq(pancake_sort(List([3, 1, 3, 2, 1])).sorted, List([1, 1, 2, 3, 3]))
+
+@test
+fn negative_numbers_sort_below_zero()
+    assert_eq(pancake_sort(List([0, -5, 3, -1])).sorted, List([-5, -1, 0, 3]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let input = List([3, 1, 2])
+    let result = pancake_sort(input)
+    assert_eq(input, List([3, 1, 2]))
+    assert_eq(result.sorted, List([1, 2, 3]))
+
+@test
+fn strings_sort_alphabetically()
+    assert_eq(pancake_sort(List(["pear", "apple", "fig"])).sorted, List(["apple", "fig", "pear"]))
+
+@test
+fn the_flips_are_listed_in_the_order_they_were_made()
+    assert_eq(pancake_sort(List([1, 3, 2])).flips, List([2, 3, 2]))
+
+@test
+fn replaying_the_flips_on_the_input_gives_the_sorted_list()
+    let input = List([1, 3, 2])
+    let result = pancake_sort(input)
+    assert_eq(replay(input, result.flips), result.sorted)
+    assert_eq(replay(input, result.flips), List([1, 2, 3]))
+
+@test
+fn every_flip_is_a_prefix_of_at_least_two_elements()
+    let result = pancake_sort(List([5, 2, 9, 1, 7, 3]))
+    for length in result.flips
+        assert(length >= 2 and length <= 6)
+
+@test
+fn there_are_at_most_two_flips_per_element()
+    let result = pancake_sort(List([5, 2, 9, 1, 7, 3, 8, 6]))
+    assert(result.flips.length() <= 2 * 7)
+
+@test
+fn agrees_with_the_standard_sort_and_replays_on_a_longer_list()
+    var items = List<int>()
+    var value = 17
+    for _ in 0..120
+        value = (value * 31 + 7) % 1009
+        items.push(value)
+    var expected = items
+    expected.sort()
+    let result = pancake_sort(items)
+    assert_eq(result.sorted, expected)
+    assert_eq(replay(items, result.flips), expected)
+
+@test
+fn agrees_with_the_standard_sort_when_many_values_repeat()
+    var items = List<int>()
+    var value = 5
+    for _ in 0..150
+        value = (value * 13 + 3) % 1000
+        items.push(value % 7)
+    var expected = items
+    expected.sort()
+    let result = pancake_sort(items)
+    assert_eq(result.sorted, expected)
+    assert_eq(replay(items, result.flips), expected)

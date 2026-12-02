@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+
+// Odd-even sort in Miri, also called brick sort. Each round has two phases:
+// the first compares and swaps the pairs that start at even indices, the
+// second the pairs that start at odd indices. The pairs in one phase do not
+// overlap, so a phase is a row of independent neighbour swaps. Rounds repeat
+// until one makes no swap, which proves every neighbour pair is in order.
+// Only strictly greater elements are swapped, so equal elements keep their
+// order and the sort is stable.
+//
+// Time: O(n^2) comparisons and swaps; O(n) when the input is already sorted.
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn odd_even_sort<T>(items [T]) [T]
+    var sorted = items
+    var swapped = true
+    while swapped
+        swapped = false
+        for phase_start in 0..2
+            var i = phase_start
+            while i + 1 < sorted.length()
+                if sorted[i] > sorted[i + 1]
+                    let held = sorted[i]
+                    sorted[i] = sorted[i + 1]
+                    sorted[i + 1] = held
+                    swapped = true
+                i += 2
+    sorted

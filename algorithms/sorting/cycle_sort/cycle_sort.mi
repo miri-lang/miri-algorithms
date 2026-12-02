@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+
+// Cycle sort in Miri. Each element is written straight to the slot it finally
+// occupies, which is found by counting the smaller elements ahead of it. The
+// element that slot held is displaced and carried on to its own slot, and the
+// walk goes on until it comes back to where the cycle started. Every write
+// places an element for good, so the list is written as few times as the
+// order of its elements requires, and it is never moved to a slot it leaves
+// again. The sort is not stable: equal elements may trade places.
+//
+// Time: O(n^2) comparisons; the writes are at most one per element that is out
+// of place.
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+
+/// The sorted elements of a list, and the number of writes made to the list
+/// on the way to them.
+struct CycleSortResult<T>
+    sorted [T]
+    writes int
+
+/// Returns the elements of `items` in ascending order.
+fn cycle_sort<T>(items [T]) [T]
+    cycle_sort_with_writes(items).sorted
+
+/// Returns the elements of `items` in ascending order, and the number of
+/// writes the sort made. With distinct elements that is the number of
+/// elements that start out of place, and no sort that writes in place can
+/// write less.
+fn cycle_sort_with_writes<T>(items [T]) CycleSortResult<T>
+    var sorted = items
+    var writes = 0
+    for cycle_start in 0..sorted.length()
+        var item = sorted[cycle_start]
+        var slot = slot_for(sorted, cycle_start, item)
+        var cycle_done = slot == cycle_start
+        while not cycle_done
+            // Copies of `item` already in their run are passed over, so that
+            // equal elements are not moved for nothing.
+            while item == sorted[slot]
+                slot += 1
+            let displaced = sorted[slot]
+            sorted[slot] = item
+            writes += 1
+            // The cycle closes when a write lands on the slot it started from.
+            cycle_done = slot == cycle_start
+            item = displaced
+            slot = slot_for(sorted, cycle_start, item)
+    CycleSortResult(sorted, writes)
+
+/// Returns the slot that `item`, found at `cycle_start`, belongs in: the
+/// slot `cycle_start` plus the number of smaller elements after it.
+fn slot_for<T>(sorted [T], cycle_start int, item T) int
+    var slot = cycle_start
+    for i in cycle_start + 1..sorted.length()
+        if sorted[i] < item: slot += 1
+    slot

@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: MIT
+
+// Cocktail shaker sort in Miri. Bubble sort that alternates direction: a
+// forward pass carries the largest unsorted element to the right end, then a
+// backward pass carries the smallest to the left end, so each round settles
+// one element at both ends. A round that swaps nothing proves the list sorted
+// and ends the sort early. Only strictly out-of-order neighbours are swapped,
+// so equal elements keep their order and the sort is stable.
+//
+// Time: O(n^2) comparisons and swaps; O(n) when the input is already sorted.
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn cocktail_shaker_sort<T>(items [T]) [T]
+    var sorted = items
+    // Positions before `low` and after `high` already hold their final elements.
+    var low = 0
+    var high = sorted.length() - 1
+    var swapped = true
+    while swapped
+        swapped = false
+        for i in low..high
+            if sorted[i] > sorted[i + 1]
+                let held = sorted[i]
+                sorted[i] = sorted[i + 1]
+                sorted[i + 1] = held
+                swapped = true
+        high -= 1
+        var j = high - 1
+        while j >= low
+            if sorted[j] > sorted[j + 1]
+                let held = sorted[j]
+                sorted[j] = sorted[j + 1]
+                sorted[j + 1] = held
+                swapped = true
+            j -= 1
+        low += 1
+    sorted

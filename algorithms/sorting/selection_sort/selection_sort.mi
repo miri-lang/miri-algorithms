@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: MIT
+
+// Selection sort in Miri. Keeps a sorted prefix that grows from the front:
+// each pass finds the smallest element of the unsorted rest and swaps it into
+// the next slot. A swap can carry an element past an equal one, so the sort
+// is not stable.
+//
+// Time: O(n^2) comparisons in every case; at most n - 1 swaps.
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn selection_sort<T>(items [T]) [T]
+    var sorted = items
+    for start in 0..sorted.length()
+        var smallest = start
+        for i in start + 1..sorted.length()
+            if sorted[i] < sorted[smallest]
+                smallest = i
+        let held = sorted[start]
+        sorted[start] = sorted[smallest]
+        sorted[smallest] = held
+    sorted

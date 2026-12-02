@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+
+// Pancake sort in Miri. Its only tool is a flip: reverse the first k elements.
+// Each round finds the largest element not yet in place, flips it to the top
+// if it is not there already, then flips it down to the end of the unsorted
+// part. The flips are recorded as the prefix lengths, in the order they were
+// made, so replaying them on the input gives the sorted list. Equal elements
+// may trade places, so the sort is not stable.
+//
+// Time: O(n^2) comparisons; at most two flips per element, each O(n) to apply.
+// Space: O(n) for the record of flips, beyond the returned list.
+
+use system.collections.list
+
+/// The sorted elements of a list, and the lengths of the prefixes flipped to
+/// sort it, in the order the flips were made.
+struct PancakeSortResult<T>
+    sorted [T]
+    flips [int]
+
+/// Returns the elements of `items` in ascending order, with the flips that
+/// sorted them. A flip of length `k` reverses the first `k` elements; every
+/// flip listed has length 2 or more.
+fn pancake_sort<T>(items [T]) PancakeSortResult<T>
+    var sorted = items
+    var flips = List<int>()
+    var unsorted_length = sorted.length()
+    while unsorted_length > 1
+        var largest = 0
+        for i in 1..unsorted_length
+            if sorted[i] > sorted[largest]: largest = i
+        // A largest element already at the end of the unsorted part needs no flips.
+        if largest != unsorted_length - 1
+            if largest > 0
+                sorted = flip_prefix(sorted, largest + 1)
+                flips.push(largest + 1)
+            sorted = flip_prefix(sorted, unsorted_length)
+            flips.push(unsorted_length)
+        unsorted_length -= 1
+    PancakeSortResult(sorted, flips)
+
+/// Returns `items` with its first `length` elements reversed.
+fn flip_prefix<T>(items [T], length int) [T]
+    var flipped = items
+    var low = 0
+    var high = length - 1
+    while low < high
+        let held = flipped[low]
+        flipped[low] = flipped[high]
+        flipped[high] = held
+        low += 1
+        high -= 1
+    flipped

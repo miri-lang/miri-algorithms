@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MIT
+
+// Gnome sort in Miri. A single cursor walks the list: where the element at the
+// cursor is in order with the one before it, the cursor steps forward, and
+// where it is not, the two are swapped and the cursor steps back to check the
+// element that moved. The prefix behind the cursor is always sorted. Only
+// strictly out-of-order neighbours are swapped, so equal elements keep their
+// order and the sort is stable.
+//
+// Time: O(n^2) comparisons and swaps in the worst case; O(n) when the input is
+// already sorted.
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn gnome_sort<T>(items [T]) [T]
+    var sorted = items
+    var position = 0
+    while position < sorted.length()
+        if position == 0 or sorted[position - 1] <= sorted[position]
+            position += 1
+        else
+            let held = sorted[position]
+            sorted[position] = sorted[position - 1]
+            sorted[position - 1] = held
+            position -= 1
+    sorted

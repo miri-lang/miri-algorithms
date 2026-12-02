@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: MIT
+
+// Binary insertion sort in Miri. Grows a sorted prefix one element at a time,
+// as insertion sort does, but finds the new element's place by binary search
+// instead of a linear scan. The search looks for the first element greater
+// than the new one, so the new element lands after any equal elements and
+// they keep their order: the sort is stable.
+//
+// Time: O(n log n) comparisons, but O(n^2) moves in the worst case.
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn binary_insertion_sort<T>(items [T]) [T]
+    var sorted = items
+    for i in 1..sorted.length()
+        let key = sorted[i]
+        // The search covers the sorted prefix `sorted[0..i)`; `high` starts at
+        // `i` because `key` itself is not yet part of the prefix.
+        var low = 0
+        var high = i
+        while low < high
+            let middle = (low + high) / 2
+            if sorted[middle] > key
+                high = middle
+            else
+                low = middle + 1
+        var slot = i
+        while slot > low
+            sorted[slot] = sorted[slot - 1]
+            slot -= 1
+        sorted[low] = key
+    sorted

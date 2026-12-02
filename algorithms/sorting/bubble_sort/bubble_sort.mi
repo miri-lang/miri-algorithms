@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+
+// Bubble sort in Miri. Sweeps the list from left to right, swapping every
+// pair of neighbours that is out of order, so each sweep carries the largest
+// element not yet in place to the end. A sweep that swaps nothing proves the
+// list sorted and ends the sort early. Only strictly greater elements are
+// swapped, so equal elements keep their order and the sort is stable.
+//
+// Time: O(n^2) comparisons and swaps; O(n) when the input is already sorted.
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn bubble_sort<T>(items [T]) [T]
+    var sorted = items
+    // Everything from `unsorted_end` on is already in its final place.
+    var unsorted_end = sorted.length()
+    var swapped = true
+    while swapped
+        swapped = false
+        for i in 1..unsorted_end
+            if sorted[i - 1] > sorted[i]
+                let held = sorted[i - 1]
+                sorted[i - 1] = sorted[i]
+                sorted[i] = held
+                swapped = true
+        unsorted_end -= 1
+    sorted
