@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+
+// Introsort in Miri, after Musser's introspective sort. Quicksort partitions
+// each range around its last element, and it tracks how deep its splitting
+// has gone. A range still being split when the depth reaches about
+// 2 log2(n) is sorted by heap sort instead, so no input can make the sort
+// quadratic: sorted input and equal elements do exactly that to plain
+// quicksort with this pivot rule. Ranges below 16 elements are finished by
+// insertion sort, which is fastest on short runs.
+//
+// The sort works on one list, a copy of its argument, and keeps the ranges
+// still to be sorted on an explicit stack. A helper cannot change the list it
+// was given, so the heap sort fallback sorts a copy of its range and writes
+// the result back.
+//
+// Time: O(n log n) in every case.
+// Space: O(log n) for the stack of pending ranges, which holds at most one
+// sibling per level of the split; O(n) at worst for the copy a heap sort
+// fallback makes of its range.
+// Not stable: equal elements may leave their original order.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn intro_sort<T>(items [T]) [T]
+    var sorted = items
+    let count = sorted.length()
+    // A pending range is (low, high, depth): an inclusive pair of indexes and
+    // the number of further splits allowed above it before heap sort takes
+    // over. A range of one element is already in place, so it is not kept.
+    var pending = List<(int, int, int)>()
+    if count > 1: pending.push((0, count - 1, depth_limit(count)))
+    forever
+        match pending.pop()
+            None: break
+            Some((low, high, depth))
+                let size = high - low + 1
+                if size < 16
+                    for index in low + 1..high + 1
+                        let key = sorted[index]
+                        var slot = index
+                        while slot > low and sorted[slot - 1] > key
+                            sorted[slot] = sorted[slot - 1]
+                            slot -= 1
+                        sorted[slot] = key
+                else if depth == 0
+                    var part = List<T>()
+                    for index in low..high + 1
+                        part.push(sorted[index])
+                    let heaped = heap_sort(part)
+                    for index in 0..size
+                        sorted[low + index] = heaped[index]
+                else
+                    let pivot = sorted[high]
+                    var boundary = low
+                    for index in low..high
+                        if sorted[index] < pivot
+                            let held = sorted[boundary]
+                            sorted[boundary] = sorted[index]
+                            sorted[index] = held
+                            boundary += 1
+                    let held = sorted[boundary]
+                    sorted[boundary] = sorted[high]
+                    sorted[high] = held
+                    if boundary - low > 1: pending.push((low, boundary - 1, depth - 1))
+                    if high - boundary > 1: pending.push((boundary + 1, high, depth - 1))
+    sorted
+
+/// Returns twice the floor of log2(`count`): how many levels of splitting an
+/// introsort of `count` elements may make before a range goes to heap sort.
+/// Returns 0 for counts below 2.
+fn depth_limit(count int) int
+    var doubled = 0
+    var halved = count
+    while halved > 1
+        halved = halved / 2
+        doubled += 2
+    doubled
+
+/// Returns the elements of `items` in ascending order, by heap sort. Used for
+/// a range whose splitting went too deep; builds the heap in the list and
+/// sifts down inline, as the heap sort algorithm does.
+fn heap_sort<T>(items [T]) [T]
+    var sorted = items
+    // The heap is sorted[0..end). Every index from `parents_left` up is a
+    // parent that has been sifted already, so construction is finished when it
+    // reaches zero.
+    var parents_left = sorted.length() / 2
+    var end = sorted.length()
+    while parents_left > 0 or end > 1
+        var parent = 0
+        if parents_left > 0
+            parents_left -= 1
+            parent = parents_left
+        else
+            end -= 1
+            let held = sorted[0]
+            sorted[0] = sorted[end]
+            sorted[end] = held
+        forever
+            var largest = parent
+            let left = 2 * parent + 1
+            let right = left + 1
+            if left < end and sorted[left] > sorted[largest]: largest = left
+            if right < end and sorted[right] > sorted[largest]: largest = right
+            if largest == parent: break
+            let held = sorted[parent]
+            sorted[parent] = sorted[largest]
+            sorted[largest] = held
+            parent = largest
+    sorted

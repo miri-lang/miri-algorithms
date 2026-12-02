@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: MIT
+
+// Quicksort with Hoare partition in Miri. Sorts a range around a pivot value
+// by moving two scanners toward each other from either end: the left one
+// stops at an element not smaller than the pivot, the right one at an element
+// not larger, and the two elements are swapped. When the scanners cross,
+// everything up to the crossing is no larger than the pivot and everything
+// after it is no smaller. The pivot is the median of the first, middle and
+// last elements, which keeps sorted and reversed input from degrading. Equal
+// elements stop both scanners, so a run of equal elements splits evenly.
+//
+// The sort works on one list, a copy of its argument, and keeps the ranges
+// still to be sorted on an explicit stack. A helper cannot change the list it
+// was given, and passing the list down a chain of recursive calls would copy
+// it at every level.
+//
+// Time: O(n log n) on average; O(n^2) in the worst case, which the median of
+// three makes unlikely for sorted, reversed and repetitive input.
+// Space: O(n) beyond the returned list in the worst case, for the stack of
+// pending ranges.
+// Not stable: equal elements may leave their original order.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn quick_sort_hoare<T>(items [T]) [T]
+    var sorted = items
+    // A pending range is an inclusive (low, high) pair of indexes. A range of
+    // one element is already in place, so only ranges of two or more are kept.
+    var pending = List<(int, int)>()
+    if sorted.length() > 1: pending.push((0, sorted.length() - 1))
+    forever
+        match pending.pop()
+            None: break
+            Some((low, high))
+                // Put the median of the three samples at `low`, where it is
+                // the pivot. The first scans stop at the pivot itself, so
+                // neither one leaves the range.
+                let middle = low + (high - low) / 2
+                if sorted[high] < sorted[low]
+                    let held = sorted[low]
+                    sorted[low] = sorted[high]
+                    sorted[high] = held
+                if sorted[middle] < sorted[low]
+                    let held = sorted[low]
+                    sorted[low] = sorted[middle]
+                    sorted[middle] = held
+                if sorted[high] < sorted[middle]
+                    let held = sorted[middle]
+                    sorted[middle] = sorted[high]
+                    sorted[high] = held
+                let held = sorted[low]
+                sorted[low] = sorted[middle]
+                sorted[middle] = held
+
+                let pivot = sorted[low]
+                // Each scan starts one step outside the range and moves before
+                // it tests, so the first test is at `low` and `high`.
+                var left = low - 1
+                var right = high + 1
+                forever
+                    left += 1
+                    while sorted[left] < pivot: left += 1
+                    right -= 1
+                    while sorted[right] > pivot: right -= 1
+                    if left >= right: break
+                    let held = sorted[left]
+                    sorted[left] = sorted[right]
+                    sorted[right] = held
+                // The crossing `right` is below `high`, so both parts are proper ranges.
+                if right > low: pending.push((low, right))
+                if high - right > 1: pending.push((right + 1, high))
+    sorted

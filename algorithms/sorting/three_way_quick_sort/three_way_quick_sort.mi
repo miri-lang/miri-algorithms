@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+// Three-way quicksort in Miri, with Dijkstra's partition. One pass over a range
+// splits it into three parts: elements less than the pivot, elements equal to
+// it, and elements greater than it. Only the less and the greater parts are
+// sorted further, so a value that repeats many times is settled by a single
+// pass instead of being carried through every level of the recursion. The
+// pivot is the middle element of the range.
+//
+// The pass keeps four regions in the range: [low, below) holds elements less
+// than the pivot, [below, scan) holds elements equal to it, [scan, above) is
+// not yet examined, and [above, high] holds elements greater than it.
+//
+// The sort works on one list, a copy of its argument, and keeps the ranges
+// still to be sorted on an explicit stack, since a helper cannot change the
+// list it was given.
+//
+// Time: O(n log n) on average, and O(n log d) on average when the list holds d
+// distinct values; O(n^2) in the worst case.
+// Space: O(n) beyond the returned list in the worst case, for the stack of
+// pending ranges.
+// Not stable: equal elements may leave their original order.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn three_way_quick_sort<T>(items [T]) [T]
+    var sorted = items
+    // A pending range is an inclusive (low, high) pair of indexes. A range of
+    // one element is already in place, so only ranges of two or more are kept.
+    var pending = List<(int, int)>()
+    if sorted.length() > 1: pending.push((0, sorted.length() - 1))
+    forever
+        match pending.pop()
+            None: break
+            Some((low, high))
+                let pivot = sorted[low + (high - low) / 2]
+                var below = low
+                var scan = low
+                var above = high + 1
+                while scan < above
+                    if sorted[scan] < pivot
+                        let held = sorted[below]
+                        sorted[below] = sorted[scan]
+                        sorted[scan] = held
+                        below += 1
+                        scan += 1
+                    else if sorted[scan] > pivot
+                        // The element swapped in from `above` is not examined yet,
+                        // so `scan` stays where it is.
+                        above -= 1
+                        let held = sorted[above]
+                        sorted[above] = sorted[scan]
+                        sorted[scan] = held
+                    else
+                        scan += 1
+                // The equal part [below, above) is settled; only the two ends remain.
+                if below - low > 1: pending.push((low, below - 1))
+                if high + 1 - above > 1: pending.push((above, high))
+    sorted

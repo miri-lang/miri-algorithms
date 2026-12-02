@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+
+// Tree sort in Miri. Inserts every element into a binary search tree, in
+// which the elements of a node's left subtree come before the node's element
+// and those of its right subtree come after it. Reading the tree in order then
+// gives the elements in ascending order. An element equal to one already in
+// the tree goes into the right subtree, so duplicates are kept, and equal
+// elements come out in the order they went in: the sort is stable.
+//
+// Time: O(n log n) when the elements arrive in random order; O(n^2) when they
+// arrive already sorted or reversed, since the tree is then a single path.
+// Space: O(n) for the tree; the recursion is as deep as the tree is tall.
+
+use system.collections.list
+
+/// A binary search tree of elements: empty, or a node holding an element with
+/// its left and right subtrees.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns `tree` with `element` added, in a new tree that shares every
+/// subtree the insert does not touch with `tree`.
+fn insert<T>(tree Tree<T>, element T) Tree<T>
+    match tree
+        Tree.Empty: Tree.Node(Tree.Empty, element, Tree.Empty)
+        Tree.Node(left, held, right)
+            if element < held: Tree.Node(insert(left, element), held, right)
+            else: Tree.Node(left, held, insert(right, element))
+
+/// Returns the elements of `items` in ascending order.
+fn tree_sort<T>(items [T]) [T]
+    var tree Tree<T> = Tree.Empty
+    for item in items
+        tree = insert(tree, item)
+    in_order(tree)
+
+/// Returns the elements of `tree` in ascending order.
+fn in_order<T>(tree Tree<T>) [T]
+    append_in_order(tree, List<T>())
+
+/// Returns `elements` followed by the elements of `tree` in ascending order.
+fn append_in_order<T>(tree Tree<T>, elements [T]) [T]
+    match tree
+        Tree.Empty: elements
+        Tree.Node(left, held, right)
+            var collected = append_in_order(left, elements)
+            collected.push(held)
+            append_in_order(right, collected)

@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+
+// Quicksort in Miri. Partitions a range around a pivot, so that everything
+// before the pivot is smaller than it and everything after is not smaller,
+// then sorts the two sides the same way. The pivot is the last element of the
+// range, and the partition is Lomuto's: one pass moves every smaller element
+// behind a boundary, and the pivot is then placed at the boundary.
+//
+// The sort works on one list, a copy of its argument, and keeps the ranges
+// still to be sorted on an explicit stack. A helper cannot change the list it
+// was given, and passing the list down a chain of recursive calls would copy
+// it at every level.
+//
+// Time: O(n log n) on average; O(n^2) when every pivot is the largest or the
+// smallest of its range, as with sorted input or many equal elements.
+// Space: O(n) beyond the returned list in the worst case, for the stack of
+// pending ranges.
+// Not stable: equal elements may leave their original order.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn quick_sort<T>(items [T]) [T]
+    var sorted = items
+    // A pending range is an inclusive (low, high) pair of indexes. A range of
+    // one element is already in place, so only ranges of two or more are kept.
+    var pending = List<(int, int)>()
+    if sorted.length() > 1: pending.push((0, sorted.length() - 1))
+    forever
+        match pending.pop()
+            None: break
+            Some((low, high))
+                let pivot = sorted[high]
+                var boundary = low
+                for index in low..high
+                    if sorted[index] < pivot
+                        let held = sorted[boundary]
+                        sorted[boundary] = sorted[index]
+                        sorted[index] = held
+                        boundary += 1
+                let held = sorted[boundary]
+                sorted[boundary] = sorted[high]
+                sorted[high] = held
+                if boundary - low > 1: pending.push((low, boundary - 1))
+                if high - boundary > 1: pending.push((boundary + 1, high))
+    sorted
