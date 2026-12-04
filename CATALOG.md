@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-146 algorithms: 131 ready, 15 waiting on a compiler fix.
+146 algorithms: 132 ready, 14 waiting on a compiler fix.
 
 ## Arrays
 
@@ -28,7 +28,7 @@ Every algorithm and data structure in this library, written in the
 | [Merge k sorted lists](algorithms/arrays/merge_k_sorted_lists) | O(n log k) for n elements in k lists. | O(k) for the heap, beyond the merged list. | 11 | ready |
 | [Merge two sorted lists](algorithms/arrays/merge_sorted_lists) | O(m + n) comparisons for lists of m and n elements. | O(m + n) for the merged list. | 10 | ready |
 | [Move zeroes](algorithms/arrays/move_zeroes) | O(n). | O(1) beyond the returned list. | 10 | ready |
-| [Next greater element](algorithms/arrays/next_greater_element) | O(n): every index is pushed once and popped at most once. | O(n) for the stack and the answers. | 12 | [blocked](algorithms/arrays/next_greater_element/BLOCKED.md) |
+| [Next greater element](algorithms/arrays/next_greater_element) | O(n): every index is pushed once and popped at most once. | O(n) for the stack and the answers. | 12 | ready |
 | [Next permutation](algorithms/arrays/next_permutation) | O(n). | O(1) beyond the returned list. | 10 | [blocked](algorithms/arrays/next_permutation/BLOCKED.md) |
 | [Prefix sums](algorithms/arrays/prefix_sums) | O(n) to build the table, O(1) for each range sum. | O(n) for the table. | 9 | ready |
 | [Product of array except self](algorithms/arrays/product_except_self) | O(n). | O(1) beyond the returned list. | 10 | ready |
