@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+
+// Stock span in Miri. The span of a day's price is the number of consecutive
+// days, ending with that day, on which the price was not higher than it. A
+// monotonic stack answers every day in one pass: it holds the days whose price
+// is higher than every price after them so far, their prices decreasing from
+// the bottom to the top. A new day first removes the days at the top whose
+// price is not higher than its own, since no later day can be stopped by them
+// either; the day left on top is then the last one with a higher price, and
+// the span reaches back to just after it.
+//
+// Time: O(n): every day is pushed once and popped at most once.
+// Space: O(n) for the stack and the spans.
+
+use system.collections.list
+use system.collections.stack
+
+/// Returns the span of every price in `prices`, one per day in order: the
+/// number of consecutive days ending with that day whose price is not higher
+/// than that day's. Every span is at least one, the day itself.
+fn stock_spans<T>(prices [T]) [int]
+    var spans = List<int>()
+    var higher = Stack<int>()
+    for price, day in prices
+        while let Some(top) = higher.peek()
+            if prices[top] > price: break
+            higher.pop()
+        match higher.peek()
+            Some(previous): spans.push(day - previous)
+            None: spans.push(day + 1)
+        higher.push(day)
+    spans

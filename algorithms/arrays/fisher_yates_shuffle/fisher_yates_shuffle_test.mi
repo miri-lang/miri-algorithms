@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq}
+use local.fisher_yates_shuffle
+
+/// A random source that hands out prepared draws in order and records the
+/// bound it was asked for each time.
+class Script
+    private var draws [int]
+    private var next int
+    public var bounds [int]
+
+    fn init(draws [int])
+        self.draws = draws
+        self.next = 0
+        self.bounds = List<int>()
+
+    /// Returns the next prepared draw.
+    public fn below(bound int) int
+        self.bounds.push(bound)
+        let draw = self.draws[self.next]
+        self.next += 1
+        draw
+
+/// A linear congruential generator, so that long tests are repeatable.
+class Generator
+    private var state int
+
+    fn init(seed int)
+        self.state = seed
+
+    /// Returns an integer from 0 to `bound - 1`.
+    public fn below(bound int) int
+        self.state = (self.state * 1103515245 + 12345) % 2147483648
+        self.state / 65536 % bound
+
+/// Returns the elements of `items` in ascending order.
+fn sorted(items [int]) [int]
+    var ordered = items
+    ordered.sort()
+    ordered
+
+@test
+fn draws_of_zero_leave_the_order_unchanged()
+    let script = Script(List([0, 0, 0]))
+    assert_eq(fisher_yates_shuffle(List([1, 2, 3, 4]), fn(bound int) int: script.below(bound)), List([1, 2, 3, 4]))
+
+@test
+fn scripted_draws_give_an_exact_order()
+    let script = Script(List([3, 2, 1]))
+    assert_eq(fisher_yates_shuffle(List([1, 2, 3, 4]), fn(bound int) int: script.below(bound)), List([4, 1, 2, 3]))
+
+@test
+fn the_random_source_is_asked_for_shrinking_bounds()
+    let script = Script(List([0, 0, 0, 0]))
+    let _shuffled = fisher_yates_shuffle(List([1, 2, 3, 4, 5]), fn(bound int) int: script.below(bound))
+    assert_eq(script.bounds, List([5, 4, 3, 2]))
+
+@test
+fn an_empty_list_and_a_single_element_need_no_draws()
+    let script = Script(List<int>())
+    assert(fisher_yates_shuffle(List<int>(), fn(bound int) int: script.below(bound)).is_empty())
+    assert_eq(fisher_yates_shuffle(List([7]), fn(bound int) int: script.below(bound)), List([7]))
+    assert(script.bounds.is_empty())
+
+@test
+fn strings_are_shuffled()
+    let script = Script(List([2, 0]))
+    assert_eq(fisher_yates_shuffle(List(["a", "b", "c"]), fn(bound int) int: script.below(bound)), List(["c", "b", "a"]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([1, 2, 3])
+    let script = Script(List([2, 1]))
+    let _shuffled = fisher_yates_shuffle(items, fn(bound int) int: script.below(bound))
+    assert_eq(items, List([1, 2, 3]))
+
+@test
+fn every_order_of_four_comes_from_exactly_one_sequence_of_draws()
+    var seen = Map<String, int>()
+    for first in 0..4
+        for second in 0..3
+            for third in 0..2
+                let script = Script(List([first, second, third]))
+                let order = fisher_yates_shuffle(List([1, 2, 3, 4]), fn(bound int) int: script.below(bound))
+                let key = f"{order[0]}{order[1]}{order[2]}{order[3]}"
+                seen[key] = (seen.get(key) ?? 0) + 1
+    assert_eq(seen.length(), 24)
+    for key in seen
+        assert_eq(seen[key], 1)
+
+@test
+fn a_shuffle_is_a_permutation_of_its_input()
+    let generator = Generator(42)
+    for length in 0..60
+        var items = List<int>()
+        for i in 0..length
+            items.push(i * 7 % 11)
+        let shuffled = fisher_yates_shuffle(items, fn(bound int) int: generator.below(bound))
+        assert_eq(sorted(shuffled), sorted(items))
+
+@test
+fn every_position_is_reached_about_equally_often()
+    let generator = Generator(7)
+    var counts = List<int>()
+    counts.resize(4, 0)
+    for _ in 0..4000
+        let shuffled = fisher_yates_shuffle(List([1, 0, 0, 0]), fn(bound int) int: generator.below(bound))
+        counts[shuffled.index_of(1) ?? 0] += 1
+    for count in counts
+        assert(count > 900 and count < 1100, f"position count {count}")

@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+
+// Next greater element in Miri. For every element of a list, finds the first
+// element after it that is larger, in one pass with a monotonic stack. The
+// stack holds the indexes of the elements still waiting for an answer; their
+// elements never increase from the bottom of the stack to the top, so a new
+// element answers a run of them at the top, every one smaller than it, and
+// then waits itself. The elements left on the stack at the end have no larger
+// element after them.
+//
+// Time: O(n): every index is pushed once and popped at most once.
+// Space: O(n) for the stack and the answers.
+
+use system.collections.list
+use system.collections.stack
+
+/// Returns, for each element of `items`, the first element after it that is
+/// greater than it, or `None` when no later element is. The result has one
+/// entry per element, in the order of `items`.
+fn next_greater_elements<T>(items [T]) [T?]
+    var answers = List<T?>()
+    answers.resize(items.length(), None)
+    var waiting = Stack<int>()
+    for item, index in items
+        while let Some(top) = waiting.peek()
+            if items[top] >= item: break
+            answers[top] = Some(item)
+            waiting.pop()
+        waiting.push(index)
+    answers

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.sliding_window_maximum
+
+/// Returns the largest element of each window by looking at every element of
+/// every window.
+fn maxima_by_brute_force(items [int], width int) [int]
+    var maxima = List<int>()
+    for start in 0..items.length() - width + 1
+        var largest = items[start]
+        for i in start..start + width
+            if items[i] > largest: largest = items[i]
+        maxima.push(largest)
+    maxima
+
+@test
+fn reports_the_maximum_of_every_window()
+    assert_eq(sliding_window_maximum(List([1, 3, -1, -3, 5, 3, 6, 7]), 3), List([3, 3, 5, 5, 6, 7]))
+
+@test
+fn a_window_of_one_is_every_element()
+    assert_eq(sliding_window_maximum(List([4, 2, 9]), 1), List([4, 2, 9]))
+
+@test
+fn a_window_as_wide_as_the_list_has_one_maximum()
+    assert_eq(sliding_window_maximum(List([4, 2, 9, 1]), 4), List([9]))
+
+@test
+fn a_window_wider_than_the_list_has_none()
+    assert(sliding_window_maximum(List([4, 2]), 3).is_empty())
+
+@test
+fn an_empty_list_has_no_windows()
+    assert(sliding_window_maximum(List<int>(), 2).is_empty())
+
+@test
+fn ascending_and_descending_lists()
+    assert_eq(sliding_window_maximum(List([1, 2, 3, 4, 5]), 2), List([2, 3, 4, 5]))
+    assert_eq(sliding_window_maximum(List([5, 4, 3, 2, 1]), 2), List([5, 4, 3, 2]))
+
+@test
+fn equal_elements_and_negative_numbers()
+    assert_eq(sliding_window_maximum(List([7, 7, 7, 7]), 2), List([7, 7, 7]))
+    assert_eq(sliding_window_maximum(List([-5, -1, -3, -1, -8]), 3), List([-1, -1, -1]))
+
+@test
+fn the_maximum_leaves_when_it_slides_out()
+    assert_eq(sliding_window_maximum(List([9, 1, 2, 3, 0]), 2), List([9, 2, 3, 3]))
+
+@test
+fn strings_are_compared_alphabetically()
+    let words = List(["fig", "apple", "pear", "kiwi", "banana"])
+    assert_eq(sliding_window_maximum(words, 2), List(["fig", "pear", "pear", "kiwi"]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([3, 1, 2])
+    let _maxima = sliding_window_maximum(items, 2)
+    assert_eq(items, List([3, 1, 2]))
+
+@test
+fn agrees_with_brute_force_on_a_long_list()
+    var items = List<int>()
+    for i in 0..400
+        items.push((i * 37 + 11) % 101 - 50)
+    for width in 1..=12
+        assert_eq(sliding_window_maximum(items, width), maxima_by_brute_force(items, width))
+    assert_eq(sliding_window_maximum(items, 400), maxima_by_brute_force(items, 400))

@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-80 algorithms: 71 ready, 9 waiting on a compiler fix.
+86 algorithms: 76 ready, 10 waiting on a compiler fix.
 
 ## Arrays
 
@@ -17,8 +17,10 @@ Every algorithm and data structure in this library, written in the
 | [Difference array](algorithms/arrays/difference_array) | O(1) for each range update, O(n) to read the values back. | O(n) for the differences. | 9 | [blocked](algorithms/arrays/difference_array/BLOCKED.md) |
 | [Dutch national flag partition](algorithms/arrays/dutch_national_flag) | O(n), with at most n swaps. | O(1) beyond the returned list. Not stable: elements within a band may leave their original order. | 11 | ready |
 | [Equilibrium index](algorithms/arrays/equilibrium_index) | O(n). | O(1). | 9 | ready |
+| [Fisher-Yates shuffle](algorithms/arrays/fisher_yates_shuffle) | O(n), with n - 1 draws. | O(1) beyond the returned list. | 9 | ready |
 | [Insert interval](algorithms/arrays/insert_interval) | O(n). | O(n) for the returned list. | 11 | ready |
 | [Intersection of two sorted lists](algorithms/arrays/intersection_of_sorted_lists) | O(m + n) comparisons for lists of m and n elements. | O(min(m, n)) for the returned list. | 10 | ready |
+| [Longest consecutive sequence](algorithms/arrays/longest_consecutive_sequence) | O(n) on average, for the set lookups. | O(n) for the set of numbers and the set of starts already walked. | 10 | ready |
 | [Longest increasing run](algorithms/arrays/longest_increasing_run) | O(n). | O(1). | 12 | ready |
 | [Maximum product subarray](algorithms/arrays/maximum_product_subarray) | O(n). | O(1). | 10 | ready |
 | [Maximum subarray](algorithms/arrays/maximum_subarray) | O(n). | O(1). | 9 | [blocked](algorithms/arrays/maximum_subarray/BLOCKED.md) |
@@ -26,11 +28,15 @@ Every algorithm and data structure in this library, written in the
 | [Merge k sorted lists](algorithms/arrays/merge_k_sorted_lists) | O(n log k) for n elements in k lists. | O(k) for the heap, beyond the merged list. | 11 | ready |
 | [Merge two sorted lists](algorithms/arrays/merge_sorted_lists) | O(m + n) comparisons for lists of m and n elements. | O(m + n) for the merged list. | 10 | ready |
 | [Move zeroes](algorithms/arrays/move_zeroes) | O(n). | O(1) beyond the returned list. | 10 | ready |
+| [Next greater element](algorithms/arrays/next_greater_element) | O(n): every index is pushed once and popped at most once. | O(n) for the stack and the answers. | 12 | [blocked](algorithms/arrays/next_greater_element/BLOCKED.md) |
 | [Next permutation](algorithms/arrays/next_permutation) | O(n). | O(1) beyond the returned list. | 10 | [blocked](algorithms/arrays/next_permutation/BLOCKED.md) |
 | [Prefix sums](algorithms/arrays/prefix_sums) | O(n) to build the table, O(1) for each range sum. | O(n) for the table. | 9 | ready |
 | [Product of array except self](algorithms/arrays/product_except_self) | O(n). | O(1) beyond the returned list. | 10 | ready |
 | [Remove duplicates from a sorted list](algorithms/arrays/remove_duplicates_from_sorted) | O(n). | O(n) for the working copy the pointers write into. | 10 | ready |
+| [Reservoir sampling](algorithms/arrays/reservoir_sampling) | O(n), with one draw for every element after the first k. | O(k) for the reservoir. | 11 | ready |
 | [Rotate a list](algorithms/arrays/rotate_list) | O(n). | O(1) beyond the returned list. | 12 | ready |
+| [Sliding window maximum](algorithms/arrays/sliding_window_maximum) | O(n): every index enters the deque once and leaves it at most once. | O(n) for the list of candidates, of which at most `width` are live. | 11 | ready |
+| [Stock span](algorithms/arrays/stock_span) | O(n): every day is pushed once and popped at most once. | O(n) for the stack and the spans. | 9 | ready |
 | [Subarray sum equals k](algorithms/arrays/subarray_sum_equals_k) | O(n) on average, for n map lookups and updates. | O(n) for the map of prefix sums. | 10 | ready |
 | [Three sum](algorithms/arrays/three_sum) | O(n^2), after an O(n log n) sort. | O(n) for the sorted copy, beyond the returned triples. | 10 | [blocked](algorithms/arrays/three_sum/BLOCKED.md) |
 | [Trapping rain water](algorithms/arrays/trapping_rain_water) | O(n). | O(1). | 9 | ready |

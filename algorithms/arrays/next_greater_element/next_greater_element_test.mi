@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.next_greater_element
+
+/// Returns the next greater element of each element by scanning forward from
+/// it.
+fn answers_by_scanning(items [int]) [int?]
+    var answers = List<int?>()
+    for i in 0..items.length()
+        var answer int? = None
+        for j in i + 1..items.length()
+            if items[j] > items[i]
+                answer = Some(items[j])
+                break
+        answers.push(answer)
+    answers
+
+@test
+fn finds_the_next_greater_element_of_each()
+    assert_eq(next_greater_elements(List([4, 5, 2, 25])), List([Some(5), Some(25), Some(25), None]))
+
+@test
+fn the_answer_is_the_first_greater_not_the_largest()
+    assert_eq(next_greater_elements(List([1, 3, 2, 4])), List([Some(3), Some(4), Some(4), None]))
+
+@test
+fn an_empty_list_has_no_answers()
+    assert(next_greater_elements(List<int>()).is_empty())
+
+@test
+fn a_single_element_has_none()
+    assert_eq(next_greater_elements(List([7])), List<int?>([None]))
+
+@test
+fn a_leading_maximum_has_none()
+    assert_eq(next_greater_elements(List([9, 1, 5])), List<int?>([None, Some(5), None]))
+
+@test
+fn a_descending_list_has_no_greater_elements()
+    assert_eq(next_greater_elements(List([5, 4, 3])), List<int?>([None, None, None]))
+
+@test
+fn an_ascending_list_answers_with_its_neighbours()
+    assert_eq(next_greater_elements(List([1, 2, 3])), List([Some(2), Some(3), None]))
+
+@test
+fn an_equal_element_is_not_greater()
+    assert_eq(next_greater_elements(List([2, 2, 3, 3])), List([Some(3), Some(3), None, None]))
+
+@test
+fn negative_numbers_and_zero()
+    assert_eq(next_greater_elements(List([-3, -7, 0, -1])), List([Some(0), Some(0), None, None]))
+
+@test
+fn strings_are_compared_alphabetically()
+    let words = List(["pear", "fig", "kiwi", "apple"])
+    assert_eq(next_greater_elements(words), List<String?>([None, Some("kiwi"), None, None]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([3, 1, 2])
+    let _answers = next_greater_elements(items)
+    assert_eq(items, List([3, 1, 2]))
+
+@test
+fn agrees_with_scanning_on_a_long_list()
+    var items = List<int>()
+    for i in 0..500
+        items.push((i * 53 + 7) % 97)
+    assert_eq(next_greater_elements(items), answers_by_scanning(items))

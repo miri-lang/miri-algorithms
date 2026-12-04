@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: MIT
+
+// Sliding window maximum in Miri. Slides a window of fixed width along a list
+// and reports the largest element in each position of the window, in one pass.
+// It keeps a monotonic deque: the indexes of the elements that could still be
+// the maximum of some window, their elements strictly decreasing from front to
+// back. A new element first drives out every candidate at the back that is not
+// larger than it, since it outlives them in every later window; the front
+// leaves once it slides out of the window, and is the maximum of the window
+// until then.
+//
+// The deque is a list of indexes with a moving front: candidates leave the
+// back with `pop` and the front by advancing the index that marks it.
+//
+// Time: O(n): every index enters the deque once and leaves it at most once.
+// Space: O(n) for the list of candidates, of which at most `width` are live.
+
+use system.collections.list
+
+/// Returns the largest element of every window of `width` consecutive
+/// elements of `items`, from the window at the front to the one at the back:
+/// `items.length() - width + 1` values, or none when `width` exceeds the
+/// length of the list.
+fn sliding_window_maximum<T>(items [T], width int > 0) [T]
+    var maxima = List<T>()
+    var candidates = List<int>()
+    var front = 0
+    for item, index in items
+        while candidates.length() > front and items[candidates[candidates.length() - 1]] <= item
+            candidates.pop()
+        candidates.push(index)
+        // The front candidate is the oldest, so it is the only one that can
+        // have slid out of the window that ends at `index`.
+        if candidates[front] <= index - width: front += 1
+        if index >= width - 1: maxima.push(items[candidates[front]])
+    maxima

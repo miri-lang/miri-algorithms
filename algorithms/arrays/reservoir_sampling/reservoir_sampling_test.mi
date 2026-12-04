@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq}
+use local.reservoir_sampling
+
+/// A random source that hands out prepared draws in order and records the
+/// bound it was asked for each time.
+class Script
+    private var draws [int]
+    private var next int
+    public var bounds [int]
+
+    fn init(draws [int])
+        self.draws = draws
+        self.next = 0
+        self.bounds = List<int>()
+
+    /// Returns the next prepared draw.
+    public fn below(bound int) int
+        self.bounds.push(bound)
+        let draw = self.draws[self.next]
+        self.next += 1
+        draw
+
+/// A linear congruential generator, so that long tests are repeatable.
+class Generator
+    private var state int
+
+    fn init(seed int)
+        self.state = seed
+
+    /// Returns an integer from 0 to `bound - 1`.
+    public fn below(bound int) int
+        self.state = (self.state * 1103515245 + 12345) % 2147483648
+        self.state / 65536 % bound
+
+@test
+fn fewer_elements_than_k_are_all_kept_in_order()
+    let script = Script(List<int>())
+    assert_eq(reservoir_sample(List([4, 5, 6]), 5, fn(bound int) int: script.below(bound)), List([4, 5, 6]))
+    assert(script.bounds.is_empty())
+
+@test
+fn exactly_k_elements_are_all_kept_without_a_draw()
+    let script = Script(List<int>())
+    assert_eq(reservoir_sample(List([4, 5, 6]), 3, fn(bound int) int: script.below(bound)), List([4, 5, 6]))
+    assert(script.bounds.is_empty())
+
+@test
+fn a_sample_of_zero_is_empty()
+    let script = Script(List([0, 0, 0]))
+    assert(reservoir_sample(List([1, 2, 3]), 0, fn(bound int) int: script.below(bound)).is_empty())
+
+@test
+fn an_empty_list_gives_an_empty_sample()
+    let script = Script(List<int>())
+    assert(reservoir_sample(List<int>(), 2, fn(bound int) int: script.below(bound)).is_empty())
+
+@test
+fn draws_beyond_the_reservoir_keep_the_first_k()
+    let script = Script(List([2, 3, 4]))
+    assert_eq(reservoir_sample(List([1, 2, 3, 4, 5]), 2, fn(bound int) int: script.below(bound)), List([1, 2]))
+
+@test
+fn draws_into_the_reservoir_replace_its_slots()
+    let script = Script(List([0, 1, 0]))
+    assert_eq(reservoir_sample(List([1, 2, 3, 4, 5]), 2, fn(bound int) int: script.below(bound)), List([5, 4]))
+
+@test
+fn the_random_source_is_asked_for_growing_bounds()
+    let script = Script(List([2, 3, 4, 5]))
+    let _sample = reservoir_sample(List([1, 2, 3, 4, 5, 6]), 2, fn(bound int) int: script.below(bound))
+    assert_eq(script.bounds, List([3, 4, 5, 6]))
+
+@test
+fn strings_are_sampled()
+    let script = Script(List([1]))
+    assert_eq(reservoir_sample(List(["a", "b", "c"]), 2, fn(bound int) int: script.below(bound)), List(["a", "c"]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([1, 2, 3, 4])
+    let script = Script(List([0, 0]))
+    let _sample = reservoir_sample(items, 2, fn(bound int) int: script.below(bound))
+    assert_eq(items, List([1, 2, 3, 4]))
+
+@test
+fn every_subset_comes_from_equally_many_sequences_of_draws()
+    // Two of five elements: three draws, with 3 * 4 * 5 = 60 sequences in all,
+    // and each of the ten subsets must come from six of them.
+    var seen = Map<String, int>()
+    for first in 0..3
+        for second in 0..4
+            for third in 0..5
+                let script = Script(List([first, second, third]))
+                var sample = reservoir_sample(List([1, 2, 3, 4, 5]), 2, fn(bound int) int: script.below(bound))
+                sample.sort()
+                let key = f"{sample[0]}{sample[1]}"
+                seen[key] = (seen.get(key) ?? 0) + 1
+    assert_eq(seen.length(), 10)
+    for key in seen
+        assert_eq(seen[key], 6)
+
+@test
+fn every_element_is_chosen_about_equally_often()
+    let generator = Generator(11)
+    var counts = List<int>()
+    counts.resize(10, 0)
+    var items = List<int>()
+    for i in 0..10
+        items.push(i)
+    for _ in 0..3000
+        for item in reservoir_sample(items, 3, fn(bound int) int: generator.below(bound))
+            counts[item] += 1
+    // Each element is expected 3000 * 3 / 10 = 900 times.
+    for count in counts
+        assert(count > 800 and count < 1000, f"element count {count}")

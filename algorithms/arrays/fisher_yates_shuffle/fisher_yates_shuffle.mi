@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+
+// Fisher-Yates shuffle in Miri, also called the Knuth shuffle. Puts a list in
+// a uniformly random order: position 0 takes an element drawn from the whole
+// list, position 1 one drawn from the elements left, and so on, each draw a
+// swap of the chosen element into place. Every one of the n! orders comes out
+// of exactly one sequence of draws, and every sequence is equally likely, so
+// every order is.
+//
+// The source of randomness is passed in as a function, so a caller chooses
+// the generator and a test can script the draws.
+//
+// Time: O(n), with n - 1 draws.
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+
+/// Returns the elements of `items` in a random order. `random_below(bound)`
+/// must return an integer from 0 to `bound - 1`; the shuffle is uniform when
+/// each of those is equally likely. It is called `items.length() - 1` times,
+/// with the bounds n, n - 1, ..., 2 in that order.
+fn fisher_yates_shuffle<T>(items [T], random_below fn(int) int) [T]
+    var shuffled = items
+    for i in 0..shuffled.length() - 1
+        let chosen = i + random_below(shuffled.length() - i)
+        let held = shuffled[i]
+        shuffled[i] = shuffled[chosen]
+        shuffled[chosen] = held
+    shuffled

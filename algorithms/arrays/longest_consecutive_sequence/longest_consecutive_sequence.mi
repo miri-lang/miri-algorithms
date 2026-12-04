@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+
+// Longest consecutive sequence in Miri. Finds the longest run of consecutive
+// integers, such as 4, 5, 6, 7, among the numbers of a list given in any
+// order, without sorting it. The numbers go into a set; a number whose
+// predecessor is absent starts a run, and only from such a start does the
+// search walk up through its successors. Each number is visited by at most
+// one walk, so the whole search is linear.
+//
+// Time: O(n) on average, for the set lookups.
+// Space: O(n) for the set of numbers and the set of starts already walked.
+
+use system.collections.list
+use system.collections.set
+
+/// Returns the longest run of consecutive integers that all occur in
+/// `items`, in ascending order, or an empty list when `items` is empty.
+/// Repeated numbers count once. When several runs are equally long, the one
+/// whose smallest number appears first in `items` is returned. Every number
+/// must lie strictly between the smallest and the largest `int`.
+fn longest_consecutive_sequence(items [int]) [int]
+    var present = Set<int>()
+    for item in items
+        present.add(item)
+    var walked = Set<int>()
+    var best_start = 0
+    var best_length = 0
+    for item in items
+        // Only the smallest number of a run starts a walk, and a repeated
+        // start is walked once.
+        if present.contains(item - 1) or walked.contains(item): continue
+        walked.add(item)
+        var length = 1
+        while present.contains(item + length)
+            length += 1
+        if length > best_length
+            best_start = item
+            best_length = length
+    var run = List<int>()
+    for number in best_start..best_start + best_length
+        run.push(number)
+    run
