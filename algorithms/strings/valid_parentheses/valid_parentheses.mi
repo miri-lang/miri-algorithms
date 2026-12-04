@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+
+// Valid parentheses in Miri: whether the brackets in a text are balanced.
+// Reading left to right, every opening bracket is pushed onto a stack as the
+// closing bracket it expects. A closing bracket must match the top of the
+// stack, which it then removes; at the end of the text nothing may be left
+// waiting. The stack is what makes nesting work: the bracket opened last is
+// the one that must close first.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the stack of brackets still open.
+
+use system.collections.stack
+
+/// Returns whether every bracket in `text` is closed by a bracket of the same
+/// kind, brackets closing in the reverse order of their opening. The brackets
+/// are the three pairs `()`, `[]` and `{}`; every other character, letters,
+/// digits and brackets of other scripts alike, is ignored. A text without
+/// brackets is balanced.
+fn is_balanced(text String) bool
+    var expected_closers = Stack<String>()
+    for character in text
+        match character
+            "(": expected_closers.push(")")
+            "[": expected_closers.push("]")
+            "{": expected_closers.push("}")
+            ")" | "]" | "}"
+                if expected_closers.pop() != Some(character): return false
+            _: continue
+    expected_closers.is_empty()

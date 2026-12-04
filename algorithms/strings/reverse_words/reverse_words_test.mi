@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.reverse_words
+
+@test
+fn reverses_the_words_of_a_sentence()
+    assert_eq(reverse_words("the sky is blue"), "blue is sky the")
+
+@test
+fn an_empty_text_stays_empty()
+    assert_eq(reverse_words(""), "")
+
+@test
+fn whitespace_alone_gives_the_empty_text()
+    assert_eq(reverse_words(" \t\n  "), "")
+
+@test
+fn a_single_word_is_unchanged()
+    assert_eq(reverse_words("word"), "word")
+    assert_eq(reverse_words("  word  "), "word")
+
+@test
+fn runs_of_whitespace_become_one_space()
+    assert_eq(reverse_words("  hello   \t world\n"), "world hello")
+
+@test
+fn punctuation_stays_with_its_word()
+    assert_eq(reverse_words("Hello, world!"), "world! Hello,")
+
+@test
+fn characters_within_a_word_keep_their_order()
+    assert_eq(reverse_words("Grüße aus Köln"), "Köln aus Grüße")
+    assert_eq(reverse_words("Привет мир"), "мир Привет")
+
+@test
+fn any_whitespace_separates_words()
+    let ideographic_space = String.from_code_point(12288) ?? ""
+    assert_eq(reverse_words("東京" + ideographic_space + "大阪 😀"), "😀 大阪 東京")
+
+@test
+fn reversing_twice_gives_the_words_in_their_first_order()
+    let text = "  one two\tthree  "
+    assert_eq(reverse_words(reverse_words(text)), "one two three")
+
+@test
+fn the_argument_is_left_as_it_was()
+    let text = "a b"
+    let _reversed = reverse_words(text)
+    assert_eq(text, "a b")
+
+@test
+fn agrees_with_the_word_list_on_a_long_generated_text()
+    let vocabulary = List(["alpha", "Ω", "ёлка", "日本", "😀", "naïve", "x"])
+    let gaps = List([" ", "  ", "\t", "\n", " \n "])
+    var text = "  "
+    var expected = List<String>()
+    for i in 0..2000
+        let word = f"{vocabulary[i * 3 % vocabulary.length()]}{i}"
+        text += word + gaps[i % gaps.length()]
+        expected.insert(0, word)
+    assert_eq(reverse_words(text), " ".join(expected))

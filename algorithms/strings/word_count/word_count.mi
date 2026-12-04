@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MIT
+
+// Word count in Miri: how many times each word occurs in a text. One pass
+// splits the text into words at whitespace, trims the punctuation from each
+// end of every word, folds it to lower case, and adds one to its count in a
+// map keyed by the word. Punctuation inside a word stays, so "don't" and
+// "well-known" are single words.
+//
+// Time: O(n) on average for a text of n characters, one map update per word.
+// Space: O(n) for the map.
+
+use system.collections.map
+
+/// The characters trimmed from both ends of a word: the common punctuation of
+/// Latin, Cyrillic and East Asian text.
+const PUNCTUATION = ".,;:!?¡¿\"'`()[]{}<>«»‹›“”„‘’‚…–—-/。、，．！？；：「」『』（）"
+
+/// Returns how many times each word occurs in `text`. A word is a run of
+/// characters other than whitespace, with the punctuation at its two ends
+/// removed and its letters in lower case; a run made only of punctuation is no
+/// word. Lower case is per character, so "STRASSE" and "Straße" stay apart.
+fn word_counts(text String) {String: int}
+    var counts = Map<String, int>()
+    var word = ""
+    // A space after the text ends its last word like any other.
+    for character in text + " "
+        if not character.trim().is_empty()
+            word += character
+            continue
+        let trimmed = without_punctuation(word)
+        if not trimmed.is_empty()
+            let key = trimmed.to_lower()
+            counts[key] = (counts.get(key) ?? 0) + 1
+        word = ""
+    counts
+
+/// Returns `word` without the punctuation characters at its start and end.
+fn without_punctuation(word String) String
+    var start = 0
+    var end = word.length()
+    while start < end and PUNCTUATION.contains(word.element_at(start))
+        start += 1
+    while end > start and PUNCTUATION.contains(word.element_at(end - 1))
+        end -= 1
+    word.substring(start, end)

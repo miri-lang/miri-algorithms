@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq}
+use local.word_count
+
+@test
+fn counts_each_word_of_a_sentence()
+    assert_eq(word_counts("the cat saw the dog"), {"the": 2, "cat": 1, "saw": 1, "dog": 1})
+
+@test
+fn an_empty_text_has_no_words()
+    assert(word_counts("").is_empty())
+    assert(word_counts("   \t\n ").is_empty())
+
+@test
+fn case_is_folded()
+    assert_eq(word_counts("Word word WORD"), {"word": 3})
+
+@test
+fn punctuation_at_the_ends_of_a_word_is_dropped()
+    assert_eq(word_counts("Hello, world! (Hello?) \"world\"..."), {"hello": 2, "world": 2})
+
+@test
+fn punctuation_inside_a_word_is_kept()
+    assert_eq(word_counts("don't stop: well-known e.g."), {"don't": 1, "stop": 1, "well-known": 1, "e.g": 1})
+
+@test
+fn a_run_of_punctuation_is_no_word()
+    assert_eq(word_counts("wait ... — what?!"), {"wait": 1, "what": 1})
+
+@test
+fn any_whitespace_separates_words()
+    let ideographic_space = String.from_code_point(12288) ?? ""
+    assert_eq(word_counts("one\ttwo\nthree  one" + ideographic_space + "two"), {"one": 2, "two": 2, "three": 1})
+
+@test
+fn accented_and_cyrillic_words_are_counted_by_character()
+    assert_eq(word_counts("Grüße, grüße! Привет, ПРИВЕТ мир."), {"grüße": 2, "привет": 2, "мир": 1})
+
+@test
+fn east_asian_punctuation_is_dropped()
+    assert_eq(word_counts("「東京」、 東京。 😀 😀"), {"東京": 2, "😀": 2})
+
+@test
+fn lower_case_is_per_character()
+    assert_eq(word_counts("Straße STRASSE strasse"), {"straße": 1, "strasse": 2})
+
+@test
+fn the_argument_is_left_as_it_was()
+    let text = "A b, A"
+    let _counts = word_counts(text)
+    assert_eq(text, "A b, A")
+
+@test
+fn agrees_with_counts_kept_while_a_long_text_is_generated()
+    let vocabulary = List(["alpha", "Beta", "гамма", "Δέλτα", "東京", "naïve"])
+    let decorations = List(["", ",", ".", "!", "?", "…"])
+    var expected = Map<String, int>()
+    var text = ""
+    for i in 0..3000
+        let word = vocabulary[i * 7 % vocabulary.length()]
+        let shown = word.to_upper() if i % 5 == 0 else word
+        text += shown + decorations[i % decorations.length()]
+        text += "\n" if i % 11 == 0 else " "
+        let key = word.to_lower()
+        expected[key] = (expected.get(key) ?? 0) + 1
+    assert_eq(word_counts(text), expected)

@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+
+// Word wrap in Miri, by greedy line filling. The words of the text are laid
+// out one after another, separated by single spaces, and a word that would
+// take the line past the width starts a new line instead. Filling each line as
+// far as it goes uses the fewest lines possible, though not always the most
+// even ones. Widths are counted in characters, so a line of accented or
+// Cyrillic letters holds as many of them as a line of plain ones.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the lines.
+
+use system.collections.list
+
+/// Returns the lines of `text` filled greedily to at most `width` characters.
+/// A word is a run of characters other than whitespace; within a line the
+/// words are separated by single spaces, and each line takes every word that
+/// still fits. A word longer than `width` is not broken: it stands alone on a
+/// line longer than `width`. A text without words has no lines.
+fn word_wrap(text String, width int > 0) [String]
+    var lines = List<String>()
+    var line = ""
+    var line_length = 0
+    var word = ""
+    var word_length = 0
+    // A space after the text ends its last word like any other.
+    for character in text + " "
+        if not character.trim().is_empty()
+            word += character
+            word_length += 1
+            continue
+        if word_length == 0: continue
+        if line_length == 0
+            line = word
+            line_length = word_length
+        else if line_length + 1 + word_length <= width
+            line += " " + word
+            line_length += 1 + word_length
+        else
+            lines.push(line)
+            line = word
+            line_length = word_length
+        word = ""
+        word_length = 0
+    if line_length > 0: lines.push(line)
+    lines

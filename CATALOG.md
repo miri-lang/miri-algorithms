@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-141 algorithms: 126 ready, 15 waiting on a compiler fix.
+146 algorithms: 131 ready, 15 waiting on a compiler fix.
 
 ## Arrays
 
@@ -176,6 +176,7 @@ Every algorithm and data structure in this library, written in the
 | [Add binary strings](algorithms/strings/add_binary_strings) | O(m + n) for operands of m and n digits. | O(m + n) for the digits and the sum. | 10 | ready |
 | [Atbash cipher](algorithms/strings/atbash_cipher) | O(n) for a text of n characters. | O(n) for the result. | 9 | ready |
 | [Caesar cipher](algorithms/strings/caesar_cipher) | O(n) for a text of n characters. | O(n) for the result. | 11 | ready |
+| [Case conversion](algorithms/strings/case_conversion) | O(n) for a text of n characters. | O(n) for the characters, the words and the result. | 12 | ready |
 | [Character frequency](algorithms/strings/character_frequency) | O(n) map operations for a text of n characters. | O(k) for the counts of the k distinct characters. | 9 | ready |
 | [First unique character](algorithms/strings/first_unique_character) | O(n) map operations for a text of n characters. | O(k) for the counts of the k distinct characters. | 9 | ready |
 | [Group anagrams](algorithms/strings/group_anagrams) | O(n * k log k) for n words of at most k characters, for sorting each word's characters. | O(n * k) for the keys and the groups. | 10 | ready |
@@ -191,11 +192,15 @@ Every algorithm and data structure in this library, written in the
 | [Longest substring without repeating characters](algorithms/strings/longest_substring_without_repeating) | O(n) map lookups and updates for a text of n characters. | O(k) for the map, k the number of distinct characters. | 11 | ready |
 | [Multiply decimal strings](algorithms/strings/multiply_decimal_strings) | O(m * n) for operands of m and n digits. | O(m + n) for the digits and the product. | 11 | ready |
 | [Reverse a string](algorithms/strings/reverse_string) | O(n) for a text of n characters. | O(n) for the list of characters. | 10 | ready |
+| [Reverse words](algorithms/strings/reverse_words) | O(n) for a text of n characters. | O(n) for the words and the result. | 11 | ready |
 | [Roman numerals to integer](algorithms/strings/roman_to_integer) | O(n) for a text of n characters. | O(1). | 10 | ready |
 | [ROT13](algorithms/strings/rot13) | O(n) for a text of n characters. | O(n) for the result. | 9 | ready |
 | [Run-length encoding](algorithms/strings/run_length_encoding) | O(n) for a text of n characters, and O(n + m) to decode m characters. | O(n) for the runs and the result. | 12 | [blocked](algorithms/strings/run_length_encoding/BLOCKED.md) |
 | [String to integer](algorithms/strings/string_to_integer) | O(n) for a text of n characters. | O(1). | 11 | ready |
+| [Valid parentheses](algorithms/strings/valid_parentheses) | O(n) for a text of n characters. | O(n) for the stack of brackets still open. | 11 | ready |
 | [Vigenère cipher](algorithms/strings/vigenere_cipher) | O(n + k) for a text of n characters and a key of k. | O(n + k) for the result and the key's shifts. | 11 | [blocked](algorithms/strings/vigenere_cipher/BLOCKED.md) |
+| [Word count](algorithms/strings/word_count) | O(n) on average for a text of n characters, one map update per word. | O(n) for the map. | 12 | ready |
+| [Word wrap](algorithms/strings/word_wrap) | O(n) for a text of n characters. | O(n) for the lines. | 10 | ready |
 
 ## Trees
 

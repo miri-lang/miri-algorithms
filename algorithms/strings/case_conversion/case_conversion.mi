@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MIT
+
+// Case conversion in Miri: one name written as snake_case, camelCase or
+// Title Case. All three start by cutting the text into words, and differ only
+// in how the words are put back together. A word ends at a separator, a space,
+// an underscore or a hyphen, and also inside a run of letters where the case
+// changes: before an upper-case letter that follows a letter not in upper
+// case ("parse|Response"), and before the last capital of a run of capitals
+// that a lower-case letter follows ("HTTP|Server"). Upper and lower case are
+// read from the letters themselves, so accented, Greek and Cyrillic letters
+// split the same way; characters without case, digits or ideographs, never
+// start a word by themselves.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the characters, the words and the result.
+
+use system.collections.list
+
+/// Returns `text` in snake case: its words in lower case, joined by
+/// underscores. "parseHTTPResponse" becomes "parse_http_response".
+fn to_snake_case(text String) String
+    "_".join(words(text).map(fn(word String) String: word.to_lower()))
+
+/// Returns `text` in camel case: its first word in lower case, every further
+/// word capitalised, all joined without separators. "parse HTTP response"
+/// becomes "parseHttpResponse".
+fn to_camel_case(text String) String
+    var camel = ""
+    for word, index in words(text)
+        camel += word.to_lower() if index == 0 else capitalized(word)
+    camel
+
+/// Returns `text` in title case: every word capitalised, joined by single
+/// spaces. "parse_http_response" becomes "Parse Http Response".
+fn to_title_case(text String) String
+    " ".join(words(text).map(fn(word String) String: capitalized(word)))
+
+/// Returns the words of `text`, in order and as written. A text of separators
+/// only has none.
+fn words(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    var found = List<String>()
+    var word = ""
+    for character, index in characters
+        if is_separator(character)
+            if not word.is_empty(): found.push(word)
+            word = ""
+            continue
+        if is_upper(character) and not word.is_empty()
+            let previous = characters[index - 1]
+            let next_is_lower = index + 1 < characters.length() and is_lower(characters[index + 1])
+            if not is_upper(previous) or next_is_lower
+                found.push(word)
+                word = ""
+        word += character
+    if not word.is_empty(): found.push(word)
+    found
+
+/// Returns `word` with its first character in upper case and the rest in
+/// lower case.
+fn capitalized(word String) String
+    if word.is_empty(): return word
+    word.substring(0, 1).to_upper() + word.substring(1, word.length()).to_lower()
+
+/// Returns whether `character` separates words: whitespace, an underscore or
+/// a hyphen.
+fn is_separator(character String) bool
+    character == "_" or character == "-" or character.trim().is_empty()
+
+/// Returns whether `character` is an upper-case letter: it has a lower-case
+/// form, and no upper-case form other than itself.
+fn is_upper(character String) bool
+    character.to_lower() != character and character.to_upper() == character
+
+/// Returns whether `character` is a lower-case letter: it has an upper-case
+/// form, and no lower-case form other than itself.
+fn is_lower(character String) bool
+    character.to_upper() != character and character.to_lower() == character

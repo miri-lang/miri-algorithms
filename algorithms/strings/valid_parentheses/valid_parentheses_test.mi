@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use local.valid_parentheses
+
+/// Returns whether `text`, made of brackets only, is balanced, by deleting
+/// adjacent matching pairs until none is left: a different method from the
+/// stack, used as an oracle.
+fn balanced_by_deletion(text String) bool
+    var rest = text
+    var previous = ""
+    while rest != previous
+        previous = rest
+        rest = rest.replace("()", "").replace("[]", "").replace("{}", "")
+    rest.is_empty()
+
+/// Returns the bracket text whose characters are chosen by the digits of
+/// `seed` in base 6, `length` characters long.
+fn bracket_text(seed int, length int) String
+    let brackets = "()[]{}"
+    var text = ""
+    var digits = seed
+    for _ in 0..length
+        text += brackets.element_at(digits % 6)
+        digits /= 6
+    text
+
+@test
+fn an_empty_text_is_balanced()
+    assert(is_balanced(""))
+
+@test
+fn matching_pairs_of_each_kind_are_balanced()
+    assert(is_balanced("()"))
+    assert(is_balanced("[]"))
+    assert(is_balanced("{}"))
+    assert(is_balanced("()[]{}"))
+
+@test
+fn properly_nested_brackets_are_balanced()
+    assert(is_balanced("{[()()]}"))
+    assert(is_balanced("(([]){})"))
+
+@test
+fn crossed_brackets_are_not_balanced()
+    assert(not is_balanced("([)]"))
+    assert(not is_balanced("{(})"))
+
+@test
+fn a_closer_of_the_wrong_kind_is_not_balanced()
+    assert(not is_balanced("(]"))
+    assert(not is_balanced("{)"))
+
+@test
+fn an_unclosed_opener_is_not_balanced()
+    assert(not is_balanced("("))
+    assert(not is_balanced("[[]"))
+
+@test
+fn a_closer_with_nothing_open_is_not_balanced()
+    assert(not is_balanced(")"))
+    assert(not is_balanced("[]]"))
+    assert(not is_balanced("}{"))
+
+@test
+fn other_characters_are_ignored()
+    assert(is_balanced("fn f(a [int]) { a[0] }"))
+    assert(not is_balanced("print(x"))
+    assert(is_balanced("no brackets at all"))
+
+@test
+fn text_outside_ascii_is_read_by_character()
+    assert(is_balanced("Привет (мир) [日本語] {😀}"))
+    assert(not is_balanced("(Grüße]"))
+    assert(is_balanced("«quoted» （fullwidth） are not brackets"))
+    assert(not is_balanced("（(）"))
+
+@test
+fn deep_nesting_is_balanced()
+    let depth = 10000
+    assert(is_balanced("(".repeat(depth) + ")".repeat(depth)))
+    assert(not is_balanced("(".repeat(depth) + ")".repeat(depth - 1)))
+
+@test
+fn agrees_with_pair_deletion_on_every_short_bracket_text()
+    var balanced_count = 0
+    for length in 0..=6
+        var combinations = 1
+        for _ in 0..length
+            combinations *= 6
+        for seed in 0..combinations
+            let text = bracket_text(seed, length)
+            let expected = balanced_by_deletion(text)
+            assert_eq(is_balanced(text), expected)
+            if expected: balanced_count += 1
+    // 1 empty text, 3 of length 2, 18 of length 4 and 135 of length 6: the
+    // Catalan numbers 1, 1, 2, 5 times 3 to the number of pairs.
+    assert_eq(balanced_count, 1 + 3 + 18 + 135)
