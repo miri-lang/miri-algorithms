@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-118 algorithms: 105 ready, 13 waiting on a compiler fix.
+118 algorithms: 106 ready, 12 waiting on a compiler fix.
 
 ## Arrays
 
@@ -38,7 +38,7 @@ Every algorithm and data structure in this library, written in the
 | [Sliding window maximum](algorithms/arrays/sliding_window_maximum) | O(n): every index enters the deque once and leaves it at most once. | O(n) for the list of candidates, of which at most `width` are live. | 11 | ready |
 | [Stock span](algorithms/arrays/stock_span) | O(n): every day is pushed once and popped at most once. | O(n) for the stack and the spans. | 9 | ready |
 | [Subarray sum equals k](algorithms/arrays/subarray_sum_equals_k) | O(n) on average, for n map lookups and updates. | O(n) for the map of prefix sums. | 10 | ready |
-| [Three sum](algorithms/arrays/three_sum) | O(n^2), after an O(n log n) sort. | O(n) for the sorted copy, beyond the returned triples. | 10 | [blocked](algorithms/arrays/three_sum/BLOCKED.md) |
+| [Three sum](algorithms/arrays/three_sum) | O(n^2), after an O(n log n) sort. | O(n) for the sorted copy, beyond the returned triples. | 10 | ready |
 | [Trapping rain water](algorithms/arrays/trapping_rain_water) | O(n). | O(1). | 9 | ready |
 | [Two sum](algorithms/arrays/two_sum) | O(n) on average, one map lookup and one insertion per element. | O(n) for the map. | 10 | [blocked](algorithms/arrays/two_sum/BLOCKED.md) |
 
