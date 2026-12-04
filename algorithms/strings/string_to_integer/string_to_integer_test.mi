@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.string_to_integer
+
+@test
+fn reads_a_plain_number()
+    assert_eq(string_to_integer("4096"), Some(4096))
+
+@test
+fn reads_a_sign()
+    assert_eq(string_to_integer("-273"), Some(-273))
+    assert_eq(string_to_integer("+42"), Some(42))
+    assert_eq(string_to_integer("-0"), Some(0))
+
+@test
+fn leading_zeros_are_read_as_written()
+    assert_eq(string_to_integer("000123"), Some(123))
+    assert_eq(string_to_integer("-0000000000000000000000000009"), Some(-9))
+
+@test
+fn surrounding_ascii_whitespace_is_skipped()
+    assert_eq(string_to_integer("  17\t"), Some(17))
+    assert_eq(string_to_integer("\n\r -5 \n"), Some(-5))
+
+@test
+fn the_ends_of_the_int_range_are_read()
+    assert_eq(string_to_integer("9223372036854775807"), Some(9223372036854775807))
+    assert_eq(string_to_integer("-9223372036854775808"), Some(-9223372036854775807 - 1))
+
+@test
+fn one_past_either_end_is_none()
+    assert_eq(string_to_integer("9223372036854775808"), None)
+    assert_eq(string_to_integer("-9223372036854775809"), None)
+    assert_eq(string_to_integer("100000000000000000000"), None)
+
+@test
+fn text_without_digits_is_none()
+    assert_eq(string_to_integer(""), None)
+    assert_eq(string_to_integer("   "), None)
+    assert_eq(string_to_integer("+"), None)
+    assert_eq(string_to_integer("-"), None)
+
+@test
+fn misplaced_signs_and_spaces_are_none()
+    assert_eq(string_to_integer("+-1"), None)
+    assert_eq(string_to_integer("--1"), None)
+    assert_eq(string_to_integer("- 1"), None)
+    assert_eq(string_to_integer("1 2"), None)
+    assert_eq(string_to_integer("12-"), None)
+    assert_eq(string_to_integer("12a"), None)
+    assert_eq(string_to_integer("0x1F"), None)
+
+@test
+fn digits_from_other_scripts_are_not_digits()
+    // Arabic-Indic three, full-width one and two, Devanagari five.
+    assert_eq(string_to_integer("٣"), None)
+    assert_eq(string_to_integer("１２"), None)
+    assert_eq(string_to_integer("4५"), None)
+    assert_eq(string_to_integer("7é"), None)
+
+@test
+fn a_no_break_space_is_not_whitespace()
+    let no_break_space = String.from_code_point(160) ?? ""
+    assert_eq(string_to_integer(no_break_space + "8"), None)
+    assert_eq(string_to_integer("8" + no_break_space), None)
+
+@test
+fn agrees_with_formatting_on_many_numbers()
+    var value = 1
+    var sign = 1
+    for _ in 0..200
+        // Steps through every magnitude from one digit to nineteen.
+        let number = sign * value
+        assert_eq(string_to_integer(f"{number}"), Some(number))
+        assert_eq(string_to_integer(f"  {number}  "), Some(number))
+        sign = -sign
+        value = value * 7 + 3 if value < 1000000000000000000 else value / 1000 + 11

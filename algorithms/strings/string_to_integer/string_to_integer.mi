@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+
+// String to integer in Miri: reading a decimal number from text, one
+// character at a time. A walk over the characters keeps the value read so
+// far and multiplies it by ten before adding each new digit.
+//
+// The value is gathered as a negative number. The int range holds one more
+// negative number than positive ones, so the smallest int is read without a
+// special case, and a positive result is the negated total at the end. Before
+// each step the total is compared with the limit for the sign, divided by
+// ten, so it is refused as too large before it can overflow.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(1).
+
+const SMALLEST_INT = -9223372036854775808
+
+/// Returns the integer that `text` spells, or `None` when it spells none or
+/// one outside the int range. The accepted form is: any number of ASCII
+/// whitespace characters (space, tab, line feed, carriage return), an
+/// optional sign `+` or `-`, one or more ASCII digits `0` to `9`, and any
+/// number of ASCII whitespace characters again. Anything else, a digit from
+/// another script or a no-break space included, makes the text invalid.
+fn string_to_integer(text String) int?
+    var negative = false
+    var signed = false
+    var digits = 0
+    var trailing = false
+    var total = 0
+    for character in text
+        if is_ascii_whitespace(character)
+            // Whitespace may surround the number, never split it or follow a
+            // lone sign.
+            if signed and digits == 0: return None
+            if digits > 0: trailing = true
+            continue
+        if trailing: return None
+        if (character == "+" or character == "-") and not signed and digits == 0
+            signed = true
+            negative = character == "-"
+            continue
+        match digit_value(character)
+            None: return None
+            Some(digit)
+                // The most negative total the sign allows.
+                let limit = SMALLEST_INT if negative else SMALLEST_INT + 1
+                if total < (limit + digit) / 10: return None
+                total = total * 10 - digit
+                digits += 1
+    if digits == 0: return None
+    Some(total if negative else -total)
+
+/// Returns the value of an ASCII decimal digit, or `None` for any other
+/// character.
+fn digit_value(character String) int?
+    let code = character.code_at(0) ?? 0
+    // 48 is the code of `0`, 57 the code of `9`.
+    if code < 48 or code > 57: return None
+    Some(code - 48)
+
+/// Returns whether `character` is a space, a tab, a line feed or a carriage
+/// return.
+fn is_ascii_whitespace(character String) bool
+    character == " " or character == "\t" or character == "\n" or character == "\r"

@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert_eq}
+use local.roman_to_integer
+
+/// Spells one decimal digit from the letters for one, five and ten of its
+/// place.
+fn spelled_digit(digit int, one String, five String, ten String) String
+    if digit == 9: return one + ten
+    if digit >= 5: return five + one.repeat(digit - 5)
+    if digit == 4: return one + five
+    one.repeat(digit)
+
+/// Spells `number` in standard Roman numerals, place by place.
+fn spelled_by_place(number int) String
+    let thousands = "M".repeat(number / 1000)
+    let hundreds = spelled_digit(number / 100 % 10, "C", "D", "M")
+    let tens = spelled_digit(number / 10 % 10, "X", "L", "C")
+    thousands + hundreds + tens + spelled_digit(number % 10, "I", "V", "X")
+
+@test
+fn reads_single_symbols()
+    assert_eq(roman_to_integer("I"), Some(1))
+    assert_eq(roman_to_integer("V"), Some(5))
+    assert_eq(roman_to_integer("X"), Some(10))
+    assert_eq(roman_to_integer("L"), Some(50))
+    assert_eq(roman_to_integer("C"), Some(100))
+    assert_eq(roman_to_integer("D"), Some(500))
+    assert_eq(roman_to_integer("M"), Some(1000))
+
+@test
+fn reads_additive_and_subtractive_numerals()
+    assert_eq(roman_to_integer("III"), Some(3))
+    assert_eq(roman_to_integer("IV"), Some(4))
+    assert_eq(roman_to_integer("IX"), Some(9))
+    assert_eq(roman_to_integer("LVIII"), Some(58))
+    assert_eq(roman_to_integer("MCMXCIV"), Some(1994))
+    assert_eq(roman_to_integer("CDXLIV"), Some(444))
+
+@test
+fn reads_the_largest_numeral()
+    assert_eq(roman_to_integer("MMMCMXCIX"), Some(3999))
+    assert_eq(roman_to_integer("MMMDCCCLXXXVIII"), Some(3888))
+
+@test
+fn non_standard_spellings_are_none()
+    assert_eq(roman_to_integer("IIII"), None)
+    assert_eq(roman_to_integer("VV"), None)
+    assert_eq(roman_to_integer("IC"), None)
+    assert_eq(roman_to_integer("XM"), None)
+    assert_eq(roman_to_integer("IIV"), None)
+    assert_eq(roman_to_integer("VX"), None)
+    assert_eq(roman_to_integer("CMC"), None)
+    assert_eq(roman_to_integer("IXI"), None)
+
+@test
+fn numbers_beyond_3999_are_none()
+    assert_eq(roman_to_integer("MMMM"), None)
+    assert_eq(roman_to_integer("M".repeat(100000)), None)
+
+@test
+fn empty_text_is_none()
+    assert_eq(roman_to_integer(""), None)
+
+@test
+fn other_characters_are_none()
+    assert_eq(roman_to_integer("iv"), None)
+    assert_eq(roman_to_integer("XIV "), None)
+    assert_eq(roman_to_integer("X-V"), None)
+
+@test
+fn unicode_roman_numeral_characters_are_not_symbols()
+    // U+216B is a single character for twelve; U+2160 and U+2164 look like
+    // I and V.
+    assert_eq(roman_to_integer("Ⅻ"), None)
+    assert_eq(roman_to_integer("ⅠⅤ"), None)
+    assert_eq(roman_to_integer("MCMⅩ"), None)
+
+@test
+fn reads_every_number_spelled_place_by_place()
+    for number in 1..=3999
+        assert_eq(roman_to_integer(spelled_by_place(number)), Some(number))
+
+@test
+fn accepts_exactly_the_standard_spellings_among_short_strings()
+    var standard = Map<String, int>()
+    for number in 1..=3999
+        let spelled = spelled_by_place(number)
+        if spelled.length() <= 3: standard[spelled] = number
+    let symbols = List(["I", "V", "X", "L", "C", "D", "M"])
+    var candidates = List([""])
+    var tried = 0
+    for _ in 0..3
+        var longer = List<String>()
+        for prefix in candidates
+            for symbol in symbols
+                let candidate = prefix + symbol
+                longer.push(candidate)
+                assert_eq(roman_to_integer(candidate), standard.get(candidate))
+                tried += 1
+        candidates = longer
+    assert_eq(tried, 7 + 49 + 343)

@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+
+// Integer to Roman numerals in Miri. Roman numerals write a number as a sum
+// of symbols, largest first: M is 1000, D 500, C 100, L 50, X 10, V 5 and I
+// 1. Where four of a symbol would be needed, a smaller symbol written before
+// a larger one is subtracted from it instead: IV is 4, IX 9, XL 40, XC 90,
+// CD 400, CM 900. Treating those six pairs as symbols of their own makes the
+// conversion greedy: take the largest symbol that still fits, as often as it
+// fits, then move on to the next.
+//
+// Time: O(1): at most fifteen symbols are written, for 3888.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns `number` written in Roman numerals, in the standard form that
+/// uses the subtractive pairs: 1994 is MCMXCIV. Only 1 to 3999 can be
+/// written without a symbol for 5000.
+fn integer_to_roman(number int in 1..=3999) String
+    let numerals = List([(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")])
+    var written = ""
+    var remaining = number
+    for (value, symbol) in numerals
+        while remaining >= value
+            written += symbol
+            remaining -= value
+    written

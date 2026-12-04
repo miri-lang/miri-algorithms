@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+
+// Roman numerals to integer in Miri. A numeral is read left to right, adding
+// the value of each symbol. A symbol smaller than the one after it is meant
+// to be subtracted instead (the I in IV), and that only shows when the larger
+// symbol arrives, so at that point the smaller value, already added once, is
+// taken back twice.
+//
+// That rule reads any string of symbols, IIII and IC included, so the value
+// is accepted only when the numeral is the standard way to write it: the
+// value is written back in standard form and the two are compared. Every
+// symbol is worth at least twice the next smaller one, so the running total
+// never falls, and the walk stops as soon as it passes 3999, the largest
+// value with a numeral; a long text can not overflow it.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the number that the Roman numeral `numeral` stands for, or `None`
+/// when it is not a numeral in the standard form: symbols written largest
+/// first, none repeated four times, and only IV, IX, XL, XC, CD and CM
+/// written subtractively. Only the seven capital letters I, V, X, L, C, D and
+/// M are symbols; lower case, spaces and the Unicode characters for whole
+/// Roman numbers are not. The value lies between 1 and 3999.
+fn roman_to_integer(numeral String) int?
+    var total = 0
+    var previous = 0
+    for symbol in numeral
+        match symbol_value(symbol)
+            None: return None
+            Some(value)
+                total += value - 2 * previous if previous < value else value
+                if total > 3999: return None
+                previous = value
+    if total == 0 or standard_numeral(total) != numeral: return None
+    Some(total)
+
+/// Returns the value of one Roman symbol, or `None` for any other character.
+fn symbol_value(symbol String) int?
+    match symbol
+        "I": Some(1)
+        "V": Some(5)
+        "X": Some(10)
+        "L": Some(50)
+        "C": Some(100)
+        "D": Some(500)
+        "M": Some(1000)
+        _: None
+
+/// Returns `number`, from 1 to 3999, in standard Roman numerals: the largest
+/// symbol that still fits, as often as it fits, the six subtractive pairs
+/// counting as symbols of their own.
+fn standard_numeral(number int) String
+    let numerals = List([(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")])
+    var written = ""
+    var remaining = number
+    for (value, symbol) in numerals
+        while remaining >= value
+            written += symbol
+            remaining -= value
+    written

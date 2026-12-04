@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use local.integer_to_roman
+
+/// Spells one decimal digit from the letters for one, five and ten of its
+/// place, the way a reader learns them, independently of the greedy table.
+fn spelled_digit(digit int, one String, five String, ten String) String
+    if digit == 9: return one + ten
+    if digit >= 5: return five + one.repeat(digit - 5)
+    if digit == 4: return one + five
+    one.repeat(digit)
+
+/// Spells `number` place by place.
+fn spelled_by_place(number int) String
+    let thousands = "M".repeat(number / 1000)
+    let hundreds = spelled_digit(number / 100 % 10, "C", "D", "M")
+    let tens = spelled_digit(number / 10 % 10, "X", "L", "C")
+    thousands + hundreds + tens + spelled_digit(number % 10, "I", "V", "X")
+
+@test
+fn single_symbols_are_written_alone()
+    assert_eq(integer_to_roman(1), "I")
+    assert_eq(integer_to_roman(5), "V")
+    assert_eq(integer_to_roman(10), "X")
+    assert_eq(integer_to_roman(50), "L")
+    assert_eq(integer_to_roman(100), "C")
+    assert_eq(integer_to_roman(500), "D")
+    assert_eq(integer_to_roman(1000), "M")
+
+@test
+fn repeated_symbols_add_up()
+    assert_eq(integer_to_roman(3), "III")
+    assert_eq(integer_to_roman(8), "VIII")
+    assert_eq(integer_to_roman(30), "XXX")
+    assert_eq(integer_to_roman(2000), "MM")
+
+@test
+fn four_and_nine_of_every_place_subtract()
+    assert_eq(integer_to_roman(4), "IV")
+    assert_eq(integer_to_roman(9), "IX")
+    assert_eq(integer_to_roman(40), "XL")
+    assert_eq(integer_to_roman(90), "XC")
+    assert_eq(integer_to_roman(400), "CD")
+    assert_eq(integer_to_roman(900), "CM")
+
+@test
+fn mixed_numbers_follow_the_standard_form()
+    assert_eq(integer_to_roman(14), "XIV")
+    assert_eq(integer_to_roman(1994), "MCMXCIV")
+    assert_eq(integer_to_roman(2024), "MMXXIV")
+    assert_eq(integer_to_roman(444), "CDXLIV")
+
+@test
+fn the_largest_number_is_written()
+    assert_eq(integer_to_roman(3999), "MMMCMXCIX")
+
+@test
+fn the_longest_numeral_has_fifteen_symbols()
+    assert_eq(integer_to_roman(3888), "MMMDCCCLXXXVIII")
+    assert_eq(integer_to_roman(3888).length(), 15)
+
+@test
+fn only_the_seven_ascii_letters_are_used()
+    // The Unicode block of Roman numeral characters (such as U+2163, a
+    // single character for four) is never used: every character is one byte.
+    for number in 1..=3999
+        let written = integer_to_roman(number)
+        assert_eq(written.length(), written.size())
+        for character in written
+            assert("IVXLCDM".contains(character))
+
+@test
+fn agrees_with_spelling_each_place_on_every_number()
+    for number in 1..=3999
+        assert_eq(integer_to_roman(number), spelled_by_place(number))

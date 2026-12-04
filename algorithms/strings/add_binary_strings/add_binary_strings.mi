@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+// Adding binary strings in Miri: the sum of two numbers written in base 2,
+// of any length, done the way it is done on paper. The digits are added in
+// pairs from the right, each column's sum is 0, 1, 2 or 3 with the carry,
+// its last bit is written down and the rest carries to the next column. No
+// number is ever formed, so the operands may be far longer than an int.
+//
+// Time: O(m + n) for operands of m and n digits.
+// Space: O(m + n) for the digits and the sum.
+
+use system.collections.list
+use system.math.{max}
+
+/// Returns the sum of the binary numbers `first` and `second`, written in
+/// binary without leading zeros ("0" for zero), or `None` when either
+/// operand is empty or holds a character other than the ASCII digits `0` and
+/// `1`. Leading zeros in the operands are allowed.
+fn add_binary_strings(first String, second String) String?
+    if let Some(left) = binary_digits(first)
+        if let Some(right) = binary_digits(second)
+            return Some(binary_sum(left, right))
+    None
+
+/// Returns the sum of two lists of binary digits, most significant first,
+/// written as text.
+fn binary_sum(left [int], right [int]) String
+    // The sum's bits, least significant first.
+    var bits = List<int>()
+    var carry = 0
+    for column in 0..max(left.length(), right.length())
+        var column_sum = carry
+        if column < left.length(): column_sum += left[left.length() - 1 - column]
+        if column < right.length(): column_sum += right[right.length() - 1 - column]
+        bits.push(column_sum % 2)
+        carry = column_sum / 2
+    if carry > 0: bits.push(carry)
+    // Leading zeros of the operands leave zeros at the top; one stays for
+    // a sum of zero.
+    while bits.length() > 1 and bits[bits.length() - 1] == 0
+        bits.pop()
+    var characters = List<String>()
+    characters.reserve(bits.length())
+    var position = bits.length() - 1
+    while position >= 0
+        characters.push("1" if bits[position] == 1 else "0")
+        position -= 1
+    "".join(characters)
+
+/// Returns the digits of `text` as numbers, most significant first, or
+/// `None` when it is empty or holds a character that is not `0` or `1`.
+fn binary_digits(text String) [int]?
+    if text.is_empty(): return None
+    var digits = List<int>()
+    for character in text
+        if character == "0"
+            digits.push(0)
+        else if character == "1"
+            digits.push(1)
+        else
+            return None
+    Some(digits)

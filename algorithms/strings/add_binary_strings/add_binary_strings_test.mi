@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.add_binary_strings
+
+/// Writes a non-negative `number` in binary, by repeated halving.
+fn binary_of(number int) String
+    if number == 0: return "0"
+    var written = ""
+    var remaining = number
+    while remaining > 0
+        written = ("1" if remaining % 2 == 1 else "0") + written
+        remaining /= 2
+    written
+
+@test
+fn adds_small_numbers()
+    assert_eq(add_binary_strings("11", "1"), Some("100"))
+    assert_eq(add_binary_strings("1010", "1011"), Some("10101"))
+    assert_eq(add_binary_strings("1", "0"), Some("1"))
+
+@test
+fn zero_plus_zero_is_zero()
+    assert_eq(add_binary_strings("0", "0"), Some("0"))
+
+@test
+fn leading_zeros_are_dropped_from_the_sum()
+    assert_eq(add_binary_strings("0001", "0010"), Some("11"))
+    assert_eq(add_binary_strings("000", "00000"), Some("0"))
+
+@test
+fn operands_of_different_lengths_are_added()
+    assert_eq(add_binary_strings("1", "1111"), Some("10000"))
+    assert_eq(add_binary_strings("100000", "1"), Some("100001"))
+
+@test
+fn sums_longer_than_an_int_are_exact()
+    let ones = "1".repeat(200)
+    assert_eq(add_binary_strings(ones, "1"), Some("1" + "0".repeat(200)))
+    assert_eq(add_binary_strings(ones, ones), Some(ones + "0"))
+
+@test
+fn the_order_of_the_operands_does_not_matter()
+    assert_eq(add_binary_strings("1101", "111"), add_binary_strings("111", "1101"))
+
+@test
+fn empty_operands_are_none()
+    assert_eq(add_binary_strings("", "1"), None)
+    assert_eq(add_binary_strings("1", ""), None)
+
+@test
+fn other_ascii_characters_are_none()
+    assert_eq(add_binary_strings("2", "1"), None)
+    assert_eq(add_binary_strings("10a", "1"), None)
+    assert_eq(add_binary_strings(" 1", "1"), None)
+    assert_eq(add_binary_strings("-1", "1"), None)
+
+@test
+fn digits_from_other_scripts_are_none()
+    // Arabic-Indic one and zero, a full-width one.
+    assert_eq(add_binary_strings("١٠", "1"), None)
+    assert_eq(add_binary_strings("1", "１"), None)
+
+@test
+fn agrees_with_integer_addition()
+    var a = 0
+    var b = 1
+    for _ in 0..300
+        assert_eq(add_binary_strings(binary_of(a), binary_of(b)), Some(binary_of(a + b)))
+        // Walks both operands across every magnitude up to 2^62.
+        a = a * 3 + 1 if a < 1000000000000000000 else a / 4096
+        b = b * 5 + 2 if b < 1000000000000000000 else b / 8192
+    let largest = 9223372036854775807
+    assert_eq(add_binary_strings(binary_of(largest), "1"), Some("1" + "0".repeat(63)))

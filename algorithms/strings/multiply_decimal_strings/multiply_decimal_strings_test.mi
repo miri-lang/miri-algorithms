@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.multiply_decimal_strings
+
+@test
+fn multiplies_small_numbers()
+    assert_eq(multiply_decimal_strings("2", "3"), Some("6"))
+    assert_eq(multiply_decimal_strings("123", "456"), Some("56088"))
+    assert_eq(multiply_decimal_strings("99", "99"), Some("9801"))
+
+@test
+fn anything_times_zero_is_zero()
+    assert_eq(multiply_decimal_strings("0", "12345"), Some("0"))
+    assert_eq(multiply_decimal_strings("98765", "000"), Some("0"))
+
+@test
+fn one_is_the_identity()
+    assert_eq(multiply_decimal_strings("1", "4096"), Some("4096"))
+    assert_eq(multiply_decimal_strings("31415926535897932384626433832795", "1"), Some("31415926535897932384626433832795"))
+
+@test
+fn leading_zeros_are_dropped_from_the_product()
+    assert_eq(multiply_decimal_strings("0012", "003"), Some("36"))
+
+@test
+fn products_longer_than_an_int_are_exact()
+    // 2^64 squared is 2^128.
+    assert_eq(multiply_decimal_strings("18446744073709551616", "18446744073709551616"), Some("340282366920938463463374607431768211456"))
+
+@test
+fn a_run_of_nines_squared_follows_its_pattern()
+    for length in 1..=60
+        let nines = "9".repeat(length)
+        let expected = "9".repeat(length - 1) + "8" + "0".repeat(length - 1) + "1"
+        assert_eq(multiply_decimal_strings(nines, nines), Some(expected))
+
+@test
+fn builds_25_factorial_one_factor_at_a_time()
+    var factorial = "1"
+    for factor in 2..=25
+        factorial = multiply_decimal_strings(factorial, f"{factor}") ?? ""
+    assert_eq(factorial, "15511210043330985984000000")
+
+@test
+fn the_order_of_the_operands_does_not_matter()
+    assert_eq(multiply_decimal_strings("7301", "48"), multiply_decimal_strings("48", "7301"))
+
+@test
+fn invalid_operands_are_none()
+    assert_eq(multiply_decimal_strings("", "5"), None)
+    assert_eq(multiply_decimal_strings("12a", "5"), None)
+    assert_eq(multiply_decimal_strings("-3", "5"), None)
+    assert_eq(multiply_decimal_strings("5", " 4"), None)
+
+@test
+fn digits_from_other_scripts_are_none()
+    // Arabic-Indic three, full-width two, Devanagari seven.
+    assert_eq(multiply_decimal_strings("٣", "2"), None)
+    assert_eq(multiply_decimal_strings("2", "２"), None)
+    assert_eq(multiply_decimal_strings("1७", "2"), None)
+
+@test
+fn agrees_with_integer_multiplication()
+    var a = 0
+    var b = 1
+    for _ in 0..300
+        assert_eq(multiply_decimal_strings(f"{a}", f"{b}"), Some(f"{a * b}"))
+        // Walks both operands across every magnitude below 3 * 10^9, so the
+        // product fits in an int.
+        a = a * 3 + 1 if a < 1000000000 else a / 1000
+        b = b * 7 + 5 if b < 400000000 else b / 977

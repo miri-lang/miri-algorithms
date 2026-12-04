@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+
+// Multiplying decimal strings in Miri: the product of two numbers written in
+// base 10, of any length, by schoolbook long multiplication. Every digit of
+// one operand is multiplied by every digit of the other, and the product of
+// the digits at positions i and j from the right belongs in position i + j of
+// the result. Each one is added there at once, with the carry from the
+// position below, and the tens of that sum carry on upward, so every
+// position keeps a single digit and no sum exceeds 9 + 9 * 9 + 9. No number
+// is ever formed, so the operands may be far longer than an int.
+//
+// Time: O(m * n) for operands of m and n digits.
+// Space: O(m + n) for the digits and the product.
+
+use system.collections.list
+
+/// Returns the product of the decimal numbers `first` and `second`, written
+/// in decimal without leading zeros ("0" for zero), or `None` when either
+/// operand is empty or holds a character other than the ASCII digits `0` to
+/// `9`. Leading zeros in the operands are allowed.
+fn multiply_decimal_strings(first String, second String) String?
+    if let Some(left) = decimal_digits(first)
+        if let Some(right) = decimal_digits(second)
+            return Some(decimal_product(left, right))
+    None
+
+/// Returns the product of two lists of decimal digits, most significant
+/// first, written as text.
+fn decimal_product(left [int], right [int]) String
+    // The product's digits, least significant first; m + n of them always
+    // suffice.
+    var product = List<int>()
+    product.resize(left.length() + right.length(), 0)
+    for i in 0..left.length()
+        let left_digit = left[left.length() - 1 - i]
+        var carry = 0
+        for j in 0..right.length()
+            let place = product[i + j] + left_digit * right[right.length() - 1 - j] + carry
+            product[i + j] = place % 10
+            carry = place / 10
+        // Earlier rows reach no further than one position below this one,
+        // so it is still zero and the carry, below ten, is its digit.
+        product[i + right.length()] += carry
+    while product.length() > 1 and product[product.length() - 1] == 0
+        product.pop()
+    var characters = List<String>()
+    characters.reserve(product.length())
+    var position = product.length() - 1
+    while position >= 0
+        characters.push(f"{product[position]}")
+        position -= 1
+    "".join(characters)
+
+/// Returns the digits of `text` as numbers, most significant first, or
+/// `None` when it is empty or holds a character that is not an ASCII digit.
+fn decimal_digits(text String) [int]?
+    if text.is_empty(): return None
+    var digits = List<int>()
+    for character in text
+        let code = character.code_at(0) ?? 0
+        // 48 is the code of `0`, 57 the code of `9`.
+        if code < 48 or code > 57: return None
+        digits.push(code - 48)
+    Some(digits)
