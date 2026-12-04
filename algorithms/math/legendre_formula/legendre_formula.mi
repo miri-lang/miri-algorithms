@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+
+// Legendre's formula in Miri: the exponent of a prime p in n!, the number of
+// times p divides the product 1 * 2 * ... * n. Among the numbers 1 to n,
+// floor(n / p) are multiples of p, floor(n / p^2) of them contribute a second
+// factor p, floor(n / p^3) a third, and so on, so the exponent is the sum of
+// floor(n / p^k) over k = 1, 2, 3, ... until the term is zero.
+//
+// Each term is the previous one divided by p, so the powers p^k are never
+// formed and nothing can overflow: the formula is correct for every n up to
+// the largest int. The number of trailing zeros of n! in base 10 is the
+// exponent of 5, because each zero takes a factor 2 and a factor 5 and n!
+// holds more factors 2 than factors 5.
+//
+// Time: O(log n / log p) divisions.
+// Space: O(1).
+
+/// Returns the largest k such that `prime`^k divides `n`!. `prime` must be a
+/// prime number; 0! = 1, so the exponent for `n` = 0 is zero.
+fn prime_exponent_in_factorial(n int >= 0, prime int >= 2) int
+    var exponent = 0
+    var term = n
+    while term > 0
+        term /= prime
+        exponent += term
+    exponent
+
+/// Returns the number of zeros at the end of `n`! written in base 10.
+fn trailing_zeros_of_factorial(n int >= 0) int
+    prime_exponent_in_factorial(n, 5)

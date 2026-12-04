@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.divisors
+
+fn divisors_by_brute_force(n int) [int]
+    var found = List<int>()
+    for candidate in 1..=n
+        if n % candidate == 0: found.push(candidate)
+    found
+
+@test
+fn lists_the_divisors_of_twelve()
+    assert_eq(divisors(12), List([1, 2, 3, 4, 6, 12]))
+    assert_eq(divisor_count(12), 6)
+    assert_eq(divisor_sum(12), Some(28))
+
+@test
+fn one_has_one_divisor()
+    assert_eq(divisors(1), List([1]))
+    assert_eq(divisor_count(1), 1)
+    assert_eq(divisor_sum(1), Some(1))
+
+@test
+fn a_prime_has_two_divisors()
+    assert_eq(divisors(97), List([1, 97]))
+    assert_eq(divisor_count(97), 2)
+    assert_eq(divisor_sum(97), Some(98))
+
+@test
+fn a_square_counts_its_root_once()
+    assert_eq(divisors(36), List([1, 2, 3, 4, 6, 9, 12, 18, 36]))
+    assert_eq(divisor_count(36), 9)
+    assert_eq(divisor_sum(36), Some(91))
+
+@test
+fn a_prime_power_has_every_power_below_it()
+    assert_eq(divisors(81), List([1, 3, 9, 27, 81]))
+    assert_eq(divisor_count(1024), 11)
+    assert_eq(divisor_sum(1024), Some(2047))
+
+@test
+fn a_highly_composite_number()
+    assert_eq(divisor_count(720720), 240)
+    assert_eq(divisors(720720).length(), 240)
+
+@test
+fn a_large_prime_factor_is_kept()
+    assert_eq(divisors(2 * 2147483647), List([1, 2, 2147483647, 4294967294]))
+
+@test
+fn the_largest_power_of_two_has_a_sum_of_exactly_the_largest_int()
+    assert_eq(divisor_count(4611686018427387904), 63)
+    assert_eq(divisor_sum(4611686018427387904), Some(9223372036854775807))
+
+@test
+fn the_largest_int_is_listed_and_counted_but_its_sum_does_not_fit()
+    // 2^63 - 1 = 7^2 * 73 * 127 * 337 * 92737 * 649657.
+    let listed = divisors(9223372036854775807)
+    assert_eq(listed.length(), 96)
+    assert_eq(listed[1], 7)
+    assert_eq(listed[94], 1317624576693539401)
+    assert_eq(listed[95], 9223372036854775807)
+    assert_eq(divisor_count(9223372036854775807), 96)
+    assert_eq(divisor_sum(9223372036854775807), None)
+
+@test
+fn agrees_with_brute_force_up_to_five_hundred()
+    for n in 1..=500
+        let expected = divisors_by_brute_force(n)
+        assert_eq(divisors(n), expected)
+        assert_eq(divisor_count(n), expected.length())
+        assert_eq(divisor_sum(n), expected.sum())

@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+
+// Amicable numbers in Miri. Two different numbers are amicable when each is
+// the sum of the other's proper divisors, the divisors smaller than itself:
+// the proper divisors of 220 add up to 284, and those of 284 add up to 220.
+//
+// A sieve computes the proper-divisor sum of every number up to the limit:
+// each number up to half the limit adds itself to the sum of each of its
+// larger multiples. Then a pair is read off wherever the sum of a number is a
+// larger number, within the limit, whose own sum leads back. A number whose
+// sum is itself is perfect, not amicable, and is skipped by the comparison.
+//
+// No proper-divisor sum exceeds a few times its number, so the limit is
+// bounded only by the memory the table takes.
+//
+// Time: O(n log n) additions.
+// Space: O(n) for the table of sums.
+
+use system.collections.list
+
+/// Two amicable numbers, `smaller` below `larger`.
+struct AmicablePair
+    smaller int
+    larger int
+
+/// Returns every pair of amicable numbers whose larger member is not greater
+/// than `limit`, ordered by the smaller member. A limit below 284 gives an
+/// empty list.
+fn amicable_pairs_up_to(limit int) [AmicablePair]
+    var pairs = List<AmicablePair>()
+    if limit < 2: return pairs
+    // `proper_sums[k]` collects the divisors of k smaller than k.
+    var proper_sums = List<int>()
+    proper_sums.resize(limit + 1, 0)
+    for divisor in 1..=limit / 2
+        var multiple = 2 * divisor
+        while multiple <= limit
+            proper_sums[multiple] += divisor
+            multiple += divisor
+    for number in 2..=limit
+        let partner = proper_sums[number]
+        if partner > number and partner <= limit and proper_sums[partner] == number: pairs.push(AmicablePair(number, partner))
+    pairs

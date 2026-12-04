@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+
+// Euler's totient function in Miri: phi(n) counts the numbers from 1 to n
+// that share no factor with n. It follows from the prime factors of n alone:
+// phi(n) = n * (1 - 1/p) for every distinct prime p dividing n. Trial division
+// finds the primes in increasing order, and each one is divided out of what is
+// left of n as soon as it is found, so the search stops at the square root of
+// that remainder; whatever is left above 1 then is one last prime.
+//
+// Every intermediate value lies between 1 and n, and the trial divisor is
+// compared with the remainder by a division, never by squaring it, so the
+// function is correct for every n from 1 to the largest int.
+//
+// Time: O(sqrt(n)) divisions in the worst case, when n has a large prime
+// factor; far fewer when its factors are small.
+// Space: O(1).
+
+/// Returns the number of integers from 1 to `n` that are coprime to `n`.
+/// `phi(1)` is 1.
+fn euler_totient(n int > 0) int
+    var totient = n
+    var remaining = n
+    var divisor = 2
+    while divisor <= remaining / divisor
+        if remaining % divisor == 0
+            while remaining % divisor == 0
+                remaining /= divisor
+            // `totient` still holds every factor `divisor` of n, so the
+            // division is exact.
+            totient -= totient / divisor
+        divisor += 1
+    if remaining > 1: totient -= totient / remaining
+    totient

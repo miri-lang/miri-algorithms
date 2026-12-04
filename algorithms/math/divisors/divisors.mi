@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT
+
+// Divisors of a number in Miri: the list of them, how many there are, and
+// their sum. All three come from the prime factorisation n = p1^e1 * ... *
+// pk^ek. Every divisor picks an exponent from 0 to ei for each prime, so there
+// are (e1 + 1) * ... * (ek + 1) of them, and their sum is the product of the
+// geometric series 1 + p + ... + p^e over the primes. The list is built the
+// same way, one prime at a time.
+//
+// Trial division finds the primes, dividing each one out as it is found, so it
+// stops at the square root of what is left of n. Every divisor is at most n,
+// so the list and the count are correct for every n up to the largest int.
+// The sum can exceed the largest int (for 2^63 - 1 it does); it is computed in
+// 128 bits and reported as absent when it does not fit.
+//
+// Time: O(sqrt(n)) divisions in the worst case for the factorisation, plus
+// O(d log d) to order the d divisors in the list.
+// Space: O(d) for the list, O(log n) for the factorisation.
+
+use system.collections.list
+
+/// A prime and the number of times it divides a number.
+struct PrimePower
+    prime int
+    exponent int
+
+/// Returns every positive divisor of `n`, in ascending order, 1 and `n`
+/// included.
+fn divisors(n int > 0) [int]
+    var found = List([1])
+    for power in prime_powers(n)
+        var extended = List<int>()
+        extended.reserve(found.length() * (power.exponent + 1))
+        for divisor in found
+            var multiple = divisor
+            extended.push(multiple)
+            for _ in 0..power.exponent
+                multiple *= power.prime
+                extended.push(multiple)
+        found = extended
+    found.sort()
+    found
+
+/// Returns the number of positive divisors of `n`, 1 and `n` included.
+fn divisor_count(n int > 0) int
+    var count = 1
+    for power in prime_powers(n)
+        count *= power.exponent + 1
+    count
+
+/// Returns the sum of the positive divisors of `n`, 1 and `n` included, or
+/// `None` when the sum is larger than the largest int.
+fn divisor_sum(n int > 0) int?
+    var sum i128 = 1
+    for power in prime_powers(n)
+        var term i128 = 1
+        var series i128 = 1
+        for _ in 0..power.exponent
+            term *= power.prime as i128
+            series += term
+        sum *= series
+    if sum > 9223372036854775807 as i128: return None
+    Some(sum as int)
+
+/// Returns the prime factorisation of `n`, the primes in ascending order.
+fn prime_powers(n int) [PrimePower]
+    var powers = List<PrimePower>()
+    var remaining = n
+    var divisor = 2
+    // Comparing by division keeps `divisor * divisor` from overflowing.
+    while divisor <= remaining / divisor
+        var exponent = 0
+        while remaining % divisor == 0
+            remaining /= divisor
+            exponent += 1
+        if exponent > 0: powers.push(PrimePower(divisor, exponent))
+        divisor += 1
+    if remaining > 1: powers.push(PrimePower(remaining, 1))
+    powers

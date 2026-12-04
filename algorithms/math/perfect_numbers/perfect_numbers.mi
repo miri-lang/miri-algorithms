@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+// Perfect numbers in Miri. A number is perfect when it equals the sum of its
+// proper divisors, the divisors smaller than itself: 6 = 1 + 2 + 3. Put
+// another way, the sum of all its divisors, sigma(n), is exactly 2n.
+//
+// One number is tested through its prime factorisation, n = p1^e1 * ... *
+// pk^ek: sigma(n) is the product of the geometric series 1 + p + ... + p^e
+// over the primes. Trial division finds the primes and stops at the square
+// root of what is left of n; the sum is formed in 128 bits, where it cannot
+// overflow, so the test is correct for every int.
+//
+// All the perfect numbers up to a limit are found by a sieve instead: every
+// number up to half the limit adds itself to the proper-divisor sum of each of
+// its larger multiples, and the numbers whose sum equals themselves are kept.
+// No sum exceeds a few times the limit, so the limit is bounded only by the
+// memory the table takes.
+//
+// Time: O(sqrt(n)) divisions in the worst case for `is_perfect`; O(n log n)
+// additions for `perfect_numbers_up_to`.
+// Space: O(1) for `is_perfect`; O(n) for the sieve.
+
+use system.collections.list
+
+/// Returns whether `n` equals the sum of its divisors smaller than itself.
+/// No number below 6 is perfect, zero and the negative numbers included.
+fn is_perfect(n int) bool
+    if n < 2: return false
+    var sum i128 = 1
+    var remaining = n
+    var divisor = 2
+    // Comparing by division keeps `divisor * divisor` from overflowing.
+    while divisor <= remaining / divisor
+        var series i128 = 1
+        var term i128 = 1
+        while remaining % divisor == 0
+            remaining /= divisor
+            term *= divisor as i128
+            series += term
+        sum *= series
+        divisor += 1
+    if remaining > 1: sum *= 1 + remaining as i128
+    sum == 2 * n as i128
+
+/// Returns every perfect number not greater than `limit`, in ascending order.
+fn perfect_numbers_up_to(limit int) [int]
+    var perfect = List<int>()
+    if limit < 6: return perfect
+    // `proper_sums[k]` collects the divisors of k smaller than k.
+    var proper_sums = List<int>()
+    proper_sums.resize(limit + 1, 0)
+    for divisor in 1..=limit / 2
+        var multiple = 2 * divisor
+        while multiple <= limit
+            proper_sums[multiple] += divisor
+            multiple += divisor
+    for number in 2..=limit
+        if proper_sums[number] == number: perfect.push(number)
+    perfect

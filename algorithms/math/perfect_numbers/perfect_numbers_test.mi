@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.perfect_numbers
+
+fn proper_divisor_sum_by_brute_force(n int) int
+    var sum = 0
+    for candidate in 1..n
+        if n % candidate == 0: sum += candidate
+    sum
+
+@test
+fn the_first_perfect_numbers_are_perfect()
+    assert(is_perfect(6))
+    assert(is_perfect(28))
+    assert(is_perfect(496))
+    assert(is_perfect(8128))
+
+@test
+fn their_neighbours_are_not()
+    assert(not is_perfect(5))
+    assert(not is_perfect(7))
+    assert(not is_perfect(27))
+    assert(not is_perfect(29))
+    assert(not is_perfect(8127))
+    assert(not is_perfect(8129))
+
+@test
+fn one_zero_and_negative_numbers_are_not_perfect()
+    assert(not is_perfect(1))
+    assert(not is_perfect(0))
+    assert(not is_perfect(-6))
+    assert(not is_perfect(-28))
+
+@test
+fn primes_and_prime_powers_are_not_perfect()
+    assert(not is_perfect(2))
+    assert(not is_perfect(2147483647))
+    assert(not is_perfect(1024))
+
+@test
+fn abundant_numbers_are_not_perfect()
+    assert(not is_perfect(12))
+    assert(not is_perfect(720720))
+
+@test
+fn larger_perfect_numbers_are_recognised()
+    assert(is_perfect(33550336))
+    assert(is_perfect(8589869056))
+    assert(is_perfect(137438691328))
+
+@test
+fn the_largest_perfect_number_that_fits_is_recognised()
+    // 2^30 * (2^31 - 1), the eighth perfect number.
+    assert(is_perfect(2305843008139952128))
+    assert(not is_perfect(2305843008139952127))
+
+@test
+fn the_largest_int_is_tested_without_overflow()
+    assert(not is_perfect(9223372036854775807))
+    assert(not is_perfect(4611686018427387904))
+
+@test
+fn lists_the_perfect_numbers_up_to_ten_thousand()
+    assert_eq(perfect_numbers_up_to(10000), List([6, 28, 496, 8128]))
+
+@test
+fn a_limit_below_six_lists_nothing()
+    assert(perfect_numbers_up_to(5).is_empty())
+    assert(perfect_numbers_up_to(0).is_empty())
+    assert(perfect_numbers_up_to(-10).is_empty())
+
+@test
+fn a_perfect_limit_is_included()
+    assert_eq(perfect_numbers_up_to(28), List([6, 28]))
+
+@test
+fn the_largest_tested_limit_finds_four()
+    assert_eq(perfect_numbers_up_to(1000000), List([6, 28, 496, 8128]))
+
+@test
+fn both_agree_with_brute_force_up_to_two_thousand()
+    let listed = perfect_numbers_up_to(2000)
+    for n in 1..=2000
+        let perfect = proper_divisor_sum_by_brute_force(n) == n
+        assert_eq(is_perfect(n), perfect)
+        assert_eq(listed.contains(n), perfect)

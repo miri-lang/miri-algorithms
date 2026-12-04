@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.euler_totient
+
+fn coprime_count_by_brute_force(n int) int
+    var count = 0
+    for k in 1..=n
+        var a = k
+        var b = n
+        while b != 0
+            let remainder = a % b
+            a = b
+            b = remainder
+        if a == 1: count += 1
+    count
+
+@test
+fn one_is_coprime_to_itself()
+    assert_eq(euler_totient(1), 1)
+
+@test
+fn a_prime_is_coprime_to_every_smaller_number()
+    assert_eq(euler_totient(2), 1)
+    assert_eq(euler_totient(13), 12)
+    assert_eq(euler_totient(97), 96)
+
+@test
+fn a_prime_power_loses_its_multiples_of_the_prime()
+    assert_eq(euler_totient(8), 4)
+    assert_eq(euler_totient(81), 54)
+    assert_eq(euler_totient(1024), 512)
+
+@test
+fn a_product_of_distinct_primes_multiplies_their_totients()
+    assert_eq(euler_totient(6), 2)
+    assert_eq(euler_totient(30), 8)
+    assert_eq(euler_totient(210), 48)
+
+@test
+fn a_number_with_repeated_prime_factors()
+    assert_eq(euler_totient(36), 12)
+    assert_eq(euler_totient(100), 40)
+    assert_eq(euler_totient(1000000), 400000)
+
+@test
+fn a_large_prime_factor_is_found_after_the_search()
+    assert_eq(euler_totient(2 * 2147483647), 2147483646)
+
+@test
+fn the_largest_mersenne_prime_that_fits_is_handled()
+    assert_eq(euler_totient(2147483647), 2147483646)
+
+@test
+fn the_largest_power_of_two_that_fits()
+    assert_eq(euler_totient(4611686018427387904), 2305843009213693952)
+
+@test
+fn the_largest_int_does_not_overflow()
+    // 2^63 - 1 = 7^2 * 73 * 127 * 337 * 92737 * 649657.
+    assert_eq(euler_totient(9223372036854775807), 7713001620195508224)
+
+@test
+fn agrees_with_counting_coprime_numbers_up_to_three_hundred()
+    for n in 1..=300
+        assert_eq(euler_totient(n), coprime_count_by_brute_force(n))
+
+@test
+fn sums_to_the_published_value_up_to_ten_thousand()
+    var total = 0
+    for n in 1..=10000
+        total += euler_totient(n)
+    assert_eq(total, 30397486)

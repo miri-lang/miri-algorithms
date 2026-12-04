@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.totient_sieve
+
+fn totient_by_factorising(n int) int
+    var totient = n
+    var remaining = n
+    var divisor = 2
+    while divisor * divisor <= remaining
+        if remaining % divisor == 0
+            while remaining % divisor == 0
+                remaining /= divisor
+            totient = totient / divisor * (divisor - 1)
+        divisor += 1
+    if remaining > 1: totient = totient / remaining * (remaining - 1)
+    totient
+
+@test
+fn lists_the_totients_up_to_twelve()
+    assert_eq(totients_up_to(12), List([0, 1, 1, 2, 2, 4, 2, 6, 4, 6, 4, 10, 4]))
+
+@test
+fn a_limit_of_zero_holds_only_zero()
+    assert_eq(totients_up_to(0), List([0]))
+
+@test
+fn a_limit_of_one_holds_zero_and_one()
+    assert_eq(totients_up_to(1), List([0, 1]))
+
+@test
+fn a_negative_limit_gives_an_empty_list()
+    assert(totients_up_to(-1).is_empty())
+    assert(totients_up_to(-100).is_empty())
+
+@test
+fn the_list_has_one_entry_per_number_up_to_the_limit()
+    assert_eq(totients_up_to(57).length(), 58)
+
+@test
+fn a_prime_limit_is_included()
+    assert_eq(totients_up_to(97).last(), Some(96))
+
+@test
+fn prime_powers_lose_their_multiples_of_the_prime()
+    let totients = totients_up_to(1024)
+    assert_eq(totients[512], 256)
+    assert_eq(totients[729], 486)
+    assert_eq(totients[1024], 512)
+
+@test
+fn agrees_with_factorising_every_number_up_to_two_thousand()
+    let totients = totients_up_to(2000)
+    for n in 1..=2000
+        assert_eq(totients[n], totient_by_factorising(n))
+
+@test
+fn sums_to_the_published_value_up_to_one_hundred_thousand()
+    var total = 0
+    for totient in totients_up_to(100000)
+        total += totient
+    assert_eq(total, 3039650754)
+
+@test
+fn the_largest_tested_limit_ends_with_the_right_totient()
+    // 999983 is the largest prime below one million.
+    let totients = totients_up_to(1000000)
+    assert_eq(totients[999983], 999982)
+    assert_eq(totients[1000000], 400000)

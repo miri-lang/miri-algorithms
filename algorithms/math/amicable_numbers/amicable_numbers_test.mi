@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.amicable_numbers
+
+fn proper_divisor_sum_by_trial_division(n int) int
+    if n < 2: return 0
+    var sum = 1
+    var divisor = 2
+    while divisor * divisor <= n
+        if n % divisor == 0
+            sum += divisor
+            if divisor != n / divisor: sum += n / divisor
+        divisor += 1
+    sum
+
+@test
+fn the_smallest_pair_is_two_hundred_and_twenty_and_two_hundred_and_eighty_four()
+    assert_eq(amicable_pairs_up_to(300), List([AmicablePair(220, 284)]))
+
+@test
+fn lists_the_pairs_up_to_ten_thousand()
+    let expected = List([AmicablePair(220, 284), AmicablePair(1184, 1210), AmicablePair(2620, 2924), AmicablePair(5020, 5564), AmicablePair(6232, 6368)])
+    assert_eq(amicable_pairs_up_to(10000), expected)
+
+@test
+fn a_limit_below_the_larger_member_leaves_the_pair_out()
+    assert(amicable_pairs_up_to(283).is_empty())
+    assert_eq(amicable_pairs_up_to(284), List([AmicablePair(220, 284)]))
+
+@test
+fn a_limit_between_the_members_leaves_the_pair_out()
+    assert_eq(amicable_pairs_up_to(1200).length(), 1)
+    assert_eq(amicable_pairs_up_to(1210).length(), 2)
+
+@test
+fn small_zero_and_negative_limits_give_no_pairs()
+    assert(amicable_pairs_up_to(1).is_empty())
+    assert(amicable_pairs_up_to(0).is_empty())
+    assert(amicable_pairs_up_to(-284).is_empty())
+
+@test
+fn perfect_numbers_are_not_paired_with_themselves()
+    for pair in amicable_pairs_up_to(10000)
+        assert(pair.smaller != 6 and pair.smaller != 28 and pair.smaller != 496 and pair.smaller != 8128)
+
+@test
+fn each_member_is_the_proper_divisor_sum_of_the_other()
+    for pair in amicable_pairs_up_to(100000)
+        assert(pair.smaller < pair.larger)
+        assert_eq(proper_divisor_sum_by_trial_division(pair.smaller), pair.larger)
+        assert_eq(proper_divisor_sum_by_trial_division(pair.larger), pair.smaller)
+
+@test
+fn agrees_with_trial_division_up_to_twenty_thousand()
+    var expected = List<AmicablePair>()
+    for number in 2..=20000
+        let partner = proper_divisor_sum_by_trial_division(number)
+        if partner > number and partner <= 20000 and proper_divisor_sum_by_trial_division(partner) == number: expected.push(AmicablePair(number, partner))
+    assert_eq(amicable_pairs_up_to(20000), expected)
+
+@test
+fn the_largest_tested_limit_holds_the_thirteen_pairs_below_one_hundred_thousand()
+    let pairs = amicable_pairs_up_to(100000)
+    assert_eq(pairs.length(), 13)
+    assert_eq(pairs[12], AmicablePair(79750, 88730))
