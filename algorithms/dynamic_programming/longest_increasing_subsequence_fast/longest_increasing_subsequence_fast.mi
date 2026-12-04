@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+
+// Longest increasing subsequence in Miri, in O(n log n) time. For every
+// length k it keeps the index of the smallest element that can end an
+// increasing subsequence of length k + 1 among the elements read so far. Those
+// tail elements rise with k, so a binary search finds where each new element
+// belongs: it extends the longest subsequence whose tail is smaller than it,
+// and replaces the tail one step longer, which can only help later elements.
+// Each element also remembers the tail it extended, and following those links
+// back from the last tail recovers the subsequence itself.
+//
+// Time: O(n log n) comparisons.
+// Space: O(n) for the tails and the links.
+
+use system.collections.list
+
+/// Returns a longest strictly increasing subsequence of `items`: elements in
+/// their original order, each greater than the one before. When several are
+/// equally long, one of them is returned. An empty list gives an empty list.
+fn longest_increasing_subsequence<T>(items [T]) [T]
+    // tails[k] is the index of the smallest element ending an increasing
+    // subsequence of length k + 1; predecessors[i] is the index of the element
+    // before items[i] in the subsequence it ends.
+    var tails = List<int>()
+    var predecessors = List<int?>()
+    for item, i in items
+        // The first length whose tail is not smaller than the item.
+        var low = 0
+        var high = tails.length()
+        while low < high
+            let middle = low + (high - low) / 2
+            if items[tails[middle]] < item
+                low = middle + 1
+            else
+                high = middle
+        predecessors.push(Some(tails[low - 1]) if low > 0 else None)
+        if low == tails.length()
+            tails.push(i)
+        else
+            tails[low] = i
+    var subsequence = List<T>()
+    if tails.is_empty(): return subsequence
+    let last = tails[tails.length() - 1]
+    subsequence.resize(tails.length(), items[last])
+    var slot = subsequence.length() - 1
+    var at int? = Some(last)
+    while let Some(index) = at
+        subsequence[slot] = items[index]
+        slot -= 1
+        at = predecessors[index]
+    subsequence

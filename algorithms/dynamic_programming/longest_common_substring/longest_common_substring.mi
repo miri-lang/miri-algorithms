@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+// Longest common substring in Miri: the longest run of consecutive characters
+// that appears in both texts. For every pair of positions it finds the length
+// of the longest common run ending at both: one more than the run ending one
+// character earlier in both when the characters match, and zero otherwise.
+// The longest such run, and where it ends, is the answer.
+//
+// Each row of run lengths depends only on the row before it, so two rows are
+// kept instead of the whole table; the substring itself is cut out of the
+// first text from where the longest run ends and how long it is.
+//
+// Time: O(n * m) for texts of n and m characters.
+// Space: O(m) for the two rows.
+
+use system.collections.list
+
+/// A run of characters that both texts contain: `text`, which starts at
+/// character `first_start` of the first text and at `second_start` of the
+/// second.
+struct CommonSubstring
+    text String
+    first_start int
+    second_start int
+
+/// Returns a longest substring that `first` and `second` both contain, with
+/// where it starts in each, positions counted in characters from zero. Of
+/// several equally long, the one that ends first in `first` is returned, and
+/// of those, the one that ends first in `second`. When the texts have no
+/// character in common the substring is empty and both positions are zero.
+fn longest_common_substring(first String, second String) CommonSubstring
+    let left = characters_of(first)
+    let right = characters_of(second)
+    // previous[j] is the length of the longest common run ending just before
+    // the current character of `first` and at character j - 1 of `second`.
+    var previous = List<int>()
+    previous.resize(right.length() + 1, 0)
+    var best_length = 0
+    var best_end_first = 0
+    var best_end_second = 0
+    for i in 1..=left.length()
+        var current = List([0])
+        for j in 1..=right.length()
+            let run = previous[j - 1] + 1 if left[i - 1] == right[j - 1] else 0
+            current.push(run)
+            if run > best_length
+                best_length = run
+                best_end_first = i
+                best_end_second = j
+        previous = current
+    let first_start = best_end_first - best_length
+    CommonSubstring(text: first.substring(first_start, best_end_first), first_start: first_start, second_start: best_end_second - best_length)
+
+/// Returns the characters of `text`, in order.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

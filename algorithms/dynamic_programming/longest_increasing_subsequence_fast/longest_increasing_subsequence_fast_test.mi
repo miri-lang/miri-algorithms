@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.longest_increasing_subsequence_fast
+
+/// Returns whether `candidate` is strictly increasing and can be read out of
+/// `items` in order.
+fn is_increasing_subsequence(candidate [int], items [int]) bool
+    for i in 1..candidate.length()
+        if not (candidate[i - 1] < candidate[i]): return false
+    var matched = 0
+    for item in items
+        if matched < candidate.length() and candidate[matched] == item: matched += 1
+    matched == candidate.length()
+
+/// Returns the length of a longest strictly increasing subsequence of
+/// `items` by trying every subset of positions.
+fn brute_force_length(items [int]) int
+    var subsets = 1
+    for _ in 0..items.length()
+        subsets *= 2
+    var best = 0
+    for mask in 0..subsets
+        var remaining = mask
+        var length = 0
+        var previous int? = None
+        var increasing = true
+        for item in items
+            if remaining % 2 == 1
+                if let Some(last) = previous
+                    if not (last < item): increasing = false
+                previous = Some(item)
+                length += 1
+            remaining /= 2
+        if increasing and length > best: best = length
+    best
+
+@test
+fn finds_a_longest_run_of_the_classic_example()
+    assert_eq(longest_increasing_subsequence(List([10, 9, 2, 5, 3, 7, 101, 18])), List([2, 3, 7, 18]))
+
+@test
+fn an_empty_list_has_an_empty_subsequence()
+    assert(longest_increasing_subsequence(List<int>()).is_empty())
+
+@test
+fn a_single_element_is_its_own_subsequence()
+    assert_eq(longest_increasing_subsequence(List([42])), List([42]))
+
+@test
+fn an_ascending_list_is_its_own_subsequence()
+    assert_eq(longest_increasing_subsequence(List([1, 4, 6, 9, 12])), List([1, 4, 6, 9, 12]))
+
+@test
+fn a_descending_list_has_runs_of_one()
+    assert_eq(longest_increasing_subsequence(List([9, 7, 5, 3, 1])), List([1]))
+
+@test
+fn equal_elements_do_not_increase()
+    assert_eq(longest_increasing_subsequence(List([3, 3, 3])), List([3]))
+    assert_eq(longest_increasing_subsequence(List([1, 2, 2, 3])), List([1, 2, 3]))
+
+@test
+fn negative_numbers_and_zero_are_ordered()
+    assert_eq(longest_increasing_subsequence(List([0, -5, -3, 4, -1, 2])), List([-5, -3, -1, 2]))
+
+@test
+fn strings_are_ordered_alphabetically()
+    let words = List(["pear", "apple", "fig", "kiwi", "banana", "plum"])
+    assert_eq(longest_increasing_subsequence(words), List(["apple", "fig", "kiwi", "plum"]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([3, 1, 2])
+    let _subsequence = longest_increasing_subsequence(items)
+    assert_eq(items, List([3, 1, 2]))
+
+@test
+fn matches_a_search_over_every_subset()
+    for seed in 0..40
+        var items = List<int>()
+        for i in 0..seed % 12 + 1
+            items.push((i * 7 + seed * 13 + i * i * seed) % 10 - 4)
+        let subsequence = longest_increasing_subsequence(items)
+        assert(is_increasing_subsequence(subsequence, items))
+        assert_eq(subsequence.length(), brute_force_length(items))
+
+@test
+fn a_long_list_gives_a_valid_subsequence()
+    var items = List<int>()
+    for i in 0..3000
+        items.push(i * 37 % 1000)
+    let subsequence = longest_increasing_subsequence(items)
+    assert(is_increasing_subsequence(subsequence, items))
+    // The first 28 values, 0, 37, 74, ..., 999, already rise.
+    assert(subsequence.length() >= 28)

@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.longest_common_substring
+
+/// Returns every text over the characters `a` and `b` of exactly `length`
+/// characters.
+fn texts_over_ab(length int) [String]
+    var texts = List([""])
+    for _ in 0..length
+        var longer = List<String>()
+        for text in texts
+            longer.push(text + "a")
+            longer.push(text + "b")
+        texts = longer
+    texts
+
+/// Returns the length of a longest common substring by trying every
+/// substring of `first`.
+fn brute_force_length(first String, second String) int
+    var best = 0
+    for start in 0..first.length()
+        for end in start + 1..=first.length()
+            if end - start > best and second.contains(first.substring(start, end)): best = end - start
+    best
+
+@test
+fn finds_the_longest_shared_run()
+    assert_eq(longest_common_substring("ABABC", "BABCA"), CommonSubstring(text: "BABC", first_start: 1, second_start: 0))
+
+@test
+fn texts_with_no_character_in_common_share_the_empty_substring()
+    assert_eq(longest_common_substring("abc", "xyz"), CommonSubstring(text: "", first_start: 0, second_start: 0))
+
+@test
+fn an_empty_text_shares_the_empty_substring()
+    assert_eq(longest_common_substring("", "abc"), CommonSubstring(text: "", first_start: 0, second_start: 0))
+    assert_eq(longest_common_substring("abc", ""), CommonSubstring(text: "", first_start: 0, second_start: 0))
+
+@test
+fn equal_texts_share_everything()
+    assert_eq(longest_common_substring("miri", "miri"), CommonSubstring(text: "miri", first_start: 0, second_start: 0))
+
+@test
+fn of_equally_long_runs_the_one_ending_first_in_the_first_text_wins()
+    assert_eq(longest_common_substring("abXcd", "cdYab"), CommonSubstring(text: "ab", first_start: 0, second_start: 3))
+
+@test
+fn a_run_is_not_a_subsequence()
+    assert_eq(longest_common_substring("axbxc", "abc").text.length(), 1)
+
+@test
+fn positions_count_characters_in_cyrillic_text()
+    assert_eq(longest_common_substring("привет мир", "мир привет"), CommonSubstring(text: "привет", first_start: 0, second_start: 4))
+
+@test
+fn emoji_are_single_characters()
+    assert_eq(longest_common_substring("a🙂b🙂c", "🙂b🙂"), CommonSubstring(text: "🙂b🙂", first_start: 1, second_start: 0))
+
+@test
+fn matches_a_search_over_every_substring()
+    for first in texts_over_ab(6)
+        for second in List(["", "b", "ab", "bba", "abab", "babba", "aabbab"])
+            let common = longest_common_substring(first, second)
+            let length = common.text.length()
+            assert_eq(length, brute_force_length(first, second))
+            assert_eq(first.substring(common.first_start, common.first_start + length), common.text)
+            assert_eq(second.substring(common.second_start, common.second_start + length), common.text)

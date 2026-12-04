@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.longest_palindromic_subsequence
+
+/// Returns the characters of `text`, in order.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters
+
+/// Returns whether `text` reads the same in both directions.
+fn is_palindrome(text String) bool
+    let characters = characters_of(text)
+    for i in 0..characters.length() / 2
+        if characters[i] != characters[characters.length() - 1 - i]: return false
+    true
+
+/// Returns whether the characters of `candidate` appear in `text` in order.
+fn is_subsequence(candidate String, text String) bool
+    let wanted = characters_of(candidate)
+    var matched = 0
+    for character in text
+        if matched < wanted.length() and wanted[matched] == character: matched += 1
+    matched == wanted.length()
+
+/// Returns every text over the characters `a`, `b` and `c` of exactly
+/// `length` characters.
+fn texts_over_abc(length int) [String]
+    var texts = List([""])
+    for _ in 0..length
+        var longer = List<String>()
+        for text in texts
+            longer.push(text + "a")
+            longer.push(text + "b")
+            longer.push(text + "c")
+        texts = longer
+    texts
+
+/// Returns the length of a longest palindromic subsequence by trying every
+/// subsequence of `text`.
+fn brute_force_length(text String) int
+    let characters = characters_of(text)
+    var subsets = 1
+    for _ in 0..characters.length()
+        subsets *= 2
+    var best = 0
+    for mask in 0..subsets
+        var remaining = mask
+        var picked = ""
+        var length = 0
+        for character in characters
+            if remaining % 2 == 1
+                picked += character
+                length += 1
+            remaining /= 2
+        if length > best and is_palindrome(picked): best = length
+    best
+
+@test
+fn finds_the_palindrome_hidden_in_a_text()
+    assert_eq(longest_palindromic_subsequence("bbbab"), "bbbb")
+    assert_eq(longest_palindromic_subsequence("cbbd"), "bb")
+
+@test
+fn an_empty_text_gives_the_empty_text()
+    assert_eq(longest_palindromic_subsequence(""), "")
+
+@test
+fn a_single_character_is_a_palindrome()
+    assert_eq(longest_palindromic_subsequence("x"), "x")
+
+@test
+fn a_palindrome_is_its_own_answer()
+    assert_eq(longest_palindromic_subsequence("racecar"), "racecar")
+    assert_eq(longest_palindromic_subsequence("abba"), "abba")
+
+@test
+fn distinct_characters_give_a_single_character()
+    assert_eq(longest_palindromic_subsequence("abc"), "c")
+
+@test
+fn an_odd_palindrome_keeps_its_middle_character()
+    let palindrome = longest_palindromic_subsequence("character")
+    assert_eq(palindrome.length(), 5)
+    assert(is_palindrome(palindrome) and is_subsequence(palindrome, "character"))
+
+@test
+fn letters_outside_ascii_are_single_characters()
+    assert_eq(longest_palindromic_subsequence("шалаш"), "шалаш")
+    assert_eq(longest_palindromic_subsequence("été"), "été")
+    assert_eq(longest_palindromic_subsequence("x🙂y🙂z"), "🙂y🙂")
+
+@test
+fn case_matters()
+    assert_eq(longest_palindromic_subsequence("Aba").length(), 1)
+
+@test
+fn matches_a_search_over_every_subsequence()
+    for length in 0..=6
+        for text in texts_over_abc(length)
+            let palindrome = longest_palindromic_subsequence(text)
+            assert(is_palindrome(palindrome) and is_subsequence(palindrome, text))
+            assert_eq(palindrome.length(), brute_force_length(text))

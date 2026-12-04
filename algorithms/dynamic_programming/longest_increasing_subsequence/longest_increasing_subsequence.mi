@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+
+// Longest increasing subsequence in Miri, by the quadratic dynamic program.
+// For every position it finds the length of the longest strictly increasing
+// subsequence that ends there: one more than the best length ending at an
+// earlier, smaller element, or one on its own. It also remembers which earlier
+// element that best length came from, so the subsequence itself is read back
+// by following those links from the end of the longest one.
+//
+// The whole table is kept, one length and one link per element: the links are
+// what recovers the subsequence.
+//
+// Time: O(n^2) comparisons.
+// Space: O(n) for the lengths and the links.
+
+use system.collections.list
+
+/// Returns a longest strictly increasing subsequence of `items`: elements in
+/// their original order, each greater than the one before. When several are
+/// equally long, one of them is returned. An empty list gives an empty list.
+fn longest_increasing_subsequence<T>(items [T]) [T]
+    if items.is_empty(): return List<T>()
+    // lengths[i] is the length of the longest increasing subsequence ending at
+    // items[i]; predecessors[i] is the index of the element before it there.
+    var lengths = List<int>()
+    var predecessors = List<int?>()
+    var best_end = 0
+    for item, i in items
+        var length = 1
+        var predecessor int? = None
+        for j in 0..i
+            if items[j] < item and lengths[j] + 1 > length
+                length = lengths[j] + 1
+                predecessor = Some(j)
+        lengths.push(length)
+        predecessors.push(predecessor)
+        if length > lengths[best_end]: best_end = i
+    var subsequence = List<T>()
+    subsequence.resize(lengths[best_end], items[best_end])
+    var slot = subsequence.length() - 1
+    var at int? = Some(best_end)
+    while let Some(index) = at
+        subsequence[slot] = items[index]
+        slot -= 1
+        at = predecessors[index]
+    subsequence

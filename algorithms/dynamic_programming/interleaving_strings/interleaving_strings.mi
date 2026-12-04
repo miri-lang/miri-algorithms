@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+
+// Interleaving strings in Miri: whether a text can be made by merging two
+// others, keeping the order of the characters of each. Whether the first i
+// characters of one and the first j of the other can form the first i + j of
+// the merged text depends only on the two answers one character shorter: the
+// last character came either from the first text or from the second, and it
+// has to match.
+//
+// The answers for one value of i depend only on those for i - 1 and on the
+// one just computed for j - 1, so a single row is kept and overwritten in
+// place, left to right, one row per character of the first text.
+//
+// Time: O(n * m) for texts of n and m characters.
+// Space: O(m) for the row.
+
+use system.collections.list
+
+/// Returns whether `merged` can be formed by interleaving `first` and
+/// `second`: taking all their characters, each text's characters in their
+/// own order. Characters are compared exactly; lengths count characters.
+fn is_interleaving(first String, second String, merged String) bool
+    let left = characters_of(first)
+    let right = characters_of(second)
+    let whole = characters_of(merged)
+    if left.length() + right.length() != whole.length(): return false
+    // reachable[j] says whether the first i characters of `first` and the
+    // first j of `second` can form the first i + j characters of `merged`.
+    var reachable = List<bool>()
+    reachable.resize(right.length() + 1, false)
+    for i in 0..=left.length()
+        for j in 0..=right.length()
+            if i == 0 and j == 0
+                reachable[j] = true
+            else
+                let from_first = i > 0 and reachable[j] and left[i - 1] == whole[i + j - 1]
+                let from_second = j > 0 and reachable[j - 1] and right[j - 1] == whole[i + j - 1]
+                reachable[j] = from_first or from_second
+    reachable[right.length()]
+
+/// Returns the characters of `text`, in order.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

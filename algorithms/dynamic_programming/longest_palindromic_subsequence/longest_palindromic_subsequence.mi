@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+
+// Longest palindromic subsequence in Miri. A table holds, for every stretch
+// of the text from one position to another, the length of the longest
+// palindrome that can be read out of it, skipping characters. A stretch whose
+// two ends match has that pair around the best palindrome of what lies
+// between them; otherwise the better of dropping either end is kept. Stretches
+// are filled shortest first, so everything a stretch needs is ready. Walking
+// in from both ends of the whole text through the table then reads off one
+// longest palindrome: the matched pairs make its front half and, mirrored, its
+// back half, with at most one unpaired character in the middle.
+//
+// The whole table is kept: the walk needs every entry of it.
+//
+// Time: O(n^2) for a text of n characters.
+// Space: O(n^2) for the table.
+
+use system.collections.list
+use system.math.{max}
+
+/// Returns a longest palindrome, a text that reads the same in both
+/// directions, whose characters appear in `text` in order, not necessarily
+/// next to each other. When several are equally long, one of them is
+/// returned. Characters are compared exactly; an empty text gives the empty
+/// text.
+fn longest_palindromic_subsequence(text String) String
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    let n = characters.length()
+    if n == 0: return ""
+    // lengths[i][j] is the length of a longest palindromic subsequence of the
+    // characters from i to j, both included; an empty stretch, j < i, is zero.
+    var lengths = List<[int]>()
+    for _ in 0..n
+        var row = List<int>()
+        row.resize(n, 0)
+        lengths.push(row)
+    var i = n - 1
+    while i >= 0
+        lengths[i][i] = 1
+        for j in i + 1..n
+            if characters[i] == characters[j]
+                lengths[i][j] = lengths[i + 1][j - 1] + 2
+            else
+                lengths[i][j] = max(lengths[i + 1][j], lengths[i][j - 1])
+        i -= 1
+    var front = List<String>()
+    var middle = ""
+    var low = 0
+    var high = n - 1
+    while low <= high
+        if low == high
+            middle = characters[low]
+            break
+        if characters[low] == characters[high]
+            front.push(characters[low])
+            low += 1
+            high -= 1
+        else if lengths[low + 1][high] >= lengths[low][high - 1]
+            low += 1
+        else
+            high -= 1
+    var palindrome = "".join(front) + middle
+    var back = front.length() - 1
+    while back >= 0
+        palindrome += front[back]
+        back -= 1
+    palindrome

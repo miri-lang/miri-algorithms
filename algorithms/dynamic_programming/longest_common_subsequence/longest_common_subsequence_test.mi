@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.longest_common_subsequence
+
+/// Returns whether the characters of `candidate` appear in `text` in order.
+fn is_subsequence(candidate String, text String) bool
+    var wanted = List<String>()
+    for character in candidate
+        wanted.push(character)
+    var matched = 0
+    for character in text
+        if matched < wanted.length() and wanted[matched] == character: matched += 1
+    matched == wanted.length()
+
+/// Returns every text over the characters `a` and `b` of exactly `length`
+/// characters.
+fn texts_over_ab(length int) [String]
+    var texts = List([""])
+    for _ in 0..length
+        var longer = List<String>()
+        for text in texts
+            longer.push(text + "a")
+            longer.push(text + "b")
+        texts = longer
+    texts
+
+/// Returns the length of a longest common subsequence by trying every
+/// subsequence of `first`.
+fn brute_force_length(first String, second String) int
+    var characters = List<String>()
+    for character in first
+        characters.push(character)
+    var subsets = 1
+    for _ in 0..characters.length()
+        subsets *= 2
+    var best = 0
+    for mask in 0..subsets
+        var remaining = mask
+        var picked = ""
+        var length = 0
+        for character in characters
+            if remaining % 2 == 1
+                picked += character
+                length += 1
+            remaining /= 2
+        if length > best and is_subsequence(picked, second): best = length
+    best
+
+@test
+fn finds_the_common_subsequence_of_a_classic_pair()
+    assert_eq(longest_common_subsequence("AGGTAB", "GXTXAYB"), "GTAB")
+
+@test
+fn a_pair_with_several_answers_gives_one_of_the_longest()
+    let common = longest_common_subsequence("ABCBDAB", "BDCABA")
+    assert_eq(common.length(), 4)
+    assert(is_subsequence(common, "ABCBDAB") and is_subsequence(common, "BDCABA"))
+
+@test
+fn an_empty_text_shares_nothing()
+    assert_eq(longest_common_subsequence("", "abc"), "")
+    assert_eq(longest_common_subsequence("abc", ""), "")
+    assert_eq(longest_common_subsequence("", ""), "")
+
+@test
+fn equal_texts_share_everything()
+    assert_eq(longest_common_subsequence("dynamic", "dynamic"), "dynamic")
+
+@test
+fn texts_with_no_character_in_common_share_nothing()
+    assert_eq(longest_common_subsequence("abc", "xyz"), "")
+
+@test
+fn case_matters()
+    assert_eq(longest_common_subsequence("ABC", "abc"), "")
+
+@test
+fn a_subsequence_of_the_other_text_is_the_answer()
+    assert_eq(longest_common_subsequence("ace", "abcde"), "ace")
+
+@test
+fn accented_letters_are_single_characters()
+    assert_eq(longest_common_subsequence("naïve café", "naive cafe"), "nave caf")
+
+@test
+fn cyrillic_and_emoji_are_compared_by_character()
+    assert_eq(longest_common_subsequence("кошка", "окошко"), "кошк")
+    assert_eq(longest_common_subsequence("🍎🍌🍒", "🍌🍒🍎"), "🍌🍒")
+
+@test
+fn matches_a_search_over_every_subsequence()
+    for first in texts_over_ab(5)
+        for second in List(["", "b", "ab", "bba", "abab", "babba"])
+            let common = longest_common_subsequence(first, second)
+            assert(is_subsequence(common, first) and is_subsequence(common, second))
+            assert_eq(common.length(), brute_force_length(first, second))

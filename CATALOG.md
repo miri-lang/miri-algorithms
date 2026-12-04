@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-158 algorithms: 137 ready, 21 waiting on a compiler fix.
+164 algorithms: 143 ready, 21 waiting on a compiler fix.
 
 ## Arrays
 
@@ -59,8 +59,14 @@ Every algorithm and data structure in this library, written in the
 | [Edit distance](algorithms/dynamic_programming/edit_distance) | O(n * m) for strings of n and m characters. | O(m). | 13 | ready |
 | [Memoized Fibonacci](algorithms/dynamic_programming/fibonacci_memoized) | O(n) additions the first time, O(1) for a value already known. | O(n) for the memo and the recursion depth. | 10 | ready |
 | [House robber](algorithms/dynamic_programming/house_robber) | O(n). | O(1) for the total alone; O(n) for the decisions that name the houses. | 10 | [blocked](algorithms/dynamic_programming/house_robber/BLOCKED.md) |
+| [Interleaving strings](algorithms/dynamic_programming/interleaving_strings) | O(n * m) for texts of n and m characters. | O(m) for the row. | 8 | ready |
 | [0/1 knapsack](algorithms/dynamic_programming/knapsack_01) | O(n * capacity) for n items. | O(n * capacity) for the decisions, O(capacity) for the values. | 9 | [blocked](algorithms/dynamic_programming/knapsack_01/BLOCKED.md) |
 | [Unbounded knapsack](algorithms/dynamic_programming/knapsack_unbounded) | O(n * capacity) for n items. | O(capacity + n). | 10 | [blocked](algorithms/dynamic_programming/knapsack_unbounded/BLOCKED.md) |
+| [Longest common subsequence](algorithms/dynamic_programming/longest_common_subsequence) | O(n * m) for texts of n and m characters. | O(n * m) for the table. | 10 | ready |
+| [Longest common substring](algorithms/dynamic_programming/longest_common_substring) | O(n * m) for texts of n and m characters. | O(m) for the two rows. | 9 | ready |
+| [Longest increasing subsequence](algorithms/dynamic_programming/longest_increasing_subsequence) | O(n^2) comparisons. | O(n) for the lengths and the links. | 11 | ready |
+| [Longest increasing subsequence in O(n log n)](algorithms/dynamic_programming/longest_increasing_subsequence_fast) | O(n log n) comparisons. | O(n) for the tails and the links. | 11 | ready |
+| [Longest palindromic subsequence](algorithms/dynamic_programming/longest_palindromic_subsequence) | O(n^2) for a text of n characters. | O(n^2) for the table. | 9 | ready |
 | [Min cost climbing stairs](algorithms/dynamic_programming/min_cost_climbing_stairs) | O(n). | O(1) for the cost alone; O(n) for the strides that name the steps. | 9 | [blocked](algorithms/dynamic_programming/min_cost_climbing_stairs/BLOCKED.md) |
 | [Minimum jumps to reach the end](algorithms/dynamic_programming/minimum_jumps) | O(n). | O(n) for the position each jump left from. | 11 | [blocked](algorithms/dynamic_programming/minimum_jumps/BLOCKED.md) |
 | [Perfect squares](algorithms/dynamic_programming/perfect_squares) | O(n * sqrt(n)). | O(n) for the two rows. | 9 | ready |

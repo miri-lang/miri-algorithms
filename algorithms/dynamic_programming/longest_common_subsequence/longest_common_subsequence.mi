@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT
+
+// Longest common subsequence in Miri. A table holds, for every pair of
+// prefixes of the two texts, the length of their longest common subsequence.
+// When the prefixes end in the same character, that character extends the
+// answer for both prefixes one shorter; otherwise the answer is the better of
+// dropping the last character of one prefix or of the other. Walking back
+// from the full texts through the table then reads off one longest common
+// subsequence, last character first.
+//
+// The whole table is kept: the walk back needs every entry of it.
+//
+// Time: O(n * m) for texts of n and m characters.
+// Space: O(n * m) for the table.
+
+use system.collections.list
+use system.math.{max}
+
+/// Returns a longest text whose characters appear in both `first` and
+/// `second` in the same order, not necessarily next to each other. When
+/// several are equally long, one of them is returned. Characters are compared
+/// exactly; a text with no character in common gives the empty text.
+fn longest_common_subsequence(first String, second String) String
+    let left = characters_of(first)
+    let right = characters_of(second)
+    // lengths[i][j] is the length of a longest common subsequence of the first
+    // i characters of `first` and the first j characters of `second`.
+    var lengths = List<[int]>()
+    for _ in 0..=left.length()
+        var row = List<int>()
+        row.resize(right.length() + 1, 0)
+        lengths.push(row)
+    for i in 1..=left.length()
+        for j in 1..=right.length()
+            if left[i - 1] == right[j - 1]
+                lengths[i][j] = lengths[i - 1][j - 1] + 1
+            else
+                lengths[i][j] = max(lengths[i - 1][j], lengths[i][j - 1])
+    var common = List<String>()
+    common.resize(lengths[left.length()][right.length()], "")
+    var slot = common.length() - 1
+    var i = left.length()
+    var j = right.length()
+    while i > 0 and j > 0
+        if left[i - 1] == right[j - 1]
+            common[slot] = left[i - 1]
+            slot -= 1
+            i -= 1
+            j -= 1
+        else if lengths[i - 1][j] >= lengths[i][j - 1]
+            i -= 1
+        else
+            j -= 1
+    "".join(common)
+
+/// Returns the characters of `text`, in order.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

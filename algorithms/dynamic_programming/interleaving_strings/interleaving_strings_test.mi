@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq}
+use local.interleaving_strings
+
+/// Returns every text made by interleaving `first` and `second`, found by
+/// trying both choices for each next character.
+fn interleavings(first String, second String) {String}
+    var found = Set<String>()
+    if first.is_empty() or second.is_empty()
+        found.add(first + second)
+        return found
+    for rest in interleavings(first.substring(1, first.length()), second)
+        found.add(first.substring(0, 1) + rest)
+    for rest in interleavings(first, second.substring(1, second.length()))
+        found.add(second.substring(0, 1) + rest)
+    found
+
+/// Returns every text over the characters `a` and `b` of exactly `length`
+/// characters.
+fn texts_over_ab(length int) [String]
+    var texts = List([""])
+    for _ in 0..length
+        var longer = List<String>()
+        for text in texts
+            longer.push(text + "a")
+            longer.push(text + "b")
+        texts = longer
+    texts
+
+@test
+fn recognises_a_classic_interleaving()
+    assert(is_interleaving("aabcc", "dbbca", "aadbbcbcac"))
+
+@test
+fn refuses_a_classic_non_interleaving()
+    assert(not is_interleaving("aabcc", "dbbca", "aadbbbaccc"))
+
+@test
+fn empty_texts_interleave_to_the_empty_text()
+    assert(is_interleaving("", "", ""))
+    assert(is_interleaving("", "abc", "abc"))
+    assert(is_interleaving("abc", "", "abc"))
+
+@test
+fn the_lengths_must_add_up()
+    assert(not is_interleaving("a", "", ""))
+    assert(not is_interleaving("ab", "c", "abcc"))
+
+@test
+fn each_text_keeps_its_order()
+    assert(is_interleaving("ab", "cd", "acbd"))
+    assert(not is_interleaving("ab", "cd", "bacd"))
+
+@test
+fn shared_characters_may_come_from_either_text()
+    assert(is_interleaving("aa", "ab", "aaba"))
+    assert(not is_interleaving("aa", "ab", "baaa"))
+
+@test
+fn characters_outside_ascii_are_single_characters()
+    assert(is_interleaving("日本", "語", "日語本"))
+    assert(is_interleaving("🙂🙃", "x", "🙂x🙃"))
+    assert(is_interleaving("é", "e", "eé"))
+    assert(not is_interleaving("é", "e", "ee"))
+
+@test
+fn agrees_with_every_interleaving_listed()
+    for first in List(["", "a", "ab", "ba", "aab"])
+        for second in List(["", "b", "ab", "bb", "aba"])
+            let expected = interleavings(first, second)
+            for candidate in texts_over_ab(first.length() + second.length())
+                assert_eq(is_interleaving(first, second, candidate), expected.contains(candidate))
