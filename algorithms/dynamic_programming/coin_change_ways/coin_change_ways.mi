@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+
+// Coin change, counting the ways, in Miri: how many different collections of
+// coins add up to an amount, when every denomination may be used any number
+// of times and the order of the coins does not matter. The denominations are
+// taken one at a time; after a denomination has been taken in, the entry for
+// each amount counts the ways to make it from the denominations seen so far.
+// Taking in a denomination c adds, to every amount a from c upward, the ways
+// to make a - c, which already count the collections holding c. Walking the
+// amounts upward lets a coin be used again; walking the denominations in the
+// outer loop counts each collection once, whatever the order of its coins.
+//
+// Only one row of the table is kept, one entry per amount: the row for the
+// denominations seen so far overwrites the row before it in place.
+//
+// The counts grow very fast. They are added in 128 bits and held at one past
+// the largest int once they pass it, so a count that does not fit in an int
+// is reported as absent instead of stopping the program.
+//
+// Time: O(k * amount) for k denominations.
+// Space: O(amount) for the one row.
+
+use system.collections.list
+
+const BEYOND_INT i128 = 9223372036854775808
+
+/// Returns the number of different collections of coins from `coins`, each
+/// denomination used any number of times, whose values add up to `amount`,
+/// or `None` when that number does not fit in an int. Collections that hold
+/// the same coins in another order are the same collection. Every
+/// denomination must be positive; a denomination listed twice is counted
+/// once. There is exactly one way to make zero: no coins.
+fn coin_change_ways(coins [int], amount int >= 0) int?
+    var ways = List<i128>()
+    ways.resize(amount + 1, 0 as i128)
+    ways[0] = 1 as i128
+    var seen = List<int>()
+    for coin in coins
+        if seen.contains(coin): continue
+        seen.push(coin)
+        for total in coin..=amount
+            // Saturating at one past the largest int keeps every entry
+            // below 2^64, so the sum never leaves 128 bits.
+            let sum = ways[total] + ways[total - coin]
+            ways[total] = sum if sum < BEYOND_INT else BEYOND_INT
+    if ways[amount] == BEYOND_INT: return None
+    Some(ways[amount] as int)

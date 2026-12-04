@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+
+// Perfect squares in Miri: the fewest perfect squares that add up to a
+// number. The fewest for n is one more than the fewest for n - s, minimised
+// over every square s not greater than n, and the fewest for zero is none.
+// Working upward from zero, every entry the recurrence reads is already
+// known. Beside the count, each entry records the largest square that
+// starts a shortest sum, so the squares themselves are read back by stepping
+// from n down to zero, subtracting the recorded square each time. They come
+// out largest first: a larger square further on would have been a larger
+// first choice.
+//
+// Lagrange's four-square theorem says the count is never above four, so
+// the count alone needs no table; the dynamic programme finds the squares
+// as well.
+//
+// Two rows indexed by the number are kept, the counts and the chosen
+// squares; nothing else of the table is needed.
+//
+// Time: O(n * sqrt(n)).
+// Space: O(n) for the two rows.
+
+use system.collections.list
+
+/// Returns a shortest list of perfect squares, the largest first, that add
+/// up to `n`. Of several shortest lists, the one whose squares are largest
+/// earliest is returned: 50 is 49 + 1, not 25 + 25. Zero is the sum of no
+/// squares, so it gives an empty list.
+fn perfect_squares(n int >= 0) [int]
+    // fewest[k] is the fewest squares adding up to k, and chosen[k] the
+    // largest square that starts a shortest sum for k.
+    var fewest = List([0])
+    var chosen = List([0])
+    var top_root = 0
+    for total in 1..=n
+        // Dividing instead of squaring keeps the comparison from overflowing.
+        if top_root + 1 <= total / (top_root + 1): top_root += 1
+        var best = total + 1
+        var best_square = 0
+        var root = top_root
+        while root >= 1
+            let square = root * root
+            if fewest[total - square] + 1 < best
+                best = fewest[total - square] + 1
+                best_square = square
+            root -= 1
+        fewest.push(best)
+        chosen.push(best_square)
+    var squares = List<int>()
+    var remaining = n
+    while remaining > 0
+        squares.push(chosen[remaining])
+        remaining -= chosen[remaining]
+    squares

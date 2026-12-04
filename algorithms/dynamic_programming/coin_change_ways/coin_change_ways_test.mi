@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.coin_change_ways
+
+/// Counts the collections by brute force: the number of ways to make
+/// `amount` from the denominations at `start` and after.
+fn count_by_search(coins [int], start int, amount int) int
+    if amount == 0: return 1
+    if start == coins.length(): return 0
+    var count = 0
+    var used = 0
+    while used * coins[start] <= amount
+        count += count_by_search(coins, start + 1, amount - used * coins[start])
+        used += 1
+    count
+
+/// Returns the list 1, 2, ..., n.
+fn one_to(n int) [int]
+    var numbers = List<int>()
+    for number in 1..=n
+        numbers.push(number)
+    numbers
+
+@test
+fn five_from_one_two_and_five_has_four_ways()
+    // 5, 2+2+1, 2+1+1+1, 1+1+1+1+1
+    assert_eq(coin_change_ways(List([1, 2, 5]), 5), Some(4))
+
+@test
+fn zero_is_made_one_way_with_no_coins()
+    assert_eq(coin_change_ways(List([1, 2, 5]), 0), Some(1))
+    assert_eq(coin_change_ways(List<int>(), 0), Some(1))
+
+@test
+fn no_coins_make_no_positive_amount()
+    assert_eq(coin_change_ways(List<int>(), 7), Some(0))
+
+@test
+fn an_amount_out_of_reach_has_no_way()
+    assert_eq(coin_change_ways(List([2]), 3), Some(0))
+    assert_eq(coin_change_ways(List([4, 6]), 9), Some(0))
+
+@test
+fn the_order_of_the_denominations_does_not_matter()
+    assert_eq(coin_change_ways(List([5, 1, 2]), 11), coin_change_ways(List([1, 2, 5]), 11))
+
+@test
+fn a_denomination_listed_twice_counts_once()
+    assert_eq(coin_change_ways(List([1, 2, 2, 1]), 4), Some(3))
+
+@test
+fn two_pounds_in_british_coins_has_73682_ways()
+    let pence = List([1, 2, 5, 10, 20, 50, 100, 200])
+    assert_eq(coin_change_ways(pence, 200), Some(73682))
+
+@test
+fn agrees_with_a_search_over_every_collection()
+    let sets = List([List([1]), List([2, 3]), List([1, 5, 10]), List([3, 7, 11]), List([4, 6, 9, 2])])
+    for coins in sets
+        for amount in 0..40
+            assert_eq(coin_change_ways(coins, amount), Some(count_by_search(coins, 0, amount)))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let coins = List([5, 1, 2])
+    let _ways = coin_change_ways(coins, 11)
+    assert_eq(coins, List([5, 1, 2]))
+
+@test
+fn the_largest_count_that_fits_is_found()
+    // The partitions of 405: the largest partition number below 2^63.
+    assert_eq(coin_change_ways(one_to(405), 405), Some(9147679068859117602))
+
+@test
+fn a_count_beyond_the_largest_int_is_absent()
+    // The partitions of 406 number 9725512513742021729, above 2^63 - 1.
+    assert_eq(coin_change_ways(one_to(406), 406), None)
+    assert_eq(coin_change_ways(one_to(1000), 1000), None)

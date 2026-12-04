@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+
+// Unbounded knapsack in Miri. Each item has a weight and a value and may be
+// packed any number of times; the knapsack holds a limited weight. The best
+// value within capacity c is the better of two things: the best within
+// c - 1, leaving one unit unused, or, for some item that fits, its value
+// plus the best within the capacity its weight leaves. Working up from
+// capacity zero, every entry the recurrence reads is already known, and an
+// item may follow a copy of itself.
+//
+// Beside the value, each capacity records which item ends its best packing,
+// or none when the last unit is left unused, so the copies of each item are
+// read back by stepping down from the full capacity.
+//
+// Two rows indexed by capacity are kept, the values and the items that end
+// them, and one count per item for the answer; nothing else is needed.
+//
+// Time: O(n * capacity) for n items.
+// Space: O(capacity + n).
+
+use system.collections.list
+
+/// An item that can be packed: its `weight` and the `value` each copy adds.
+struct Item
+    weight int
+    value int
+
+/// The best value a knapsack holds, and how many `copies` of each item, by
+/// its position in the item list, are packed to reach it.
+struct Packing
+    value int
+    copies [int]
+
+/// Returns the most value that copies of the items in `items` add up to
+/// when their weights add up to at most `capacity`, each item packed any
+/// number of times, together with the number of copies of each item. Every
+/// weight must be positive. Of several best packings, the one found by
+/// preferring unused room, and then the item listed first, at each step back
+/// from the full capacity is returned. With no items, or no room, nothing is
+/// packed.
+fn knapsack_unbounded(items [Item], capacity int >= 0) Packing
+    // best[c] is the most value within capacity c, and last_item[c] the
+    // item that ends that packing, or None when its last unit is unused.
+    var best = List([0])
+    var last_item = List<int?>([None])
+    for room in 1..=capacity
+        var most = best[room - 1]
+        var ending int? = None
+        for item, position in items
+            if item.weight <= room and item.value + best[room - item.weight] > most
+                most = item.value + best[room - item.weight]
+                ending = Some(position)
+        best.push(most)
+        last_item.push(ending)
+    var copies = List<int>()
+    copies.resize(items.length(), 0)
+    var room = capacity
+    while room > 0
+        match last_item[room]
+            Some(position)
+                copies[position] += 1
+                room -= items[position].weight
+            None: room -= 1
+    Packing(value: best[capacity], copies: copies)

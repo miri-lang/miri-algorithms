@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+
+// 0/1 knapsack in Miri. Each item has a weight and a value and may be packed
+// at most once; the knapsack holds a limited weight. Taking the items one at
+// a time, the best value at each capacity is either the best without the new
+// item or the item's value plus the best for the capacity its weight leaves.
+//
+// The best values need only one row, indexed by capacity, overwritten for
+// each item from the largest capacity down, so that every entry read still
+// belongs to the items before. Reading back which items were packed needs
+// more: for every item and every capacity, whether the item was taken. That
+// table of decisions is kept whole, one boolean per item and capacity.
+//
+// Time: O(n * capacity) for n items.
+// Space: O(n * capacity) for the decisions, O(capacity) for the values.
+
+use system.collections.list
+
+/// An item that can be packed: its `weight` and the `value` it adds.
+struct Item
+    weight int
+    value int
+
+/// The best value a knapsack holds, and the positions in the item list of
+/// the items packed to reach it, in ascending order.
+struct Packing
+    value int
+    chosen [int]
+
+/// Returns the most value that items from `items` add up to when each is
+/// packed at most once and their weights add up to at most `capacity`,
+/// together with the positions of the items packed. Every weight must not
+/// be negative. When packing an item or leaving it out reaches the same
+/// value, it is left out. With no items, or no room, nothing is packed.
+fn knapsack_01(items [Item], capacity int >= 0) Packing
+    // best[c] is the most value the items taken in so far reach within
+    // capacity c.
+    var best = List<int>()
+    best.resize(capacity + 1, 0)
+    var taken = List<[bool]>()
+    for item in items
+        var decisions = List<bool>()
+        decisions.resize(capacity + 1, false)
+        var room = capacity
+        while room >= item.weight
+            let packed = item.value + best[room - item.weight]
+            if packed > best[room]
+                best[room] = packed
+                decisions[room] = true
+            room -= 1
+        taken.push(decisions)
+    // Walking back from the last item, a decision to take an item leaves the
+    // room the items before it had.
+    var picked = List<bool>()
+    picked.resize(items.length(), false)
+    var room = capacity
+    var index = items.length() - 1
+    while index >= 0
+        if taken[index][room]
+            picked[index] = true
+            room -= items[index].weight
+        index -= 1
+    var chosen = List<int>()
+    for was_picked, position in picked
+        if was_picked: chosen.push(position)
+    Packing(value: best[capacity], chosen: chosen)

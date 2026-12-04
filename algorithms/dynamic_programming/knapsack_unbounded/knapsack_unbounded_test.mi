@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.knapsack_unbounded
+
+/// Returns the best value by trying every number of copies of each item,
+/// from the item at `start` on, within `room`.
+fn best_by_search(items [Item], start int, room int) int
+    if start == items.length(): return 0
+    var best = 0
+    var copies = 0
+    while copies * items[start].weight <= room
+        let value = copies * items[start].value + best_by_search(items, start + 1, room - copies * items[start].weight)
+        if value > best: best = value
+        copies += 1
+    best
+
+/// Returns the best value from the whole table: one row per number of
+/// items taken in, each row computed from itself and the row before it.
+fn best_by_table(items [Item], capacity int) int
+    var previous = List<int>()
+    previous.resize(capacity + 1, 0)
+    for item in items
+        var row = List<int>()
+        for room in 0..=capacity
+            var best = previous[room]
+            if item.weight <= room and row[room - item.weight] + item.value > best: best = row[room - item.weight] + item.value
+            row.push(best)
+        previous = row
+    previous[capacity]
+
+/// Checks that `packing` is a valid answer: copies that fit and add up to
+/// the value, which is the best.
+fn assert_answers(packing Packing, items [Item], capacity int, best int)
+    assert_eq(packing.copies.length(), items.length())
+    var weight = 0
+    var value = 0
+    for count, position in packing.copies
+        assert(count >= 0)
+        weight += count * items[position].weight
+        value += count * items[position].value
+    assert(weight <= capacity, f"the packing weighs {weight}, over the capacity {capacity}")
+    assert_eq(value, packing.value)
+    assert_eq(packing.value, best)
+
+@test
+fn the_lighter_item_is_packed_again_and_again()
+    let items = List([Item(5, 10), Item(10, 30), Item(15, 20)])
+    assert_eq(knapsack_unbounded(items, 100), Packing(value: 300, copies: List([0, 10, 0])))
+
+@test
+fn copies_of_different_items_are_mixed()
+    let items = List([Item(1, 1), Item(3, 4), Item(4, 5), Item(5, 7)])
+    assert_eq(knapsack_unbounded(items, 8), Packing(value: 11, copies: List([0, 1, 0, 1])))
+
+@test
+fn room_too_small_for_any_item_packs_nothing()
+    let items = List([Item(4, 10), Item(6, 20)])
+    assert_eq(knapsack_unbounded(items, 3), Packing(value: 0, copies: List([0, 0])))
+
+@test
+fn no_items_pack_nothing()
+    assert_eq(knapsack_unbounded(List<Item>(), 10), Packing(value: 0, copies: List<int>()))
+
+@test
+fn no_room_packs_nothing()
+    assert_eq(knapsack_unbounded(List([Item(1, 5)]), 0), Packing(value: 0, copies: List([0])))
+
+@test
+fn room_left_over_stays_unused()
+    // Copies of weight 4 fill 8 of the 10 units; 2 units stay unused.
+    assert_eq(knapsack_unbounded(List([Item(4, 9)]), 10), Packing(value: 18, copies: List([2])))
+
+@test
+fn an_item_that_adds_nothing_is_left_out()
+    let items = List([Item(1, 0), Item(2, 3)])
+    assert_eq(knapsack_unbounded(items, 5), Packing(value: 6, copies: List([0, 2])))
+
+@test
+fn agrees_with_a_search_over_every_packing()
+    for seed in 1..=15
+        var items = List<Item>()
+        for i in 0..seed % 4 + 1
+            items.push(Item((i * 7 + seed * 3) % 9 + 1, (i * 13 + seed * 5) % 17 + 1))
+        for capacity in List([0, 1, 5, 12, 25])
+            assert_answers(knapsack_unbounded(items, capacity), items, capacity, best_by_search(items, 0, capacity))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([Item(5, 10), Item(10, 30)])
+    let _packing = knapsack_unbounded(items, 25)
+    assert_eq(items, List([Item(5, 10), Item(10, 30)]))
+
+@test
+fn a_large_knapsack_agrees_with_the_whole_table()
+    var items = List<Item>()
+    for i in 0..12
+        items.push(Item(i * 3 + 7, i * i + 5 * i + 11))
+    let capacity = 5000
+    assert_answers(knapsack_unbounded(items, capacity), items, capacity, best_by_table(items, capacity))

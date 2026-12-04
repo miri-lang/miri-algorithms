@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: MIT
+
+// Coin change with the fewest coins, in Miri: the smallest collection of
+// coins that adds up to an amount, when every denomination may be used any
+// number of times. The fewest coins for an amount a is one more than the
+// fewest for a - c, minimised over every denomination c not greater than a,
+// and zero takes no coins. Working up from zero, every entry the recurrence
+// reads is already known; an amount none of whose predecessors can be made
+// cannot be made either.
+//
+// Beside the count, each amount records the largest coin that starts a
+// smallest collection, so the coins themselves are read back by stepping
+// from the amount down to zero. They come out largest first: a larger coin
+// further on would have been a larger first choice.
+//
+// Two rows indexed by amount are kept, the counts and the chosen coins;
+// nothing else of the table is needed.
+//
+// Time: O(k * amount) for k denominations.
+// Space: O(amount) for the two rows.
+
+use system.collections.list
+
+/// Returns a smallest collection of coins from the denominations in `coins`,
+/// each used any number of times, whose values add up to `amount`, largest
+/// first, or `None` when no collection does. Every denomination must be
+/// positive. Of several smallest collections, the one whose coins are largest
+/// earliest is returned. Zero is made with no coins.
+fn fewest_coins(coins [int], amount int >= 0) [int]?
+    // fewest[a] is the fewest coins adding up to a, None when a cannot be
+    // made, and first_coin[a] the largest coin that starts such a sum.
+    var fewest = List<int?>([Some(0)])
+    var first_coin = List([0])
+    for total in 1..=amount
+        var best int? = None
+        var best_coin = 0
+        for coin in coins
+            if coin > total: continue
+            if let Some(rest) = fewest[total - coin]
+                let count = rest + 1
+                let better = match best
+                    None: true
+                    Some(current): count < current or count == current and coin > best_coin
+                if better
+                    best = Some(count)
+                    best_coin = coin
+        fewest.push(best)
+        first_coin.push(best_coin)
+    if fewest[amount] == None: return None
+    var collection = List<int>()
+    var remaining = amount
+    while remaining > 0
+        collection.push(first_coin[remaining])
+        remaining -= first_coin[remaining]
+    Some(collection)

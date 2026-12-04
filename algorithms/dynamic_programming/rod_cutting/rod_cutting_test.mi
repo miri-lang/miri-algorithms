@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.rod_cutting
+
+/// Returns the most a rod of length `remaining` earns from `prices`, trying
+/// every first piece no longer than `longest`: each cutting is tried once,
+/// its pieces in non-increasing order.
+fn best_by_search(prices [int], remaining int, longest int) int
+    if remaining == 0: return 0
+    var most = -9223372036854775807
+    var piece = 1
+    while piece <= longest and piece <= remaining
+        let earned = prices[piece - 1] + best_by_search(prices, remaining - piece, piece)
+        if earned > most: most = earned
+        piece += 1
+    most
+
+/// Checks that `cutting` is a valid answer for `prices`: pieces longest
+/// first that add up to the rod and earn the revenue, which is the best.
+fn assert_answers(cutting Cutting, prices [int])
+    var total_length = 0
+    var earned = 0
+    for piece, index in cutting.pieces
+        assert(piece >= 1 and piece <= prices.length(), f"piece {piece} is not a length that has a price")
+        if index > 0: assert(cutting.pieces[index - 1] >= piece, "the pieces are not longest first")
+        total_length += piece
+        earned += prices[piece - 1]
+    assert_eq(total_length, prices.length())
+    assert_eq(earned, cutting.revenue)
+    assert_eq(cutting.revenue, best_by_search(prices, prices.length(), prices.length()))
+
+@test
+fn the_textbook_rod_of_four_is_cut_in_two_halves()
+    // Lengths 1 to 4 sell for 1, 5, 8 and 9: two pieces of 2 earn 10.
+    assert_eq(rod_cutting(List([1, 5, 8, 9])), Cutting(revenue: 10, pieces: List([2, 2])))
+
+@test
+fn the_textbook_prices_for_every_length_up_to_ten()
+    let prices = List([1, 5, 8, 9, 10, 17, 17, 20, 24, 30])
+    let revenues = List([1, 5, 8, 10, 13, 17, 18, 22, 25, 30])
+    for length in 1..=10
+        assert_eq(rod_cutting(prices.take(length)).revenue, revenues[length - 1])
+
+@test
+fn a_rod_worth_most_whole_stays_uncut()
+    assert_eq(rod_cutting(List([1, 2, 10])), Cutting(revenue: 10, pieces: List([3])))
+
+@test
+fn an_empty_price_list_is_a_rod_of_length_zero()
+    assert_eq(rod_cutting(List<int>()), Cutting(revenue: 0, pieces: List<int>()))
+
+@test
+fn a_rod_of_length_one_is_one_piece()
+    assert_eq(rod_cutting(List([7])), Cutting(revenue: 7, pieces: List([1])))
+
+@test
+fn the_longest_pieces_come_first_among_equal_revenues()
+    // Prices proportional to length: every cutting earns 6, and the uncut
+    // rod is the one with the longest first piece.
+    assert_eq(rod_cutting(List([1, 2, 3, 4, 5, 6])), Cutting(revenue: 6, pieces: List([6])))
+
+@test
+fn a_cheap_long_piece_is_cut_into_short_ones()
+    assert_eq(rod_cutting(List([3, 1, 1, 1])), Cutting(revenue: 12, pieces: List([1, 1, 1, 1])))
+
+@test
+fn zero_and_negative_prices_are_avoided()
+    assert_eq(rod_cutting(List([2, -5, 0])), Cutting(revenue: 6, pieces: List([1, 1, 1])))
+
+@test
+fn agrees_with_a_search_over_every_cutting()
+    for seed in 1..=12
+        var prices = List<int>()
+        for length in 1..=seed
+            prices.push((length * 37 + seed * 11) % 23 + length)
+        assert_answers(rod_cutting(prices), prices)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let prices = List([1, 5, 8, 9])
+    let _cutting = rod_cutting(prices)
+    assert_eq(prices, List([1, 5, 8, 9]))
+
+@test
+fn a_long_rod_earns_its_largest_revenue()
+    // A rod of 1000 where every length sells for its length times a
+    // billion; every cutting earns 1000 billion, and the rod stays whole.
+    var prices = List<int>()
+    for length in 1..=1000
+        prices.push(length * 1000000000)
+    assert_eq(rod_cutting(prices), Cutting(revenue: 1000000000000, pieces: List([1000])))

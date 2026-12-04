@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-152 algorithms: 135 ready, 17 waiting on a compiler fix.
+158 algorithms: 137 ready, 21 waiting on a compiler fix.
 
 ## Arrays
 
@@ -53,12 +53,18 @@ Every algorithm and data structure in this library, written in the
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
 | [Climbing stairs](algorithms/dynamic_programming/climbing_stairs) | O(n). | O(1). | 8 | ready |
+| [Coin change (fewest coins)](algorithms/dynamic_programming/coin_change_fewest_coins) | O(k * amount) for k denominations. | O(amount) for the two rows. | 10 | [blocked](algorithms/dynamic_programming/coin_change_fewest_coins/BLOCKED.md) |
+| [Coin change (number of ways)](algorithms/dynamic_programming/coin_change_ways) | O(k * amount) for k denominations. | O(amount) for the one row. | 11 | ready |
 | [Decode ways](algorithms/dynamic_programming/decode_ways) | O(n) for a text of n characters. | O(1). | 11 | ready |
 | [Edit distance](algorithms/dynamic_programming/edit_distance) | O(n * m) for strings of n and m characters. | O(m). | 13 | ready |
 | [Memoized Fibonacci](algorithms/dynamic_programming/fibonacci_memoized) | O(n) additions the first time, O(1) for a value already known. | O(n) for the memo and the recursion depth. | 10 | ready |
 | [House robber](algorithms/dynamic_programming/house_robber) | O(n). | O(1) for the total alone; O(n) for the decisions that name the houses. | 10 | [blocked](algorithms/dynamic_programming/house_robber/BLOCKED.md) |
+| [0/1 knapsack](algorithms/dynamic_programming/knapsack_01) | O(n * capacity) for n items. | O(n * capacity) for the decisions, O(capacity) for the values. | 9 | [blocked](algorithms/dynamic_programming/knapsack_01/BLOCKED.md) |
+| [Unbounded knapsack](algorithms/dynamic_programming/knapsack_unbounded) | O(n * capacity) for n items. | O(capacity + n). | 10 | [blocked](algorithms/dynamic_programming/knapsack_unbounded/BLOCKED.md) |
 | [Min cost climbing stairs](algorithms/dynamic_programming/min_cost_climbing_stairs) | O(n). | O(1) for the cost alone; O(n) for the strides that name the steps. | 9 | [blocked](algorithms/dynamic_programming/min_cost_climbing_stairs/BLOCKED.md) |
 | [Minimum jumps to reach the end](algorithms/dynamic_programming/minimum_jumps) | O(n). | O(n) for the position each jump left from. | 11 | [blocked](algorithms/dynamic_programming/minimum_jumps/BLOCKED.md) |
+| [Perfect squares](algorithms/dynamic_programming/perfect_squares) | O(n * sqrt(n)). | O(n) for the two rows. | 9 | ready |
+| [Rod cutting](algorithms/dynamic_programming/rod_cutting) | O(n^2) for a rod of length n. | O(n) for the two rows. | 11 | [blocked](algorithms/dynamic_programming/rod_cutting/BLOCKED.md) |
 
 ## Graphs
 

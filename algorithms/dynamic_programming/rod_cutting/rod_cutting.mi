@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+
+// Rod cutting in Miri. A rod of length n is cut into pieces and every piece
+// is sold at the price for its length; the question is which cuts earn the
+// most. The best revenue for a rod of length k is the best, over every
+// length p for the first piece, of the price of p plus the best revenue for
+// the k - p that remains, and a rod of length zero earns nothing. Working up
+// from length zero, every entry the recurrence reads is already known.
+//
+// Beside the revenue, each length records the longest first piece that
+// earns it, so the pieces are read back by stepping from n down to zero.
+// They come out longest first: a longer piece further on would have been a
+// longer first choice.
+//
+// Two rows indexed by length are kept, the revenues and the chosen first
+// pieces; nothing else of the table is needed.
+//
+// Time: O(n^2) for a rod of length n.
+// Space: O(n) for the two rows.
+
+use system.collections.list
+
+/// The most a rod earns, and the lengths of the pieces it is cut into.
+struct Cutting
+    revenue int
+    pieces [int]
+
+/// Returns the most a rod of length `prices.length()` earns when it is cut
+/// into pieces sold at `prices`, where `prices[i]` is the price of a piece of
+/// length i + 1, together with the lengths of the pieces, longest first. An
+/// uncut rod is one piece. Of several cuttings that earn the most, the one
+/// whose pieces are longest earliest is returned. An empty price list is a
+/// rod of length zero: it earns nothing and has no pieces. The best revenue
+/// must fit in an int.
+fn rod_cutting(prices [int]) Cutting
+    let length = prices.length()
+    // best[k] is the most a rod of length k earns, and first_piece[k] the
+    // longest first piece that earns it.
+    var best = List([0])
+    var first_piece = List([0])
+    for rod in 1..=length
+        var most = prices[rod - 1]
+        var longest = rod
+        var piece = rod - 1
+        while piece >= 1
+            let earned = prices[piece - 1] + best[rod - piece]
+            if earned > most
+                most = earned
+                longest = piece
+            piece -= 1
+        best.push(most)
+        first_piece.push(longest)
+    var pieces = List<int>()
+    var remaining = length
+    while remaining > 0
+        pieces.push(first_piece[remaining])
+        remaining -= first_piece[remaining]
+    Cutting(revenue: best[length], pieces: pieces)

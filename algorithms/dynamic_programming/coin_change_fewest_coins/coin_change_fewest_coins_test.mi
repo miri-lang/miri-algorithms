@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.coin_change_fewest_coins
+
+/// Returns the fewest coins adding up to `amount` by trying every number of
+/// coins of each denomination from `start` on, or `None` when none does.
+fn fewest_by_search(coins [int], start int, amount int) int?
+    if amount == 0: return Some(0)
+    if start == coins.length(): return None
+    var best int? = None
+    var used = 0
+    while used * coins[start] <= amount
+        if let Some(rest) = fewest_by_search(coins, start + 1, amount - used * coins[start])
+            let count = rest + used
+            if best == None or count < (best ?? 0): best = Some(count)
+        used += 1
+    best
+
+/// Checks that `found` is a valid answer: coins from `coins`, largest first,
+/// adding up to `amount`, as few as the search finds; or absent exactly
+/// when the search finds nothing.
+fn assert_answers(found [int]?, coins [int], amount int)
+    match fewest_by_search(coins, 0, amount)
+        None: assert(found == None, f"{amount} cannot be made, but an answer was returned")
+        Some(count)
+            if let Some(collection) = found
+                var sum = 0
+                for coin, index in collection
+                    assert(coins.contains(coin), f"{coin} is not a denomination")
+                    if index > 0: assert(collection[index - 1] >= coin, "the coins are not largest first")
+                    sum += coin
+                assert_eq(sum, amount)
+                assert_eq(collection.length(), count)
+            else
+                assert(false, f"{amount} can be made, but no answer was returned")
+
+@test
+fn eleven_from_one_two_and_five_takes_three_coins()
+    assert_eq(fewest_coins(List([1, 2, 5]), 11), Some(List([5, 5, 1])))
+
+@test
+fn an_amount_out_of_reach_has_no_answer()
+    assert_eq(fewest_coins(List([2]), 3), None)
+    assert_eq(fewest_coins(List([4, 6]), 9), None)
+
+@test
+fn zero_takes_no_coins()
+    assert_eq(fewest_coins(List([1, 2, 5]), 0), Some(List<int>()))
+    assert_eq(fewest_coins(List<int>(), 0), Some(List<int>()))
+
+@test
+fn no_coins_make_no_positive_amount()
+    assert_eq(fewest_coins(List<int>(), 7), None)
+
+@test
+fn the_greedy_choice_is_not_always_the_fewest()
+    // Taking 4 first gives 4 + 1 + 1; two coins of 3 are fewer.
+    assert_eq(fewest_coins(List([1, 3, 4]), 6), Some(List([3, 3])))
+
+@test
+fn the_largest_coins_come_first_among_smallest_collections()
+    // 10 is 6 + 4 or 5 + 5; both take two coins.
+    assert_eq(fewest_coins(List([4, 5, 6]), 10), Some(List([6, 4])))
+
+@test
+fn a_denomination_listed_twice_changes_nothing()
+    assert_eq(fewest_coins(List([5, 1, 5, 2]), 12), Some(List([5, 5, 2])))
+
+@test
+fn agrees_with_a_search_over_every_collection()
+    let sets = List([List([1]), List([2, 3]), List([1, 5, 10, 25]), List([3, 7, 11]), List([4, 6, 9]), List([7, 2])])
+    for coins in sets
+        for amount in 0..45
+            assert_answers(fewest_coins(coins, amount), coins, amount)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let coins = List([5, 1, 2])
+    let _found = fewest_coins(coins, 11)
+    assert_eq(coins, List([5, 1, 2]))
+
+@test
+fn a_large_amount_is_made_with_the_fewest_coins()
+    // 99999 = 199 * 500 + 499 = 199 * 500 + 2 * 200 + 99, and 99 = 50 + 20 + 20 + 5 + 2 + 2.
+    let coins = List([1, 2, 5, 10, 20, 50, 100, 200, 500])
+    if let Some(collection) = fewest_coins(coins, 99999)
+        assert_eq(collection.length(), 199 + 2 + 6)
+        var sum = 0
+        for coin in collection
+            sum += coin
+        assert_eq(sum, 99999)
+    else
+        assert(false, "99999 can be made")
