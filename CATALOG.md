@@ -5,7 +5,18 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-56 algorithms: 52 ready, 4 waiting on a compiler fix.
+62 algorithms: 56 ready, 6 waiting on a compiler fix.
+
+## Arrays
+
+| Algorithm | Time | Space | Tests | Status |
+|---|---|---|---|---|
+| [Difference array](algorithms/arrays/difference_array) | O(1) for each range update, O(n) to read the values back. | O(n) for the differences. | 9 | [blocked](algorithms/arrays/difference_array/BLOCKED.md) |
+| [Equilibrium index](algorithms/arrays/equilibrium_index) | O(n). | O(1). | 9 | ready |
+| [Maximum product subarray](algorithms/arrays/maximum_product_subarray) | O(n). | O(1). | 10 | ready |
+| [Maximum subarray](algorithms/arrays/maximum_subarray) | O(n). | O(1). | 9 | [blocked](algorithms/arrays/maximum_subarray/BLOCKED.md) |
+| [Prefix sums](algorithms/arrays/prefix_sums) | O(n) to build the table, O(1) for each range sum. | O(n) for the table. | 9 | ready |
+| [Subarray sum equals k](algorithms/arrays/subarray_sum_equals_k) | O(n) on average, for n map lookups and updates. | O(n) for the map of prefix sums. | 10 | ready |
 
 ## Data structures
 

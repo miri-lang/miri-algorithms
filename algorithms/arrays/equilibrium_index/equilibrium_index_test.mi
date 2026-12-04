@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.equilibrium_index
+
+@test
+fn finds_the_index_that_balances_the_list()
+    assert_eq(equilibrium_index(List([-7, 1, 5, 2, -4, 3, 0])), Some(3))
+
+@test
+fn an_empty_list_has_no_equilibrium()
+    assert_eq(equilibrium_index(List<int>()), None)
+
+@test
+fn a_single_element_balances_two_empty_sides()
+    assert_eq(equilibrium_index(List([42])), Some(0))
+
+@test
+fn a_list_without_a_balance_point_is_none()
+    assert_eq(equilibrium_index(List([1, 2, 3])), None)
+    assert_eq(equilibrium_index(List([1, 1])), None)
+
+@test
+fn the_first_and_the_last_index_can_balance()
+    assert_eq(equilibrium_index(List([5, 2, -2])), Some(0))
+    assert_eq(equilibrium_index(List([2, -2, 5])), Some(2))
+
+@test
+fn of_several_balance_points_the_first_is_returned()
+    assert_eq(equilibrium_index(List([0, 0, 0])), Some(0))
+    assert_eq(equilibrium_index(List([1, 0, 0, 1])), Some(1))
+    assert_eq(equilibrium_index(List([3, 0, 0, 0, 3])), Some(1))
+
+@test
+fn negative_numbers_and_zero_are_summed()
+    assert_eq(equilibrium_index(List([-1, 3, -4, 5, 1, -6, 2, 1])), Some(1))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([1, 7, 3, 6, 5, 6])
+    assert_eq(equilibrium_index(items), Some(3))
+    assert_eq(items, List([1, 7, 3, 6, 5, 6]))
+
+@test
+fn agrees_with_summing_both_sides_of_every_index()
+    for seed in 0..60
+        var items = List<int>()
+        for i in 0..seed % 9
+            items.push((i * 3 + seed * 5) % 7 - 3)
+        var expected int? = None
+        for index in 0..items.length()
+            var before = 0
+            for i in 0..index
+                before += items[i]
+            var after = 0
+            for i in index + 1..items.length()
+                after += items[i]
+            if before == after
+                expected = Some(index)
+                break
+        assert_eq(equilibrium_index(items), expected)

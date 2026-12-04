@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: MIT
+
+// Prefix sums in Miri. One pass stores, for every position, the sum of all
+// the elements before it. The sum of any contiguous range is then the
+// difference of two stored sums: everything before its end, less everything
+// before its start. The table has one entry more than the list, so the empty
+// prefix needs no special case.
+//
+// Time: O(n) to build the table, O(1) for each range sum.
+// Space: O(n) for the table.
+
+use system.collections.list
+
+/// The running sums of a list of integers, answering range-sum queries.
+class PrefixSums
+    // `totals[i]` is the sum of the first i elements.
+    private var totals [int]
+
+    /// Builds the running sums of `items`.
+    fn init(items [int])
+        self.totals = List([0])
+        self.totals.reserve(items.length() + 1)
+        var running = 0
+        for item in items
+            running += item
+            self.totals.push(running)
+
+    /// Returns the sum of the elements from index `start` up to, not
+    /// including, index `end`, or `None` when the range does not lie within
+    /// the list: `start` must be at least zero, `end` at most the list's
+    /// length, and `start` no greater than `end`. An empty range sums to zero.
+    public fn range_sum(start int, end int) int?
+        if start < 0 or start > end or end >= self.totals.length(): return None
+        Some(self.totals[end] - self.totals[start])

@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+
+// Equilibrium index in Miri. An index is an equilibrium, or balance point,
+// when the elements before it add up to the same as the elements after it.
+// One pass finds the total; a second walks the list keeping the sum of the
+// elements already passed, so the sum after any index is the total less that
+// sum and the element itself.
+//
+// Time: O(n).
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the first index of `items` at which the elements before it and
+/// the elements after it have the same sum, or `None` when there is no such
+/// index. The element at the index itself is in neither sum; an empty side
+/// sums to zero.
+fn equilibrium_index(items [int]) int?
+    var total = 0
+    for item in items
+        total += item
+    var before = 0
+    for item, index in items
+        if before == total - before - item: return Some(index)
+        before += item
+    None

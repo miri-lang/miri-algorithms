@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.subarray_sum_equals_k
+
+@test
+fn counts_the_runs_that_add_up_to_the_target()
+    assert_eq(count_subarrays_with_sum(List([1, 2, 3]), 3), 2)
+
+@test
+fn overlapping_runs_are_counted_separately()
+    assert_eq(count_subarrays_with_sum(List([1, 1, 1]), 2), 2)
+
+@test
+fn an_empty_list_has_no_runs()
+    assert_eq(count_subarrays_with_sum(List<int>(), 0), 0)
+    assert_eq(count_subarrays_with_sum(List<int>(), 5), 0)
+
+@test
+fn a_single_element_is_a_run_of_its_own()
+    assert_eq(count_subarrays_with_sum(List([4]), 4), 1)
+    assert_eq(count_subarrays_with_sum(List([4]), 3), 0)
+
+@test
+fn no_run_adds_up_to_the_target()
+    assert_eq(count_subarrays_with_sum(List([1, 2, 3]), 7), 0)
+
+@test
+fn negative_numbers_let_a_run_return_to_the_target()
+    assert_eq(count_subarrays_with_sum(List([3, 4, -7, 3, 1, 3, 1, -4, -2, -2]), 7), 3)
+
+@test
+fn a_target_of_zero_counts_runs_that_cancel_out()
+    assert_eq(count_subarrays_with_sum(List([0, 0, 0]), 0), 6)
+    assert_eq(count_subarrays_with_sum(List([1, -1, 1, -1]), 0), 4)
+
+@test
+fn a_negative_target_is_counted()
+    assert_eq(count_subarrays_with_sum(List([-1, -1, 1, -2]), -2), 3)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([1, 2, 3])
+    let _count = count_subarrays_with_sum(items, 3)
+    assert_eq(items, List([1, 2, 3]))
+
+@test
+fn agrees_with_trying_every_run_on_a_longer_list()
+    var items = List<int>()
+    for i in 0..120
+        items.push((i * 31 + 7) % 11 - 5)
+    for target in -8..=8
+        var expected = 0
+        for start in 0..items.length()
+            var sum = 0
+            for end in start..items.length()
+                sum += items[end]
+                if sum == target: expected += 1
+        assert_eq(count_subarrays_with_sum(items, target), expected)

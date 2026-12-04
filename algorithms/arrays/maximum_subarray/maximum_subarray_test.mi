@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.maximum_subarray
+
+@test
+fn finds_the_run_with_the_largest_sum()
+    let items = List([-2, 1, -3, 4, -1, 2, 1, -5, 4])
+    assert_eq(maximum_subarray(items), Some(Subarray(sum: 6, start: 3, end: 7)))
+
+@test
+fn an_empty_list_has_no_subarray()
+    assert_eq(maximum_subarray(List<int>()), None)
+
+@test
+fn a_single_element_is_its_own_maximum()
+    assert_eq(maximum_subarray(List([-7])), Some(Subarray(sum: -7, start: 0, end: 1)))
+    assert_eq(maximum_subarray(List([7])), Some(Subarray(sum: 7, start: 0, end: 1)))
+
+@test
+fn all_negative_numbers_give_the_largest_element()
+    let items = List([-8, -3, -6, -2, -5, -4])
+    assert_eq(maximum_subarray(items), Some(Subarray(sum: -2, start: 3, end: 4)))
+
+@test
+fn all_positive_numbers_give_the_whole_list()
+    let items = List([2, 3, 1, 4])
+    assert_eq(maximum_subarray(items), Some(Subarray(sum: 10, start: 0, end: 4)))
+
+@test
+fn a_tie_resolves_to_the_run_that_ends_first()
+    let items = List([5, -5, 5])
+    assert_eq(maximum_subarray(items), Some(Subarray(sum: 5, start: 0, end: 1)))
+
+@test
+fn a_tie_at_one_end_resolves_to_the_shortest_run()
+    let items = List([0, 0, 3, -1])
+    assert_eq(maximum_subarray(items), Some(Subarray(sum: 3, start: 2, end: 3)))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([3, -1, 2])
+    let _best = maximum_subarray(items)
+    assert_eq(items, List([3, -1, 2]))
+
+@test
+fn agrees_with_trying_every_run_on_longer_lists()
+    for seed in 1..30
+        var items = List<int>()
+        for i in 0..seed % 13 + 1
+            items.push((i * 7 + seed * 11) % 19 - 9)
+        // Every run, in order of its end, then of its start from the latest:
+        // the first one found with the largest sum is the one promised.
+        var expected = Subarray(sum: items[0], start: 0, end: 1)
+        for end in 1..=items.length()
+            var sum = 0
+            var start = end - 1
+            while start >= 0
+                sum += items[start]
+                if sum > expected.sum: expected = Subarray(sum: sum, start: start, end: end)
+                start -= 1
+        assert_eq(maximum_subarray(items), Some(expected))

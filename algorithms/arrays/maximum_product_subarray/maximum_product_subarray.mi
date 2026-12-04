@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+
+// Maximum product subarray in Miri. Walks the list once, keeping both the
+// largest and the smallest product of a run that ends at the current element.
+// The smallest matters because a negative element turns the most negative
+// product into the most positive one. Each step extends the two runs ending
+// one step earlier, or starts afresh at the current element, whichever gives
+// the extreme; a zero resets both to zero.
+//
+// Time: O(n).
+// Space: O(1).
+
+use system.collections.list
+use system.math.{max, min}
+
+/// Returns the largest product of a non-empty contiguous run of `items`, or
+/// `None` when the list is empty. Every product of a run must fit in an
+/// `int`.
+fn maximum_product_subarray(items [int]) int?
+    if items.is_empty(): return None
+    var largest = items[0]
+    var smallest = items[0]
+    var best = items[0]
+    for item in items.skip(1)
+        let extended_largest = largest * item
+        let extended_smallest = smallest * item
+        largest = max(item, max(extended_largest, extended_smallest))
+        smallest = min(item, min(extended_largest, extended_smallest))
+        best = max(best, largest)
+    Some(best)

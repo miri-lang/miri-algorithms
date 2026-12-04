@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+
+// Difference array in Miri. Instead of the values themselves it keeps how
+// much each value differs from the one before it. Adding an amount to a whole
+// range then touches only two entries: the difference at the range's start
+// rises by the amount, and the difference just past its end falls by it.
+// Adding the differences up from the front recovers every value, with every
+// range update applied.
+//
+// Time: O(1) for each range update, O(n) to read the values back.
+// Space: O(n) for the differences.
+
+use system.collections.list
+
+/// A list of integers that takes amounts added to whole ranges of it.
+class DifferenceArray
+    // `differences[i]` is the value at i less the value at i - 1, the value
+    // before the first counting as zero; the extra last entry takes the fall
+    // at the end of a range that reaches the end of the list.
+    private var differences [int]
+
+    /// Starts from the values in `items`.
+    fn init(items [int])
+        self.differences = List<int>()
+        self.differences.reserve(items.length() + 1)
+        var previous = 0
+        for item in items
+            self.differences.push(item - previous)
+            previous = item
+        self.differences.push(0)
+
+    /// Returns the number of values held.
+    public fn length() int
+        self.differences.length() - 1
+
+    /// Adds `amount` to every value from index `start` up to, not including,
+    /// index `end`. The range must lie within the list: `start` at least
+    /// zero, `end` at most the length, and `start` no greater than `end`;
+    /// any other range stops the program. An empty range changes nothing.
+    public fn add(start int, end int, amount int)
+        if start < 0 or start > end or end > self.length(): panic(f"range {start}..{end} is not within a list of {self.length()} values")
+        self.differences[start] += amount
+        self.differences[end] -= amount
+
+    /// Returns the values, with every range update applied.
+    public fn values() [int]
+        var values = List<int>()
+        values.reserve(self.length())
+        var running = 0
+        for i in 0..self.length()
+            running += self.differences[i]
+            values.push(running)
+        values

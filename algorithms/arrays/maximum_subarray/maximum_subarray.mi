@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: MIT
+
+// Maximum subarray in Miri, by Kadane's algorithm. Walks the list once,
+// keeping the best sum of a run that ends at the current element. That run
+// either extends the best run ending one step earlier or starts afresh at the
+// current element, and it starts afresh exactly when the earlier run has
+// stopped adding anything: its sum is zero or less. The best of these runs
+// over the whole walk is the answer.
+//
+// Time: O(n).
+// Space: O(1).
+
+use system.collections.list
+
+/// A contiguous run of a list: the elements from index `start` up to, not
+/// including, index `end`, and their `sum`.
+struct Subarray
+    sum int
+    start int
+    end int
+
+/// Returns the non-empty contiguous run of `items` with the largest sum, or
+/// `None` when the list is empty. Of several runs with that sum, the one that
+/// ends first is returned, and of those ending there, the shortest.
+fn maximum_subarray(items [int]) Subarray?
+    if items.is_empty(): return None
+    var best = Subarray(sum: items[0], start: 0, end: 1)
+    var running = 0
+    var running_start = 0
+    for item, index in items
+        if running <= 0
+            running = item
+            running_start = index
+        else
+            running += item
+        if running > best.sum: best = Subarray(sum: running, start: running_start, end: index + 1)
+    Some(best)

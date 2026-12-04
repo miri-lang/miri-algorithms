@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.maximum_product_subarray
+
+@test
+fn finds_the_run_with_the_largest_product()
+    assert_eq(maximum_product_subarray(List([2, 3, -2, 4])), Some(6))
+
+@test
+fn an_empty_list_has_no_product()
+    assert_eq(maximum_product_subarray(List<int>()), None)
+
+@test
+fn a_single_element_is_its_own_maximum()
+    assert_eq(maximum_product_subarray(List([-5])), Some(-5))
+    assert_eq(maximum_product_subarray(List([0])), Some(0))
+    assert_eq(maximum_product_subarray(List([5])), Some(5))
+
+@test
+fn two_negative_numbers_multiply_to_a_positive_one()
+    assert_eq(maximum_product_subarray(List([-2, 3, -4])), Some(24))
+
+@test
+fn a_zero_splits_the_list()
+    assert_eq(maximum_product_subarray(List([-2, 0, -1])), Some(0))
+    assert_eq(maximum_product_subarray(List([3, -1, 0, 2, 5, 0, -7])), Some(10))
+
+@test
+fn an_odd_number_of_negatives_drops_one_end()
+    assert_eq(maximum_product_subarray(List([-3, 2, -4, 5, -1])), Some(120))
+    assert_eq(maximum_product_subarray(List([2, -5, -2, -4, 3])), Some(24))
+
+@test
+fn an_even_number_of_negatives_keeps_the_whole_list()
+    assert_eq(maximum_product_subarray(List([-3, 2, -4, 5, -1, -6])), Some(720))
+
+@test
+fn all_negative_numbers_are_multiplied_in_pairs()
+    assert_eq(maximum_product_subarray(List([-1, -2, -3])), Some(6))
+    assert_eq(maximum_product_subarray(List([-7, -1])), Some(7))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([2, -3, 4])
+    let _best = maximum_product_subarray(items)
+    assert_eq(items, List([2, -3, 4]))
+
+@test
+fn agrees_with_trying_every_run_on_longer_lists()
+    for seed in 1..40
+        var items = List<int>()
+        for i in 0..seed % 12 + 1
+            items.push((i * 5 + seed * 7) % 9 - 4)
+        var expected = items[0]
+        for start in 0..items.length()
+            var product = 1
+            for end in start..items.length()
+                product *= items[end]
+                if product > expected: expected = product
+        assert_eq(maximum_product_subarray(items), Some(expected))

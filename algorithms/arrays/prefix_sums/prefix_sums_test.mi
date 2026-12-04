@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.prefix_sums
+
+@test
+fn sums_a_range_in_the_middle()
+    let sums = PrefixSums(List([3, 1, 4, 1, 5, 9, 2, 6]))
+    assert_eq(sums.range_sum(2, 5), Some(10))
+
+@test
+fn the_whole_list_and_a_single_element_are_ranges()
+    let sums = PrefixSums(List([3, 1, 4, 1, 5]))
+    assert_eq(sums.range_sum(0, 5), Some(14))
+    assert_eq(sums.range_sum(0, 1), Some(3))
+    assert_eq(sums.range_sum(4, 5), Some(5))
+
+@test
+fn an_empty_range_sums_to_zero()
+    let sums = PrefixSums(List([3, 1, 4]))
+    assert_eq(sums.range_sum(0, 0), Some(0))
+    assert_eq(sums.range_sum(2, 2), Some(0))
+    assert_eq(sums.range_sum(3, 3), Some(0))
+
+@test
+fn an_empty_list_has_only_the_empty_range()
+    let sums = PrefixSums(List<int>())
+    assert_eq(sums.range_sum(0, 0), Some(0))
+    assert_eq(sums.range_sum(0, 1), None)
+
+@test
+fn a_range_outside_the_list_is_none()
+    let sums = PrefixSums(List([3, 1, 4]))
+    assert_eq(sums.range_sum(-1, 2), None)
+    assert_eq(sums.range_sum(1, 4), None)
+    assert_eq(sums.range_sum(5, 6), None)
+
+@test
+fn a_range_that_ends_before_it_starts_is_none()
+    let sums = PrefixSums(List([3, 1, 4]))
+    assert_eq(sums.range_sum(2, 1), None)
+
+@test
+fn negative_numbers_and_zero_are_summed()
+    let sums = PrefixSums(List([-4, 0, 7, -3, -2]))
+    assert_eq(sums.range_sum(0, 5), Some(-2))
+    assert_eq(sums.range_sum(1, 3), Some(7))
+    assert_eq(sums.range_sum(3, 5), Some(-5))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([3, 1, 4])
+    let sums = PrefixSums(items)
+    assert_eq(sums.range_sum(0, 3), Some(8))
+    assert_eq(items, List([3, 1, 4]))
+
+@test
+fn every_range_of_a_longer_list_agrees_with_adding_it_up()
+    var items = List<int>()
+    for i in 0..60
+        items.push((i * 37 + 11) % 23 - 11)
+    let sums = PrefixSums(items)
+    for start in 0..=items.length()
+        for end in start..=items.length()
+            var expected = 0
+            for i in start..end
+                expected += items[i]
+            assert_eq(sums.range_sum(start, end), Some(expected))
