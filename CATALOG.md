@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-33 algorithms: 31 ready, 2 waiting on a compiler fix.
+33 algorithms: 32 ready, 1 waiting on a compiler fix.
 
 ## Data structures
 
@@ -23,7 +23,7 @@ Every algorithm and data structure in this library, written in the
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
-| [Breadth-first search](algorithms/graphs/breadth_first_search) | O(V + E). | O(V) for the queue and the per-vertex bookkeeping. | 10 | [blocked](algorithms/graphs/breadth_first_search/BLOCKED.md) |
+| [Breadth-first search](algorithms/graphs/breadth_first_search) | O(V + E). | O(V) for the queue and the per-vertex bookkeeping. | 10 | ready |
 
 ## Greedy
 
