@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+
+// Count inversions in Miri, by merge sort. An inversion is a pair of positions
+// whose elements are out of order: the earlier element is larger. Merge sort
+// counts them as it goes. The inversions of a list are those inside its left
+// half, those inside its right half, and those across the two; the last kind
+// is counted during the merge, where each element taken from the right half
+// jumps ahead of every element still waiting in the left half, and each of
+// those is one inversion.
+//
+// Time: O(n log n) comparisons.
+// Space: O(n) for the sorted copies, O(log n) recursion depth.
+
+use system.collections.list
+
+/// Returns the number of pairs of positions i < j with `items[i] > items[j]`:
+/// zero for a list in ascending order, n(n - 1) / 2 for n distinct elements in
+/// descending order. Equal elements are not an inversion. The list passed in is
+/// left as it was.
+fn count_inversions<T>(items [T]) int
+    sort_and_count(items).inversions
+
+/// A list in ascending order, with the number of inversions the list it was
+/// sorted from had.
+struct Counted<T>
+    sorted [T]
+    inversions int
+
+/// Returns `items` in ascending order, with the number of its inversions.
+fn sort_and_count<T>(items [T]) Counted<T>
+    if items.length() < 2: return Counted(items, 0)
+    let middle = items.length() / 2
+    let left_half = sort_and_count(items.take(middle))
+    let right_half = sort_and_count(items.skip(middle))
+    let left = left_half.sorted
+    let right = right_half.sorted
+    var merged = List<T>()
+    merged.reserve(items.length())
+    var crossing = 0
+    var l = 0
+    var r = 0
+    while l < left.length() and r < right.length()
+        if right[r] < left[l]
+            // Every element still in the left half is larger than this one.
+            crossing += left.length() - l
+            merged.push(right[r])
+            r += 1
+        else
+            merged.push(left[l])
+            l += 1
+    while l < left.length()
+        merged.push(left[l])
+        l += 1
+    while r < right.length()
+        merged.push(right[r])
+        r += 1
+    Counted(merged, left_half.inversions + right_half.inversions + crossing)

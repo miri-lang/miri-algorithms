@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+
+// Insert interval in Miri. The list is already sorted and disjoint, so it
+// falls into three runs around the new interval: those that end before it
+// starts, those that overlap it, and those that start after it ends. The first
+// and last runs are copied as they are; the middle one is folded into the new
+// interval, which grows to cover all of them. One pass, no sort.
+//
+// Time: O(n).
+// Space: O(n) for the returned list.
+
+use system.collections.list
+use system.math.{max, min}
+
+/// A closed interval of integers: it holds `start`, `finish` and everything
+/// between them. `start` must not be greater than `finish`.
+struct Interval
+    start int
+    finish int
+
+/// Returns `intervals` with `addition` inserted, as disjoint intervals in
+/// ascending order. `intervals` must be disjoint and ascending, with no two
+/// touching. The intervals that overlap `addition`, or touch it at an end
+/// point, are merged with it into one. The list passed in is left as it was.
+fn insert_interval(intervals [Interval], addition Interval) [Interval]
+    var inserted = List<Interval>()
+    var merged = addition
+    var i = 0
+    while i < intervals.length() and intervals[i].finish < addition.start
+        inserted.push(intervals[i])
+        i += 1
+    while i < intervals.length() and intervals[i].start <= addition.finish
+        merged = Interval(min(merged.start, intervals[i].start), max(merged.finish, intervals[i].finish))
+        i += 1
+    inserted.push(merged)
+    while i < intervals.length()
+        inserted.push(intervals[i])
+        i += 1
+    inserted

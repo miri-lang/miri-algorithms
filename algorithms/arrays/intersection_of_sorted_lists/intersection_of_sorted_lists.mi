@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+
+// Intersection of two sorted lists in Miri. Two read positions, one per list,
+// walk forwards together. When their elements differ, the smaller one cannot
+// appear further on in the other list, so its position moves past it; when
+// they are equal, the element is common to both and both positions move. Each
+// match pairs one copy from each list, so a value that appears twice in one
+// list and three times in the other is kept twice.
+//
+// Time: O(m + n) comparisons for lists of m and n elements.
+// Space: O(min(m, n)) for the returned list.
+
+use system.collections.list
+
+/// Returns the elements common to `first` and `second`, in ascending order.
+/// Both lists must be ascending. A value appears as many times as it does in
+/// the list that holds fewer copies of it. The lists passed in are left as
+/// they were.
+fn intersection_of_sorted_lists<T>(first [T], second [T]) [T]
+    var common = List<T>()
+    var i = 0
+    var j = 0
+    while i < first.length() and j < second.length()
+        if first[i] < second[j]
+            i += 1
+        else if second[j] < first[i]
+            j += 1
+        else
+            common.push(first[i])
+            i += 1
+            j += 1
+    common

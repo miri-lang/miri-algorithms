@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+
+// Merge intervals in Miri. Sorted by where they start, overlapping intervals
+// sit next to each other: each interval either reaches the one being built,
+// and stretches it, or starts after its end, and closes it. One pass over the
+// sorted intervals therefore merges every group that overlaps.
+//
+// Time: O(n log n) for the sort, O(n) for the pass.
+// Space: O(n) for the sorted copy and the merged list.
+
+use system.collections.list
+use system.math.{max}
+
+/// A closed interval of integers: it holds `start`, `finish` and everything
+/// between them. `start` must not be greater than `finish`.
+struct Interval
+    start int
+    finish int
+
+/// Returns the union of `intervals` as disjoint intervals in ascending order.
+/// Intervals that overlap, or touch at an end point, are merged into one. The
+/// input may be in any order; the list passed in is left as it was.
+fn merge_intervals(intervals [Interval]) [Interval]
+    var merged = List<Interval>()
+    for interval in intervals.sorted_by(fn(a Interval, b Interval) int: a.start - b.start)
+        if let Some(last) = merged.last()
+            if interval.start <= last.finish
+                merged[merged.length() - 1] = Interval(last.start, max(last.finish, interval.finish))
+                continue
+        merged.push(interval)
+    merged

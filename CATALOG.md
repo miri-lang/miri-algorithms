@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-74 algorithms: 65 ready, 9 waiting on a compiler fix.
+80 algorithms: 71 ready, 9 waiting on a compiler fix.
 
 ## Arrays
 
@@ -13,12 +13,18 @@ Every algorithm and data structure in this library, written in the
 |---|---|---|---|---|
 | [Best time to buy and sell stock](algorithms/arrays/best_time_to_buy_and_sell) | O(n). | O(1). | 10 | ready |
 | [Container with most water](algorithms/arrays/container_with_most_water) | O(n). | O(1). | 9 | ready |
+| [Count inversions](algorithms/arrays/count_inversions) | O(n log n) comparisons. | O(n) for the sorted copies, O(log n) recursion depth. | 10 | ready |
 | [Difference array](algorithms/arrays/difference_array) | O(1) for each range update, O(n) to read the values back. | O(n) for the differences. | 9 | [blocked](algorithms/arrays/difference_array/BLOCKED.md) |
 | [Dutch national flag partition](algorithms/arrays/dutch_national_flag) | O(n), with at most n swaps. | O(1) beyond the returned list. Not stable: elements within a band may leave their original order. | 11 | ready |
 | [Equilibrium index](algorithms/arrays/equilibrium_index) | O(n). | O(1). | 9 | ready |
+| [Insert interval](algorithms/arrays/insert_interval) | O(n). | O(n) for the returned list. | 11 | ready |
+| [Intersection of two sorted lists](algorithms/arrays/intersection_of_sorted_lists) | O(m + n) comparisons for lists of m and n elements. | O(min(m, n)) for the returned list. | 10 | ready |
 | [Longest increasing run](algorithms/arrays/longest_increasing_run) | O(n). | O(1). | 12 | ready |
 | [Maximum product subarray](algorithms/arrays/maximum_product_subarray) | O(n). | O(1). | 10 | ready |
 | [Maximum subarray](algorithms/arrays/maximum_subarray) | O(n). | O(1). | 9 | [blocked](algorithms/arrays/maximum_subarray/BLOCKED.md) |
+| [Merge intervals](algorithms/arrays/merge_intervals) | O(n log n) for the sort, O(n) for the pass. | O(n) for the sorted copy and the merged list. | 12 | ready |
+| [Merge k sorted lists](algorithms/arrays/merge_k_sorted_lists) | O(n log k) for n elements in k lists. | O(k) for the heap, beyond the merged list. | 11 | ready |
+| [Merge two sorted lists](algorithms/arrays/merge_sorted_lists) | O(m + n) comparisons for lists of m and n elements. | O(m + n) for the merged list. | 10 | ready |
 | [Move zeroes](algorithms/arrays/move_zeroes) | O(n). | O(1) beyond the returned list. | 10 | ready |
 | [Next permutation](algorithms/arrays/next_permutation) | O(n). | O(1) beyond the returned list. | 10 | [blocked](algorithms/arrays/next_permutation/BLOCKED.md) |
 | [Prefix sums](algorithms/arrays/prefix_sums) | O(n) to build the table, O(1) for each range sum. | O(n) for the table. | 9 | ready |

@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: MIT
+
+// Merge two sorted lists in Miri. The smallest element not yet taken is at the
+// front of one of the two lists, so two read positions, one per list, walk
+// forwards and each step takes the smaller of the two elements they point at.
+// When one list runs out, the rest of the other follows as it is. On a tie the
+// element of the first list goes first, which keeps the merge stable.
+//
+// Time: O(m + n) comparisons for lists of m and n elements.
+// Space: O(m + n) for the merged list.
+
+use system.collections.list
+
+/// Returns the elements of `first` and `second` together in ascending order.
+/// Both lists must be ascending. Equal elements keep their order, those of
+/// `first` before those of `second`. The lists passed in are left as they
+/// were.
+fn merge_sorted_lists<T>(first [T], second [T]) [T]
+    var merged = List<T>()
+    merged.reserve(first.length() + second.length())
+    var i = 0
+    var j = 0
+    while i < first.length() and j < second.length()
+        if second[j] < first[i]
+            merged.push(second[j])
+            j += 1
+        else
+            merged.push(first[i])
+            i += 1
+    while i < first.length()
+        merged.push(first[i])
+        i += 1
+    while j < second.length()
+        merged.push(second[j])
+        j += 1
+    merged

@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.merge_intervals
+
+@test
+fn overlapping_intervals_are_merged()
+    let intervals = List([Interval(1, 3), Interval(2, 6), Interval(8, 10), Interval(15, 18)])
+    assert_eq(merge_intervals(intervals), List([Interval(1, 6), Interval(8, 10), Interval(15, 18)]))
+
+@test
+fn touching_intervals_are_merged()
+    assert_eq(merge_intervals(List([Interval(1, 4), Interval(4, 5)])), List([Interval(1, 5)]))
+
+@test
+fn intervals_one_apart_stay_separate()
+    let intervals = List([Interval(1, 4), Interval(5, 6)])
+    assert_eq(merge_intervals(intervals), intervals)
+
+@test
+fn an_empty_list_stays_empty()
+    assert(merge_intervals(List<Interval>()).is_empty())
+
+@test
+fn a_single_interval_is_returned_as_it_is()
+    assert_eq(merge_intervals(List([Interval(3, 7)])), List([Interval(3, 7)]))
+
+@test
+fn unsorted_input_is_merged_in_ascending_order()
+    let intervals = List([Interval(8, 10), Interval(1, 3), Interval(15, 18), Interval(2, 6)])
+    assert_eq(merge_intervals(intervals), List([Interval(1, 6), Interval(8, 10), Interval(15, 18)]))
+
+@test
+fn an_interval_inside_another_is_absorbed()
+    assert_eq(merge_intervals(List([Interval(1, 10), Interval(2, 3), Interval(4, 5)])), List([Interval(1, 10)]))
+
+@test
+fn a_chain_of_overlaps_merges_into_one()
+    let intervals = List([Interval(5, 7), Interval(1, 2), Interval(6, 9), Interval(2, 5)])
+    assert_eq(merge_intervals(intervals), List([Interval(1, 9)]))
+
+@test
+fn single_points_and_negative_numbers_are_merged()
+    let intervals = List([Interval(-5, -5), Interval(-5, -2), Interval(0, 0), Interval(-1, 0)])
+    assert_eq(merge_intervals(intervals), List([Interval(-5, -2), Interval(-1, 0)]))
+
+@test
+fn duplicate_intervals_merge_into_one()
+    assert_eq(merge_intervals(List([Interval(2, 4), Interval(2, 4), Interval(2, 4)])), List([Interval(2, 4)]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let intervals = List([Interval(4, 5), Interval(1, 4)])
+    let _merged = merge_intervals(intervals)
+    assert_eq(intervals, List([Interval(4, 5), Interval(1, 4)]))
+
+@test
+fn covers_exactly_the_points_of_the_input_on_a_long_list()
+    var intervals = List<Interval>()
+    for i in 0..200
+        let start = i * 37 % 500
+        intervals.push(Interval(start, start + i % 4))
+    let merged = merge_intervals(intervals)
+    // Ascending, and no two share a point.
+    for i in 1..merged.length()
+        assert(merged[i - 1].finish < merged[i].start)
+    // Every point is covered by the merge exactly when some input covers it.
+    for point in -1..510
+        let covered = intervals.any(fn(interval Interval) bool: interval.start <= point and point <= interval.finish)
+        let merged_covers = merged.any(fn(interval Interval) bool: interval.start <= point and point <= interval.finish)
+        assert_eq(merged_covers, covered)

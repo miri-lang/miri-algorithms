@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.merge_k_sorted_lists
+
+/// A record ordered by `key` alone, so that equal keys can be told apart by
+/// `label`.
+class Record implements Comparable
+    key int
+    label String
+
+    public fn compare(other Self) int
+        self.key - other.key
+
+/// Returns the labels of `records`, in their order.
+fn labels(records [Record]) [String]
+    var order = List<String>()
+    for record in records
+        order.push(record.label)
+    order
+
+@test
+fn three_interleaved_lists_are_merged()
+    let lists = List([List([1, 4, 5]), List([1, 3, 4]), List([2, 6])])
+    assert_eq(merge_k_sorted_lists(lists), List([1, 1, 2, 3, 4, 4, 5, 6]))
+
+@test
+fn no_lists_merge_into_an_empty_list()
+    assert(merge_k_sorted_lists(List<[int]>()).is_empty())
+
+@test
+fn empty_lists_among_the_others_are_skipped()
+    let lists = List([List<int>(), List([2, 5]), List<int>(), List([1])])
+    assert_eq(merge_k_sorted_lists(lists), List([1, 2, 5]))
+
+@test
+fn only_empty_lists_merge_into_an_empty_list()
+    assert(merge_k_sorted_lists(List([List<int>(), List<int>()])).is_empty())
+
+@test
+fn a_single_list_is_returned_as_it_is()
+    assert_eq(merge_k_sorted_lists(List([List([-3, 0, 0, 8])])), List([-3, 0, 0, 8]))
+
+@test
+fn lists_entirely_after_one_another_are_concatenated()
+    let lists = List([List([7, 8]), List([4, 5, 6]), List([1, 2, 3])])
+    assert_eq(merge_k_sorted_lists(lists), List([1, 2, 3, 4, 5, 6, 7, 8]))
+
+@test
+fn negative_numbers_and_duplicates_are_merged()
+    let lists = List([List([-5, -5, 0]), List([-5, 2]), List([-6, 0, 0])])
+    assert_eq(merge_k_sorted_lists(lists), List([-6, -5, -5, -5, 0, 0, 0, 2]))
+
+@test
+fn strings_are_merged_alphabetically()
+    let lists = List([List(["fig", "pear"]), List(["apple", "kiwi"]), List(["banana"])])
+    assert_eq(merge_k_sorted_lists(lists), List(["apple", "banana", "fig", "kiwi", "pear"]))
+
+@test
+fn equal_elements_come_in_the_order_of_their_lists()
+    let lists = List([List([Record(1, "a"), Record(2, "b")]), List([Record(1, "c"), Record(2, "d")]), List([Record(1, "e"), Record(1, "f")])])
+    assert_eq(labels(merge_k_sorted_lists(lists)), List(["a", "c", "e", "f", "b", "d"]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let lists = List([List([2, 4]), List([1, 3])])
+    let _merged = merge_k_sorted_lists(lists)
+    assert_eq(lists, List([List([2, 4]), List([1, 3])]))
+
+@test
+fn agrees_with_sorting_everything_on_many_lists()
+    var lists = List<[int]>()
+    var everything = List<int>()
+    for list in 0..40
+        var items = List<int>()
+        for i in 0..list % 13
+            let value = (list * 31 + i * 17) % 97 - 40
+            items.push(value)
+            everything.push(value)
+        lists.push(items.sorted_by(fn(a int, b int) int: a - b))
+    assert_eq(merge_k_sorted_lists(lists), everything.sorted_by(fn(a int, b int) int: a - b))

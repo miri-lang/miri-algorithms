@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+
+// Merge k sorted lists in Miri, with a min-heap. The smallest element not yet
+// taken is at the front of one of the k lists, so a heap holds one cursor per
+// list that still has elements, ordered by the element the cursor points at.
+// Each step pops the smallest cursor, takes its element, and pushes the cursor
+// back one position further on, unless its list is used up. The heap never
+// holds more than k cursors, so a step costs O(log k).
+//
+// Time: O(n log k) for n elements in k lists.
+// Space: O(k) for the heap, beyond the merged list.
+
+use system.collections.list
+
+/// Returns the elements of every list in `lists` together, in ascending order.
+/// Every list must be ascending. The merge is stable: equal elements keep their
+/// order within a list, and come in the order of their lists. The lists passed
+/// in are left as they were.
+fn merge_k_sorted_lists<T>(lists [[T]]) [T]
+    var merged = List<T>()
+    let frontier = CursorHeap<T>()
+    for items, list in lists
+        if not items.is_empty(): frontier.push(Cursor(items[0], list, 0))
+    while let Some(cursor) = frontier.pop()
+        merged.push(cursor.head)
+        let next = cursor.position + 1
+        if next < lists[cursor.list].length(): frontier.push(Cursor(lists[cursor.list][next], cursor.list, next))
+    merged
+
+/// A read position in one of the lists being merged: the index of the list,
+/// the position in it, and the element found there.
+struct Cursor<T>
+    head T
+    list int
+    position int
+
+/// A binary min-heap of cursors: a complete binary tree stored level by level
+/// in a list, the children of index i at 2i + 1 and 2i + 2. A cursor comes
+/// before another when its element is smaller, or neither is smaller and it
+/// is from an earlier list, which is what keeps the merge stable.
+class CursorHeap<T>
+    private var cursors [Cursor<T>]
+
+    fn init()
+        self.cursors = List<Cursor<T>>()
+
+    /// Adds `cursor` to the heap.
+    public fn push(cursor Cursor<T>)
+        self.cursors.push(cursor)
+        var child = self.cursors.length() - 1
+        while child > 0
+            let parent = (child - 1) / 2
+            if not self.precedes(child, parent): break
+            self.swap(parent, child)
+            child = parent
+
+    /// Removes and returns the first cursor, or `None` when the heap is empty.
+    public fn pop() Cursor<T>?
+        if self.cursors.is_empty(): return None
+        self.swap(0, self.cursors.length() - 1)
+        let first = self.cursors.pop()
+        var parent = 0
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var earliest = parent
+            if left < self.cursors.length() and self.precedes(left, earliest): earliest = left
+            if right < self.cursors.length() and self.precedes(right, earliest): earliest = right
+            if earliest == parent: break
+            self.swap(parent, earliest)
+            parent = earliest
+        first
+
+    private fn precedes(first int, second int) bool
+        let a = self.cursors[first]
+        let b = self.cursors[second]
+        a.head < b.head or not (b.head < a.head) and a.list < b.list
+
+    private fn swap(first int, second int)
+        let held = self.cursors[first]
+        self.cursors[first] = self.cursors[second]
+        self.cursors[second] = held

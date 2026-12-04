@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.math.{min}
+use system.testing.{assert, assert_eq}
+use local.intersection_of_sorted_lists
+
+@test
+fn common_elements_are_kept_in_order()
+    assert_eq(intersection_of_sorted_lists(List([1, 2, 4, 5, 6]), List([2, 3, 5, 7])), List([2, 5]))
+
+@test
+fn lists_with_nothing_in_common_give_an_empty_list()
+    assert(intersection_of_sorted_lists(List([1, 3, 5]), List([2, 4, 6])).is_empty())
+
+@test
+fn an_empty_list_has_nothing_in_common_with_any_list()
+    assert(intersection_of_sorted_lists(List<int>(), List([1, 2])).is_empty())
+    assert(intersection_of_sorted_lists(List([1, 2]), List<int>()).is_empty())
+
+@test
+fn a_list_intersected_with_itself_is_itself()
+    let items = List([-2, 0, 0, 7])
+    assert_eq(intersection_of_sorted_lists(items, items), items)
+
+@test
+fn a_repeated_value_is_kept_as_often_as_both_lists_hold_it()
+    assert_eq(intersection_of_sorted_lists(List([1, 2, 2, 2, 3]), List([2, 2, 3, 3])), List([2, 2, 3]))
+
+@test
+fn a_shorter_list_contained_in_a_longer_one_is_returned_whole()
+    assert_eq(intersection_of_sorted_lists(List([3, 4]), List([1, 2, 3, 4, 5, 6])), List([3, 4]))
+
+@test
+fn negative_numbers_and_zero_are_matched()
+    assert_eq(intersection_of_sorted_lists(List([-9, -4, 0, 2]), List([-4, -1, 0])), List([-4, 0]))
+
+@test
+fn strings_are_matched()
+    let first = List(["apple", "fig", "kiwi", "pear"])
+    let second = List(["banana", "fig", "pear", "plum"])
+    assert_eq(intersection_of_sorted_lists(first, second), List(["fig", "pear"]))
+
+@test
+fn the_arguments_are_left_as_they_were()
+    let first = List([1, 2, 3])
+    let second = List([2, 3, 4])
+    let _common = intersection_of_sorted_lists(first, second)
+    assert_eq(first, List([1, 2, 3]))
+    assert_eq(second, List([2, 3, 4]))
+
+/// Returns how many times each value occurs in `items`.
+fn counts(items [int]) {int: int}
+    var occurrences = Map<int, int>()
+    for item in items
+        occurrences[item] = (occurrences.get(item) ?? 0) + 1
+    occurrences
+
+@test
+fn agrees_with_counting_on_long_lists()
+    var first = List<int>()
+    var second = List<int>()
+    for i in 0..400
+        first.push(i * 13 % 61)
+        second.push(i * 7 % 43 + 20)
+    first = first.sorted_by(fn(a int, b int) int: a - b)
+    second = second.sorted_by(fn(a int, b int) int: a - b)
+    let common = intersection_of_sorted_lists(first, second)
+    for i in 1..common.length()
+        assert(common[i - 1] <= common[i])
+    let in_first = counts(first)
+    let in_second = counts(second)
+    let in_common = counts(common)
+    for value in 0..70
+        let expected = min(in_first.get(value) ?? 0, in_second.get(value) ?? 0)
+        assert_eq(in_common.get(value) ?? 0, expected)
