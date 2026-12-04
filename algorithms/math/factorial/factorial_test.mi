@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.factorial
+
+@test
+fn the_factorial_of_zero_is_one()
+    assert_eq(factorial(0), 1)
+
+@test
+fn the_factorial_of_one_is_one()
+    assert_eq(factorial(1), 1)
+
+@test
+fn small_factorials_match_the_published_sequence()
+    let expected = List([1, 1, 2, 6, 24, 120, 720, 5040, 40320, 362880, 3628800])
+    for value, n in expected
+        assert_eq(factorial(n), value)
+
+@test
+fn the_largest_argument_that_fits_is_answered()
+    assert_eq(LARGEST_FACTORIAL_ARGUMENT, 20)
+    assert_eq(factorial(20), 2432902008176640000)
+    assert_eq(factorial(19), 121645100408832000)
+
+@test
+fn each_factorial_is_n_times_the_one_before()
+    for n in 1..=LARGEST_FACTORIAL_ARGUMENT
+        assert_eq(factorial(n), n * factorial(n - 1))
+
+@test
+fn the_number_of_orderings_of_a_few_things_is_counted_by_brute_force()
+    // Counts the orderings of 0..n by stepping through them in lexicographic
+    // order, independently of the product.
+    for n in 0..=7
+        assert_eq(orderings(n), factorial(n))
+
+@test
+fn every_factorial_from_five_on_ends_in_zero()
+    for n in 5..=LARGEST_FACTORIAL_ARGUMENT
+        assert_eq(factorial(n) % 10, 0)
+
+@test
+fn the_factorial_of_twenty_has_four_trailing_zeros()
+    // 20! has floor(20 / 5) = 4 factors of five, each paired with a two.
+    assert_eq(factorial(20) % 10000, 0)
+    assert_eq(factorial(20) % 100000 == 0, false)
+
+/// Returns the number of orderings of `n` distinct items, counted one by
+/// one with the next-permutation step.
+fn orderings(n int) int
+    var arrangement = List<int>()
+    for i in 0..n
+        arrangement.push(i)
+    var count = 1
+    forever
+        var pivot = n - 2
+        while pivot >= 0 and arrangement[pivot] > arrangement[pivot + 1]
+            pivot -= 1
+        if pivot < 0: return count
+        var successor = n - 1
+        while arrangement[successor] < arrangement[pivot]
+            successor -= 1
+        let held = arrangement[pivot]
+        arrangement[pivot] = arrangement[successor]
+        arrangement[successor] = held
+        var low = pivot + 1
+        var high = n - 1
+        while low < high
+            let swapped = arrangement[low]
+            arrangement[low] = arrangement[high]
+            arrangement[high] = swapped
+            low += 1
+            high -= 1
+        count += 1

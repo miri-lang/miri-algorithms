@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+
+// Fibonacci numbers in Miri, computed iteratively. Each number of the
+// sequence 0, 1, 1, 2, 3, 5, 8, ... is the sum of the two before it, so a
+// walk that keeps only the last two numbers reaches F(n) after n - 1
+// additions, with no recursion and no table.
+//
+// F(92) = 7540113804746346429 is the largest Fibonacci number that fits in an
+// `int`; F(93) does not. The walk stops at F(n) itself, never computing
+// F(n + 1), so every n up to 92 is answered.
+//
+// Time: O(n) additions.
+// Space: O(1).
+
+/// The largest `n` whose Fibonacci number fits in an `int`.
+const LARGEST_FIBONACCI_INDEX = 92
+
+/// Returns the `n`-th Fibonacci number, counting F(0) = 0 and F(1) = 1. `n`
+/// must be at most `LARGEST_FIBONACCI_INDEX`; a larger one overflows and
+/// stops the program.
+fn fibonacci(n int >= 0) int
+    if n == 0: return 0
+    var previous = 0
+    var current = 1
+    for _ in 1..n
+        let next = previous + current
+        previous = current
+        current = next
+    current

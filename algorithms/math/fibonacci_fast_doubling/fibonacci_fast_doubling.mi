@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+
+// Fibonacci numbers by fast doubling in Miri. Two identities give the numbers
+// at 2k and 2k + 1 from the two at k and k + 1:
+//
+//     F(2k)     = F(k) * (2 * F(k + 1) - F(k))
+//     F(2k + 1) = F(k)^2 + F(k + 1)^2
+//
+// so halving n at every step reaches F(n) in about log2(n) steps, with a few
+// multiplications each.
+//
+// F(92) is the largest Fibonacci number that fits in an `int`. The consecutive
+// pair at n itself would hold F(n + 1), which overflows for n = 92, so F(n) is
+// worked out from the pair at n / 2 instead.
+//
+// Time: O(log n) multiplications.
+// Space: O(log n) for the recursion.
+
+/// The largest `n` whose Fibonacci number fits in an `int`.
+const LARGEST_FIBONACCI_INDEX = 92
+
+/// Returns the `n`-th Fibonacci number, counting F(0) = 0 and F(1) = 1. `n`
+/// must be at most `LARGEST_FIBONACCI_INDEX`; a larger one overflows and
+/// stops the program.
+fn fibonacci(n int >= 0) int
+    let half = consecutive_pair(n / 2)
+    if n % 2 == 0: return half.current * (2 * half.next - half.current)
+    half.current * half.current + half.next * half.next
+
+/// Two consecutive Fibonacci numbers, F(k) and F(k + 1).
+struct ConsecutivePair
+    current int
+    next int
+
+/// Returns F(`k`) and F(`k` + 1).
+fn consecutive_pair(k int) ConsecutivePair
+    if k == 0: return ConsecutivePair(current: 0, next: 1)
+    let half = consecutive_pair(k / 2)
+    let even = half.current * (2 * half.next - half.current)
+    let odd = half.current * half.current + half.next * half.next
+    if k % 2 == 0: return ConsecutivePair(current: even, next: odd)
+    ConsecutivePair(current: odd, next: even + odd)

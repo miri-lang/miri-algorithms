@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: MIT
+
+// Factorial in Miri: n! = 1 * 2 * ... * n, the number of ways to put n
+// distinct things in order, with 0! = 1 for the one way to order nothing.
+// It grows faster than any power, so an `int` holds it only up to 20! =
+// 2432902008176640000; 21! is about 5.1 * 10^19.
+//
+// Time: O(n) multiplications.
+// Space: O(1).
+
+/// The largest `n` whose factorial fits in an `int`.
+const LARGEST_FACTORIAL_ARGUMENT = 20
+
+/// Returns `n`!, the product of the integers from 1 to `n`; 0! is 1. `n`
+/// must be at most `LARGEST_FACTORIAL_ARGUMENT`; a larger one overflows and
+/// stops the program.
+fn factorial(n int >= 0) int
+    var product = 1
+    for factor in 2..=n
+        product *= factor
+    product

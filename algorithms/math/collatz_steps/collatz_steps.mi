@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+
+// Collatz steps in Miri: how many steps the 3n + 1 rule takes to bring a
+// number down to 1. An even number is halved; an odd one becomes 3n + 1. The
+// Collatz conjecture says every positive number reaches 1 this way; it is
+// unproven, but has been checked far beyond the range of an `int`.
+//
+// The path can climb far above its starting number before it falls. Every
+// starting number below 8528817511 keeps its whole path within an `int`: the
+// highest point among them, 7125885122794452160, is reached from 1410123943.
+// The path of 8528817511 climbs past 2^63, and so do the paths of some larger
+// starting numbers.
+//
+// Time: O(s) for a path of s steps.
+// Space: O(1).
+
+/// The smallest starting number whose path leaves the `int` range.
+const FIRST_OVERFLOWING_START = 8528817511
+
+/// Returns the number of steps that take `n` to 1, where a step halves an
+/// even number and turns an odd one into 3n + 1; 1 itself takes none. `n`
+/// must be positive. Every `n` below `FIRST_OVERFLOWING_START` is answered;
+/// a path that climbs past the `int` range stops the program.
+fn collatz_steps(n int > 0) int
+    var value = n
+    var steps = 0
+    while value != 1
+        value = value / 2 if value % 2 == 0 else 3 * value + 1
+        steps += 1
+    steps

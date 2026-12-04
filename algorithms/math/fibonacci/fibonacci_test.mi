@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.fibonacci
+
+@test
+fn the_sequence_starts_with_zero_and_one()
+    assert_eq(fibonacci(0), 0)
+    assert_eq(fibonacci(1), 1)
+
+@test
+fn the_first_numbers_match_the_published_sequence()
+    let expected = List([0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610])
+    for value, n in expected
+        assert_eq(fibonacci(n), value)
+
+@test
+fn larger_numbers_match_published_values()
+    assert_eq(fibonacci(30), 832040)
+    assert_eq(fibonacci(50), 12586269025)
+    assert_eq(fibonacci(90), 2880067194370816120)
+
+@test
+fn the_largest_index_that_fits_is_answered()
+    assert_eq(LARGEST_FIBONACCI_INDEX, 92)
+    assert_eq(fibonacci(92), 7540113804746346429)
+    assert_eq(fibonacci(91), 4660046610375530309)
+
+@test
+fn every_number_is_the_sum_of_the_two_before_it()
+    for n in 2..=LARGEST_FIBONACCI_INDEX
+        assert_eq(fibonacci(n), fibonacci(n - 1) + fibonacci(n - 2))
+
+@test
+fn cassinis_identity_holds()
+    // F(n - 1) * F(n + 1) - F(n)^2 = (-1)^n; the products fit up to n = 45.
+    for n in 1..45
+        let sign = 1 if n % 2 == 0 else -1
+        assert_eq(fibonacci(n - 1) * fibonacci(n + 1) - fibonacci(n) * fibonacci(n), sign)
+
+@test
+fn the_sum_of_the_first_numbers_is_one_less_than_a_later_one()
+    // F(0) + F(1) + ... + F(n) = F(n + 2) - 1.
+    var sum = 0
+    for n in 0..=90
+        sum += fibonacci(n)
+        assert_eq(sum, fibonacci(n + 2) - 1)
+
+@test
+fn every_third_number_is_even()
+    for n in 0..=LARGEST_FIBONACCI_INDEX
+        assert_eq(fibonacci(n) % 2 == 0, n % 3 == 0)

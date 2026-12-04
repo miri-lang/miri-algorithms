@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-106 algorithms: 93 ready, 13 waiting on a compiler fix.
+113 algorithms: 100 ready, 13 waiting on a compiler fix.
 
 ## Arrays
 
@@ -77,13 +77,20 @@ Every algorithm and data structure in this library, written in the
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
 | [Amicable numbers](algorithms/math/amicable_numbers) | O(n log n) additions. | O(n) for the table of sums. | 9 | ready |
+| [Binomial coefficient](algorithms/math/binomial_coefficient) | O(min(k, n - k)) multiplications and divisions. | O(1). | 9 | ready |
 | [Chinese remainder theorem](algorithms/math/chinese_remainder_theorem) | O(k log M) for k congruences whose moduli have least common multiple M. | O(1). | 10 | [blocked](algorithms/math/chinese_remainder_theorem/BLOCKED.md) |
+| [Collatz steps](algorithms/math/collatz_steps) | O(s) for a path of s steps. | O(1). | 10 | ready |
 | [Divisors of a number](algorithms/math/divisors) | O(sqrt(n)) divisions in the worst case for the factorisation, plus O(d log d) to order the d divisors in the list. | O(d) for the list, O(log n) for the factorisation. | 10 | ready |
 | [Euler's totient function](algorithms/math/euler_totient) | O(sqrt(n)) divisions in the worst case, when n has a large prime factor; far fewer when its factors are small. | O(1). | 11 | ready |
 | [Extended Euclidean algorithm](algorithms/math/extended_euclid) | O(log min(|a|, |b|)) divisions. | O(1). | 10 | ready |
+| [Factorial](algorithms/math/factorial) | O(n) multiplications. | O(1). | 8 | ready |
+| [Fibonacci numbers](algorithms/math/fibonacci) | O(n) additions. | O(1). | 8 | ready |
+| [Fibonacci numbers by fast doubling](algorithms/math/fibonacci_fast_doubling) | O(log n) multiplications. | O(log n) for the recursion. | 10 | ready |
+| [Fibonacci numbers by matrix exponentiation](algorithms/math/fibonacci_matrix) | O(log n) matrix products of eight multiplications each. | O(1). | 11 | ready |
 | [Goldbach partition](algorithms/math/goldbach_partition) | O(p log n) for the smallest first prime p, which is small in practice; no bound on p has been proven. | O(1). | 8 | [blocked](algorithms/math/goldbach_partition/BLOCKED.md) |
 | [Greatest common divisor](algorithms/math/greatest_common_divisor) | O(log min(|a|, |b|)) divisions. | O(1). | 15 | ready |
 | [Integer power](algorithms/math/integer_power) | O(log exponent) multiplications. | O(1). | 9 | ready |
+| [The Josephus problem](algorithms/math/josephus_problem) | O(n). | O(1). | 9 | ready |
 | [Legendre's formula](algorithms/math/legendre_formula) | O(log n / log p) divisions. | O(1). | 9 | ready |
 | [Linear Diophantine equation](algorithms/math/linear_diophantine) | O(log min(|a|, |b|)) divisions. | O(1). | 9 | [blocked](algorithms/math/linear_diophantine/BLOCKED.md) |
 | [Linear sieve](algorithms/math/linear_sieve) | O(n) to build the table; O(log n) to factor a number. | O(n) for the table and the primes. | 8 | ready |

@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.collatz_steps
+
+@test
+fn one_takes_no_steps()
+    assert_eq(collatz_steps(1), 0)
+
+@test
+fn a_power_of_two_takes_one_step_per_halving()
+    assert_eq(collatz_steps(2), 1)
+    assert_eq(collatz_steps(1024), 10)
+    assert_eq(collatz_steps(4611686018427387904), 62)
+
+@test
+fn small_numbers_match_the_published_sequence()
+    let expected = List([0, 1, 7, 2, 5, 8, 16, 3, 19, 6, 14, 9, 9, 17, 17, 4])
+    for steps, index in expected
+        assert_eq(collatz_steps(index + 1), steps)
+
+@test
+fn twenty_seven_takes_a_famously_long_path()
+    assert_eq(collatz_steps(27), 111)
+
+@test
+fn record_holders_below_ten_thousand()
+    assert_eq(collatz_steps(97), 118)
+    assert_eq(collatz_steps(871), 178)
+    assert_eq(collatz_steps(6171), 261)
+
+@test
+fn the_highest_path_within_range_is_followed()
+    assert_eq(collatz_steps(1410123943), 770)
+
+@test
+fn the_largest_start_known_to_stay_in_range_is_answered()
+    assert_eq(FIRST_OVERFLOWING_START, 8528817511)
+    assert_eq(collatz_steps(FIRST_OVERFLOWING_START - 1), 116)
+
+@test
+fn an_even_number_takes_one_step_more_than_its_half()
+    for n in 1..=2000
+        assert_eq(collatz_steps(2 * n), collatz_steps(n) + 1)
+
+@test
+fn agrees_with_a_table_built_from_smaller_numbers()
+    // steps(n) = 1 + steps(next(n)); the table follows each path only until
+    // it drops below its start, where the answer is already known.
+    let limit = 3000
+    var table = List([0, 0])
+    for start in 2..=limit
+        var value = start
+        var steps = 0
+        while value >= start
+            value = value / 2 if value % 2 == 0 else 3 * value + 1
+            steps += 1
+        table.push(steps + table[value])
+        assert_eq(collatz_steps(start), table[start])
+
+@test
+fn the_longest_path_below_ten_thousand_starts_at_6171()
+    var longest = 0
+    var start = 0
+    for n in 1..10000
+        let steps = collatz_steps(n)
+        if steps > longest
+            longest = steps
+            start = n
+    assert_eq(start, 6171)
+    assert_eq(longest, 261)

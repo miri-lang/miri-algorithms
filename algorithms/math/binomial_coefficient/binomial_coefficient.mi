@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+
+// Binomial coefficient in Miri, by the multiplicative formula. C(n, k), the
+// number of ways to choose k things out of n, is built up one factor at a
+// time:
+//
+//     C(n, i + 1) = C(n, i) * (n - i) / (i + 1)
+//
+// and each step divides exactly, because its result is again a binomial
+// coefficient. Choosing k or n - k things is the same, so the shorter of the
+// two runs is taken.
+//
+// Every step's product is held in a 128-bit integer: C(n, i) and n - i each
+// fit in an `int`, so their product stays below 2^126. While i stays below
+// n / 2 the coefficients only grow, so the first one past the `int` range
+// settles that the answer does not fit.
+//
+// Time: O(min(k, n - k)) multiplications and divisions.
+// Space: O(1).
+
+use system.math.{min}
+
+/// Returns C(`n`, `k`), the number of ways to choose `k` things out of `n`,
+/// or `None` when it does not fit in an `int`. It is 0 when `k` is negative
+/// or greater than `n`.
+fn binomial_coefficient(n int >= 0, k int) int?
+    if k < 0 or k > n: return Some(0)
+    let largest = 9223372036854775807 as u128
+    var coefficient = 1 as u128
+    for i in 0..min(k, n - k)
+        coefficient = coefficient * (n - i) as u128 / (i + 1) as u128
+        if coefficient > largest: return None
+    Some(coefficient as int)

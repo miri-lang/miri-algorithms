@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+
+// Fibonacci numbers by matrix exponentiation in Miri. The matrix
+//
+//     | 1 1 |
+//     | 1 0 |
+//
+// raised to the power k holds F(k + 1), F(k), F(k) and F(k - 1), so F(n) is
+// the top-left entry of its (n - 1)-th power. Exponentiation by squaring
+// reaches that power with about 2 log2(n) matrix products.
+//
+// F(92) is the largest Fibonacci number that fits in an `int`. Raising the
+// matrix to n - 1 rather than n keeps F(n + 1) out of the result, and the
+// base is squared only while bits of the exponent remain, so no entry ever
+// grows past F(n).
+//
+// Time: O(log n) matrix products of eight multiplications each.
+// Space: O(1).
+
+/// The largest `n` whose Fibonacci number fits in an `int`.
+const LARGEST_FIBONACCI_INDEX = 92
+
+/// Returns the `n`-th Fibonacci number, counting F(0) = 0 and F(1) = 1. `n`
+/// must be at most `LARGEST_FIBONACCI_INDEX`; a larger one overflows and
+/// stops the program.
+fn fibonacci(n int >= 0) int
+    if n == 0: return 0
+    var power = Matrix(top_left: 1, top_right: 0, bottom_left: 0, bottom_right: 1)
+    var base = Matrix(top_left: 1, top_right: 1, bottom_left: 1, bottom_right: 0)
+    var exponent = n - 1
+    while exponent > 0
+        if exponent % 2 == 1: power = product(power, base)
+        exponent /= 2
+        if exponent > 0: base = product(base, base)
+    power.top_left
+
+/// A two-by-two matrix of integers.
+struct Matrix
+    top_left int
+    top_right int
+    bottom_left int
+    bottom_right int
+
+/// Returns the matrix product `left` times `right`.
+fn product(left Matrix, right Matrix) Matrix
+    let top_left = left.top_left * right.top_left + left.top_right * right.bottom_left
+    let top_right = left.top_left * right.top_right + left.top_right * right.bottom_right
+    let bottom_left = left.bottom_left * right.top_left + left.bottom_right * right.bottom_left
+    let bottom_right = left.bottom_left * right.top_right + left.bottom_right * right.bottom_right
+    Matrix(top_left, top_right, bottom_left, bottom_right)

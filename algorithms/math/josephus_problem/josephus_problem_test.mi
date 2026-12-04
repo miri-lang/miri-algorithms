@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.josephus_problem
+
+@test
+fn the_classic_circle_of_seven_counting_threes()
+    // Leaving in the order 3, 6, 2, 7, 5, 1: position 4 is left.
+    assert_eq(josephus_survivor(7, 3), 4)
+
+@test
+fn josephus_and_his_forty_companions()
+    assert_eq(josephus_survivor(41, 3), 31)
+
+@test
+fn a_single_person_survives_alone()
+    assert_eq(josephus_survivor(1, 1), 1)
+    assert_eq(josephus_survivor(1, 9), 1)
+
+@test
+fn counting_ones_leaves_the_last_person()
+    for people in 1..=50
+        assert_eq(josephus_survivor(people, 1), people)
+
+@test
+fn two_people_counting_twos_leave_the_first()
+    assert_eq(josephus_survivor(2, 2), 1)
+
+@test
+fn counting_twos_matches_the_closed_form()
+    // With n = 2^m + l and 0 <= l < 2^m, the survivor is 2l + 1.
+    var power = 1
+    for people in 1..=4096
+        if power * 2 <= people: power *= 2
+        assert_eq(josephus_survivor(people, 2), 2 * (people - power) + 1)
+
+@test
+fn a_step_longer_than_the_circle_wraps_around()
+    // Steps that differ by a multiple of every circle size, here
+    // lcm(1, ..., 5) = 60, remove the same people.
+    assert_eq(josephus_survivor(5, 67), josephus_survivor(5, 7))
+    assert_eq(josephus_survivor(5, 7), simulated_survivor(5, 7))
+    // lcm(1, ..., 10) = 2520.
+    assert_eq(josephus_survivor(10, 1000000000000000000), simulated_survivor(10, 1000000000000000000 % 2520 + 2520))
+
+@test
+fn the_largest_step_is_answered()
+    assert_eq(josephus_survivor(10, 9223372036854775807), simulated_survivor(10, 9223372036854775807 % 2520 + 2520))
+    assert_eq(josephus_survivor(1000000, 9223372036854775807), 556464)
+
+@test
+fn agrees_with_a_simulation_of_the_circle()
+    for people in 1..=40
+        for step in 1..=12
+            assert_eq(josephus_survivor(people, step), simulated_survivor(people, step))
+
+/// Returns the survivor by standing `people` in a list and removing every
+/// `step`-th one in turn.
+fn simulated_survivor(people int, step int) int
+    var circle = List<int>()
+    for position in 1..=people
+        circle.push(position)
+    var index = 0
+    while circle.length() > 1
+        index = (index + step - 1) % circle.length()
+        circle.remove_at(index)
+    circle[0]

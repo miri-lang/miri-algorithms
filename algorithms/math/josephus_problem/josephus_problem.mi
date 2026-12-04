@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT
+
+// The Josephus problem in Miri. People stand in a circle, numbered 1 to n,
+// and counting goes round it: every k-th person still standing leaves, until
+// one is left. Numbered from 0, the survivor among m people follows from the
+// survivor among m - 1: after the first person leaves, the circle of m - 1
+// starts k places further on, so
+//
+//     J(1) = 0,    J(m) = (J(m - 1) + k) mod m
+//
+// and one pass from 2 up to n finds the answer without simulating anyone
+// leaving.
+//
+// Time: O(n).
+// Space: O(1).
+
+/// Returns the position, from 1 to `people`, of the last person standing
+/// when `people` stand in a circle and, counting from position 1, every
+/// `step`-th person still standing leaves. Both must be positive.
+fn josephus_survivor(people int > 0, step int > 0) int
+    var survivor = 0
+    for circle in 2..=people
+        // Reducing `step` first keeps the sum below twice the circle's size.
+        survivor = (survivor + step % circle) % circle
+    survivor + 1
