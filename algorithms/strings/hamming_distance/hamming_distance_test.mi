@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.hamming_distance
+
+@test
+fn counts_the_positions_that_differ()
+    assert_eq(hamming_distance("karolin", "kathrin"), Result.Ok(3))
+    assert_eq(hamming_distance("1011101", "1001001"), Result.Ok(2))
+
+@test
+fn counts_point_mutations_in_dna()
+    assert_eq(hamming_distance("GAGCCTACTAACGGGAT", "CATCGTAATGACGGCCT"), Result.Ok(7))
+
+@test
+fn identical_texts_are_at_distance_zero()
+    assert_eq(hamming_distance("same text", "same text"), Result.Ok(0))
+
+@test
+fn two_empty_texts_are_at_distance_zero()
+    assert_eq(hamming_distance("", ""), Result.Ok(0))
+
+@test
+fn letters_of_different_case_differ()
+    assert_eq(hamming_distance("Miri", "miri"), Result.Ok(1))
+
+@test
+fn positions_count_characters_not_bytes()
+    assert_eq(hamming_distance("café", "cafe"), Result.Ok(1))
+    assert_eq(hamming_distance("🙂🙃🙂", "🙂🙂🙂"), Result.Ok(1))
+    assert_eq(hamming_distance("привет", "привёт"), Result.Ok(1))
+    assert_eq(hamming_distance("東京都", "京都府"), Result.Ok(3))
+
+@test
+fn texts_of_different_lengths_are_refused()
+    assert_eq(hamming_distance("abc", "ab"), Result.Err("the texts are 3 and 2 characters long"))
+    assert_eq(hamming_distance("", "a"), Result.Err("the texts are 0 and 1 characters long"))
+
+@test
+fn texts_of_equal_byte_size_but_different_length_are_refused()
+    // "é" is two bytes long, as "ab" is, but it is one character.
+    assert_eq(hamming_distance("é", "ab"), Result.Err("the texts are 1 and 2 characters long"))
+
+@test
+fn the_distance_is_the_same_both_ways()
+    assert_eq(hamming_distance("toned", "roses"), hamming_distance("roses", "toned"))
+
+@test
+fn agrees_with_a_position_by_position_count()
+    let alphabet = List(["a", "b", "c", "ä", "ж", "字", "🙂"])
+    for round in 0..20
+        var first = List<String>()
+        var second = List<String>()
+        var expected = 0
+        for i in 0..round * 3
+            let left = alphabet[(i * 3 + round) % alphabet.length()]
+            let right = alphabet[(i * i + round * 5) % alphabet.length()]
+            first.push(left)
+            second.push(right)
+            if left != right: expected += 1
+        assert_eq(hamming_distance("".join(first), "".join(second)), Result.Ok(expected))

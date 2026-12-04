@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+
+// Caesar cipher in Miri. Every letter of the basic Latin alphabet moves a
+// fixed number of places along it, wrapping from Z back to A, and keeps its
+// case; every other character, a digit, a space or a letter outside A to Z,
+// passes through unchanged. Decrypting moves the letters back by the same
+// number of places, which is the same as moving them forward by the rest of
+// the alphabet.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the result.
+
+use system.collections.list
+
+const LETTERS = 26
+const CAPITAL_A = 65
+const SMALL_A = 97
+
+/// Returns `text` with every letter from A to Z and from a to z moved `shift`
+/// places forward along the alphabet, wrapping around, its case kept. Any
+/// other character is kept as it is. `shift` may be any integer: a negative
+/// one moves backward, and a multiple of 26 changes nothing.
+fn caesar_encrypt(text String, shift int) String
+    // The remainder keeps the sign of `shift`; adding 26 once more makes a
+    // backward shift the equivalent forward one.
+    let offset = (shift % LETTERS + LETTERS) % LETTERS
+    var shifted = List<String>()
+    for character in text
+        shifted.push(shift_letter(character, offset))
+    "".join(shifted)
+
+/// Returns the text that `caesar_encrypt` turned into `text` with the same
+/// `shift`.
+fn caesar_decrypt(text String, shift int) String
+    // Moving back by the shift is moving forward by the rest of the alphabet;
+    // the remainder lies strictly between -26 and 26, so this cannot overflow.
+    caesar_encrypt(text, LETTERS - shift % LETTERS)
+
+/// Returns `character` moved `offset` places forward, wrapping around, when it
+/// is a letter from A to Z or from a to z, and unchanged otherwise. `offset`
+/// must lie between 0 and 25.
+fn shift_letter(character String, offset int) String
+    let code = character.code_at(0) ?? 0
+    match alphabet_start(code)
+        Some(first): String.from_code_point(first + (code - first + offset) % LETTERS) ?? character
+        None: character
+
+/// Returns the code of `A` or of `a` when `code` is a capital or a small letter
+/// of the basic Latin alphabet, and `None` for any other character.
+fn alphabet_start(code int) int?
+    if code >= CAPITAL_A and code < CAPITAL_A + LETTERS: return Some(CAPITAL_A)
+    if code >= SMALL_A and code < SMALL_A + LETTERS: return Some(SMALL_A)
+    None

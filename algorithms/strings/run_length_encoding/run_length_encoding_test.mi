@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.run_length_encoding
+
+@test
+fn encodes_the_classic_example()
+    let text = "WWWWWWWWWWWWBWWWWWWWWWWWWBBBWWWWWWWWWWWWWWWWWWWWWWWWBWWWWWWWWWWWWWW"
+    assert_eq(run_length_encode(text), Result.Ok("12WB12W3B24WB14W"))
+
+@test
+fn decodes_the_classic_example()
+    let text = "WWWWWWWWWWWWBWWWWWWWWWWWWBBBWWWWWWWWWWWWWWWWWWWWWWWWBWWWWWWWWWWWWWW"
+    assert_eq(run_length_decode("12WB12W3B24WB14W"), Result.Ok(text))
+
+@test
+fn a_run_of_one_is_written_without_a_count()
+    assert_eq(run_length_encode("abc"), Result.Ok("abc"))
+    assert_eq(run_length_decode("abc"), Result.Ok("abc"))
+
+@test
+fn letters_of_different_case_are_different_runs()
+    assert_eq(run_length_encode("aaAAa"), Result.Ok("2a2Aa"))
+
+@test
+fn spaces_and_characters_outside_ascii_form_runs_like_any_other()
+    assert_eq(run_length_encode("ééé🙂🙂字  x"), Result.Ok("3é2🙂字2 x"))
+    assert_eq(run_length_decode("3é2🙂字2 x"), Result.Ok("ééé🙂🙂字  x"))
+    assert_eq(run_length_encode("жжжжжжжжжжжж"), Result.Ok("12ж"))
+
+@test
+fn an_empty_text_stays_empty()
+    assert_eq(run_length_encode(""), Result.Ok(""))
+    assert_eq(run_length_decode(""), Result.Ok(""))
+
+@test
+fn a_count_of_one_written_out_is_accepted()
+    assert_eq(run_length_decode("1a2b1c"), Result.Ok("abbc"))
+
+@test
+fn a_text_holding_a_digit_is_refused()
+    assert_eq(run_length_encode("route 66"), Result.Err("the text holds the digit 6, which could not be told apart from a count"))
+
+@test
+fn a_count_starting_with_zero_is_refused()
+    assert_eq(run_length_decode("ab0c"), Result.Err("the count at position 2 starts with 0"))
+    assert_eq(run_length_decode("é05x"), Result.Err("the count at position 1 starts with 0"))
+
+@test
+fn a_count_with_no_character_after_it_is_refused()
+    assert_eq(run_length_decode("3a12"), Result.Err("the count at position 2 has no character after it"))
+
+@test
+fn a_count_too_large_for_an_int_is_refused()
+    assert_eq(run_length_decode("字99999999999999999999a"), Result.Err("the count at position 1 is too large"))
+
+@test
+fn decoding_undoes_encoding_on_generated_runs()
+    let alphabet = List(["a", "b", "Z", " ", "é", "ж", "字", "🙂", "!"])
+    var text = List<String>()
+    var expected = List<String>()
+    var previous = -1
+    for run in 0..300
+        // Neighbouring runs never share a character, so each is a run of its own.
+        var symbol = (run * 5 + 2) % alphabet.length()
+        if symbol == previous: symbol = (symbol + 1) % alphabet.length()
+        previous = symbol
+        let length = run * 7 % 13 + 1
+        text.push(alphabet[symbol].repeat(length))
+        if length > 1: expected.push(f"{length}")
+        expected.push(alphabet[symbol])
+    let original = "".join(text)
+    let encoded = "".join(expected)
+    assert_eq(run_length_encode(original), Result.Ok(encoded))
+    assert_eq(run_length_decode(encoded), Result.Ok(original))

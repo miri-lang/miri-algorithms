@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.vigenere_cipher
+
+@test
+fn enciphers_the_classic_example()
+    assert_eq(vigenere_encrypt("ATTACKATDAWN", "LEMON"), Result.Ok("LXFOPVEFRNHR"))
+
+@test
+fn deciphers_the_classic_example()
+    assert_eq(vigenere_decrypt("LXFOPVEFRNHR", "LEMON"), Result.Ok("ATTACKATDAWN"))
+
+@test
+fn the_key_is_read_without_regard_to_case_and_the_text_keeps_its_case()
+    assert_eq(vigenere_encrypt("Attack at Dawn", "lemon"), Result.Ok("Lxfopv ef Rnhr"))
+    assert_eq(vigenere_encrypt("Attack at Dawn", "LeMoN"), Result.Ok("Lxfopv ef Rnhr"))
+
+@test
+fn characters_that_are_not_letters_keep_the_key_where_it_was()
+    assert_eq(vigenere_encrypt("a, b; 1 c!", "BC"), Result.Ok("b, d; 1 d!"))
+
+@test
+fn letters_outside_a_to_z_pass_through_and_keep_the_key_where_it_was()
+    assert_eq(vigenere_encrypt("née", "BC"), Result.Ok("oég"))
+    assert_eq(vigenere_encrypt("мир abc", "B"), Result.Ok("мир bcd"))
+    assert_eq(vigenere_encrypt("😀a字b", "CD"), Result.Ok("😀c字e"))
+
+@test
+fn a_key_of_a_alone_changes_nothing()
+    assert_eq(vigenere_encrypt("Unchanged text", "aaa"), Result.Ok("Unchanged text"))
+
+@test
+fn an_empty_text_stays_empty()
+    assert_eq(vigenere_encrypt("", "KEY"), Result.Ok(""))
+    assert_eq(vigenere_decrypt("", "KEY"), Result.Ok(""))
+
+@test
+fn an_empty_key_is_refused()
+    assert_eq(vigenere_encrypt("text", ""), Result.Err("the key is empty"))
+    assert_eq(vigenere_decrypt("text", ""), Result.Err("the key is empty"))
+
+@test
+fn a_key_holding_anything_but_letters_is_refused()
+    assert_eq(vigenere_encrypt("text", "KEY1"), Result.Err("the key holds '1', which is not a letter from A to Z"))
+    assert_eq(vigenere_encrypt("text", "two words"), Result.Err("the key holds ' ', which is not a letter from A to Z"))
+    assert_eq(vigenere_decrypt("text", "clé"), Result.Err("the key holds 'é', which is not a letter from A to Z"))
+
+@test
+fn deciphering_undoes_enciphering()
+    let message = "The quick brown fox jumps over the lazy dog — 1, 2, 3; Ünïcödé 字 ✓"
+    for key in List(["A", "Z", "LEMON", "zebra", "Vigenere", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"])
+        let hidden = vigenere_encrypt(message, key).unwrap_or("")
+        assert_eq(vigenere_decrypt(hidden, key), Result.Ok(message))
+
+@test
+fn agrees_with_a_caesar_shift_per_letter()
+    let alphabet = "abcdefghijklmnopqrstuvwxyz"
+    let key = "ksecret"
+    var text = List<String>()
+    var expected = List<String>()
+    for i in 0..200
+        let letter = (i * 7 + 3) % 26
+        let key_shift = (key.code_at(i % key.length()) ?? 0) - 97
+        text.push(alphabet.element_at(letter))
+        expected.push(alphabet.element_at((letter + key_shift) % 26))
+    assert_eq(vigenere_encrypt("".join(text), key), Result.Ok("".join(expected)))

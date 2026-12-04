@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MIT
+
+// Hamming distance in Miri: the number of positions at which two texts of
+// the same length hold different characters, the fewest substitutions that
+// turn one into the other. Positions count characters, not bytes, so "café"
+// and "cafe" are both four characters long and differ in one place, though
+// their encodings differ in length. Texts of different lengths have no
+// Hamming distance, and comparing them is an error.
+//
+// Time: O(n) for texts of n characters.
+// Space: O(n) for the characters of the second text, read once into a list
+// so that each can be reached by its position.
+
+use system.collections.list
+
+/// Returns the number of positions at which `first` and `second` hold
+/// different characters, or an error when they are not the same number of
+/// characters long. Two empty texts are at distance zero. Characters are
+/// compared exactly, so letters of different case differ.
+fn hamming_distance(first String, second String) Result<int, String>
+    if first.length() != second.length(): return Result.Err(f"the texts are {first.length()} and {second.length()} characters long")
+    var others = List<String>()
+    for character in second
+        others.push(character)
+    var distance = 0
+    for character, index in first
+        if character != others[index]: distance += 1
+    Result.Ok(distance)

@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+
+// ROT13 in Miri: every letter of the basic Latin alphabet is replaced by the
+// letter thirteen places further along, wrapping from Z back to A, and keeps
+// its case; every other character passes through unchanged. Thirteen is half
+// of the alphabet, so applying ROT13 twice moves each letter all the way
+// round: the same function both hides a text and reveals it.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the result.
+
+use system.collections.list
+
+const LETTERS = 26
+const CAPITAL_A = 65
+const SMALL_A = 97
+
+/// Returns `text` with every letter from A to Z and from a to z replaced by
+/// the letter thirteen places along the alphabet, wrapping around, its case
+/// kept. Any other character is kept as it is. `rot13(rot13(text))` is
+/// `text`.
+fn rot13(text String) String
+    var rotated = List<String>()
+    for character in text
+        let code = character.code_at(0) ?? 0
+        var first = -1
+        if code >= CAPITAL_A and code < CAPITAL_A + LETTERS: first = CAPITAL_A
+        if code >= SMALL_A and code < SMALL_A + LETTERS: first = SMALL_A
+        if first < 0
+            rotated.push(character)
+        else
+            rotated.push(String.from_code_point(first + (code - first + 13) % LETTERS) ?? character)
+    "".join(rotated)

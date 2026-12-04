@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+
+// Atbash cipher in Miri: the alphabet is read backwards, so A becomes Z, B
+// becomes Y, and so on, each letter keeping its case; every character outside
+// A to Z and a to z passes through unchanged. Mirroring twice gives the
+// letter back, so the same function both enciphers and deciphers.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the result.
+
+use system.collections.list
+
+const LETTERS = 26
+const CAPITAL_A = 65
+const SMALL_A = 97
+
+/// Returns `text` with every letter from A to Z and from a to z replaced by
+/// its mirror in the alphabet, A by Z and z by a, its case kept. Any other
+/// character is kept as it is. `atbash(atbash(text))` is `text`.
+fn atbash(text String) String
+    var mirrored = List<String>()
+    for character in text
+        let code = character.code_at(0) ?? 0
+        var first = -1
+        if code >= CAPITAL_A and code < CAPITAL_A + LETTERS: first = CAPITAL_A
+        if code >= SMALL_A and code < SMALL_A + LETTERS: first = SMALL_A
+        if first < 0
+            mirrored.push(character)
+        else
+            // The letter at position i from the start goes to position i from
+            // the end, 25 - i.
+            mirrored.push(String.from_code_point(first + LETTERS - 1 - (code - first)) ?? character)
+    "".join(mirrored)

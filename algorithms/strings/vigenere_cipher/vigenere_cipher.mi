@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+
+// Vigenère cipher in Miri. A Caesar cipher whose shift changes from letter to
+// letter: the key is a word, and each of its letters gives the shift for one
+// letter of the text, A for 0 up to Z for 25, the key repeating as often as
+// the text needs. Only letters of the basic Latin alphabet are enciphered and
+// only they take a letter of the key, so a space, a digit or a letter outside
+// A to Z passes through unchanged and leaves the key where it was.
+// Deciphering moves each letter back by the same shift.
+//
+// Time: O(n + k) for a text of n characters and a key of k.
+// Space: O(n + k) for the result and the key's shifts.
+
+use system.collections.list
+
+const LETTERS = 26
+const CAPITAL_A = 65
+const SMALL_A = 97
+
+/// Returns `text` enciphered with `key`: the i-th letter from A to Z or from
+/// a to z moves forward, wrapping around, by the shift of the key's letter at
+/// position i modulo the key's length, A or a for 0 to Z or z for 25, and
+/// keeps its case. Any other character is kept and does not use up a letter
+/// of the key. Returns an error when the key is empty or holds anything but
+/// letters from A to Z and from a to z.
+fn vigenere_encrypt(text String, key String) Result<String, String>
+    match key_shifts(key)
+        Result.Ok(shifts): Result.Ok(shift_letters(text, shifts))
+        Result.Err(message): Result.Err(message)
+
+/// Returns the text that `vigenere_encrypt` turned into `text` with the same
+/// `key`, or the same error for a key it refuses.
+fn vigenere_decrypt(text String, key String) Result<String, String>
+    match key_shifts(key)
+        Result.Ok(shifts): Result.Ok(shift_letters(text, shifts.map(fn(shift int) int: (LETTERS - shift) % LETTERS)))
+        Result.Err(message): Result.Err(message)
+
+/// Returns the shift each letter of `key` stands for, A or a for 0 to Z or z
+/// for 25, or an error naming what makes the key unusable.
+fn key_shifts(key String) Result<[int], String>
+    if key.is_empty(): return Result.Err("the key is empty")
+    var shifts = List<int>()
+    for character in key
+        let code = character.code_at(0) ?? 0
+        match alphabet_start(code)
+            Some(first): shifts.push(code - first)
+            None: return Result.Err(f"the key holds '{character}', which is not a letter from A to Z")
+    Result.Ok(shifts)
+
+/// Returns `text` with its letters from A to Z and from a to z moved forward
+/// by the shifts in turn, starting over when they run out; other characters
+/// are kept and take no shift.
+fn shift_letters(text String, shifts [int]) String
+    var shifted = List<String>()
+    var used = 0
+    for character in text
+        let code = character.code_at(0) ?? 0
+        match alphabet_start(code)
+            Some(first)
+                let shift = shifts[used % shifts.length()]
+                shifted.push(String.from_code_point(first + (code - first + shift) % LETTERS) ?? character)
+                used += 1
+            None: shifted.push(character)
+    "".join(shifted)
+
+/// Returns the code of `A` or of `a` when `code` is a capital or a small letter
+/// of the basic Latin alphabet, and `None` for any other character.
+fn alphabet_start(code int) int?
+    if code >= CAPITAL_A and code < CAPITAL_A + LETTERS: return Some(CAPITAL_A)
+    if code >= SMALL_A and code < SMALL_A + LETTERS: return Some(SMALL_A)
+    None

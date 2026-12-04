@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.caesar_cipher
+
+@test
+fn shifts_letters_forward()
+    assert_eq(caesar_encrypt("abc", 3), "def")
+    assert_eq(caesar_encrypt("HELLO", 1), "IFMMP")
+
+@test
+fn wraps_from_the_end_of_the_alphabet_to_the_start()
+    assert_eq(caesar_encrypt("xyz XYZ", 3), "abc ABC")
+
+@test
+fn keeps_the_case_of_every_letter()
+    assert_eq(caesar_encrypt("Attack at Dawn", 13), "Nggnpx ng Qnja")
+
+@test
+fn leaves_digits_spaces_and_punctuation_unchanged()
+    assert_eq(caesar_encrypt("Meet at 10:30, gate 4!", 5), "Rjjy fy 10:30, lfyj 4!")
+
+@test
+fn leaves_letters_outside_a_to_z_unchanged()
+    assert_eq(caesar_encrypt("Café Ölçü", 1), "Dbgé Ömçü")
+    assert_eq(caesar_encrypt("Привет, мир", 7), "Привет, мир")
+    assert_eq(caesar_encrypt("東京 tokyo 🙂", 2), "東京 vqmaq 🙂")
+
+@test
+fn an_empty_text_stays_empty()
+    assert_eq(caesar_encrypt("", 4), "")
+    assert_eq(caesar_decrypt("", 4), "")
+
+@test
+fn a_negative_shift_moves_backward()
+    assert_eq(caesar_encrypt("abc", -1), "zab")
+    assert_eq(caesar_encrypt("abc", -27), "zab")
+
+@test
+fn a_multiple_of_the_alphabet_changes_nothing()
+    assert_eq(caesar_encrypt("Unchanged", 0), "Unchanged")
+    assert_eq(caesar_encrypt("Unchanged", 52), "Unchanged")
+    assert_eq(caesar_encrypt("Unchanged", -26), "Unchanged")
+
+@test
+fn decrypting_undoes_encrypting()
+    let message = "The quick brown fox jumps over the lazy dog. Ünïcödé 字 ✓"
+    for shift in -30..=30
+        assert_eq(caesar_decrypt(caesar_encrypt(message, shift), shift), message)
+
+@test
+fn the_most_extreme_shifts_do_not_overflow()
+    let largest = 9223372036854775807
+    let smallest = -9223372036854775807 - 1
+    // 2^63 - 1 leaves 7 after division by 26, and -2^63 leaves -8.
+    assert_eq(caesar_encrypt("abc", largest), "hij")
+    assert_eq(caesar_encrypt("abc", smallest), "stu")
+    assert_eq(caesar_decrypt("hij", largest), "abc")
+    assert_eq(caesar_decrypt("stu", smallest), "abc")
+
+@test
+fn agrees_with_a_lookup_in_the_shifted_alphabet()
+    let alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    for shift in 0..26
+        var expected = List<String>()
+        for index in 0..alphabet.length()
+            let row = index / 26
+            expected.push(alphabet.element_at(row * 26 + (index % 26 + shift) % 26))
+        assert_eq(caesar_encrypt(alphabet, shift), "".join(expected))

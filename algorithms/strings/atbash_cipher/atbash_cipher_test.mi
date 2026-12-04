@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.atbash_cipher
+
+@test
+fn mirrors_the_first_and_the_last_letters()
+    assert_eq(atbash("az"), "za")
+    assert_eq(atbash("AZ"), "ZA")
+    assert_eq(atbash("mn"), "nm")
+
+@test
+fn enciphers_a_sentence()
+    assert_eq(atbash("Attack at dawn"), "Zggzxp zg wzdm")
+
+@test
+fn leaves_digits_spaces_and_punctuation_unchanged()
+    assert_eq(atbash("Room 101, floor 3!"), "Illn 101, uolli 3!")
+
+@test
+fn leaves_letters_outside_a_to_z_unchanged()
+    assert_eq(atbash("Zürich"), "Aüirxs")
+    assert_eq(atbash("Ελλάδα, Київ"), "Ελλάδα, Київ")
+    assert_eq(atbash("中文 abc 🎉"), "中文 zyx 🎉")
+
+@test
+fn an_empty_text_stays_empty()
+    assert_eq(atbash(""), "")
+
+@test
+fn a_single_character_is_mirrored()
+    assert_eq(atbash("q"), "j")
+    assert_eq(atbash("7"), "7")
+    assert_eq(atbash("ß"), "ß")
+
+@test
+fn applying_it_twice_gives_the_text_back()
+    let message = "Pack my box with five dozen liquor jugs — déjà vu, 字, ✓"
+    assert_eq(atbash(atbash(message)), message)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let message = "Mirror"
+    let _mirrored = atbash(message)
+    assert_eq(message, "Mirror")
+
+@test
+fn agrees_with_the_reversed_alphabet()
+    let forward = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+    var expected = List<String>()
+    for index in 0..forward.length()
+        // Within each half, the letter at position i stands at 25 - i in the
+        // other direction.
+        let half = index / 26
+        expected.push(forward.element_at(half * 26 + 25 - index % 26))
+    assert_eq(atbash(forward), "".join(expected))

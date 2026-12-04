@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+
+// Run-length encoding in Miri. A run is a stretch of one character repeated;
+// the encoding writes each run as its length in decimal followed by the
+// character, and leaves the length out when it is one, so "aaab" becomes
+// "3ab". Encoding groups the characters into runs in one pass; decoding reads
+// a count, if there is one, and repeats the character after it that many
+// times.
+//
+// A count is told apart from the text by being made of digits, so a text that
+// holds a decimal digit cannot be encoded: whether "12" means one 1 and one 2,
+// or twelve of the next character, could not be decided. Such a text is
+// refused rather than encoded ambiguously.
+//
+// Time: O(n) for a text of n characters, and O(n + m) to decode m characters.
+// Space: O(n) for the runs and the result.
+
+use system.collections.list
+
+const DIGIT_ZERO = 48
+const DIGIT_NINE = 57
+
+/// A stretch of `length` copies of one `character`.
+struct Run
+    character String
+    length int
+
+/// Returns `text` with each run of a repeated character written as its length
+/// followed by the character, the length left out when it is one: "aaab"
+/// becomes "3ab". Returns an error when the text holds a decimal digit, which
+/// the encoding could not tell apart from a count. An empty text encodes to an
+/// empty text.
+fn run_length_encode(text String) Result<String, String>
+    var runs = List<Run>()
+    for character in text
+        if is_decimal_digit(character): return Result.Err(f"the text holds the digit {character}, which could not be told apart from a count")
+        if let Some(last) = runs.last()
+            if last.character == character
+                runs[runs.length() - 1] = Run(character, last.length + 1)
+                continue
+        runs.push(Run(character, 1))
+    var encoded = List<String>()
+    for run in runs
+        if run.length > 1: encoded.push(f"{run.length}")
+        encoded.push(run.character)
+    Result.Ok("".join(encoded))
+
+/// Returns the text that `run_length_encode` turned into `encoded`: each
+/// character repeated as many times as the count before it says, once when it
+/// has none. A count of one written out is accepted. Returns an error, naming
+/// the position in characters, for a count that starts with 0, that is too
+/// large for an `int`, or that ends the text with no character after it.
+fn run_length_decode(encoded String) Result<String, String>
+    var decoded = List<String>()
+    var count_digits = List<String>()
+    var count_start = 0
+    for character, index in encoded
+        if is_decimal_digit(character)
+            if count_digits.is_empty()
+                if character == "0": return Result.Err(f"the count at position {index} starts with 0")
+                count_start = index
+            count_digits.push(character)
+            continue
+        var count = 1
+        if not count_digits.is_empty()
+            match "".join(count_digits).to_int()
+                Some(written): count = written
+                None: return Result.Err(f"the count at position {count_start} is too large")
+            count_digits.clear()
+        decoded.push(character.repeat(count))
+    if not count_digits.is_empty(): return Result.Err(f"the count at position {count_start} has no character after it")
+    Result.Ok("".join(decoded))
+
+/// Returns whether `character` is one of the decimal digits 0 to 9.
+fn is_decimal_digit(character String) bool
+    let code = character.code_at(0) ?? 0
+    code >= DIGIT_ZERO and code <= DIGIT_NINE

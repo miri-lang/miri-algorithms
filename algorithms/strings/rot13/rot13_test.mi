@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.rot13
+
+@test
+fn rotates_letters_by_thirteen()
+    assert_eq(rot13("abc"), "nop")
+    assert_eq(rot13("HELLO"), "URYYB")
+
+@test
+fn wraps_from_the_end_of_the_alphabet_to_the_start()
+    assert_eq(rot13("nopxyz NOPXYZ"), "abcklm ABCKLM")
+
+@test
+fn keeps_the_case_of_every_letter()
+    assert_eq(rot13("Why did the chicken cross the road?"), "Jul qvq gur puvpxra pebff gur ebnq?")
+
+@test
+fn leaves_digits_spaces_and_punctuation_unchanged()
+    assert_eq(rot13("0123456789 .,;:!?-()"), "0123456789 .,;:!?-()")
+
+@test
+fn leaves_letters_outside_a_to_z_unchanged()
+    assert_eq(rot13("Crème brûlée"), "Peèzr oeûyér")
+    assert_eq(rot13("Ελληνικά и русский"), "Ελληνικά и русский")
+    assert_eq(rot13("日本語 abc 🚀"), "日本語 nop 🚀")
+
+@test
+fn an_empty_text_stays_empty()
+    assert_eq(rot13(""), "")
+
+@test
+fn applying_it_twice_gives_the_text_back()
+    let message = "The Quick Brown Fox Jumps Over The Lazy Dog, 2024 — naïve 字 ✓"
+    assert_eq(rot13(rot13(message)), message)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let message = "Secret"
+    let _hidden = rot13(message)
+    assert_eq(message, "Secret")
+
+@test
+fn agrees_with_a_lookup_in_the_rotated_alphabet()
+    let plain = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+    let rotated = "NOPQRSTUVWXYZABCDEFGHIJKLMnopqrstuvwxyzabcdefghijklm"
+    assert_eq(rot13(plain), rotated)
+    // Every printable ASCII character that is not a letter maps to itself.
+    var others = List<String>()
+    for code in 32..127
+        let character = String.from_code_point(code) ?? ""
+        if not plain.contains(character): others.push(character)
+    let symbols = "".join(others)
+    assert_eq(rot13(symbols), symbols)
