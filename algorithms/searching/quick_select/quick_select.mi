@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+
+// Quickselect in Miri, also called Hoare's selection algorithm. Finds the k-th
+// smallest element without sorting the whole list: a partition around a pivot
+// puts the pivot at its final sorted position, and only the side that holds
+// position k needs to be looked at again. The pivot is the middle element of
+// the range, so input that is already sorted, or sorted in reverse, costs
+// linear time instead of quadratic.
+//
+// Time: O(n) on average; O(n^2) when every pivot is the largest or the
+// smallest of its range.
+// Space: O(n) for the working copy of the list.
+
+use system.collections.list
+
+/// Returns the element that would stand at index `k` if `items` were sorted
+/// in ascending order: the smallest for `k` = 0, the largest for `k` =
+/// length - 1. Returns `None` when `k` is negative or not less than the
+/// length. The list passed in is left as it was.
+fn quick_select<T>(items [T], k int) T?
+    if k < 0 or k >= items.length(): return None
+    var working = items
+    var low = 0
+    var high = items.length() - 1
+    // Position k always lies in the inclusive range low..=high, and every
+    // element outside the range is already on its correct side of position k.
+    while low < high
+        let middle = low + (high - low) / 2
+        let held = working[middle]
+        working[middle] = working[high]
+        working[high] = held
+        let pivot = working[high]
+        var boundary = low
+        for index in low..high
+            if working[index] < pivot
+                let smaller = working[boundary]
+                working[boundary] = working[index]
+                working[index] = smaller
+                boundary += 1
+        working[high] = working[boundary]
+        working[boundary] = pivot
+        if boundary == k: return Some(pivot)
+        if k < boundary
+            high = boundary - 1
+        else
+            low = boundary + 1
+    Some(working[k])

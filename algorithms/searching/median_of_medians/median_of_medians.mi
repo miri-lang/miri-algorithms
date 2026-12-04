@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+
+// Median of medians in Miri: selection of the k-th smallest element in linear
+// time even in the worst case, also called the BFPRT algorithm after Blum,
+// Floyd, Pratt, Rivest and Tarjan. It partitions around a pivot as quickselect
+// does, but picks the pivot with care: the list is cut into groups of five,
+// the median of each group is taken, and the pivot is the median of those
+// medians, found by the same selection recursively. At least three tenths of
+// the elements are then smaller than the pivot and three tenths larger, so
+// each step discards a fixed share of the list.
+//
+// Time: O(n) comparisons in the worst case.
+// Space: O(n) for the partitions, O(log n) recursion depth.
+
+use system.collections.list
+
+/// Returns the element that would stand at index `k` if `items` were sorted
+/// in ascending order, or `None` when `k` is negative or not less than the
+/// length. The list passed in is left as it was.
+fn kth_smallest<T>(items [T], k int) T?
+    if k < 0 or k >= items.length(): return None
+    Some(select(items, k))
+
+/// Returns the element of rank `k` in `items`; `k` must be a valid index.
+fn select<T>(items [T], k int) T
+    if items.length() <= 5: return sorted_small(items)[k]
+    let pivot = median_of_medians(items)
+    var smaller = List<T>()
+    var equal = List<T>()
+    var larger = List<T>()
+    for item in items
+        if item < pivot
+            smaller.push(item)
+        else if item > pivot
+            larger.push(item)
+        else
+            equal.push(item)
+    if k < smaller.length(): return select(smaller, k)
+    if k < smaller.length() + equal.length(): return pivot
+    select(larger, k - smaller.length() - equal.length())
+
+/// Returns the median of the medians of the groups of five that `items` is
+/// cut into, the last group possibly shorter.
+fn median_of_medians<T>(items [T]) T
+    var medians = List<T>()
+    var start = 0
+    while start < items.length()
+        let group = sorted_small(items.skip(start).take(5))
+        medians.push(group[(group.length() - 1) / 2])
+        start += 5
+    select(medians, (medians.length() - 1) / 2)
+
+/// Returns `items` in ascending order by insertion sort, which is the cheapest
+/// way to order a group of at most five.
+fn sorted_small<T>(items [T]) [T]
+    var sorted = items
+    for i in 1..sorted.length()
+        let key = sorted[i]
+        var slot = i
+        while slot > 0 and sorted[slot - 1] > key
+            sorted[slot] = sorted[slot - 1]
+            slot -= 1
+        sorted[slot] = key
+    sorted

@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+
+// Search in a sorted matrix in Miri, by a staircase walk. Every row and every
+// column of the matrix is ascending, so the element at the top-right corner is
+// the largest of its row and the smallest of its column. Comparing it with the
+// target rules out a whole line: a larger element rules out its column, a
+// smaller one its row. The walk starts at that corner and steps left or down
+// until it meets the target or leaves the matrix.
+//
+// Time: O(rows + columns) comparisons.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the position, as a (row, column) pair, of an element of `matrix`
+/// equal to `target`, or `None` when no element is. Every row must have the
+/// same length, and every row and every column must be ascending. When the
+/// target occurs more than once, any one of its positions may be returned.
+fn search_sorted_matrix<T>(matrix [[T]], target T) (int, int)?
+    if matrix.is_empty(): return None
+    var row = 0
+    var column = matrix[0].length() - 1
+    while row < matrix.length() and column >= 0
+        let value = matrix[row][column]
+        if value == target: return Some((row, column))
+        if value > target
+            column -= 1
+        else
+            row += 1
+    None

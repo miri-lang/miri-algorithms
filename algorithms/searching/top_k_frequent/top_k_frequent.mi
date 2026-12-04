@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+
+// Top k frequent elements in Miri. Counts every value in a map, then sorts the
+// distinct values by their counts with a bucket per count: no value occurs
+// more than n times, so the counts are small integers and the buckets can be
+// read from the highest down, with no comparison sort. Values are put into
+// their buckets in the order they first appear, which settles ties.
+//
+// Time: O(n) on average, for the counting and the n + 1 buckets.
+// Space: O(n) for the counts and the buckets.
+
+use system.collections.list
+use system.collections.map
+
+/// Returns the `k` values that occur most often in `items`, the most frequent
+/// first. Values that occur equally often keep the order of their first
+/// appearance in `items`. Returns every distinct value when `k` exceeds their
+/// number, and an empty list when `k` is zero or negative.
+fn top_k_frequent<T>(items [T], k int) [T]
+    var counts = Map<T, int>()
+    var distinct = List<T>()
+    for item in items
+        let count = counts.get(item) ?? 0
+        if count == 0: distinct.push(item)
+        counts[item] = count + 1
+    var buckets = List<[T]>()
+    for _ in 0..=items.length()
+        buckets.push(List<T>())
+    for value in distinct
+        buckets[counts[value]].push(value)
+    var frequent = List<T>()
+    var frequency = items.length()
+    while frequency > 0 and frequent.length() < k
+        for value in buckets[frequency]
+            if frequent.length() == k: break
+            frequent.push(value)
+        frequency -= 1
+    frequent

@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+
+// K-th largest element with a heap in Miri. Walks the list once and keeps the
+// k largest elements seen so far in a min-heap: a new element enters the heap,
+// and when the heap grows past k its smallest element leaves. At the end the
+// heap holds the k largest elements, and the smallest of them, at its root, is
+// the k-th largest. Only k elements are kept at a time, so the list may be far
+// longer than what the heap holds.
+//
+// Time: O(n log k).
+// Space: O(k) for the heap.
+
+use system.collections.list
+
+/// Returns the k-th largest element of `items`, counting from one: the largest
+/// for `k` = 1, the smallest for `k` = length. Equal elements each count.
+/// Returns `None` when `k` is less than one or greater than the length.
+fn kth_largest<T>(items [T], k int) T?
+    if k < 1 or k > items.length(): return None
+    let largest = MinHeap<T>()
+    for item in items
+        largest.push(item)
+        if largest.length() > k: largest.pop()
+    largest.peek()
+
+/// A binary min-heap: a complete binary tree stored level by level in a list,
+/// the children of index i at 2i + 1 and 2i + 2, every parent no larger than
+/// its children.
+class MinHeap<T>
+    private var items [T]
+
+    fn init()
+        self.items = List<T>()
+
+    /// Returns the number of elements held.
+    public fn length() int
+        self.items.length()
+
+    /// Returns the smallest element without removing it, or `None` when the
+    /// heap is empty.
+    public fn peek() T?
+        self.items.first()
+
+    /// Adds `item` to the heap.
+    public fn push(item T)
+        self.items.push(item)
+        var child = self.items.length() - 1
+        while child > 0
+            let parent = (child - 1) / 2
+            if self.items[parent] <= self.items[child]: break
+            self.swap(parent, child)
+            child = parent
+
+    /// Removes and returns the smallest element, or `None` when the heap is
+    /// empty.
+    public fn pop() T?
+        if self.items.is_empty(): return None
+        self.swap(0, self.items.length() - 1)
+        let smallest = self.items.pop()
+        var parent = 0
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var lowest = parent
+            if left < self.items.length() and self.items[left] < self.items[lowest]: lowest = left
+            if right < self.items.length() and self.items[right] < self.items[lowest]: lowest = right
+            if lowest == parent: break
+            self.swap(parent, lowest)
+            parent = lowest
+        smallest
+
+    private fn swap(first int, second int)
+        let held = self.items[first]
+        self.items[first] = self.items[second]
+        self.items[second] = held

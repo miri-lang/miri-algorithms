@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.median_of_medians
+
+@test
+fn finds_the_median_of_an_unsorted_list()
+    assert_eq(kth_smallest(List([7, 2, 9, 4, 1]), 2), Some(4))
+
+@test
+fn index_zero_is_the_smallest_and_the_last_index_is_the_largest()
+    let items = List([12, 7, 3, 25, 8, 19, 1, 14])
+    assert_eq(kth_smallest(items, 0), Some(1))
+    assert_eq(kth_smallest(items, 7), Some(25))
+
+@test
+fn every_rank_of_a_list_longer_than_one_group_is_found()
+    let items = List([15, 3, 22, 8, 1, 19, 11, 6, 27, 4, 13, 9])
+    let sorted = List([1, 3, 4, 6, 8, 9, 11, 13, 15, 19, 22, 27])
+    for k in 0..items.length()
+        assert_eq(kth_smallest(items, k), Some(sorted[k]))
+
+@test
+fn a_rank_outside_the_list_is_none()
+    let items = List([3, 1, 2])
+    assert_eq(kth_smallest(items, -1), None)
+    assert_eq(kth_smallest(items, 3), None)
+
+@test
+fn an_empty_list_has_no_element_of_any_rank()
+    assert_eq(kth_smallest(List<int>(), 0), None)
+
+@test
+fn a_single_element_is_its_own_smallest()
+    assert_eq(kth_smallest(List([42]), 0), Some(42))
+
+@test
+fn duplicates_each_take_a_rank()
+    let items = List([5, 1, 5, 2, 5, 1, 5, 3, 5])
+    assert_eq(kth_smallest(items, 1), Some(1))
+    assert_eq(kth_smallest(items, 2), Some(2))
+    assert_eq(kth_smallest(items, 4), Some(5))
+    assert_eq(kth_smallest(items, 8), Some(5))
+
+@test
+fn all_equal_elements_are_selected()
+    var items = List<int>()
+    for _ in 0..50
+        items.push(7)
+    assert_eq(kth_smallest(items, 25), Some(7))
+
+@test
+fn sorted_and_reversed_input_are_selected()
+    var ascending = List<int>()
+    var descending = List<int>()
+    for i in 0..500
+        ascending.push(i)
+        descending.push(499 - i)
+    assert_eq(kth_smallest(ascending, 250), Some(250))
+    assert_eq(kth_smallest(descending, 250), Some(250))
+    assert_eq(kth_smallest(descending, 0), Some(0))
+
+@test
+fn negative_numbers_and_zero_are_ordered()
+    assert_eq(kth_smallest(List([0, -5, 3, -1, -9, 4, 2]), 2), Some(-1))
+
+@test
+fn strings_are_selected_alphabetically()
+    let words = List(["pear", "apple", "kiwi", "fig", "plum", "date", "lime"])
+    assert_eq(kth_smallest(words, 0), Some("apple"))
+    assert_eq(kth_smallest(words, 3), Some("kiwi"))
+    assert_eq(kth_smallest(words, 6), Some("plum"))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([9, 3, 7, 1, 5, 8, 2])
+    let _median = kth_smallest(items, 3)
+    assert_eq(items, List([9, 3, 7, 1, 5, 8, 2]))
+
+@test
+fn every_rank_of_a_long_list_matches_a_sorted_copy()
+    var items = List<int>()
+    for i in 0..400
+        items.push(i * 53 % 211 - 100)
+    var sorted = items.clone()
+    sorted.sort()
+    for k in 0..items.length()
+        assert_eq(kth_smallest(items, k), Some(sorted[k]))

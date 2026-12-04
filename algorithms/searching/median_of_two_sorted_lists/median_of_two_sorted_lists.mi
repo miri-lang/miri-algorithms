@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+
+// Median of two sorted lists in Miri. The median splits the merged list into
+// a lower and an upper half, and that split is made of a cut in each list: if
+// the shorter list gives its first i elements to the lower half, the longer
+// one must give the rest of the half. A cut is right when nothing on the left
+// of either cut is larger than anything on the right of the other. Binary
+// search over i finds it without merging: a left side that is too large moves
+// the cut down, a right side that is too small moves it up.
+//
+// Time: O(log min(m, n)) for lists of m and n elements.
+// Space: O(1).
+
+use system.collections.list
+use system.math.{max, min}
+
+/// Returns the median of all the elements of `first` and `second` together:
+/// the middle element when there is an odd number of them, the mean of the
+/// two middle elements when there is an even number. Both lists must be
+/// ascending. Returns `None` when both are empty.
+fn median_of_two_sorted_lists(first [int], second [int]) float?
+    if first.length() > second.length(): return median_of_two_sorted_lists(second, first)
+    let total = first.length() + second.length()
+    if total == 0: return None
+    // The lower half holds the extra element when the total is odd.
+    let half = (total + 1) / 2
+    var low = 0
+    var high = first.length()
+    while low <= high
+        let cut_first = low + (high - low) / 2
+        let cut_second = half - cut_first
+        if cut_first > 0 and cut_second < second.length() and first[cut_first - 1] > second[cut_second]
+            high = cut_first - 1
+        else if cut_second > 0 and cut_first < first.length() and second[cut_second - 1] > first[cut_first]
+            low = cut_first + 1
+        else
+            let lower = largest_before(first, cut_first, second, cut_second)
+            if total % 2 == 1: return Some(lower as float)
+            let upper = smallest_from(first, cut_first, second, cut_second)
+            return Some((lower as float + upper as float) / 2.0)
+    // Reached only when a list is not in ascending order.
+    None
+
+/// Returns the largest element before the two cuts; at least one cut is past
+/// the start of its list.
+fn largest_before(first [int], cut_first int, second [int], cut_second int) int
+    if cut_first == 0: return second[cut_second - 1]
+    if cut_second == 0: return first[cut_first - 1]
+    max(first[cut_first - 1], second[cut_second - 1])
+
+/// Returns the smallest element from the two cuts on; at least one cut is
+/// before the end of its list.
+fn smallest_from(first [int], cut_first int, second [int], cut_second int) int
+    if cut_first == first.length(): return second[cut_second]
+    if cut_second == second.length(): return first[cut_first]
+    min(first[cut_first], second[cut_second])

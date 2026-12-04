@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.search_sorted_matrix
+
+/// A five by five matrix whose rows and columns are ascending.
+fn grid() [[int]]
+    List([List([1, 4, 7, 11, 15]), List([2, 5, 8, 12, 19]), List([3, 6, 9, 16, 22]), List([10, 13, 14, 17, 24]), List([18, 21, 23, 26, 30])])
+
+@test
+fn finds_an_element_inside_the_matrix()
+    assert_eq(search_sorted_matrix(grid(), 9), Some((2, 2)))
+    assert_eq(search_sorted_matrix(grid(), 13), Some((3, 1)))
+
+@test
+fn finds_the_four_corners()
+    let matrix = grid()
+    assert_eq(search_sorted_matrix(matrix, 1), Some((0, 0)))
+    assert_eq(search_sorted_matrix(matrix, 15), Some((0, 4)))
+    assert_eq(search_sorted_matrix(matrix, 18), Some((4, 0)))
+    assert_eq(search_sorted_matrix(matrix, 30), Some((4, 4)))
+
+@test
+fn a_missing_element_is_none()
+    let matrix = grid()
+    assert_eq(search_sorted_matrix(matrix, 20), None)
+    assert_eq(search_sorted_matrix(matrix, 0), None)
+    assert_eq(search_sorted_matrix(matrix, 31), None)
+
+@test
+fn an_empty_matrix_holds_nothing()
+    assert_eq(search_sorted_matrix(List<[int]>(), 1), None)
+    assert_eq(search_sorted_matrix(List([List<int>(), List<int>()]), 1), None)
+
+@test
+fn a_single_element_matrix_is_searched()
+    assert_eq(search_sorted_matrix(List([List([7])]), 7), Some((0, 0)))
+    assert_eq(search_sorted_matrix(List([List([7])]), 8), None)
+
+@test
+fn a_single_row_and_a_single_column_are_searched()
+    assert_eq(search_sorted_matrix(List([List([2, 4, 6, 8])]), 6), Some((0, 2)))
+    assert_eq(search_sorted_matrix(List([List([2]), List([4]), List([6])]), 4), Some((1, 0)))
+
+@test
+fn a_wide_and_a_tall_matrix_are_searched()
+    let wide = List([List([1, 2, 3, 4, 5, 6]), List([7, 8, 9, 10, 11, 12])])
+    assert_eq(search_sorted_matrix(wide, 9), Some((1, 2)))
+    let tall = List([List([1, 2]), List([3, 4]), List([5, 6]), List([7, 8])])
+    assert_eq(search_sorted_matrix(tall, 5), Some((2, 0)))
+    assert_eq(search_sorted_matrix(tall, 9), None)
+
+@test
+fn a_repeated_target_is_found_at_one_of_its_positions()
+    let matrix = List([List([1, 2, 2]), List([2, 2, 3]), List([2, 3, 4])])
+    match search_sorted_matrix(matrix, 2)
+        Some((row, column)): assert_eq(matrix[row][column], 2)
+        None: assert(false, "the matrix holds 2")
+
+@test
+fn negative_numbers_and_zero_are_found()
+    let matrix = List([List([-9, -4, 0]), List([-5, -1, 3]), List([0, 2, 8])])
+    assert_eq(search_sorted_matrix(matrix, -1), Some((1, 1)))
+    assert_eq(search_sorted_matrix(matrix, -5), Some((1, 0)))
+    assert_eq(search_sorted_matrix(matrix, -2), None)
+
+@test
+fn strings_are_searched_alphabetically()
+    let matrix = List([List(["ant", "bee", "cat"]), List(["bat", "cow", "dog"]), List(["cod", "eel", "fox"])])
+    assert_eq(search_sorted_matrix(matrix, "cow"), Some((1, 1)))
+    assert_eq(search_sorted_matrix(matrix, "elk"), None)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let matrix = grid()
+    let _position = search_sorted_matrix(matrix, 14)
+    assert_eq(matrix, grid())
+
+@test
+fn every_value_of_a_larger_matrix_matches_a_scan_of_all_cells()
+    // Element (r, c) is r * r + 3 * c: rows and columns ascend, some values
+    // repeat and many in the range are absent.
+    var matrix = List<[int]>()
+    for r in 0..12
+        var line = List<int>()
+        for c in 0..17
+            line.push(r * r + 3 * c)
+        matrix.push(line)
+    for value in -1..=172
+        var present = false
+        for line in matrix
+            if line.contains(value): present = true
+        let found = search_sorted_matrix(matrix, value)
+        match found
+            Some((row, column)): assert_eq(matrix[row][column], value)
+            None: assert_eq(present, false)
