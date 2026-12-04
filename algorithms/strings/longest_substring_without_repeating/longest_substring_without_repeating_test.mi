@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert_eq}
+use local.longest_substring_without_repeating
+
+/// Returns the first longest run of `text` without a repeated character, by
+/// trying every start and growing a run from it while it stays repeat-free.
+fn longest_by_every_start(text String) String
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    var best_start = 0
+    var best_length = 0
+    for start in 0..characters.length()
+        var seen = Set<String>()
+        var end = start
+        while end < characters.length() and not seen.contains(characters[end])
+            seen.add(characters[end])
+            end += 1
+        if end - start > best_length
+            best_start = start
+            best_length = end - start
+    text.substring(best_start, best_start + best_length)
+
+@test
+fn finds_the_longest_run_without_a_repeat()
+    assert_eq(longest_substring_without_repeating("abcabcbb"), "abc")
+    assert_eq(longest_substring_without_repeating("pwwkew"), "wke")
+
+@test
+fn a_run_of_one_character_repeated_gives_one_character()
+    assert_eq(longest_substring_without_repeating("bbbbb"), "b")
+
+@test
+fn the_empty_text_gives_the_empty_text()
+    assert_eq(longest_substring_without_repeating(""), "")
+
+@test
+fn a_text_of_distinct_characters_is_its_own_answer()
+    assert_eq(longest_substring_without_repeating("x"), "x")
+    assert_eq(longest_substring_without_repeating("abcdef"), "abcdef")
+
+@test
+fn of_equally_long_runs_the_first_is_returned()
+    assert_eq(longest_substring_without_repeating("abcab"), "abc")
+    assert_eq(longest_substring_without_repeating("abcdba"), "abcd")
+
+@test
+fn an_occurrence_left_behind_the_window_does_not_move_its_start()
+    // The second "a" was seen before the window jumped past the first "b".
+    assert_eq(longest_substring_without_repeating("abba"), "ab")
+    assert_eq(longest_substring_without_repeating("tmmzuxt"), "mzuxt")
+
+@test
+fn accented_letters_are_distinct_from_their_plain_forms()
+    assert_eq(longest_substring_without_repeating("eéèeé"), "eéè")
+    assert_eq(longest_substring_without_repeating("ééa"), "éa")
+
+@test
+fn cyrillic_and_cjk_text_is_read_by_character()
+    assert_eq(longest_substring_without_repeating("молоко"), "мол")
+    assert_eq(longest_substring_without_repeating("東京都東京"), "東京都")
+
+@test
+fn emoji_count_as_one_character_each()
+    assert_eq(longest_substring_without_repeating("🙂🙃🙂😀"), "🙃🙂😀")
+
+@test
+fn spaces_and_punctuation_are_characters_too()
+    assert_eq(longest_substring_without_repeating("a b, c"), "a b,")
+
+@test
+fn agrees_with_growing_a_run_from_every_start()
+    let alphabet = List(["a", "é", "ж", "🙂", "b"])
+    for round in 0..80
+        var text = ""
+        for position in 0..round % 13
+            text = text + alphabet[(round * 3 + position * (round % 5 + 1)) % (round % 4 + 2)]
+        assert_eq(longest_substring_without_repeating(text), longest_by_every_start(text))

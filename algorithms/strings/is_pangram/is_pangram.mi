@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+
+// Pangram check in Miri. A pangram is a sentence that uses every letter of an
+// alphabet at least once, such as "The quick brown fox jumps over the lazy
+// dog". The letters of the text, folded to lower case, go into a set in one
+// pass; the text is a pangram when every letter of the alphabet, folded the
+// same way, is in the set. The alphabet is a parameter, English by default,
+// so the same check serves any language whose letters have a lower case.
+//
+// Time: O(n + a) set operations for a text of n characters and an alphabet of
+// a letters.
+// Space: O(k) for the set, k the number of distinct characters in the text.
+
+use system.collections.set
+
+/// Returns whether `text` holds every letter of `alphabet` at least once,
+/// ignoring case: "A" counts for "a", "Ё" for "ё". Characters that are not in
+/// the alphabet, such as digits, punctuation or other letters, are ignored;
+/// an accented letter is a letter of its own, so "é" does not count for "e".
+/// Every text is a pangram of the empty alphabet.
+fn is_pangram(text String, alphabet String = "abcdefghijklmnopqrstuvwxyz") bool
+    var present = Set<String>()
+    for character in text.to_lower()
+        present.add(character)
+    for letter in alphabet.to_lower()
+        if not present.contains(letter): return false
+    true

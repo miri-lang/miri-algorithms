@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq}
+use local.is_subsequence
+
+@test
+fn characters_kept_in_order_are_a_subsequence()
+    assert(is_subsequence("ace", "abcde"))
+    assert(is_subsequence("abc", "ahbgdc"))
+
+@test
+fn characters_out_of_order_are_not()
+    assert(not is_subsequence("aec", "abcde"))
+    assert(not is_subsequence("axc", "ahbgdc"))
+
+@test
+fn the_empty_text_is_a_subsequence_of_everything()
+    assert(is_subsequence("", "abc"))
+    assert(is_subsequence("", ""))
+
+@test
+fn nothing_but_the_empty_text_is_a_subsequence_of_the_empty_text()
+    assert(not is_subsequence("a", ""))
+
+@test
+fn a_text_is_a_subsequence_of_itself()
+    assert(is_subsequence("пример", "пример"))
+
+@test
+fn a_longer_candidate_is_never_a_subsequence()
+    assert(not is_subsequence("abcd", "abc"))
+
+@test
+fn a_repeated_character_needs_as_many_copies()
+    assert(is_subsequence("aa", "banana"))
+    assert(is_subsequence("aaa", "banana"))
+    assert(not is_subsequence("aaaa", "banana"))
+
+@test
+fn accented_and_cyrillic_characters_are_matched_whole()
+    assert(is_subsequence("éè", "café crème"))
+    assert(not is_subsequence("e", "éèê"))
+    assert(is_subsequence("мир", "мартовский ирис рос"))
+    assert(not is_subsequence("рим", "мир"))
+
+@test
+fn cjk_and_emoji_are_matched_whole()
+    assert(is_subsequence("東京", "東の京都"))
+    assert(is_subsequence("🙂🎉", "🙂 party 🎉"))
+    assert(not is_subsequence("🎉🙂", "🙂 party 🎉"))
+
+@test
+fn agrees_with_every_way_of_deleting_characters()
+    let alphabet = List(["a", "é", "ж"])
+    // Every text of up to three characters over the alphabet is a candidate.
+    var candidates = List([""])
+    var shorter = List([""])
+    for _ in 0..3
+        var longer = List<String>()
+        for start in shorter
+            for letter in alphabet
+                longer.push(start + letter)
+        for candidate in longer
+            candidates.push(candidate)
+        shorter = longer
+    for round in 0..30
+        var text = ""
+        for position in 0..round % 6
+            text = text + alphabet[(round * 7 + position * position) % 3]
+        // The subsequences of the text, one for each subset of its positions.
+        var subsequences = Set<String>()
+        var subsets = 1
+        for _ in 0..text.length()
+            subsets *= 2
+        for mask in 0..subsets
+            var kept = ""
+            var rest = mask
+            for character in text
+                if rest % 2 == 1: kept = kept + character
+                rest /= 2
+            subsequences.add(kept)
+        for candidate in candidates
+            assert_eq(is_subsequence(candidate, text), subsequences.contains(candidate))

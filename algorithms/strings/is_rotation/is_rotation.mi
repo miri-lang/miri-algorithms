@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: MIT
+
+// String rotation check in Miri. A rotation of a text moves some characters
+// from its front to its back: "erbottlewat" is a rotation of "waterbottle".
+// Every rotation of a text appears inside the text written twice, because the
+// part moved to the back is followed there by the part left in front, and
+// nothing else of the same length appears there that is not a rotation. So a
+// candidate is a rotation exactly when it is as long as the text and occurs in
+// the doubled text.
+//
+// Time: O(n) to build the doubled text and one substring search, which the
+// standard library does in linear time, for texts of n characters.
+// Space: O(n) for the doubled text.
+
+/// Returns whether `candidate` is `text` with some of its leading characters
+/// moved to its end, possibly none or all of them. Texts of different lengths
+/// are never rotations of each other; the empty text is a rotation of itself.
+/// Characters are kept whole, so an accented letter or an emoji is never split.
+fn is_rotation(candidate String, text String) bool
+    candidate.length() == text.length() and (text + text).contains(candidate)

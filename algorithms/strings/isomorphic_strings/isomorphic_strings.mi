@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: MIT
+
+// Isomorphic strings in Miri. Two texts are isomorphic when one turns into
+// the other by replacing characters consistently: every copy of a character is
+// replaced by the same character, and no two different characters are
+// replaced by the same one. "egg" and "add" are isomorphic; "foo" and "bar"
+// are not. The characters of the second text are listed, so that one walk
+// over the first can pair each character with its counterpart; the walk
+// builds the replacement in both directions and stops at the first pair that
+// contradicts it. Checking one direction only would let "ab" turn into "cc".
+//
+// Time: O(n) map lookups and updates for texts of n characters.
+// Space: O(n) for the characters of the second text, O(k) for the two maps,
+// k the number of distinct characters.
+
+use system.collections.list
+use system.collections.map
+
+/// Returns whether `second` can be obtained from `first` by replacing every
+/// character with another, the same character always by the same one and
+/// different characters by different ones. Texts of different lengths are
+/// never isomorphic; two empty texts are. Characters are compared whole, so an
+/// accented letter or an emoji is one character.
+fn isomorphic_strings(first String, second String) bool
+    if first.length() != second.length(): return false
+    var replacements = List<String>()
+    for character in second
+        replacements.push(character)
+    var forward = Map<String, String>()
+    var backward = Map<String, String>()
+    for original, index in first
+        let replacement = replacements[index]
+        if (forward.get(original) ?? replacement) != replacement: return false
+        if (backward.get(replacement) ?? original) != original: return false
+        forward[original] = replacement
+        backward[replacement] = original
+    true

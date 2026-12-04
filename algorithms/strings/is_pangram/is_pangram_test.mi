@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.is_pangram
+
+/// Returns whether every letter of `alphabet` occurs in `text`, ignoring
+/// case, by searching the text once for each letter.
+fn holds_every_letter(text String, alphabet String) bool
+    let folded = text.to_lower()
+    for letter in alphabet.to_lower()
+        if not folded.contains(letter): return false
+    true
+
+@test
+fn a_sentence_using_every_letter_is_a_pangram()
+    assert(is_pangram("The quick brown fox jumps over the lazy dog"))
+    assert(is_pangram("Pack my box with five dozen liquor jugs!"))
+
+@test
+fn a_sentence_missing_one_letter_is_not()
+    assert(not is_pangram("The quick brown fox jumps over the lay dog"))
+
+@test
+fn case_is_ignored()
+    assert(is_pangram("THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG"))
+    assert(is_pangram("tHe QuIcK bRoWn FoX jUmPs OvEr ThE lAzY dOg"))
+
+@test
+fn the_empty_text_is_not_a_pangram()
+    assert(not is_pangram(""))
+
+@test
+fn every_text_is_a_pangram_of_the_empty_alphabet()
+    assert(is_pangram("", ""))
+    assert(is_pangram("anything", ""))
+
+@test
+fn digits_and_punctuation_neither_count_nor_hurt()
+    assert(not is_pangram("0123456789 !?,.;:"))
+    assert(is_pangram("abcdefghijklm, 42, nopqrstuvwxyz!"))
+
+@test
+fn an_accented_letter_does_not_stand_in_for_a_plain_one()
+    assert(not is_pangram("Thé quick brown fox jumps ovér thé lazy dog"))
+
+@test
+fn a_russian_pangram_uses_all_thirty_three_letters()
+    let russian = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+    assert(is_pangram("Съешь же ещё этих мягких французских булок, да выпей чаю", russian))
+    assert(not is_pangram("Съешь же еще этих мягких французских булок, да выпей чаю", russian))
+
+@test
+fn a_german_pangram_uses_the_umlauts_and_the_sharp_s()
+    let german = "abcdefghijklmnopqrstuvwxyzäöüß"
+    assert(is_pangram("Falsches Üben von Xylophonmusik quält jeden größeren Zwerg", german))
+    assert(not is_pangram("The quick brown fox jumps over the lazy dog", german))
+
+@test
+fn the_alphabet_may_be_written_in_upper_case()
+    assert(is_pangram("the quick brown fox jumps over the lazy dog", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+
+@test
+fn agrees_with_searching_the_text_for_each_letter()
+    let pieces = List(["The quick ", "brown fox ", "jumps over ", "the lazy ", "dog", "Ё", "ж", "z"])
+    let alphabets = List(["abcdefghijklmnopqrstuvwxyz", "xyz", "ёж", "thequick"])
+    // Every choice of pieces, one bit of `choice` for each.
+    for choice in 0..256
+        var text = ""
+        var rest = choice
+        for piece in pieces
+            if rest % 2 == 1: text = text + piece
+            rest /= 2
+        for alphabet in alphabets
+            assert_eq(is_pangram(text, alphabet), holds_every_letter(text, alphabet))

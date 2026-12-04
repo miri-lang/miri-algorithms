@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq}
+use local.is_rotation
+
+/// Returns every rotation of `text`, made by cutting it at each position and
+/// swapping the two parts.
+fn rotations(text String) {String}
+    var found = Set<String>()
+    found.add(text)
+    for cut in 0..text.length()
+        found.add(text.substring(cut, text.length()) + text.substring(0, cut))
+    found
+
+@test
+fn a_text_with_its_front_moved_to_the_back_is_a_rotation()
+    assert(is_rotation("erbottlewat", "waterbottle"))
+    assert(is_rotation("cab", "abc"))
+
+@test
+fn a_text_is_a_rotation_of_itself()
+    assert(is_rotation("abc", "abc"))
+
+@test
+fn a_reordering_that_is_no_rotation_is_refused()
+    assert(not is_rotation("acb", "abc"))
+    assert(not is_rotation("abd", "abc"))
+
+@test
+fn texts_of_different_lengths_are_never_rotations()
+    assert(not is_rotation("ab", "abab"))
+    assert(not is_rotation("a", "aa"))
+    assert(not is_rotation("", "a"))
+
+@test
+fn the_empty_text_is_a_rotation_of_itself()
+    assert(is_rotation("", ""))
+
+@test
+fn a_repeating_text_has_fewer_distinct_rotations()
+    assert(is_rotation("abab", "baba"))
+    assert(not is_rotation("aabb", "abab"))
+
+@test
+fn accented_and_cyrillic_texts_rotate_by_character()
+    assert(is_rotation("étéé", "éété"))
+    assert(is_rotation("ветпри", "привет"))
+    assert(not is_rotation("приветт", "привет"))
+
+@test
+fn cjk_and_emoji_rotate_whole()
+    assert(is_rotation("京都東", "東京都"))
+    assert(is_rotation("🙃🙂", "🙂🙃"))
+    assert(not is_rotation("🙃🙃", "🙂🙃"))
+
+@test
+fn the_answer_is_the_same_with_the_texts_swapped()
+    assert(is_rotation("waterbottle", "erbottlewat"))
+
+@test
+fn agrees_with_listing_every_rotation()
+    let alphabet = List(["a", "é", "ж", "🙂"])
+    var texts = List<String>()
+    for round in 0..48
+        var text = ""
+        for position in 0..round % 5
+            text = text + alphabet[(round * 3 + position * (round % 4 + 1)) % 4]
+        texts.push(text)
+    for text in texts
+        let expected = rotations(text)
+        for candidate in texts
+            assert_eq(is_rotation(candidate, text), expected.contains(candidate))

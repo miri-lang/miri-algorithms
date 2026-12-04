@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-130 algorithms: 115 ready, 15 waiting on a compiler fix.
+136 algorithms: 121 ready, 15 waiting on a compiler fix.
 
 ## Arrays
 
@@ -181,6 +181,12 @@ Every algorithm and data structure in this library, written in the
 | [Hamming distance](algorithms/strings/hamming_distance) | O(n) for texts of n characters. | O(n) for the characters of the second text, read once into a list so that each can be reached by its position. | 10 | [blocked](algorithms/strings/hamming_distance/BLOCKED.md) |
 | [Anagram check](algorithms/strings/is_anagram) | O(n + m) map operations for texts of n and m characters. | O(k) for the counts of the k distinct characters. | 11 | ready |
 | [Palindrome check](algorithms/strings/is_palindrome) | O(n) for a text of n characters. | O(n) for the cleaned text and its characters. | 11 | ready |
+| [Pangram check](algorithms/strings/is_pangram) | O(n + a) set operations for a text of n characters and an alphabet of a letters. | O(k) for the set, k the number of distinct characters in the text. | 11 | ready |
+| [String rotation check](algorithms/strings/is_rotation) | O(n) to build the doubled text and one substring search, which the standard library does in linear time, for texts of n characters. | O(n) for the doubled text. | 10 | ready |
+| [Is subsequence](algorithms/strings/is_subsequence) | O(n + m) for a text of n characters and a candidate of m. | O(m) for the characters of the candidate. | 10 | ready |
+| [Isomorphic strings](algorithms/strings/isomorphic_strings) | O(n) map lookups and updates for texts of n characters. | O(n) for the characters of the second text, O(k) for the two maps, k the number of distinct characters. | 10 | ready |
+| [Longest common prefix](algorithms/strings/longest_common_prefix) | O(S) for words holding S characters in all. | O(m) for the characters of the first word, m of them. | 12 | ready |
+| [Longest substring without repeating characters](algorithms/strings/longest_substring_without_repeating) | O(n) map lookups and updates for a text of n characters. | O(k) for the map, k the number of distinct characters. | 11 | ready |
 | [Reverse a string](algorithms/strings/reverse_string) | O(n) for a text of n characters. | O(n) for the list of characters. | 10 | ready |
 | [ROT13](algorithms/strings/rot13) | O(n) for a text of n characters. | O(n) for the result. | 9 | ready |
 | [Run-length encoding](algorithms/strings/run_length_encoding) | O(n) for a text of n characters, and O(n + m) to decode m characters. | O(n) for the runs and the result. | 12 | [blocked](algorithms/strings/run_length_encoding/BLOCKED.md) |

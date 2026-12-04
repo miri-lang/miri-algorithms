@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+
+// Longest substring without repeating characters in Miri, by a sliding
+// window. The window ends at the character being read and starts just after
+// the last earlier copy of any character inside it. A map remembers where
+// each character was last seen, so when the character being read already
+// occurs in the window, the start jumps past that occurrence in one step; it
+// never moves backwards. The longest window seen on the way is the answer.
+//
+// Time: O(n) map lookups and updates for a text of n characters.
+// Space: O(k) for the map, k the number of distinct characters.
+
+use system.collections.map
+
+/// Returns the longest run of consecutive characters of `text` in which no
+/// character occurs twice. Of several such runs of the same length, the one
+/// that starts first is returned; the empty text gives the empty text.
+/// Characters are compared whole, so an accented letter or an emoji is one
+/// character.
+fn longest_substring_without_repeating(text String) String
+    var last_seen = Map<String, int>()
+    var start = 0
+    var best_start = 0
+    var best_length = 0
+    for character, index in text
+        if let Some(previous) = last_seen.get(character)
+            // An occurrence before `start` lies outside the window already.
+            if previous >= start: start = previous + 1
+        last_seen[character] = index
+        if index - start + 1 > best_length
+            best_start = start
+            best_length = index - start + 1
+    text.substring(best_start, best_start + best_length)

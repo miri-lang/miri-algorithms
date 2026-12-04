@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+
+// Is subsequence in Miri. A text is a subsequence of another when it can be
+// read out of it by deleting characters, without reordering the rest: "ace"
+// is a subsequence of "abcde", "aec" is not. One greedy pass over the longer
+// text settles it: each of its characters that equals the next character still
+// wanted is taken at once. Taking the earliest match is never wrong, because
+// it leaves the most of the text for the characters still to come.
+//
+// Time: O(n + m) for a text of n characters and a candidate of m.
+// Space: O(m) for the characters of the candidate.
+
+use system.collections.list
+
+/// Returns whether `candidate` can be obtained from `text` by deleting
+/// characters while keeping the order of the rest. The empty text is a
+/// subsequence of every text. Characters are compared whole, so an accented
+/// letter or an emoji is one character.
+fn is_subsequence(candidate String, text String) bool
+    var wanted = List<String>()
+    for character in candidate
+        wanted.push(character)
+    var found = 0
+    for character in text
+        if found == wanted.length(): break
+        if character == wanted[found]: found += 1
+    found == wanted.length()

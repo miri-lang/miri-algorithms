@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq}
+use local.isomorphic_strings
+
+/// Returns, for each character of `text`, the position of its first
+/// occurrence. Two texts are isomorphic exactly when these patterns are equal.
+fn first_occurrences(text String) [int]
+    var first_seen = Map<String, int>()
+    var pattern = List<int>()
+    for character, index in text
+        if not first_seen.contains_key(character): first_seen[character] = index
+        pattern.push(first_seen[character])
+    pattern
+
+@test
+fn texts_with_the_same_shape_are_isomorphic()
+    assert(isomorphic_strings("egg", "add"))
+    assert(isomorphic_strings("paper", "title"))
+
+@test
+fn a_character_cannot_turn_into_two_different_ones()
+    assert(not isomorphic_strings("foo", "bar"))
+
+@test
+fn two_characters_cannot_turn_into_the_same_one()
+    assert(not isomorphic_strings("ab", "cc"))
+    assert(not isomorphic_strings("badc", "baba"))
+
+@test
+fn texts_of_different_lengths_are_not_isomorphic()
+    assert(not isomorphic_strings("abc", "ab"))
+    assert(not isomorphic_strings("", "a"))
+
+@test
+fn two_empty_texts_are_isomorphic()
+    assert(isomorphic_strings("", ""))
+
+@test
+fn a_text_is_isomorphic_to_itself_and_to_a_relabelling()
+    assert(isomorphic_strings("abcabc", "abcabc"))
+    assert(isomorphic_strings("abcabc", "xyzxyz"))
+
+@test
+fn the_relation_holds_in_both_directions()
+    assert(isomorphic_strings("add", "egg"))
+    assert(not isomorphic_strings("cc", "ab"))
+
+@test
+fn accented_and_cyrillic_characters_are_replaced_whole()
+    assert(isomorphic_strings("éeé", "aba"))
+    assert(not isomorphic_strings("éeé", "aaa"))
+    assert(isomorphic_strings("мама", "папа"))
+    assert(isomorphic_strings("мама", "abab"))
+
+@test
+fn cjk_and_emoji_are_replaced_whole()
+    assert(isomorphic_strings("東京東", "大阪大"))
+    assert(isomorphic_strings("🙂🙃🙂", "aba"))
+    assert(not isomorphic_strings("🙂🙃", "🙂🙂"))
+
+@test
+fn agrees_with_comparing_first_occurrence_patterns()
+    let alphabet = List(["a", "é", "ж", "🙂"])
+    var texts = List<String>()
+    for round in 0..40
+        var text = ""
+        for position in 0..round % 5
+            text = text + alphabet[(round * 5 + position * position * (round % 3 + 1)) % 4]
+        texts.push(text)
+    for first in texts
+        for second in texts
+            assert_eq(isomorphic_strings(first, second), first_occurrences(first) == first_occurrences(second))

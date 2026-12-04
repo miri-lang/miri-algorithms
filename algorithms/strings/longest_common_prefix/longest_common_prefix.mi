@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+
+// Longest common prefix in Miri. The prefix shared by every word of a list can
+// be no longer than the first word, so the first word's characters are the
+// candidates. Each other word is walked from the front only while it agrees
+// with them, and the common length shrinks to where it stops agreeing. A
+// character is a character here, not a byte: "été" and "étude" share "ét".
+//
+// Time: O(S) for words holding S characters in all.
+// Space: O(m) for the characters of the first word, m of them.
+
+use system.collections.list
+
+/// Returns the longest text that every word of `words` starts with. The
+/// prefix of an empty list, and of a list holding an empty word, is the empty
+/// text.
+fn longest_common_prefix(words [String]) String
+    if words.is_empty(): return ""
+    let first = words[0]
+    var candidates = List<String>()
+    for character in first
+        candidates.push(character)
+    var common_length = candidates.length()
+    for word in words.skip(1)
+        var agreeing = 0
+        for character in word
+            if agreeing == common_length or character != candidates[agreeing]: break
+            agreeing += 1
+        common_length = agreeing
+    first.substring(0, common_length)
