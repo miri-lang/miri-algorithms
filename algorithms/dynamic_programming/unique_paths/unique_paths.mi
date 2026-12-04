@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+
+// Unique paths with obstacles in Miri: how many ways lead from the top-left
+// cell of a grid to the bottom-right one, moving only right or down and never
+// entering a blocked cell. Every path into a free cell arrives from the cell
+// above or the cell to the left, so its count is the sum of theirs, and a
+// blocked cell counts zero. One row of the table is enough: an entry holds
+// the count for its column in the row above until it is overwritten with the
+// count for the current row.
+//
+// The counts grow like binomial coefficients: an open 34 x 34 grid has
+// 7219428434016265740 paths, close to the largest int, and an open 34 x 35
+// grid has more than fit. A count that no longer fits is kept as `None`, and
+// so is every count it adds to; a blocked cell turns it back to zero. The
+// answer is therefore exact whenever it fits, even when some cell on the way
+// has more paths than fit.
+//
+// Time: O(rows * columns).
+// Space: O(columns) for one row of counts.
+
+use system.collections.list
+
+const LARGEST_INT = 9223372036854775807
+
+/// Returns the number of paths from the top-left cell to the bottom-right
+/// cell of a grid that move one cell right or down at each step and never
+/// enter a blocked cell, or `None` when that number is larger than the
+/// largest `int`. `blocked[i][j]` is true when the cell in row i, column j is
+/// blocked; every row must have the same length. A grid with no cell, or one
+/// whose first or last cell is blocked, has no path.
+fn unique_paths(blocked [[bool]]) int?
+    if blocked.is_empty() or blocked[0].is_empty(): return Some(0)
+    let columns = blocked[0].length()
+    // ways[j] is the number of paths to column j of the row read last, or
+    // `None` once it is larger than the largest int. Before the first row
+    // only the start has a way in, the empty path.
+    var ways = List<int?>()
+    ways.resize(columns, Some(0))
+    ways[0] = Some(1)
+    for row in blocked
+        for j in 0..columns
+            if row[j]
+                ways[j] = Some(0)
+            else if j > 0
+                ways[j] = sum_of_counts(ways[j], ways[j - 1])
+    ways[columns - 1]
+
+/// Returns the sum of two counts, or `None` when either is already too large
+/// or the sum is larger than the largest int.
+fn sum_of_counts(first int?, second int?) int?
+    if let Some(a) = first
+        if let Some(b) = second
+            if a <= LARGEST_INT - b: return Some(a + b)
+    None

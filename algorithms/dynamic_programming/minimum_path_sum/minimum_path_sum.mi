@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+
+// Minimum path sum in Miri: the cheapest way across a grid of costs from the
+// top-left cell to the bottom-right one, moving only right or down. The
+// cheapest path to a cell arrives from the cheaper of its two neighbours, the
+// one above and the one to the left, so the grid is filled row by row. For
+// the sum alone one row of the table is enough: an entry holds the cheapest
+// sum to its column in the row above until it is overwritten with the sum for
+// the current row. To return the path itself, one choice per cell is kept as
+// well, whether the cheapest way in came from above or from the left, and the
+// path is read backwards from the bottom-right corner.
+//
+// Time: O(rows * columns).
+// Space: O(columns) for the sum; O(rows * columns) for the choices when the
+// path is asked for.
+
+use system.collections.list
+use system.math.{min}
+
+/// A position in a grid: a row and a column, both counted from zero.
+struct Cell
+    row int
+    column int
+
+/// Returns the smallest sum of the costs along a path from the top-left cell
+/// of `grid` to the bottom-right one that moves only right or down, both end
+/// cells included, or `None` when the grid has no cell. Every row must have
+/// the same length, and every partial sum along a path must fit in an `int`.
+fn minimum_path_sum(grid [[int]]) int?
+    if grid.is_empty() or grid[0].is_empty(): return None
+    // sums[j] is the cheapest sum to column j of the row read last.
+    var sums = List<int>()
+    var running = 0
+    for cost in grid[0]
+        running += cost
+        sums.push(running)
+    for i in 1..grid.length()
+        let row = grid[i]
+        sums[0] += row[0]
+        for j in 1..row.length()
+            sums[j] = min(sums[j], sums[j - 1]) + row[j]
+    sums.last()
+
+/// Returns the cells of a cheapest path from the top-left cell of `grid` to
+/// the bottom-right one, moving only right or down, in the order they are
+/// visited, or an empty list when the grid has no cell. When several paths
+/// are cheapest, the one returned is found by walking back from the
+/// bottom-right corner and taking the cell above whenever it is as cheap as
+/// the cell to the left. The same requirements hold as for
+/// `minimum_path_sum`.
+fn minimum_path(grid [[int]]) [Cell]
+    var path = List<Cell>()
+    if grid.is_empty() or grid[0].is_empty(): return path
+    // sums[j] is the cheapest sum to column j of the row read last, and
+    // from_above[i][j] says whether the cheapest way into cell (i, j) comes
+    // from the cell above it.
+    var sums = List<int>()
+    var from_above = List<[bool]>()
+    for row, i in grid
+        var choices = List<bool>()
+        for cost, j in row
+            if i == 0
+                sums.push(cost + (sums[j - 1] if j > 0 else 0))
+                choices.push(false)
+            else if j == 0
+                sums[0] += cost
+                choices.push(true)
+            else
+                let above = sums[j] <= sums[j - 1]
+                sums[j] = (sums[j] if above else sums[j - 1]) + cost
+                choices.push(above)
+        from_above.push(choices)
+    var row = grid.length() - 1
+    var column = grid[0].length() - 1
+    forever
+        path.push(Cell(row, column))
+        if row == 0 and column == 0: break
+        if from_above[row][column]
+            row -= 1
+        else
+            column -= 1
+    path.reversed()

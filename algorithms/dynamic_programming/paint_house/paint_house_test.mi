@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{min}
+use system.testing.{assert_eq}
+use local.paint_house
+
+/// Returns the cheapest total for houses `house` onward when the house before
+/// them is painted `previous` (-1 for none), trying every colouring, or
+/// `None` when none is allowed.
+fn cheapest_by_search(costs [[int]], house int, previous int) int?
+    if house == costs.length(): return Some(0)
+    var cheapest int? = None
+    for price, colour in costs[house]
+        if colour == previous: continue
+        if let Some(rest) = cheapest_by_search(costs, house + 1, colour)
+            let total = price + rest
+            cheapest = Some(min(cheapest ?? total, total))
+    cheapest
+
+/// Returns the total price of `colours` when it paints every house of
+/// `costs` with no two neighbours alike, and `None` otherwise.
+fn price_of(costs [[int]], colours [int]) int?
+    if colours.length() != costs.length(): return None
+    var total = 0
+    for colour, house in colours
+        if colour < 0 or colour >= costs[house].length(): return None
+        if house > 0 and colours[house - 1] == colour: return None
+        total += costs[house][colour]
+    Some(total)
+
+/// Returns a table of `houses` rows and `colours` columns of generated
+/// prices.
+fn generated_costs(houses int, colours int, seed int) [[int]]
+    var costs = List<[int]>()
+    for i in 0..houses
+        var row = List<int>()
+        for c in 0..colours
+            row.push((i * 17 + c * 29 + seed * 7) % 23 - 5)
+        costs.push(row)
+    costs
+
+@test
+fn the_classic_row_of_three_houses_costs_ten()
+    let costs = List([List([17, 2, 17]), List([16, 16, 5]), List([14, 3, 19])])
+    assert_eq(minimum_painting_cost(costs), Some(10))
+    assert_eq(cheapest_painting(costs), Some(List([1, 2, 1])))
+
+@test
+fn no_house_costs_nothing()
+    assert_eq(minimum_painting_cost(List<[int]>()), Some(0))
+    assert_eq(cheapest_painting(List<[int]>()), Some(List<int>()))
+
+@test
+fn one_house_with_one_colour_is_painted()
+    let costs = List([List([4])])
+    assert_eq(minimum_painting_cost(costs), Some(4))
+    assert_eq(cheapest_painting(costs), Some(List([0])))
+
+@test
+fn two_houses_with_one_colour_cannot_be_painted()
+    let costs = List([List([4]), List([6])])
+    assert_eq(minimum_painting_cost(costs), None)
+    assert_eq(cheapest_painting(costs), None)
+
+@test
+fn houses_with_no_colour_cannot_be_painted()
+    let costs = List([List<int>(), List<int>()])
+    assert_eq(minimum_painting_cost(costs), None)
+    assert_eq(cheapest_painting(costs), None)
+
+@test
+fn two_colours_alternate()
+    let costs = List([List([1, 5]), List([1, 5]), List([1, 5])])
+    assert_eq(minimum_painting_cost(costs), Some(7))
+    assert_eq(cheapest_painting(costs), Some(List([0, 1, 0])))
+
+@test
+fn equal_prices_take_the_lowest_colours_allowed()
+    let costs = List([List([1, 1, 1]), List([1, 1, 1])])
+    assert_eq(minimum_painting_cost(costs), Some(2))
+    assert_eq(cheapest_painting(costs), Some(List([1, 0])))
+
+@test
+fn negative_prices_are_added()
+    let costs = List([List([-3, 2, 0]), List([-4, 1, 1]), List([2, -1, 3])])
+    assert_eq(minimum_painting_cost(costs), Some(-5))
+    assert_eq(cheapest_painting(costs), Some(List([2, 0, 1])))
+
+@test
+fn the_costs_are_left_as_they_were()
+    let costs = List([List([1, 2]), List([3, 4])])
+    let _cost = minimum_painting_cost(costs)
+    let _colours = cheapest_painting(costs)
+    assert_eq(costs, List([List([1, 2]), List([3, 4])]))
+
+@test
+fn agrees_with_a_search_of_every_colouring()
+    for houses in 1..=5
+        for colours in 1..=4
+            let costs = generated_costs(houses, colours, houses * colours)
+            let cheapest = cheapest_by_search(costs, 0, -1)
+            assert_eq(minimum_painting_cost(costs), cheapest)
+            match cheapest_painting(costs)
+                Some(painting): assert_eq(price_of(costs, painting), cheapest)
+                None: assert_eq(cheapest, None)
+
+@test
+fn a_long_row_matches_its_cost()
+    let costs = generated_costs(2000, 6, 1)
+    assert_eq(price_of(costs, cheapest_painting(costs) ?? List<int>()), minimum_painting_cost(costs))

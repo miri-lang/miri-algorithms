@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.maximal_square
+
+/// Returns a grid read from text rows, a filled cell written `#`.
+fn grid_of(rows [String]) [[bool]]
+    var grid = List<[bool]>()
+    for text in rows
+        var row = List<bool>()
+        for character in text
+            row.push(character == "#")
+        grid.push(row)
+    grid
+
+/// Returns the largest filled square by trying every corner and every size,
+/// the first one found in reading order among the largest.
+fn largest_by_search(grid [[bool]]) Square
+    var largest = Square(row: 0, column: 0, size: 0)
+    if grid.is_empty(): return largest
+    let rows = grid.length()
+    let columns = grid[0].length()
+    for size in 1..=rows
+        for top in 0..rows - size + 1
+            for left in 0..columns - size + 1
+                if largest.size < size and is_filled_square(grid, top, left, size): largest = Square(row: top, column: left, size: size)
+    largest
+
+/// Returns whether every cell of the square at (top, left) of side `size` is
+/// filled.
+fn is_filled_square(grid [[bool]], top int, left int, size int) bool
+    for i in top..top + size
+        for j in left..left + size
+            if not grid[i][j]: return false
+    true
+
+@test
+fn the_classic_grid_holds_a_square_of_two()
+    let grid = grid_of(List(["#.#..", "#.###", "#####", "#..#."]))
+    assert_eq(maximal_square(grid), Square(row: 1, column: 2, size: 2))
+
+@test
+fn an_empty_grid_holds_the_square_of_size_zero()
+    assert_eq(maximal_square(List<[bool]>()), Square(row: 0, column: 0, size: 0))
+    assert_eq(maximal_square(List([List<bool>()])), Square(row: 0, column: 0, size: 0))
+
+@test
+fn a_grid_with_no_filled_cell_holds_the_square_of_size_zero()
+    assert_eq(maximal_square(grid_of(List(["...", "..."]))), Square(row: 0, column: 0, size: 0))
+
+@test
+fn a_single_filled_cell_is_a_square_of_one()
+    assert_eq(maximal_square(grid_of(List(["...", "..#"]))), Square(row: 1, column: 2, size: 1))
+
+@test
+fn a_full_grid_is_limited_by_its_shorter_side()
+    assert_eq(maximal_square(grid_of(List(["####", "####", "####", "####"]))), Square(row: 0, column: 0, size: 4))
+    assert_eq(maximal_square(grid_of(List(["#####", "#####", "#####"]))), Square(row: 0, column: 0, size: 3))
+
+@test
+fn a_single_row_or_column_holds_squares_of_one()
+    assert_eq(maximal_square(grid_of(List([".##"]))), Square(row: 0, column: 1, size: 1))
+    assert_eq(maximal_square(grid_of(List([".", ".", "#"]))), Square(row: 2, column: 0, size: 1))
+
+@test
+fn of_two_largest_squares_the_first_in_reading_order_is_returned()
+    let grid = grid_of(List(["...##", "...##", "##...", "##..."]))
+    assert_eq(maximal_square(grid), Square(row: 0, column: 3, size: 2))
+
+@test
+fn a_hole_limits_the_square()
+    let grid = grid_of(List(["####", "####", "##.#", "####"]))
+    assert_eq(maximal_square(grid), Square(row: 0, column: 0, size: 2))
+
+@test
+fn the_grid_is_left_as_it_was()
+    let grid = grid_of(List(["#.", "##"]))
+    let _square = maximal_square(grid)
+    assert_eq(grid, grid_of(List(["#.", "##"])))
+
+@test
+fn agrees_with_a_search_of_every_square_on_generated_grids()
+    for rows in 1..=7
+        for columns in 1..=7
+            var grid = List<[bool]>()
+            for i in 0..rows
+                var row = List<bool>()
+                for j in 0..columns
+                    row.push((i * 3 + j * 5 + rows * columns) % 11 != 0)
+                grid.push(row)
+            assert_eq(maximal_square(grid), largest_by_search(grid))
+
+@test
+fn a_large_full_grid_is_one_square()
+    var grid = List<[bool]>()
+    for _ in 0..300
+        var row = List<bool>()
+        row.resize(300, true)
+        grid.push(row)
+    assert_eq(maximal_square(grid), Square(row: 0, column: 0, size: 300))

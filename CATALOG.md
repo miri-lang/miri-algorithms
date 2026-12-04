@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-170 algorithms: 146 ready, 24 waiting on a compiler fix.
+175 algorithms: 150 ready, 25 waiting on a compiler fix.
 
 ## Arrays
 
@@ -69,13 +69,18 @@ Every algorithm and data structure in this library, written in the
 | [Longest increasing subsequence in O(n log n)](algorithms/dynamic_programming/longest_increasing_subsequence_fast) | O(n log n) comparisons. | O(n) for the tails and the links. | 11 | ready |
 | [Longest palindromic subsequence](algorithms/dynamic_programming/longest_palindromic_subsequence) | O(n^2) for a text of n characters. | O(n^2) for the table. | 9 | ready |
 | [Matrix chain multiplication](algorithms/dynamic_programming/matrix_chain_multiplication) | O(n^3) for a chain of n matrices. | O(n^2) for the table of costs and the table of splits. | 9 | ready |
+| [Maximal square](algorithms/dynamic_programming/maximal_square) | O(rows * columns). | O(columns) for one row of sides. | 11 | ready |
 | [Min cost climbing stairs](algorithms/dynamic_programming/min_cost_climbing_stairs) | O(n). | O(1) for the cost alone; O(n) for the strides that name the steps. | 9 | [blocked](algorithms/dynamic_programming/min_cost_climbing_stairs/BLOCKED.md) |
 | [Minimum jumps to reach the end](algorithms/dynamic_programming/minimum_jumps) | O(n). | O(n) for the position each jump left from. | 11 | [blocked](algorithms/dynamic_programming/minimum_jumps/BLOCKED.md) |
+| [Minimum path sum](algorithms/dynamic_programming/minimum_path_sum) | O(rows * columns). | O(columns) for the sum; O(rows * columns) for the choices when the path is asked for. | 11 | ready |
+| [Paint house](algorithms/dynamic_programming/paint_house) | O(n * k) for n houses and k colours. | O(k) for the cost; O(n + k) when the colours are asked for. | 11 | [blocked](algorithms/dynamic_programming/paint_house/BLOCKED.md) |
 | [Palindrome partitioning with the fewest cuts](algorithms/dynamic_programming/palindrome_partitioning_min_cuts) | O(n^2) for a text of n characters. | O(n) for the two rows and the characters. | 9 | ready |
 | [Partition equal subset sum](algorithms/dynamic_programming/partition_equal_subset_sum) | O(n * s) for n items adding up to s. | O(s) for the one row of the table, plus O(n) for the halves. | 9 | [blocked](algorithms/dynamic_programming/partition_equal_subset_sum/BLOCKED.md) |
 | [Perfect squares](algorithms/dynamic_programming/perfect_squares) | O(n * sqrt(n)). | O(n) for the two rows. | 9 | ready |
 | [Rod cutting](algorithms/dynamic_programming/rod_cutting) | O(n^2) for a rod of length n. | O(n) for the two rows. | 11 | [blocked](algorithms/dynamic_programming/rod_cutting/BLOCKED.md) |
 | [Subset sum](algorithms/dynamic_programming/subset_sum) | O(n * t) for n items and a target t. | O(t) for the one row of the table. | 11 | [blocked](algorithms/dynamic_programming/subset_sum/BLOCKED.md) |
+| [Triangle minimum path](algorithms/dynamic_programming/triangle_minimum_path) | O(n^2) for a triangle of n rows. | O(n) for the sum; O(n^2) for the choices when the path is asked for. | 9 | ready |
+| [Unique paths](algorithms/dynamic_programming/unique_paths) | O(rows * columns). | O(columns) for one row of counts. | 12 | ready |
 | [Word break](algorithms/dynamic_programming/word_break) | O(n * w^2) for a text of n characters and words of at most w characters, for the w candidate words at each position and the time to look one up. | O(n) for the row of starts and the characters. | 10 | [blocked](algorithms/dynamic_programming/word_break/BLOCKED.md) |
 
 ## Graphs

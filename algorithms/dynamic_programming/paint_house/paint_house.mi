@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+
+// Paint house in Miri: the cheapest way to paint a row of houses, each in one
+// of k colours at its own price, so that no two neighbours share a colour.
+// The cheapest total for the houses up to one painted in colour c is its
+// price plus the cheapest total for the houses before it in any other colour.
+// That other total is the cheapest one of the row before, unless the
+// cheapest is in colour c itself, and then it is the second cheapest; so
+// knowing the two cheapest colours of the row before fills a row in O(k), not
+// O(k^2). Only the row before is kept. To return the colours themselves, the
+// two cheapest colours of every row are kept as well, and the painting is
+// read back from the last house.
+//
+// Time: O(n * k) for n houses and k colours.
+// Space: O(k) for the cost; O(n + k) when the colours are asked for.
+
+use system.collections.list
+
+/// Returns the smallest total price of painting every house, where
+/// `costs[i][c]` is the price of painting house i in colour c, so that no
+/// two neighbouring houses share a colour, or `None` when no such painting
+/// exists: there are houses but no colour, or more than one house but only
+/// one colour. Every row must have the same length, and every partial total
+/// must fit in an `int`. Painting no house costs nothing.
+fn minimum_painting_cost(costs [[int]]) int?
+    if costs.is_empty(): return Some(0)
+    if not is_paintable(costs): return None
+    // totals[c] is the cheapest total for the houses read so far with the
+    // last of them in colour c.
+    var totals = costs[0]
+    for i in 1..costs.length()
+        totals = next_totals(totals, costs[i])
+    totals.min()
+
+/// Returns the colour of each house in a cheapest painting with no two
+/// neighbours alike, or `None` when no such painting exists. The last house
+/// takes the lowest colour that reaches the cheapest total, and each house
+/// before it the colour, other than its neighbour's after it, with the
+/// cheapest total up to it, the lowest colour among equal totals. Painting no
+/// house gives an empty list. The same requirements hold as for
+/// `minimum_painting_cost`.
+fn cheapest_painting(costs [[int]]) [int]?
+    if costs.is_empty(): return Some(List<int>())
+    if not is_paintable(costs): return None
+    var totals = costs[0]
+    // runners_up[i - 1] holds the two cheapest colours of the totals before
+    // house i, the ones house i - 1 is painted in.
+    var runners_up = List<(int, int)>()
+    for i in 1..costs.length()
+        runners_up.push(two_cheapest(totals))
+        totals = next_totals(totals, costs[i])
+    var colours = List<int>()
+    colours.resize(costs.length(), 0)
+    colours[costs.length() - 1] = cheapest_colour(totals)
+    var i = costs.length() - 1
+    while i > 0
+        let (cheapest, second) = runners_up[i - 1]
+        colours[i - 1] = second if colours[i] == cheapest else cheapest
+        i -= 1
+    Some(colours)
+
+/// Returns whether a painting with no two neighbours alike exists for
+/// `costs`, which holds at least one house.
+fn is_paintable(costs [[int]]) bool
+    let colours = costs[0].length()
+    colours >= 2 or colours == 1 and costs.length() == 1
+
+/// Returns the cheapest totals up to a house priced `prices`, given the
+/// totals up to the house before it, which hold at least two colours.
+fn next_totals(totals [int], prices [int]) [int]
+    let (cheapest, second) = two_cheapest(totals)
+    var next = List<int>()
+    next.reserve(prices.length())
+    for price, colour in prices
+        next.push(price + totals[second if colour == cheapest else cheapest])
+    next
+
+/// Returns the colour with the smallest total, the lowest colour among equal
+/// totals. `totals` must not be empty.
+fn cheapest_colour(totals [int]) int
+    var cheapest = 0
+    for total, colour in totals
+        if total < totals[cheapest]: cheapest = colour
+    cheapest
+
+/// Returns the colour with the smallest total and the colour with the
+/// smallest total among the others, the lowest colour among equal totals in
+/// both. `totals` must hold at least two entries.
+fn two_cheapest(totals [int]) (int, int)
+    let cheapest = cheapest_colour(totals)
+    var second = 1 if cheapest == 0 else 0
+    for total, colour in totals
+        if colour != cheapest and total < totals[second]: second = colour
+    (cheapest, second)

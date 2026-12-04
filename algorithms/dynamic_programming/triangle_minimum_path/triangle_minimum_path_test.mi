@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{min}
+use system.testing.{assert_eq}
+use local.triangle_minimum_path
+
+/// Returns the cheapest sum down from entry `column` of row `row`, trying
+/// every path.
+fn cheapest_by_search(triangle [[int]], row int, column int) int
+    let entry = triangle[row][column]
+    if row == triangle.length() - 1: return entry
+    entry + min(cheapest_by_search(triangle, row + 1, column), cheapest_by_search(triangle, row + 1, column + 1))
+
+/// Returns the sum of the entries along `path` when it is a path from the
+/// apex to the bottom row of `triangle`, and `None` otherwise.
+fn sum_along(triangle [[int]], path [int]) int?
+    if path.length() != triangle.length() or path.is_empty() or path[0] != 0: return None
+    var sum = triangle[0][0]
+    for row in 1..path.length()
+        let step = path[row] - path[row - 1]
+        if step != 0 and step != 1: return None
+        sum += triangle[row][path[row]]
+    Some(sum)
+
+@test
+fn the_classic_triangle_costs_eleven()
+    let triangle = List([List([2]), List([3, 4]), List([6, 5, 7]), List([4, 1, 8, 3])])
+    assert_eq(minimum_triangle_path_sum(triangle), Some(11))
+    assert_eq(minimum_triangle_path(triangle), List([0, 0, 1, 1]))
+
+@test
+fn an_empty_triangle_has_no_path()
+    assert_eq(minimum_triangle_path_sum(List<[int]>()), None)
+    assert_eq(minimum_triangle_path(List<[int]>()), List<int>())
+
+@test
+fn a_single_entry_is_its_own_path()
+    let triangle = List([List([-7])])
+    assert_eq(minimum_triangle_path_sum(triangle), Some(-7))
+    assert_eq(minimum_triangle_path(triangle), List([0]))
+
+@test
+fn a_tie_keeps_the_same_position()
+    let triangle = List([List([1]), List([2, 2]), List([5, 5, 5])])
+    assert_eq(minimum_triangle_path_sum(triangle), Some(8))
+    assert_eq(minimum_triangle_path(triangle), List([0, 0, 0]))
+
+@test
+fn negative_entries_pull_the_path_aside()
+    let triangle = List([List([-1]), List([2, 3]), List([1, -1, -3])])
+    assert_eq(minimum_triangle_path_sum(triangle), Some(-1))
+    assert_eq(minimum_triangle_path(triangle), List([0, 1, 2]))
+
+@test
+fn a_path_can_run_down_the_right_edge()
+    let triangle = List([List([0]), List([9, 0]), List([9, 9, 0]), List([9, 9, 9, 0])])
+    assert_eq(minimum_triangle_path_sum(triangle), Some(0))
+    assert_eq(minimum_triangle_path(triangle), List([0, 1, 2, 3]))
+
+@test
+fn the_triangle_is_left_as_it_was()
+    let triangle = List([List([1]), List([2, 3]), List([4, 5, 6])])
+    let _sum = minimum_triangle_path_sum(triangle)
+    let _path = minimum_triangle_path(triangle)
+    assert_eq(triangle, List([List([1]), List([2, 3]), List([4, 5, 6])]))
+
+@test
+fn agrees_with_a_search_of_every_path_on_generated_triangles()
+    for rows in 1..=9
+        var triangle = List<[int]>()
+        for i in 0..rows
+            var row = List<int>()
+            for j in 0..=i
+                row.push((i * 11 + j * 7 + rows * 5) % 13 - 6)
+            triangle.push(row)
+        let cheapest = cheapest_by_search(triangle, 0, 0)
+        assert_eq(minimum_triangle_path_sum(triangle), Some(cheapest))
+        assert_eq(sum_along(triangle, minimum_triangle_path(triangle)), Some(cheapest))
+
+@test
+fn a_tall_triangle_of_ones_costs_one_per_row()
+    var triangle = List<[int]>()
+    for i in 0..400
+        var row = List<int>()
+        row.resize(i + 1, 1)
+        triangle.push(row)
+    assert_eq(minimum_triangle_path_sum(triangle), Some(400))
+    let path = minimum_triangle_path(triangle)
+    assert_eq(path.length(), 400)
+    assert_eq(sum_along(triangle, path), Some(400))

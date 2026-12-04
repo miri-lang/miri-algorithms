@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+
+// Triangle minimum path in Miri: the cheapest way down a triangle of numbers
+// from its apex to its bottom row, stepping each time to one of the two
+// entries just below. Working bottom-up makes the recurrence simple: the
+// cheapest way down from an entry is the entry itself plus the cheaper of the
+// ways down from the two entries below it. The bottom row is its own answer,
+// and each row above needs only the row beneath it, so one row of the table
+// is kept and shrinks by one entry per row until it holds the apex's answer.
+// To return the path itself, the step chosen at every entry is kept as well,
+// and the path is read from the apex down.
+//
+// Time: O(n^2) for a triangle of n rows.
+// Space: O(n) for the sum; O(n^2) for the choices when the path is asked for.
+
+use system.collections.list
+use system.math.{min}
+
+/// Returns the smallest sum of the entries along a path from the apex of
+/// `triangle` to its bottom row that steps from entry j of a row to entry j
+/// or j + 1 of the next, or `None` when the triangle has no row. Row i must
+/// hold i + 1 entries, and every partial sum along a path must fit in an
+/// `int`.
+fn minimum_triangle_path_sum(triangle [[int]]) int?
+    if triangle.is_empty(): return None
+    // sums[j] is the cheapest way down from entry j of the row above the
+    // ones already folded in.
+    var sums = triangle[triangle.length() - 1]
+    var i = triangle.length() - 2
+    while i >= 0
+        for j in 0..=i
+            sums[j] = triangle[i][j] + min(sums[j], sums[j + 1])
+        i -= 1
+    Some(sums[0])
+
+/// Returns a cheapest path from the apex of `triangle` to its bottom row, as
+/// the position of the entry it takes in each row, from the apex down: the
+/// list starts with 0 and each position is the one before it or one more.
+/// When both entries below are as cheap, the path takes the one at the same
+/// position. A triangle with no row gives an empty list. The same
+/// requirements hold as for `minimum_triangle_path_sum`.
+fn minimum_triangle_path(triangle [[int]]) [int]
+    var path = List<int>()
+    if triangle.is_empty(): return path
+    var sums = triangle[triangle.length() - 1]
+    // steps_right[i][j] says whether the cheapest way down from entry j of
+    // row i continues at entry j + 1 of the next row.
+    var steps_right = List<[bool]>()
+    steps_right.resize(triangle.length() - 1, List<bool>())
+    var i = triangle.length() - 2
+    while i >= 0
+        var choices = List<bool>()
+        for j in 0..=i
+            let right = sums[j + 1] < sums[j]
+            choices.push(right)
+            sums[j] = triangle[i][j] + (sums[j + 1] if right else sums[j])
+        steps_right[i] = choices
+        i -= 1
+    var position = 0
+    for row in 0..triangle.length()
+        path.push(position)
+        if row < steps_right.length() and steps_right[row][position]: position += 1
+    path

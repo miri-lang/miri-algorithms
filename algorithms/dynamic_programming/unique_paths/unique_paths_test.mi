@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.unique_paths
+
+/// Returns a grid of the given size with no blocked cell.
+fn open_grid(rows int, columns int) [[bool]]
+    var grid = List<[bool]>()
+    for _ in 0..rows
+        var row = List<bool>()
+        row.resize(columns, false)
+        grid.push(row)
+    grid
+
+/// Returns the number of paths from cell (row, column) to the bottom-right
+/// corner, walking every one of them.
+fn count_by_walking(blocked [[bool]], row int, column int) int
+    if row >= blocked.length() or column >= blocked[0].length(): return 0
+    if blocked[row][column]: return 0
+    if row == blocked.length() - 1 and column == blocked[0].length() - 1: return 1
+    count_by_walking(blocked, row + 1, column) + count_by_walking(blocked, row, column + 1)
+
+@test
+fn an_open_grid_has_a_binomial_number_of_paths()
+    assert_eq(unique_paths(open_grid(3, 7)), Some(28))
+    assert_eq(unique_paths(open_grid(7, 3)), Some(28))
+
+@test
+fn an_obstacle_in_the_middle_leaves_two_paths()
+    let blocked = List([List([false, false, false]), List([false, true, false]), List([false, false, false])])
+    assert_eq(unique_paths(blocked), Some(2))
+
+@test
+fn an_empty_grid_has_no_path()
+    assert_eq(unique_paths(List<[bool]>()), Some(0))
+    assert_eq(unique_paths(List([List<bool>()])), Some(0))
+
+@test
+fn a_single_cell_has_one_path_unless_blocked()
+    assert_eq(unique_paths(List([List([false])])), Some(1))
+    assert_eq(unique_paths(List([List([true])])), Some(0))
+
+@test
+fn a_blocked_start_or_end_leaves_no_path()
+    var start_blocked = open_grid(3, 3)
+    start_blocked[0][0] = true
+    assert_eq(unique_paths(start_blocked), Some(0))
+    var end_blocked = open_grid(3, 3)
+    end_blocked[2][2] = true
+    assert_eq(unique_paths(end_blocked), Some(0))
+
+@test
+fn a_single_row_or_column_has_one_path_unless_cut()
+    assert_eq(unique_paths(open_grid(1, 6)), Some(1))
+    assert_eq(unique_paths(open_grid(6, 1)), Some(1))
+    assert_eq(unique_paths(List([List([false, false, true, false])])), Some(0))
+    assert_eq(unique_paths(List([List([false]), List([true]), List([false])])), Some(0))
+
+@test
+fn a_wall_across_the_grid_leaves_no_path()
+    var blocked = open_grid(4, 4)
+    for j in 0..4
+        blocked[2][j] = true
+    assert_eq(unique_paths(blocked), Some(0))
+
+@test
+fn the_largest_open_square_that_fits_is_counted_exactly()
+    assert_eq(unique_paths(open_grid(34, 34)), Some(7219428434016265740))
+
+@test
+fn a_count_larger_than_the_largest_int_is_none()
+    assert_eq(unique_paths(open_grid(34, 35)), None)
+    assert_eq(unique_paths(open_grid(35, 34)), None)
+    assert_eq(unique_paths(open_grid(60, 60)), None)
+
+@test
+fn a_cell_with_too_many_paths_that_cannot_reach_the_end_does_not_matter()
+    // The open 35 x 35 block on the left has more paths into its corner than
+    // fit, but a wall in column 35 cuts it off: only the path along the top
+    // row and down the last column reaches the end.
+    var blocked = open_grid(35, 37)
+    for i in 1..35
+        blocked[i][35] = true
+    assert_eq(unique_paths(blocked), Some(1))
+
+@test
+fn the_grid_is_left_as_it_was()
+    let blocked = List([List([false, true]), List([false, false])])
+    let _count = unique_paths(blocked)
+    assert_eq(blocked, List([List([false, true]), List([false, false])]))
+
+@test
+fn agrees_with_walking_every_path_on_generated_grids()
+    for rows in 1..=6
+        for columns in 1..=6
+            var blocked = List<[bool]>()
+            for i in 0..rows
+                var row = List<bool>()
+                for j in 0..columns
+                    row.push((i * 5 + j * 3 + rows + columns * 2) % 7 == 0)
+                blocked.push(row)
+            assert_eq(unique_paths(blocked), Some(count_by_walking(blocked, 0, 0)))

@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+
+// Maximal square in Miri: the largest square of filled cells in a grid. A
+// square of side s ends at a cell exactly when the cell is filled and the
+// squares ending at its neighbours above, to the left and diagonally above
+// left all have side at least s - 1, so the largest side ending at a cell is
+// one more than the smallest of those three. The grid is read row by row,
+// keeping one row of sides: an entry holds the side for its column in the row
+// above until it is overwritten, and the one entry the update still needs
+// after that, the diagonal neighbour, is held aside.
+//
+// Time: O(rows * columns).
+// Space: O(columns) for one row of sides.
+
+use system.collections.list
+use system.math.{min}
+
+/// A square in a grid: the row and the column of its top-left cell, both
+/// counted from zero, and the length of its side.
+struct Square
+    row int
+    column int
+    size int
+
+/// Returns the largest square of `grid` whose cells are all filled, where
+/// `grid[i][j]` is true when the cell in row i, column j is filled. Every row
+/// must have the same length. Of several largest squares, the one returned
+/// comes first reading the grid row by row. When no cell is filled, the empty
+/// grid included, the answer is the square of size 0 at row 0, column 0.
+fn maximal_square(grid [[bool]]) Square
+    var largest = Square(row: 0, column: 0, size: 0)
+    if grid.is_empty(): return largest
+    // sides[j] is the side of the largest filled square whose bottom-right
+    // cell is in column j of the row read last.
+    var sides = List<int>()
+    sides.resize(grid[0].length(), 0)
+    for row, i in grid
+        // The side for the previous column in the row above, which the update
+        // of that column has already overwritten.
+        var diagonal = 0
+        for filled, j in row
+            let above = sides[j]
+            if filled
+                let left = sides[j - 1] if j > 0 else 0
+                sides[j] = 1 + min(above, min(left, diagonal))
+                if sides[j] > largest.size: largest = Square(row: i - sides[j] + 1, column: j - sides[j] + 1, size: sides[j])
+            else
+                sides[j] = 0
+            diagonal = above
+    largest
