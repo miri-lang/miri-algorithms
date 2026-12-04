@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+
+// Two sum in Miri. Finds two elements of an unsorted list that add up to a
+// target in one pass. A map remembers, for every value seen so far, the index
+// where it was first seen; each new element asks the map for its complement,
+// the value that would complete the sum, before it is added itself. The first
+// time a complement is found, the pair is the earliest possible second index
+// with the earliest partner for it.
+//
+// Time: O(n) on average, one map lookup and one insertion per element.
+// Space: O(n) for the map.
+
+use system.collections.list
+use system.collections.map
+
+/// Returns the indices `(first, second)`, with `first < second`, of two
+/// elements of `items` that add up to `target`, or `None` when no two do. An
+/// element is never paired with itself. When several pairs qualify, the one
+/// with the smallest second index is returned, and for it the smallest first
+/// index.
+fn two_sum(items [int], target int) (int, int)?
+    var seen = Map<int, int>()
+    for item, index in items
+        if let Some(partner) = seen.get(target - item): return Some((partner, index))
+        if not seen.contains_key(item): seen[item] = index
+    None

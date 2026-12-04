@@ -5,18 +5,24 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-62 algorithms: 56 ready, 6 waiting on a compiler fix.
+68 algorithms: 60 ready, 8 waiting on a compiler fix.
 
 ## Arrays
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
+| [Best time to buy and sell stock](algorithms/arrays/best_time_to_buy_and_sell) | O(n). | O(1). | 10 | ready |
+| [Container with most water](algorithms/arrays/container_with_most_water) | O(n). | O(1). | 9 | ready |
 | [Difference array](algorithms/arrays/difference_array) | O(1) for each range update, O(n) to read the values back. | O(n) for the differences. | 9 | [blocked](algorithms/arrays/difference_array/BLOCKED.md) |
 | [Equilibrium index](algorithms/arrays/equilibrium_index) | O(n). | O(1). | 9 | ready |
 | [Maximum product subarray](algorithms/arrays/maximum_product_subarray) | O(n). | O(1). | 10 | ready |
 | [Maximum subarray](algorithms/arrays/maximum_subarray) | O(n). | O(1). | 9 | [blocked](algorithms/arrays/maximum_subarray/BLOCKED.md) |
 | [Prefix sums](algorithms/arrays/prefix_sums) | O(n) to build the table, O(1) for each range sum. | O(n) for the table. | 9 | ready |
+| [Product of array except self](algorithms/arrays/product_except_self) | O(n). | O(1) beyond the returned list. | 10 | ready |
 | [Subarray sum equals k](algorithms/arrays/subarray_sum_equals_k) | O(n) on average, for n map lookups and updates. | O(n) for the map of prefix sums. | 10 | ready |
+| [Three sum](algorithms/arrays/three_sum) | O(n^2), after an O(n log n) sort. | O(n) for the sorted copy, beyond the returned triples. | 10 | [blocked](algorithms/arrays/three_sum/BLOCKED.md) |
+| [Trapping rain water](algorithms/arrays/trapping_rain_water) | O(n). | O(1). | 9 | ready |
+| [Two sum](algorithms/arrays/two_sum) | O(n) on average, one map lookup and one insertion per element. | O(n) for the map. | 10 | [blocked](algorithms/arrays/two_sum/BLOCKED.md) |
 
 ## Data structures
 

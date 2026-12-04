@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+
+// Trapping rain water in Miri. Bars of given heights stand side by side; rain
+// fills every dip between them. The water above a bar rises to the lower of
+// the tallest bar on its left and the tallest on its right. Two pointers walk
+// inwards from both ends, each remembering the tallest bar it has passed.
+// Whichever side has the lower such wall is settled: the other side is known
+// to hold a wall at least as tall, so the water above the next bar on the
+// lower side is fixed by its own wall alone.
+//
+// Time: O(n).
+// Space: O(1).
+
+use system.collections.list
+use system.math.{max}
+
+/// Returns the units of water that the bars, of the given `heights` and each
+/// one unit wide, hold after rain. Water spills off both ends. Returns zero
+/// for fewer than three bars. Every height must be zero or more.
+fn trapping_rain_water(heights [int]) int
+    var water = 0
+    var left = 0
+    var right = heights.length() - 1
+    var left_wall = 0
+    var right_wall = 0
+    while left < right
+        if heights[left] < heights[right]
+            left_wall = max(left_wall, heights[left])
+            water += left_wall - heights[left]
+            left += 1
+        else
+            right_wall = max(right_wall, heights[right])
+            water += right_wall - heights[right]
+            right -= 1
+    water

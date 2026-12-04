@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+
+// Container with most water in Miri. Vertical lines of given heights stand
+// one unit apart; two of them and the ground form a container whose water
+// rises to the shorter line. Two pointers start at the outermost lines, the
+// widest container. Moving the taller line inwards can only narrow the
+// container without raising its level, so the shorter line is the one that
+// moves: every container it could still form with a line between them is no
+// better than the one just measured.
+//
+// Time: O(n).
+// Space: O(1).
+
+use system.collections.list
+use system.math.{max, min}
+
+/// Returns the most water two of the lines can hold: the largest
+/// `min(heights[i], heights[j]) * (j - i)` over every pair `i < j`. Returns
+/// zero for fewer than two lines. Every height must be zero or more.
+fn container_with_most_water(heights [int]) int
+    var most = 0
+    var left = 0
+    var right = heights.length() - 1
+    while left < right
+        let level = min(heights[left], heights[right])
+        most = max(most, level * (right - left))
+        if heights[left] < heights[right]
+            left += 1
+        else
+            right -= 1
+    most

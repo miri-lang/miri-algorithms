@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+
+// Three sum in Miri. Finds every distinct triple of elements that adds up to
+// zero. After a sort, each element in turn is fixed as the smallest of the
+// triple, and two pointers walk the rest of the list towards each other: a sum
+// that is too small moves the left pointer up, one that is too large moves the
+// right pointer down. Skipping a value equal to the one just used, for the
+// fixed element and for both pointers, means no triple is found twice.
+//
+// Time: O(n^2), after an O(n log n) sort.
+// Space: O(n) for the sorted copy, beyond the returned triples.
+
+use system.collections.list
+
+/// Returns every distinct triple `(a, b, c)` of elements of `items`, taken at
+/// three different positions, with `a + b + c == 0`. Each triple is in
+/// ascending order, `a <= b <= c`, and the triples are in ascending order of
+/// `a`, then of `b`. A triple appears once however many ways the list can
+/// form it.
+fn three_sum(items [int]) [(int, int, int)]
+    var sorted = items
+    sorted.sort()
+    var triples = List<(int, int, int)>()
+    for first in 0..sorted.length()
+        let smallest = sorted[first]
+        // With the smallest of three above zero, no triple can sum to zero.
+        if smallest > 0: break
+        if first > 0 and sorted[first - 1] == smallest: continue
+        var left = first + 1
+        var right = sorted.length() - 1
+        while left < right
+            let sum = smallest + sorted[left] + sorted[right]
+            if sum < 0
+                left += 1
+            else if sum > 0
+                right -= 1
+            else
+                triples.push((smallest, sorted[left], sorted[right]))
+                left += 1
+                while left < right and sorted[left] == sorted[left - 1]
+                    left += 1
+                right -= 1
+    triples

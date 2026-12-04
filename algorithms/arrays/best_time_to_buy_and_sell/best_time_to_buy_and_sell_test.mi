@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{max}
+use system.testing.{assert_eq}
+use local.best_time_to_buy_and_sell
+
+@test
+fn buys_low_and_sells_high_later()
+    assert_eq(best_time_to_buy_and_sell(List([7, 1, 5, 3, 6, 4])), 5)
+
+@test
+fn falling_prices_make_no_profit()
+    assert_eq(best_time_to_buy_and_sell(List([7, 6, 4, 3, 1])), 0)
+
+@test
+fn fewer_than_two_days_allow_no_trade()
+    assert_eq(best_time_to_buy_and_sell(List<int>()), 0)
+    assert_eq(best_time_to_buy_and_sell(List([5])), 0)
+
+@test
+fn rising_prices_buy_first_and_sell_last()
+    assert_eq(best_time_to_buy_and_sell(List([1, 2, 3, 4, 5])), 4)
+
+@test
+fn flat_prices_make_no_profit()
+    assert_eq(best_time_to_buy_and_sell(List([3, 3, 3])), 0)
+
+@test
+fn the_highest_price_before_the_lowest_cannot_be_sold()
+    assert_eq(best_time_to_buy_and_sell(List([9, 2, 4, 1, 3])), 2)
+
+@test
+fn a_later_lower_price_starts_a_better_trade()
+    assert_eq(best_time_to_buy_and_sell(List([3, 8, 2, 10])), 8)
+
+@test
+fn zero_prices_are_bought()
+    assert_eq(best_time_to_buy_and_sell(List([4, 0, 6])), 6)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let prices = List([3, 1, 2])
+    let _profit = best_time_to_buy_and_sell(prices)
+    assert_eq(prices, List([3, 1, 2]))
+
+@test
+fn agrees_with_trying_every_pair_of_days_on_a_long_list()
+    var prices = List<int>()
+    for i in 0..400
+        prices.push(i * 7919 % 997 + i / 10)
+    var best = 0
+    for sell in 0..prices.length()
+        for buy in 0..sell
+            best = max(best, prices[sell] - prices[buy])
+    assert_eq(best_time_to_buy_and_sell(prices), best)

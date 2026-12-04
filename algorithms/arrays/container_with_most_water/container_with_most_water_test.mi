@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{max, min}
+use system.testing.{assert_eq}
+use local.container_with_most_water
+
+@test
+fn finds_the_largest_container()
+    assert_eq(container_with_most_water(List([1, 8, 6, 2, 5, 4, 8, 3, 7])), 49)
+
+@test
+fn fewer_than_two_lines_hold_nothing()
+    assert_eq(container_with_most_water(List<int>()), 0)
+    assert_eq(container_with_most_water(List([5])), 0)
+
+@test
+fn two_lines_hold_up_to_the_shorter()
+    assert_eq(container_with_most_water(List([3, 9])), 3)
+    assert_eq(container_with_most_water(List([9, 3])), 3)
+
+@test
+fn equal_lines_hold_their_height_times_the_width()
+    assert_eq(container_with_most_water(List([4, 4, 4, 4])), 12)
+
+@test
+fn ascending_and_descending_heights()
+    assert_eq(container_with_most_water(List([1, 2, 3, 4, 5])), 6)
+    assert_eq(container_with_most_water(List([5, 4, 3, 2, 1])), 6)
+
+@test
+fn zero_heights_hold_nothing()
+    assert_eq(container_with_most_water(List([0, 0, 0])), 0)
+    assert_eq(container_with_most_water(List([0, 7, 0])), 0)
+
+@test
+fn a_tall_pair_close_together_can_beat_a_wide_short_pair()
+    assert_eq(container_with_most_water(List([1, 100, 100, 1])), 100)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let heights = List([2, 3, 1])
+    let _most = container_with_most_water(heights)
+    assert_eq(heights, List([2, 3, 1]))
+
+@test
+fn agrees_with_measuring_every_pair_on_a_long_list()
+    var heights = List<int>()
+    for i in 0..300
+        heights.push(i * 7919 % 1009)
+    var most = 0
+    for j in 0..heights.length()
+        for i in 0..j
+            most = max(most, min(heights[i], heights[j]) * (j - i))
+    assert_eq(container_with_most_water(heights), most)

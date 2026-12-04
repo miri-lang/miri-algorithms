@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.product_except_self
+
+@test
+fn multiplies_everything_but_each_element()
+    assert_eq(product_except_self(List([1, 2, 3, 4])), List([24, 12, 8, 6]))
+
+@test
+fn an_empty_list_gives_an_empty_list()
+    assert(product_except_self(List<int>()).is_empty())
+
+@test
+fn a_single_element_gives_the_empty_product()
+    assert_eq(product_except_self(List([7])), List([1]))
+
+@test
+fn two_elements_swap()
+    assert_eq(product_except_self(List([3, 5])), List([5, 3]))
+
+@test
+fn one_zero_leaves_a_product_only_at_its_position()
+    assert_eq(product_except_self(List([-1, 1, 0, -3, 3])), List([0, 0, 9, 0, 0]))
+
+@test
+fn two_zeros_leave_only_zeros()
+    assert_eq(product_except_self(List([0, 4, 0, 2])), List([0, 0, 0, 0]))
+
+@test
+fn negative_numbers_carry_their_sign()
+    assert_eq(product_except_self(List([-2, -3, 4])), List([-12, -8, 6]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([2, 3, 4])
+    let _products = product_except_self(items)
+    assert_eq(items, List([2, 3, 4]))
+
+@test
+fn agrees_with_multiplying_out_each_position_on_a_long_list()
+    var items = List<int>()
+    for i in 0..60
+        items.push(-1 if i % 7 == 3 else 2 if i % 11 == 5 else 1)
+    var expected = List<int>()
+    for i in 0..items.length()
+        var product = 1
+        for j in 0..items.length()
+            if j != i: product *= items[j]
+        expected.push(product)
+    assert_eq(product_except_self(items), expected)
+
+@test
+fn agrees_with_multiplying_out_each_position_when_a_zero_is_present()
+    var items = List<int>()
+    for i in 0..40
+        items.push(0 if i == 17 else i % 3 + 1)
+    var expected = List<int>()
+    for i in 0..items.length()
+        var product = 1
+        for j in 0..items.length()
+            if j != i: product *= items[j]
+        expected.push(product)
+    assert_eq(product_except_self(items), expected)

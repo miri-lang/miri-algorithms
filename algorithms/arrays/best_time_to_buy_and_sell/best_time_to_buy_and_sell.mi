@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: MIT
+
+// Best time to buy and sell stock in Miri, for a single trade. One pass over
+// the prices keeps the lowest price seen so far: selling on any day earns at
+// most that day's price less the lowest price before it, and the best trade is
+// the largest such earning.
+//
+// Time: O(n).
+// Space: O(1).
+
+use system.collections.list
+use system.math.{max, min}
+
+/// Returns the largest profit from buying on one day and selling on a later
+/// day, given the price on each day in order, or zero when no trade makes a
+/// profit. Fewer than two days allow no trade.
+fn best_time_to_buy_and_sell(prices [int]) int
+    var best = 0
+    var lowest = prices.first() ?? 0
+    for price in prices
+        best = max(best, price - lowest)
+        lowest = min(lowest, price)
+    best

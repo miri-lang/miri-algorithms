@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq}
+use local.three_sum
+
+@test
+fn finds_every_triple_summing_to_zero()
+    assert_eq(three_sum(List([-1, 0, 1, 2, -1, -4])), List([(-1, -1, 2), (-1, 0, 1)]))
+
+@test
+fn a_list_without_a_triple_gives_no_triples()
+    assert(three_sum(List([1, 2, -2, -1])).is_empty())
+
+@test
+fn lists_shorter_than_three_give_no_triples()
+    assert(three_sum(List<int>()).is_empty())
+    assert(three_sum(List([0])).is_empty())
+    assert(three_sum(List([0, 0])).is_empty())
+
+@test
+fn three_zeros_are_one_triple()
+    assert_eq(three_sum(List([0, 0, 0])), List([(0, 0, 0)]))
+
+@test
+fn many_zeros_still_give_one_triple()
+    assert_eq(three_sum(List([0, 0, 0, 0, 0])), List([(0, 0, 0)]))
+
+@test
+fn repeated_values_do_not_repeat_triples()
+    assert_eq(three_sum(List([-2, 0, 0, 2, 2, -2])), List([(-2, 0, 2)]))
+    assert_eq(three_sum(List([-1, -1, -1, 2, 2])), List([(-1, -1, 2)]))
+
+@test
+fn triples_come_in_ascending_order()
+    assert_eq(three_sum(List([3, -3, 1, 2, -4, 0, -1])), List([(-4, 1, 3), (-3, 0, 3), (-3, 1, 2), (-1, 0, 1)]))
+
+@test
+fn a_value_is_used_only_as_often_as_it_occurs()
+    assert(three_sum(List([-2, 1])).is_empty())
+    assert(three_sum(List([-4, 2, 3])).is_empty())
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([2, -1, -1, 0])
+    let _triples = three_sum(items)
+    assert_eq(items, List([2, -1, -1, 0]))
+
+@test
+fn agrees_with_a_search_of_every_triple_on_a_long_list()
+    var items = List<int>()
+    for i in 0..120
+        items.push(i * 53 % 61 - 30)
+    var expected = Set<(int, int, int)>()
+    for i in 0..items.length()
+        for j in i + 1..items.length()
+            for k in j + 1..items.length()
+                if items[i] + items[j] + items[k] == 0
+                    var three = List([items[i], items[j], items[k]])
+                    three.sort()
+                    expected.add((three[0], three[1], three[2]))
+    let triples = three_sum(items)
+    assert_eq(triples.length(), expected.length())
+    for triple, index in triples
+        assert(expected.contains(triple))
+        if index > 0
+            let previous = triples[index - 1]
+            assert(previous.0 < triple.0 or previous.0 == triple.0 and previous.1 < triple.1)
