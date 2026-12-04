@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-33 algorithms: 32 ready, 1 waiting on a compiler fix.
+33 algorithms: 33 ready, 0 waiting on a compiler fix.
 
 ## Data structures
 
@@ -29,7 +29,7 @@ Every algorithm and data structure in this library, written in the
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
-| [Activity selection](algorithms/greedy/activity_selection) | O(n log n) for the sort, O(n) for the scan. | O(n) for the sorted copy and the selection. | 10 | [blocked](algorithms/greedy/activity_selection/BLOCKED.md) |
+| [Activity selection](algorithms/greedy/activity_selection) | O(n log n) for the sort, O(n) for the scan. | O(n) for the sorted copy and the selection. | 10 | ready |
 
 ## Hashing
 
