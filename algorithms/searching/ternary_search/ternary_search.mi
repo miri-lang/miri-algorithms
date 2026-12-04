@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+
+// Ternary search in Miri. Finds where a unimodal function, one that rises to a
+// single peak and then falls, reaches its maximum over a range of integers.
+// Two probes split the range in thirds; the lower of the two probes cannot be
+// on the peak's side of the other, so the third beyond it is discarded. When
+// only a few arguments are left they are compared directly.
+//
+// Time: O(log n) calls of the function for a range of n integers.
+// Space: O(1).
+
+/// Returns the argument in `low..=high` at which `objective` is largest, or
+/// `None` when the range is empty. `objective` must be strictly increasing up
+/// to its maximum and strictly decreasing after it; either part may be empty.
+fn ternary_search<T>(low int, high int, objective fn(int) T) int?
+    if low > high: return None
+    var left = low
+    var right = high
+    // The maximum stays inside left..=right. With more than three arguments
+    // left, the two probes are distinct and each discards at least one.
+    while right - left > 2
+        let third = (right - left) / 3
+        let lower_probe = left + third
+        let upper_probe = right - third
+        if objective(lower_probe) < objective(upper_probe)
+            left = lower_probe + 1
+        else
+            right = upper_probe - 1
+    var best = left
+    for argument in left + 1..=right
+        if objective(argument) > objective(best): best = argument
+    Some(best)

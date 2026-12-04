@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+
+// First bad version in Miri. Versions 1 to n were released in order, and
+// from some version on every one is bad. Testing a version is expensive, so
+// the search asks about as few versions as it can: a binary search over a
+// half-open window that always ends at a bad version or just past the last
+// one, which needs about log2(n) tests and never tests a version twice.
+//
+// Time: O(log n) calls of the test.
+// Space: O(1).
+
+/// Returns the first of the versions 1 to `n` for which `is_bad` is true, or
+/// `None` when it is true for none of them. `is_bad` must be false up to some
+/// version and true from it on. It is called at most once per version, and at
+/// most ceil(log2(n + 1)) times in all.
+fn first_bad_version(n int >= 0, is_bad fn(int) bool) int?
+    var low = 1
+    var high = n + 1
+    // Every version below `low` is good, and `high` is bad or one past `n`.
+    while low < high
+        let middle = low + (high - low) / 2
+        if is_bad(middle)
+            high = middle
+        else
+            low = middle + 1
+    if low > n: return None
+    Some(low)

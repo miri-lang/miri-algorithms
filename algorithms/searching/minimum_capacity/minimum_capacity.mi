@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+
+// Minimum ship capacity in Miri, by binary search on the answer. Packages
+// leave in their given order, a day's load may not exceed the ship's capacity,
+// and every package must be shipped within a number of days. If a capacity is
+// enough, so is every larger one, so the answer is the smallest capacity that
+// passes a feasibility test, and a binary search over capacities finds it.
+// The test loads each day greedily, as much as fits, which uses the fewest
+// days a capacity allows.
+//
+// Time: O(n log s) for n packages whose weights sum to s.
+// Space: O(1).
+
+use system.collections.list
+use system.math.{max}
+
+/// Returns the least capacity with which the packages, weighing `weights` and
+/// shipped in order, all leave within `days` days. Every weight must be
+/// positive. With no packages the least capacity is zero.
+fn minimum_capacity(weights [int], days int > 0) int
+    var heaviest = 0
+    var total = 0
+    for weight in weights
+        heaviest = max(heaviest, weight)
+        total += weight
+    // A ship must take the heaviest package, and one carrying everything
+    // needs a single day.
+    least_satisfying(heaviest, total, fn(capacity int) bool: days_needed(weights, capacity) <= days)
+
+/// Returns the number of days needed to ship `weights` in order with a ship of
+/// the given `capacity`, loading each day as much as fits. No weight may
+/// exceed `capacity`.
+fn days_needed(weights [int], capacity int) int
+    var days = 0
+    // A full load before the first package makes it start the first day.
+    var load = capacity
+    for weight in weights
+        if load + weight > capacity
+            days += 1
+            load = 0
+        load += weight
+    days
+
+/// Returns the least value in `low..=high` for which `satisfies` is true.
+/// `satisfies` must be monotone, false up to some value and true from it on,
+/// and true at `high`.
+fn least_satisfying(low int, high int, satisfies fn(int) bool) int
+    var least = low
+    var most = high
+    while least < most
+        let middle = least + (most - least) / 2
+        if satisfies(middle)
+            most = middle
+        else
+            least = middle + 1
+    least

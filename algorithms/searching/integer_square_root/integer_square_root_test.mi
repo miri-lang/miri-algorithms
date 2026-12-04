@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use local.integer_square_root
+
+@test
+fn perfect_squares_have_their_exact_root()
+    assert_eq(integer_square_root(16), 4)
+    assert_eq(integer_square_root(144), 12)
+    assert_eq(integer_square_root(1000000), 1000)
+
+@test
+fn other_numbers_round_down()
+    assert_eq(integer_square_root(15), 3)
+    assert_eq(integer_square_root(17), 4)
+    assert_eq(integer_square_root(99), 9)
+
+@test
+fn zero_and_one_are_their_own_roots()
+    assert_eq(integer_square_root(0), 0)
+    assert_eq(integer_square_root(1), 1)
+
+@test
+fn small_numbers_have_root_one()
+    assert_eq(integer_square_root(2), 1)
+    assert_eq(integer_square_root(3), 1)
+
+@test
+fn the_largest_int_does_not_overflow()
+    assert_eq(integer_square_root(9223372036854775807), 3037000499)
+
+@test
+fn the_square_of_the_largest_root_is_found()
+    assert_eq(integer_square_root(3037000499 * 3037000499), 3037000499)
+    assert_eq(integer_square_root(3037000499 * 3037000499 - 1), 3037000498)
+
+@test
+fn the_root_of_every_sampled_number_brackets_it()
+    for i in 0..4000
+        let n = i * 997
+        let root = integer_square_root(n)
+        assert(root * root <= n)
+        assert((root + 1) * (root + 1) > n)
+
+@test
+fn every_number_around_a_square_is_rounded_correctly()
+    for root in 1..3000
+        assert_eq(integer_square_root(root * root - 1), root - 1)
+        assert_eq(integer_square_root(root * root), root)
+        assert_eq(integer_square_root(root * root + root), root)

@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.first_bad_version
+
+/// A version history whose versions are bad from `first_bad` on. It records
+/// every version it is asked about.
+class History
+    public var first_bad int
+    public var asked [int]
+
+    fn init(first_bad int)
+        self.first_bad = first_bad
+        self.asked = List<int>()
+
+    public fn is_bad(version int) bool
+        self.asked.push(version)
+        version >= self.first_bad
+
+@test
+fn finds_the_first_bad_version_in_the_middle()
+    assert_eq(first_bad_version(10, fn(version int) bool: version >= 4), Some(4))
+
+@test
+fn the_first_and_the_last_version_can_be_the_first_bad()
+    assert_eq(first_bad_version(10, fn(version int) bool: version >= 1), Some(1))
+    assert_eq(first_bad_version(10, fn(version int) bool: version >= 10), Some(10))
+
+@test
+fn no_bad_version_is_none()
+    assert_eq(first_bad_version(10, fn(version int) bool: false), None)
+
+@test
+fn no_versions_at_all_is_none()
+    assert_eq(first_bad_version(0, fn(version int) bool: true), None)
+
+@test
+fn a_single_version_is_tested()
+    assert_eq(first_bad_version(1, fn(version int) bool: true), Some(1))
+    assert_eq(first_bad_version(1, fn(version int) bool: false), None)
+
+@test
+fn no_version_is_tested_twice_or_out_of_range()
+    let history = History(37)
+    assert_eq(first_bad_version(100, fn(version int) bool: history.is_bad(version)), Some(37))
+    for version, index in history.asked
+        assert(version >= 1 and version <= 100)
+        assert(not history.asked.take(index).contains(version))
+
+@test
+fn a_million_versions_take_twenty_tests()
+    let history = History(765432)
+    assert_eq(first_bad_version(1000000, fn(version int) bool: history.is_bad(version)), Some(765432))
+    assert(history.asked.length() <= 20)
+
+@test
+fn a_huge_history_does_not_overflow()
+    let last = 9223372036854775806
+    assert_eq(first_bad_version(last, fn(version int) bool: version >= last - 3), Some(last - 3))
+
+@test
+fn every_first_bad_version_is_found_with_few_tests()
+    for n in 1..70
+        for first_bad in 1..=n + 1
+            let history = History(first_bad)
+            let found = first_bad_version(n, fn(version int) bool: history.is_bad(version))
+            if first_bad > n
+                assert_eq(found, None)
+            else
+                assert_eq(found, Some(first_bad))
+            assert(history.asked.length() <= tests_allowed(n))
+
+/// Returns ceil(log2(n + 1)), the most tests a search of `n` versions may make.
+fn tests_allowed(n int) int
+    var tests = 0
+    var reach = 1
+    while reach < n + 1
+        tests += 1
+        reach *= 2
+    tests

@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+
+// Find a peak element in Miri. A peak is an element no smaller than its
+// neighbours, with the positions beyond either end counting as lower than
+// everything. Every non-empty list has one, and it can be found without
+// looking at every element: if the middle element is smaller than the one
+// after it, the climb to the right must end in a peak, so the search goes
+// right; otherwise the middle is a peak or the climb to the left ends in one.
+//
+// Time: O(log n) comparisons.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the index of an element of `items` that is not smaller than either
+/// neighbour, or `None` when the list is empty. When the list has several
+/// peaks, any one of them may be returned.
+fn find_peak_element<T>(items [T]) int?
+    if items.is_empty(): return None
+    var low = 0
+    var high = items.length() - 1
+    // low..=high always holds a peak of the whole list: each end of the window
+    // is either an end of the list or higher than its neighbour outside it.
+    while low < high
+        let middle = low + (high - low) / 2
+        if items[middle] < items[middle + 1]
+            low = middle + 1
+        else
+            high = middle
+    Some(low)

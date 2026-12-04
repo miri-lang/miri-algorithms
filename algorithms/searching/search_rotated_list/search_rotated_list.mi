@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: MIT
+
+// Search in a rotated sorted list in Miri. An ascending list that has been
+// rotated, its tail moved in front of its head, is two ascending runs. Any
+// window of it, split at its middle, has at least one half that is in order,
+// and comparing the window's ends with the middle says which. If the target
+// lies within that ordered half's range the search goes there; otherwise it
+// goes to the other half. Each step halves the window, as in binary search.
+//
+// Time: O(log n) comparisons.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the index of `target` in `items`, or `None` when the list does not
+/// hold it. `items` must be an ascending list of distinct elements rotated by
+/// any amount, including none.
+fn search_rotated_list<T>(items [T], target T) int?
+    var low = 0
+    var high = items.length() - 1
+    while low <= high
+        let middle = low + (high - low) / 2
+        let candidate = items[middle]
+        if candidate == target: return Some(middle)
+        if items[low] <= candidate
+            // low..=middle is in order.
+            if items[low] <= target and target < candidate
+                high = middle - 1
+            else
+                low = middle + 1
+        else
+            // middle..=high is in order.
+            if candidate < target and target <= items[high]
+                low = middle + 1
+            else
+                high = middle - 1
+    None

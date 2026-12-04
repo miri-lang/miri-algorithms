@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.minimum_capacity
+
+/// Returns the least capacity found by trying every capacity from one
+/// upwards, the answer the binary search must agree with.
+fn least_capacity_by_trying(weights [int], days int) int
+    var capacity = 0
+    while days_needed(weights, capacity) > days or not weights.all(fn(weight int) bool: weight <= capacity)
+        capacity += 1
+    capacity
+
+@test
+fn ships_ten_packages_in_five_days()
+    assert_eq(minimum_capacity(List([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), 5), 15)
+
+@test
+fn ships_packages_in_three_days()
+    assert_eq(minimum_capacity(List([3, 2, 2, 4, 1, 4]), 3), 6)
+
+@test
+fn one_day_needs_the_total_weight()
+    assert_eq(minimum_capacity(List([1, 2, 3, 1, 1]), 1), 8)
+
+@test
+fn many_days_need_only_the_heaviest_package()
+    assert_eq(minimum_capacity(List([1, 2, 3, 1, 1]), 4), 3)
+    assert_eq(minimum_capacity(List([1, 2, 3, 1, 1]), 50), 3)
+
+@test
+fn no_packages_need_no_capacity()
+    assert_eq(minimum_capacity(List<int>(), 3), 0)
+
+@test
+fn a_single_package_sets_the_capacity()
+    assert_eq(minimum_capacity(List([42]), 1), 42)
+    assert_eq(minimum_capacity(List([42]), 7), 42)
+
+@test
+fn equal_weights_split_evenly()
+    assert_eq(minimum_capacity(List([5, 5, 5, 5, 5, 5]), 3), 10)
+
+@test
+fn days_needed_loads_each_day_greedily()
+    assert_eq(days_needed(List([3, 2, 2, 4, 1, 4]), 6), 3)
+    assert_eq(days_needed(List([3, 2, 2, 4, 1, 4]), 16), 1)
+    assert_eq(days_needed(List<int>(), 5), 0)
+
+@test
+fn least_satisfying_finds_the_first_true_value()
+    assert_eq(least_satisfying(0, 100, fn(value int) bool: value * value >= 50), 8)
+    assert_eq(least_satisfying(-10, 10, fn(value int) bool: value >= -10), -10)
+    assert_eq(least_satisfying(-10, 10, fn(value int) bool: value >= 10), 10)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let weights = List([4, 1, 3])
+    let _capacity = minimum_capacity(weights, 2)
+    assert_eq(weights, List([4, 1, 3]))
+
+@test
+fn agrees_with_trying_every_capacity()
+    for seed in 1..40
+        var weights = List<int>()
+        for i in 0..seed % 11 + 1
+            weights.push((i * 7 + seed * 3) % 9 + 1)
+        for days in 1..6
+            assert_eq(minimum_capacity(weights, days), least_capacity_by_trying(weights, days))

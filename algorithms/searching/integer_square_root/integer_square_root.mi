@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT
+
+// Integer square root in Miri, by binary search on the answer. The candidates
+// 0, 1, 2, ... pass the test "candidate squared is at most n" up to the root
+// and fail it beyond, so the root is the last candidate that passes, and a
+// binary search finds it. The test is written as `candidate <= n / candidate`
+// so that squaring a large candidate never overflows.
+//
+// Time: O(log n) divisions.
+// Space: O(1).
+
+/// Returns the largest integer whose square is at most `n`.
+fn integer_square_root(n int >= 0) int
+    if n < 2: return n
+    // The root of n >= 2 lies in 1..=n / 2, and 1 always passes the test.
+    var low = 1
+    var high = n / 2
+    while low < high
+        // Round the midpoint up, so that `low = middle` always moves.
+        let middle = high - (high - low) / 2
+        if middle <= n / middle
+            low = middle
+        else
+            high = middle - 1
+    low

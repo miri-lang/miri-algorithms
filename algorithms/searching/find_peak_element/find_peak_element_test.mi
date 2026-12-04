@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.find_peak_element
+
+/// Returns whether the element at `index` is not smaller than either of its
+/// neighbours.
+fn is_peak<T>(items [T], index int) bool
+    let left_ok = index == 0 or items[index - 1] <= items[index]
+    let right_ok = index == items.length() - 1 or items[index + 1] <= items[index]
+    left_ok and right_ok
+
+@test
+fn finds_the_only_peak()
+    assert_eq(find_peak_element(List([1, 2, 3, 1])), Some(2))
+
+@test
+fn finds_one_of_several_peaks()
+    let items = List([1, 2, 1, 3, 5, 6, 4])
+    let found = find_peak_element(items) ?? -1
+    assert(found == 1 or found == 5)
+
+@test
+fn an_empty_list_has_no_peak()
+    assert_eq(find_peak_element(List<int>()), None)
+
+@test
+fn a_single_element_is_a_peak()
+    assert_eq(find_peak_element(List([7])), Some(0))
+
+@test
+fn an_ascending_list_peaks_at_its_end()
+    assert_eq(find_peak_element(List([1, 2, 3, 4, 5])), Some(4))
+
+@test
+fn a_descending_list_peaks_at_its_start()
+    assert_eq(find_peak_element(List([5, 4, 3, 2, 1])), Some(0))
+
+@test
+fn equal_neighbours_count_as_a_peak()
+    let items = List([2, 2, 2, 2])
+    let found = find_peak_element(items) ?? -1
+    assert(is_peak(items, found))
+
+@test
+fn negative_numbers_are_compared()
+    assert_eq(find_peak_element(List([-9, -3, -7])), Some(1))
+
+@test
+fn strings_have_peaks_too()
+    let words = List(["apple", "pear", "fig"])
+    assert_eq(find_peak_element(words), Some(1))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([3, 1, 2])
+    let _index = find_peak_element(items)
+    assert_eq(items, List([3, 1, 2]))
+
+@test
+fn the_answer_is_a_peak_of_every_generated_list()
+    for seed in 1..200
+        var items = List<int>()
+        for i in 0..seed % 37 + 1
+            items.push((i * seed + seed * seed) % 23)
+        let found = find_peak_element(items) ?? -1
+        assert(found >= 0 and found < items.length())
+        assert(is_peak(items, found))

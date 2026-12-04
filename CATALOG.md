@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-40 algorithms: 38 ready, 2 waiting on a compiler fix.
+46 algorithms: 44 ready, 2 waiting on a compiler fix.
 
 ## Data structures
 
@@ -52,9 +52,15 @@ Every algorithm and data structure in this library, written in the
 | [Equal range](algorithms/searching/equal_range) | O(log n) comparisons. | O(1). | 11 | [blocked](algorithms/searching/equal_range/BLOCKED.md) |
 | [Exponential search](algorithms/searching/exponential_search) | O(log i) comparisons, where i is the index of the first element not less than the target. | O(1). | 12 | ready |
 | [Fibonacci search](algorithms/searching/fibonacci_search) | O(log n) comparisons. | O(1). | 11 | ready |
+| [Find a peak element](algorithms/searching/find_peak_element) | O(log n) comparisons. | O(1). | 11 | ready |
+| [First bad version](algorithms/searching/first_bad_version) | O(log n) calls of the test. | O(1). | 9 | ready |
+| [Integer square root](algorithms/searching/integer_square_root) | O(log n) divisions. | O(1). | 8 | ready |
 | [Interpolation search](algorithms/searching/interpolation_search) | O(log log n) probes on average for evenly spread values; O(n) in the worst case, when the values grow very unevenly. | O(1). | 13 | ready |
 | [Jump search](algorithms/searching/jump_search) | O(sqrt(n)) comparisons. | O(1). | 12 | ready |
 | [Linear search](algorithms/searching/linear_search) | O(n) comparisons, or n calls of the predicate, in the worst case. | O(1). | 12 | [blocked](algorithms/searching/linear_search/BLOCKED.md) |
+| [Minimum ship capacity](algorithms/searching/minimum_capacity) | O(n log s) for n packages whose weights sum to s. | O(1). | 11 | ready |
+| [Search in a rotated sorted list](algorithms/searching/search_rotated_list) | O(log n) comparisons. | O(1). | 12 | ready |
+| [Ternary search](algorithms/searching/ternary_search) | O(log n) calls of the function for a range of n integers. | O(1). | 10 | ready |
 | [Upper bound](algorithms/searching/upper_bound) | O(log n) comparisons. | O(1). | 12 | ready |
 
 ## Sorting
