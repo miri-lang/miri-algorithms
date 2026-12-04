@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+
+// Longest increasing run in Miri: the longest stretch of consecutive elements
+// of a list in which each is larger than the one before, also called the
+// longest increasing contiguous subarray. A run ends wherever an element is
+// not larger than its predecessor, and the next one starts there, so one pass
+// that remembers where the current run started, and the longest run so far,
+// sees every run.
+//
+// Time: O(n).
+// Space: O(1).
+
+use system.collections.list
+
+/// A stretch of consecutive elements of a list: `length` elements from index
+/// `start` on.
+struct Run
+    start int
+    length int
+
+/// Returns the longest run of `items` in which every element is larger than
+/// the one before it; of several runs of that length, the first. A single
+/// element is a run of length one. An empty list has only the empty run,
+/// `Run(0, 0)`.
+fn longest_increasing_run<T>(items [T]) Run
+    if items.is_empty(): return Run(0, 0)
+    var longest = Run(0, 1)
+    var start = 0
+    for i in 1..items.length()
+        if items[i] <= items[i - 1]: start = i
+        if i - start + 1 > longest.length: longest = Run(start, i - start + 1)
+    longest

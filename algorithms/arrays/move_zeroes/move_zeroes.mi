@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT
+
+// Move zeroes in Miri. Moves every zero of a list to its end while the other
+// elements keep their order. A write pointer marks where the next non-zero
+// element belongs; one pass copies each non-zero element there, and the
+// positions left over at the end are filled with zeros. Each element is
+// written once, and no second list is needed.
+//
+// Time: O(n).
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+
+/// Returns `items` with every zero moved to the end and every other element
+/// in its original order.
+fn move_zeroes(items [int]) [int]
+    var moved = items
+    var write = 0
+    for item in items
+        if item != 0
+            moved[write] = item
+            write += 1
+    for i in write..moved.length()
+        moved[i] = 0
+    moved

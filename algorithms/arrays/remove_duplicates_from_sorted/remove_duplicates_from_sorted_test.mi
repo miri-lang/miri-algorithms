@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert_eq}
+use local.remove_duplicates_from_sorted
+
+@test
+fn removes_the_copies_of_each_value()
+    assert_eq(remove_duplicates_from_sorted(List([1, 1, 2, 3, 3, 3, 4])), List([1, 2, 3, 4]))
+
+@test
+fn a_list_without_duplicates_is_unchanged()
+    assert_eq(remove_duplicates_from_sorted(List([1, 2, 3])), List([1, 2, 3]))
+
+@test
+fn a_list_of_one_repeated_value_keeps_one()
+    assert_eq(remove_duplicates_from_sorted(List([5, 5, 5, 5])), List([5]))
+
+@test
+fn an_empty_list_stays_empty()
+    assert_eq(remove_duplicates_from_sorted(List<int>()), List<int>())
+
+@test
+fn a_single_element_is_kept()
+    assert_eq(remove_duplicates_from_sorted(List([8])), List([8]))
+
+@test
+fn duplicates_at_both_ends_are_removed()
+    assert_eq(remove_duplicates_from_sorted(List([0, 0, 1, 2, 9, 9])), List([0, 1, 2, 9]))
+
+@test
+fn negative_numbers_and_zero_are_kept_once()
+    assert_eq(remove_duplicates_from_sorted(List([-3, -3, -1, 0, 0, 2])), List([-3, -1, 0, 2]))
+
+@test
+fn strings_are_deduplicated()
+    let words = List(["apple", "apple", "fig", "kiwi", "kiwi"])
+    assert_eq(remove_duplicates_from_sorted(words), List(["apple", "fig", "kiwi"]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([1, 1, 2])
+    let _distinct = remove_duplicates_from_sorted(items)
+    assert_eq(items, List([1, 1, 2]))
+
+@test
+fn a_long_list_keeps_exactly_its_distinct_values()
+    var items = List<int>()
+    var seen = Set<int>()
+    var expected = List<int>()
+    for i in 0..2000
+        // Values rise slowly, each repeated a varying number of times.
+        let value = i / (1 + i % 4)
+        items.push(value)
+    items.sort()
+    for item in items
+        if seen.add(item): expected.push(item)
+    assert_eq(remove_duplicates_from_sorted(items), expected)

@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+
+// Remove duplicates from a sorted list in Miri, with two pointers. In an
+// ascending list the copies of a value sit next to each other, so a value is
+// new exactly when it differs from the last one kept. A read pointer walks the
+// list; a write pointer marks the end of the distinct elements kept so far,
+// and each new value is written just after it. The kept elements end up at
+// the front, in their original order.
+//
+// Time: O(n).
+// Space: O(n) for the working copy the pointers write into.
+
+use system.collections.list
+
+/// Returns the distinct elements of `items`, each once, in ascending order.
+/// `items` must be ascending.
+fn remove_duplicates_from_sorted<T>(items [T]) [T]
+    if items.length() < 2: return items
+    var distinct = items
+    // distinct[..=last_kept] holds each value read so far exactly once.
+    var last_kept = 0
+    for read in 1..distinct.length()
+        if distinct[read] != distinct[last_kept]
+            last_kept += 1
+            distinct[last_kept] = distinct[read]
+    distinct.take(last_kept + 1)

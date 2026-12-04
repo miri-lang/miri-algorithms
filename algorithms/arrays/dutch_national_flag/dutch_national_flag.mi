@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+
+// Dutch national flag partition in Miri, Dijkstra's three-way partition.
+// Rearranges a list into three bands, the elements smaller than a pivot value,
+// then those equal to it, then the larger ones, in a single pass. Three
+// boundaries split the list: a band of smaller elements at the front, a band
+// of equal ones after it, a band of larger ones at the back, and between the
+// equal and the larger bands the elements not looked at yet. Each step looks
+// at the first unexamined element and swaps it into its band.
+//
+// Time: O(n), with at most n swaps.
+// Space: O(1) beyond the returned list.
+// Not stable: elements within a band may leave their original order.
+
+use system.collections.list
+
+/// Returns the elements of `items` rearranged so that every element smaller
+/// than `pivot` comes first, then every element equal to it, then every larger
+/// one. The pivot need not occur in the list. The order within each band is
+/// not specified.
+fn dutch_national_flag<T>(items [T], pivot T) [T]
+    var arranged = items
+    // arranged[..smaller_end] < pivot, arranged[smaller_end..unexamined] ==
+    // pivot, arranged[larger_start..] > pivot.
+    var smaller_end = 0
+    var unexamined = 0
+    var larger_start = arranged.length()
+    while unexamined < larger_start
+        let item = arranged[unexamined]
+        if item < pivot
+            arranged[unexamined] = arranged[smaller_end]
+            arranged[smaller_end] = item
+            smaller_end += 1
+            unexamined += 1
+        else if item > pivot
+            // The element swapped in from the back is not examined yet, so
+            // `unexamined` stays.
+            larger_start -= 1
+            arranged[unexamined] = arranged[larger_start]
+            arranged[larger_start] = item
+        else
+            unexamined += 1
+    arranged

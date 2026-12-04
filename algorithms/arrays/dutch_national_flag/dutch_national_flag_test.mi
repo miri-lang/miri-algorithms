@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.dutch_national_flag
+
+/// Returns whether every element of `items` smaller than `pivot` comes before
+/// every element equal to it, and every equal one before every larger one.
+fn is_banded(items [int], pivot int) bool
+    var band = 0
+    for item in items
+        let item_band = 0 if item < pivot else 1 if item == pivot else 2
+        if item_band < band: return false
+        band = item_band
+    true
+
+/// Returns `items` in ascending order, as the standard library sorts them.
+fn sorted(items [int]) [int]
+    var ordered = items
+    ordered.sort()
+    ordered
+
+@test
+fn sorts_the_three_colours()
+    assert_eq(dutch_national_flag(List([2, 0, 2, 1, 1, 0]), 1), List([0, 0, 1, 1, 2, 2]))
+
+@test
+fn bands_a_list_around_a_pivot_inside_it()
+    let arranged = dutch_national_flag(List([5, 9, 1, 5, 7, 3, 5, 8]), 5)
+    assert(is_banded(arranged, 5))
+    assert_eq(sorted(arranged), List([1, 3, 5, 5, 5, 7, 8, 9]))
+
+@test
+fn a_pivot_absent_from_the_list_leaves_the_middle_band_empty()
+    let arranged = dutch_national_flag(List([6, 2, 8, 4]), 5)
+    assert(is_banded(arranged, 5))
+    assert_eq(sorted(arranged.take(2)), List([2, 4]))
+    assert_eq(sorted(arranged.skip(2)), List([6, 8]))
+
+@test
+fn a_pivot_below_or_above_every_element_keeps_all_in_one_band()
+    assert_eq(sorted(dutch_national_flag(List([3, 1, 2]), 0)), List([1, 2, 3]))
+    assert_eq(sorted(dutch_national_flag(List([3, 1, 2]), 9)), List([1, 2, 3]))
+
+@test
+fn a_list_of_pivots_is_unchanged()
+    assert_eq(dutch_national_flag(List([4, 4, 4]), 4), List([4, 4, 4]))
+
+@test
+fn an_empty_list_stays_empty()
+    assert_eq(dutch_national_flag(List<int>(), 1), List<int>())
+
+@test
+fn a_single_element_is_unchanged()
+    assert_eq(dutch_national_flag(List([7]), 3), List([7]))
+
+@test
+fn negative_numbers_and_zero_are_banded()
+    let arranged = dutch_national_flag(List([1, -2, 0, 3, 0, -1]), 0)
+    assert(is_banded(arranged, 0))
+    assert_eq(arranged[2], 0)
+    assert_eq(arranged[3], 0)
+
+@test
+fn strings_are_banded_alphabetically()
+    let arranged = dutch_national_flag(List(["pear", "fig", "kiwi", "apple", "kiwi"]), "kiwi")
+    assert_eq(arranged.skip(2).take(2), List(["kiwi", "kiwi"]))
+    assert_eq(arranged[4], "pear")
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([2, 0, 1])
+    let _arranged = dutch_national_flag(items, 1)
+    assert_eq(items, List([2, 0, 1]))
+
+@test
+fn every_pivot_bands_a_long_list_and_keeps_its_elements()
+    var items = List<int>()
+    for i in 0..500
+        items.push(i * 37 % 101 - 50)
+    for pivot in -55..55
+        let arranged = dutch_national_flag(items, pivot)
+        assert(is_banded(arranged, pivot))
+        assert_eq(sorted(arranged), sorted(items))

@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+
+// Rotate a list in Miri, by three reversals. Rotating n elements right by k
+// moves the last k elements to the front, keeping the order inside each part.
+// Reversing the whole list puts the two parts in the right places but each
+// one backwards; reversing the first k elements and then the rest turns each
+// part the right way round. Every element is moved at most twice, and no
+// second list is needed to hold either part.
+//
+// Time: O(n).
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+
+/// Returns `items` rotated right by `k` positions: the element at index i
+/// moves to index (i + k) mod n. A negative `k` rotates left. A `k` of n or
+/// more wraps around, so rotating by n gives the list back unchanged.
+fn rotate_list<T>(items [T], k int) [T]
+    let n = items.length()
+    if n == 0: return items
+    // The remainder keeps the sign of `k`; adding n once more makes a left
+    // rotation the equivalent right one.
+    let shift = (k % n + n) % n
+    var rotated = items
+    // Each pair is a half-open range of indices to reverse.
+    for span in List([(0, n), (0, shift), (shift, n)])
+        var low = span.0
+        var high = span.1 - 1
+        while low < high
+            let held = rotated[low]
+            rotated[low] = rotated[high]
+            rotated[high] = held
+            low += 1
+            high -= 1
+    rotated

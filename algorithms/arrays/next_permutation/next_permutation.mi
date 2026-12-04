@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+
+// Next permutation in Miri: the arrangement of a list's elements that comes
+// right after it in lexicographic order. The longest descending tail of the
+// list is already its own last arrangement, so the change has to happen just
+// before it, at the pivot: the last element smaller than the one after it.
+// The pivot is swapped with the smallest element of the tail that is larger
+// than it, the rightmost such, which keeps the tail descending; reversing the
+// tail then makes it ascending, its first arrangement. Repeating from the
+// ascending order visits every distinct arrangement once, duplicates
+// included.
+//
+// Time: O(n).
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+
+/// Returns the arrangement of `items` that follows it in lexicographic order,
+/// or `None` when `items` is already the last one, in descending order. Equal
+/// elements are not told apart, so each distinct arrangement comes once. An
+/// empty or single-element list has no next arrangement.
+fn next_permutation<T>(items [T]) [T]?
+    var pivot = items.length() - 2
+    while pivot >= 0 and items[pivot] >= items[pivot + 1]
+        pivot -= 1
+    if pivot < 0: return None
+    // The tail after the pivot is descending, so the rightmost element larger
+    // than the pivot is the smallest such.
+    var successor = items.length() - 1
+    while items[successor] <= items[pivot]
+        successor -= 1
+    var next = items
+    next[pivot] = items[successor]
+    next[successor] = items[pivot]
+    var low = pivot + 1
+    var high = next.length() - 1
+    while low < high
+        let held = next[low]
+        next[low] = next[high]
+        next[high] = held
+        low += 1
+        high -= 1
+    Some(next)

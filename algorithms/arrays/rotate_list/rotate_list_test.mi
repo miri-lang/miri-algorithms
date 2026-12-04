@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.rotate_list
+
+@test
+fn rotates_right_by_a_few_positions()
+    assert_eq(rotate_list(List([1, 2, 3, 4, 5, 6, 7]), 3), List([5, 6, 7, 1, 2, 3, 4]))
+
+@test
+fn rotating_by_zero_leaves_the_list_as_it_was()
+    assert_eq(rotate_list(List([1, 2, 3]), 0), List([1, 2, 3]))
+
+@test
+fn rotating_by_one_moves_the_last_element_to_the_front()
+    assert_eq(rotate_list(List([1, 2, 3, 4]), 1), List([4, 1, 2, 3]))
+
+@test
+fn rotating_by_the_length_wraps_around_to_the_same_list()
+    assert_eq(rotate_list(List([1, 2, 3, 4]), 4), List([1, 2, 3, 4]))
+
+@test
+fn a_shift_longer_than_the_list_wraps_around()
+    assert_eq(rotate_list(List([1, 2, 3, 4, 5]), 12), List([4, 5, 1, 2, 3]))
+
+@test
+fn a_negative_shift_rotates_left()
+    assert_eq(rotate_list(List([1, 2, 3, 4, 5]), -2), List([3, 4, 5, 1, 2]))
+    assert_eq(rotate_list(List([1, 2, 3, 4, 5]), -7), List([3, 4, 5, 1, 2]))
+
+@test
+fn an_empty_list_stays_empty()
+    assert_eq(rotate_list(List<int>(), 3), List<int>())
+
+@test
+fn a_single_element_list_is_unchanged()
+    assert_eq(rotate_list(List([9]), 5), List([9]))
+
+@test
+fn strings_are_rotated()
+    assert_eq(rotate_list(List(["a", "b", "c", "d"]), 1), List(["d", "a", "b", "c"]))
+
+@test
+fn duplicates_keep_their_relative_order()
+    assert_eq(rotate_list(List([1, 1, 2, 2, 3]), 2), List([2, 3, 1, 1, 2]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([1, 2, 3, 4])
+    let _rotated = rotate_list(items, 1)
+    assert_eq(items, List([1, 2, 3, 4]))
+
+@test
+fn every_shift_of_a_long_list_moves_each_element_by_the_shift()
+    var items = List<int>()
+    for i in 0..61
+        items.push(i * 7 % 61)
+    for k in -70..70
+        let rotated = rotate_list(items, k)
+        assert_eq(rotated.length(), 61)
+        for i in 0..61
+            assert_eq(rotated[((i + k) % 61 + 61) % 61], items[i])
