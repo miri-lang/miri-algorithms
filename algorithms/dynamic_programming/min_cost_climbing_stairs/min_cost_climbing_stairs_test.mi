@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.min_cost_climbing_stairs
+
+/// Returns the cheapest cost of climbing from the ground to the top, by
+/// trying both strides from every step.
+fn cheapest_from_ground(costs [int]) int
+    let one = cheapest_from(costs, 0)
+    let two = cheapest_from(costs, 1)
+    one if one < two else two
+
+/// Returns the cheapest cost of standing on `step` and climbing on to the
+/// top; a `step` at or past the top costs nothing.
+fn cheapest_from(costs [int], step int) int
+    if step >= costs.length(): return 0
+    let one = cheapest_from(costs, step + 1)
+    let two = cheapest_from(costs, step + 2)
+    costs[step] + (one if one < two else two)
+
+/// Returns whether `steps` is a climb of `costs`: it starts on step 0 or 1,
+/// moves up by one or two, can reach the top, and costs `cost`.
+fn is_valid_climb(costs [int], steps [int], cost int) bool
+    var previous = -1
+    var total = 0
+    for step in steps
+        if step - previous < 1 or step - previous > 2: return false
+        total += costs[step]
+        previous = step
+    costs.length() - previous <= 2 and total == cost
+
+@test
+fn starts_on_the_second_step_and_jumps_to_the_top()
+    assert_eq(min_cost_climbing_stairs(List([10, 15, 20])), Climb(cost: 15, steps: List([1])))
+
+@test
+fn steps_around_the_expensive_steps()
+    let costs = List([1, 100, 1, 1, 1, 100, 1, 1, 100, 1])
+    assert_eq(min_cost_climbing_stairs(costs), Climb(cost: 6, steps: List([0, 2, 4, 6, 7, 9])))
+
+@test
+fn an_empty_staircase_costs_nothing()
+    assert_eq(min_cost_climbing_stairs(List<int>()), Climb(cost: 0, steps: List<int>()))
+
+@test
+fn a_single_step_is_jumped_over()
+    assert_eq(min_cost_climbing_stairs(List([7])), Climb(cost: 0, steps: List<int>()))
+
+@test
+fn a_tie_takes_the_two_step_stride()
+    // Steps 0 and 1 cost the same: the climb jumps from the ground to step 1
+    // and on to the top.
+    assert_eq(min_cost_climbing_stairs(List([5, 5, 5])), Climb(cost: 5, steps: List([1])))
+
+@test
+fn a_negative_cost_is_worth_standing_on()
+    assert_eq(min_cost_climbing_stairs(List([3, -4, 2])), Climb(cost: -4, steps: List([1])))
+    assert_eq(min_cost_climbing_stairs(List([-1, -1, -1])), Climb(cost: -3, steps: List([0, 1, 2])))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let costs = List([4, 1, 2, 7])
+    let _climb = min_cost_climbing_stairs(costs)
+    assert_eq(costs, List([4, 1, 2, 7]))
+
+@test
+fn agrees_with_an_exhaustive_search()
+    var seed = 5
+    for length in 0..=14
+        for _ in 0..6
+            var costs = List<int>()
+            for _ in 0..length
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                costs.push(seed / 65536 % 30)
+            let climb = min_cost_climbing_stairs(costs)
+            assert_eq(climb.cost, cheapest_from_ground(costs))
+            assert(is_valid_climb(costs, climb.steps, climb.cost))
+
+@test
+fn a_long_staircase_of_large_costs_sums_without_overflow()
+    // 4000 steps of cost 10^15: every other step is stood on, 2000 * 10^15.
+    var costs = List<int>()
+    for _ in 0..4000
+        costs.push(1000000000000000)
+    let climb = min_cost_climbing_stairs(costs)
+    assert_eq(climb.cost, 2000000000000000000)
+    assert(is_valid_climb(costs, climb.steps, climb.cost))

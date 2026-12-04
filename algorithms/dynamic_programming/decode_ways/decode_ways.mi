@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: MIT
+
+// Decode ways in Miri: how many messages a string of digits can spell when A
+// is written 1, B is 2, and so on up to Z, 26. The first i digits end either
+// with a one-digit code, 1 to 9, or with a two-digit code, 10 to 26, so the
+// decodings of the first i digits are those of the first i - 1 digits, when
+// the last digit is a code on its own, plus those of the first i - 2, when
+// the last two digits are. A zero is never a code on its own, and a code
+// never starts with a zero. Only the two previous counts are read, so two
+// running counts replace the table.
+//
+// The count is largest for a run of ones, where it is a Fibonacci number:
+// every text of at most 91 digits has a count that fits in an int.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(1).
+
+/// Returns the number of ways to read `digits` as a sequence of letter
+/// codes from 1 (A) to 26 (Z), each written without leading zeros. A text
+/// holding anything but the ASCII digits 0 to 9 has no reading, and the empty
+/// text has exactly one, the empty message. The count must fit in an int,
+/// which every text of at most 91 digits does.
+fn decode_ways(digits String) int
+    // `two_back` and `one_back` count the readings of the text without its
+    // last two and without its last character; `previous` is the digit
+    // before the current one, or -1 at the start.
+    var two_back = 0
+    var one_back = 1
+    var previous = -1
+    for character in digits
+        let digit = digit_value(character) ?? -1
+        if digit < 0: return 0
+        var ways = 0
+        if digit > 0: ways += one_back
+        let pair = previous * 10 + digit
+        if previous > 0 and pair <= 26: ways += two_back
+        two_back = one_back
+        one_back = ways
+        previous = digit
+    one_back
+
+/// Returns the value of an ASCII decimal digit, or `None` for any other
+/// character.
+fn digit_value(character String) int?
+    let code = character.code_at(0) ?? 0
+    // 48 is the code of `0`, 57 the code of `9`.
+    if code < 48 or code > 57: return None
+    Some(code - 48)

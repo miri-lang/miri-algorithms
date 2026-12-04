@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+
+// Min cost climbing stairs in Miri. Every step of a staircase charges a cost
+// to stand on it; a climb starts on the ground, moves up one or two steps at a
+// time, and ends at the top, one above the last step. The cheapest way to
+// stand on step i pays its cost and arrives from whichever of the two steps
+// below is cheaper to stand on, the ground counting as free. Only those two
+// costs are read, so two running costs replace the table. Naming the steps of
+// the climb needs one more fact per step, which of the two it was reached
+// from; reading those back down from the top gives the steps.
+//
+// Time: O(n).
+// Space: O(1) for the cost alone; O(n) for the strides that name the steps.
+
+use system.collections.list
+
+/// A climb: its total `cost` and the indexes of the `steps` it stands on,
+/// ascending.
+struct Climb
+    cost int
+    steps [int]
+
+/// Returns the cheapest climb from the ground to the top of a staircase whose
+/// step i costs `costs[i]` to stand on, moving up one or two steps at a time.
+/// The first move may land on step 0 or step 1, and the top lies one above the
+/// last step, so an empty staircase and one of a single step can be climbed
+/// for nothing. Of several cheapest climbs, the one returned arrives at each
+/// step it stands on, and at the top, by a two-step stride whenever that is
+/// as cheap as a one-step one. The sums must fit in an int.
+fn min_cost_climbing_stairs(costs [int]) Climb
+    // `two_below` and `one_below` are the cheapest costs of standing on the
+    // two steps under the current one; under step 0 there is only ground.
+    var two_below = 0
+    var one_below = 0
+    // `long_stride[i]` says whether step i is cheapest reached from i - 2.
+    var long_stride = List<bool>()
+    long_stride.reserve(costs.length())
+    for cost in costs
+        let from_two_below = two_below <= one_below
+        long_stride.push(from_two_below)
+        let cheapest = cost + (two_below if from_two_below else one_below)
+        two_below = one_below
+        one_below = cheapest
+    let top_from_two_below = two_below <= one_below
+    var steps = List<int>()
+    var step = costs.length() - (2 if top_from_two_below else 1)
+    while step >= 0
+        steps.push(step)
+        step -= 2 if long_stride[step] else 1
+    Climb(cost: two_below if top_from_two_below else one_below, steps: steps.reversed())

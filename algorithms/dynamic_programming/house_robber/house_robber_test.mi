@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.house_robber
+
+/// Returns the largest total of values with no two adjacent indexes, by
+/// trying every subset.
+fn best_total_by_search(values [int]) int
+    var best = 0
+    var subsets = 1
+    for _ in values
+        subsets *= 2
+    for subset in 0..subsets
+        var total = 0
+        var allowed = true
+        var previous_taken = false
+        var remaining = subset
+        for value in values
+            let taken = remaining % 2 == 1
+            if taken and previous_taken: allowed = false
+            if taken: total += value
+            previous_taken = taken
+            remaining /= 2
+        if allowed and total > best: best = total
+    best
+
+/// Returns whether `houses` is ascending, within `values` and holds no two
+/// adjacent indexes, and adds up to `total`.
+fn is_valid_haul(values [int], houses [int], total int) bool
+    var sum = 0
+    for house, position in houses
+        if house < 0 or house >= values.length(): return false
+        if position > 0 and house - houses[position - 1] < 2: return false
+        sum += values[house]
+    sum == total
+
+@test
+fn takes_the_first_and_the_third_house()
+    assert_eq(house_robber(List([1, 2, 3, 1])), Robbery(total: 4, houses: List([0, 2])))
+
+@test
+fn takes_alternate_houses_when_they_pay_most()
+    assert_eq(house_robber(List([2, 7, 9, 3, 1])), Robbery(total: 12, houses: List([0, 2, 4])))
+
+@test
+fn skips_two_houses_in_a_row_when_that_pays()
+    assert_eq(house_robber(List([2, 1, 1, 2])), Robbery(total: 4, houses: List([0, 3])))
+
+@test
+fn an_empty_street_yields_nothing()
+    assert_eq(house_robber(List<int>()), Robbery(total: 0, houses: List<int>()))
+
+@test
+fn a_single_house_is_taken()
+    assert_eq(house_robber(List([5])), Robbery(total: 5, houses: List([0])))
+
+@test
+fn negative_values_are_left_alone()
+    assert_eq(house_robber(List([-3, -1, -2])), Robbery(total: 0, houses: List<int>()))
+    assert_eq(house_robber(List([-3, 4, -2, 5])), Robbery(total: 9, houses: List([1, 3])))
+
+@test
+fn a_tie_leaves_the_house_alone()
+    // Taking house 1 or houses 0 and 2 both give 4; leaving house 2 alone is
+    // as good as taking it, so house 1 is the one taken.
+    assert_eq(house_robber(List([2, 4, 2])), Robbery(total: 4, houses: List([1])))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let values = List([4, 1, 2, 7])
+    let _haul = house_robber(values)
+    assert_eq(values, List([4, 1, 2, 7]))
+
+@test
+fn agrees_with_an_exhaustive_search()
+    var seed = 11
+    for length in 0..=12
+        for _ in 0..8
+            var values = List<int>()
+            for _ in 0..length
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                values.push(seed / 65536 % 41 - 10)
+            let haul = house_robber(values)
+            assert_eq(haul.total, best_total_by_search(values))
+            assert(is_valid_haul(values, haul.houses, haul.total))
+
+@test
+fn a_long_street_of_large_values_sums_without_overflow()
+    // 5000 houses of value 10^15: every other house is taken, and the total
+    // 2500 * 10^15 still fits in an int.
+    var values = List<int>()
+    for _ in 0..5000
+        values.push(1000000000000000)
+    let haul = house_robber(values)
+    assert_eq(haul.total, 2500000000000000000)
+    assert_eq(haul.houses.length(), 2500)
+    assert(is_valid_haul(values, haul.houses, haul.total))

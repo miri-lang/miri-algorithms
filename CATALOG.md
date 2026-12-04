@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-146 algorithms: 132 ready, 14 waiting on a compiler fix.
+152 algorithms: 135 ready, 17 waiting on a compiler fix.
 
 ## Arrays
 
@@ -52,7 +52,13 @@ Every algorithm and data structure in this library, written in the
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
+| [Climbing stairs](algorithms/dynamic_programming/climbing_stairs) | O(n). | O(1). | 8 | ready |
+| [Decode ways](algorithms/dynamic_programming/decode_ways) | O(n) for a text of n characters. | O(1). | 11 | ready |
 | [Edit distance](algorithms/dynamic_programming/edit_distance) | O(n * m) for strings of n and m characters. | O(m). | 13 | ready |
+| [Memoized Fibonacci](algorithms/dynamic_programming/fibonacci_memoized) | O(n) additions the first time, O(1) for a value already known. | O(n) for the memo and the recursion depth. | 10 | ready |
+| [House robber](algorithms/dynamic_programming/house_robber) | O(n). | O(1) for the total alone; O(n) for the decisions that name the houses. | 10 | [blocked](algorithms/dynamic_programming/house_robber/BLOCKED.md) |
+| [Min cost climbing stairs](algorithms/dynamic_programming/min_cost_climbing_stairs) | O(n). | O(1) for the cost alone; O(n) for the strides that name the steps. | 9 | [blocked](algorithms/dynamic_programming/min_cost_climbing_stairs/BLOCKED.md) |
+| [Minimum jumps to reach the end](algorithms/dynamic_programming/minimum_jumps) | O(n). | O(n) for the position each jump left from. | 11 | [blocked](algorithms/dynamic_programming/minimum_jumps/BLOCKED.md) |
 
 ## Graphs
 

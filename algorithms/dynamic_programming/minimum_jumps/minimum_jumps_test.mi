@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.minimum_jumps
+
+/// Returns the fewest jumps from the first position to the last, or `None`
+/// when it cannot be reached, by filling a table of fewest jumps position by
+/// position from every earlier position.
+fn fewest_jumps_by_table(lengths [int]) int?
+    var fewest = List<int?>()
+    fewest.resize(lengths.length(), None)
+    fewest[0] = Some(0)
+    for target in 1..lengths.length()
+        for source in 0..target
+            if source + lengths[source] < target: continue
+            if let Some(jumps) = fewest[source]
+                let candidate = jumps + 1
+                if (fewest[target] ?? candidate) >= candidate: fewest[target] = Some(candidate)
+    fewest[lengths.length() - 1]
+
+/// Returns whether `path` crosses `lengths` from the first position to the
+/// last with jumps it allows.
+fn is_valid_path(lengths [int], path [int]) bool
+    if path.is_empty() or path[0] != 0 or path[path.length() - 1] != lengths.length() - 1: return false
+    for step in 1..path.length()
+        let origin = path[step - 1]
+        let gap = path[step] - origin
+        if gap < 1 or gap > lengths[origin]: return false
+    true
+
+@test
+fn crosses_in_two_jumps()
+    assert_eq(minimum_jumps(List([2, 3, 1, 1, 4])), Some(Jumps(count: 2, path: List([0, 1, 4]))))
+
+@test
+fn a_zero_in_the_way_is_jumped_over()
+    assert_eq(minimum_jumps(List([2, 3, 0, 1, 4])), Some(Jumps(count: 2, path: List([0, 1, 4]))))
+
+@test
+fn a_zero_that_cannot_be_passed_leaves_the_end_unreachable()
+    assert_eq(minimum_jumps(List([3, 2, 1, 0, 4])), None)
+
+@test
+fn a_single_position_needs_no_jump()
+    assert_eq(minimum_jumps(List([0])), Some(Jumps(count: 0, path: List([0]))))
+
+@test
+fn an_empty_list_has_no_end_to_reach()
+    assert_eq(minimum_jumps(List<int>()), None)
+
+@test
+fn negative_lengths_move_nowhere()
+    assert_eq(minimum_jumps(List([1, -5, 3])), None)
+    assert_eq(minimum_jumps(List([2, -5, 3])), Some(Jumps(count: 1, path: List([0, 2]))))
+
+@test
+fn each_jump_leaves_from_the_first_position_that_reaches()
+    // Positions 0 and 1 both reach position 2 in one jump from the start;
+    // the path jumps straight from 0.
+    assert_eq(minimum_jumps(List([2, 1, 1, 1])), Some(Jumps(count: 2, path: List([0, 2, 3]))))
+
+@test
+fn the_largest_length_does_not_overflow()
+    assert_eq(minimum_jumps(List([9223372036854775807, 0, 0, 0])), Some(Jumps(count: 1, path: List([0, 3]))))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let lengths = List([2, 3, 1, 1, 4])
+    let _jumps = minimum_jumps(lengths)
+    assert_eq(lengths, List([2, 3, 1, 1, 4]))
+
+@test
+fn agrees_with_a_quadratic_table()
+    var seed = 3
+    for length in 1..=30
+        for _ in 0..6
+            var lengths = List<int>()
+            for _ in 0..length
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                lengths.push(seed / 65536 % 4)
+            let fewest = fewest_jumps_by_table(lengths)
+            match minimum_jumps(lengths)
+                Some(jumps)
+                    assert_eq(Some(jumps.count), fewest)
+                    assert_eq(jumps.path.length(), jumps.count + 1)
+                    assert(is_valid_path(lengths, jumps.path))
+                None: assert_eq(fewest, None)
+
+@test
+fn a_long_list_of_ones_takes_one_jump_per_position()
+    var lengths = List<int>()
+    for _ in 0..20000
+        lengths.push(1)
+    match minimum_jumps(lengths)
+        Some(jumps): assert_eq(jumps.count, 19999)
+        None: assert(false)

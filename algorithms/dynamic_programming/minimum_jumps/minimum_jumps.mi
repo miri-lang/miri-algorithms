@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+
+// Minimum jumps to reach the end in Miri, also called jump game II. From
+// position i a jump may land anywhere from i + 1 to i + lengths[i]; the
+// question is the fewest jumps from the first position to the last. The
+// fewest jumps needed to reach a position never decrease from left to right,
+// so walking the positions in order and handing every position not reached
+// yet to the first one that can reach it gives each position its fewest
+// jumps, and remembers where that jump left from. Every position is handed
+// out once, so the walk is linear.
+//
+// The count alone needs only the furthest position reached so far and the
+// furthest the next jump can reach; naming the positions of the path needs
+// the position each jump left from, read back from the last position.
+//
+// Time: O(n).
+// Space: O(n) for the position each jump left from.
+
+use system.collections.list
+use system.math.{max, min}
+
+/// A way across: the number of jumps and the positions landed on, from the
+/// first to the last.
+struct Jumps
+    count int
+    path [int]
+
+/// Returns the fewest jumps from the first position of `lengths` to the
+/// last, where a jump from position i lands on any position from i + 1 to
+/// i + `lengths[i]`, and the positions the path lands on, or `None` when the
+/// last position cannot be reached or the list is empty. A negative length
+/// moves nowhere, like zero. A list of one position is crossed with no jump.
+/// Of several shortest paths, each jump of the one returned leaves from the
+/// first position that can reach where it lands.
+fn minimum_jumps(lengths [int]) Jumps?
+    if lengths.is_empty(): return None
+    let last = lengths.length() - 1
+    // `came_from[j]` is the position the first jump onto j leaves from;
+    // position 0 is where the path starts.
+    var came_from = List([0])
+    came_from.reserve(lengths.length())
+    var reached = 0
+    for position in 0..lengths.length()
+        if reached >= last: break
+        if position > reached: return None
+        // Never looking past the last position keeps a huge length from
+        // overflowing.
+        let reach = position + min(max(lengths[position], 0), last - position)
+        while reached < reach
+            reached += 1
+            came_from.push(position)
+    var path = List([last])
+    var position = last
+    while position > 0
+        position = came_from[position]
+        path.push(position)
+    Some(Jumps(count: path.length() - 1, path: path.reversed()))

@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.climbing_stairs
+
+/// Counts the climbs of `steps` steps by trying every first move.
+fn climbs_by_search(steps int) int
+    if steps == 0: return 1
+    if steps < 0: return 0
+    climbs_by_search(steps - 1) + climbs_by_search(steps - 2)
+
+@test
+fn no_steps_are_climbed_in_one_way()
+    assert_eq(climbing_stairs(0), 1)
+
+@test
+fn one_step_is_climbed_in_one_way()
+    assert_eq(climbing_stairs(1), 1)
+
+@test
+fn two_steps_are_climbed_in_two_ways()
+    assert_eq(climbing_stairs(2), 2)
+
+@test
+fn three_steps_are_climbed_in_three_ways()
+    // 1 + 1 + 1, 1 + 2 and 2 + 1.
+    assert_eq(climbing_stairs(3), 3)
+
+@test
+fn the_counts_follow_the_fibonacci_numbers()
+    var counts = List<int>()
+    for steps in 0..10
+        counts.push(climbing_stairs(steps))
+    assert_eq(counts, List([1, 1, 2, 3, 5, 8, 13, 21, 34, 55]))
+
+@test
+fn agrees_with_an_exhaustive_search()
+    for steps in 0..=22
+        assert_eq(climbing_stairs(steps), climbs_by_search(steps))
+
+@test
+fn the_largest_staircase_fits()
+    assert_eq(climbing_stairs(LARGEST_STAIRCASE), 7540113804746346429)
+
+@test
+fn each_count_is_the_sum_of_the_two_before_it()
+    for steps in 2..=LARGEST_STAIRCASE
+        assert_eq(climbing_stairs(steps), climbing_stairs(steps - 1) + climbing_stairs(steps - 2))

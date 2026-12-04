@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+
+// House robber in Miri: the largest sum of a list's values that takes no two
+// neighbours. The best haul from the first i houses either leaves house i
+// alone, and is the best from the first i - 1, or takes it, and adds its
+// value to the best from the first i - 2. Only those two hauls are read, so
+// two running totals replace the table. Naming the houses that make up the
+// haul needs one more fact per house, whether the best haul up to it takes
+// it; reading those decisions back from the last house gives the houses.
+//
+// Time: O(n).
+// Space: O(1) for the total alone; O(n) for the decisions that name the
+// houses.
+
+use system.collections.list
+
+/// A haul: its `total` and the indexes of the `houses` it takes, ascending.
+struct Robbery
+    total int
+    houses [int]
+
+/// Returns the largest total of values of `values` that takes no two
+/// adjacent indexes, and which indexes it takes. Taking nothing is allowed,
+/// so a negative value is never taken and an empty list gives a total of 0.
+/// Of several hauls with the largest total, the one returned leaves a house
+/// alone wherever leaving it is as good as taking it. The sums must fit in
+/// an int.
+fn house_robber(values [int]) Robbery
+    // `two_back` and `one_back` are the best totals from all but the last
+    // two houses seen and from all but the last one.
+    var two_back = 0
+    var one_back = 0
+    var taken = List<bool>()
+    taken.reserve(values.length())
+    for value in values
+        let taking = two_back + value
+        taken.push(taking > one_back)
+        let best = taking if taking > one_back else one_back
+        two_back = one_back
+        one_back = best
+    // Walking back, a taken house rules out the one before it.
+    var houses = List<int>()
+    var house = values.length() - 1
+    while house >= 0
+        if taken[house]
+            houses.push(house)
+            house -= 2
+        else
+            house -= 1
+    Robbery(total: one_back, houses: houses.reversed())

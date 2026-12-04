@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+
+// Climbing stairs in Miri: the number of ways to climb a staircase of n steps
+// taking one or two steps at a time. The last move onto step n comes either
+// from step n - 1 or from step n - 2, so the ways to reach n are the ways to
+// reach n - 1 plus the ways to reach n - 2. Only those two counts are ever
+// read, so two running counts replace the table.
+//
+// The counts are the Fibonacci numbers shifted by one: n steps can be climbed
+// in F(n + 1) ways. F(92) is the largest that fits in an int, so 91 steps is
+// the largest staircase.
+//
+// Time: O(n).
+// Space: O(1).
+
+/// The largest number of steps whose count of climbs fits in an int.
+const LARGEST_STAIRCASE = 91
+
+/// Returns the number of distinct sequences of one-step and two-step moves
+/// that climb exactly `steps` steps. A staircase of no steps is climbed in
+/// one way, by making no move.
+fn climbing_stairs(steps int in 0..=LARGEST_STAIRCASE) int
+    // `two_below` and `one_below` count the ways to reach the two steps under
+    // the current one; the ground counts as reached in one way.
+    var two_below = 0
+    var one_below = 1
+    for _ in 0..steps
+        let ways = one_below + two_below
+        two_below = one_below
+        one_below = ways
+    one_below

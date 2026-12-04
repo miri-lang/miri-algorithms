@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.fibonacci_memoized
+
+@test
+fn the_first_two_numbers_are_given()
+    assert_eq(fibonacci(0), 0)
+    assert_eq(fibonacci(1), 1)
+
+@test
+fn the_sequence_starts_as_expected()
+    var sequence = List<int>()
+    for n in 0..12
+        sequence.push(fibonacci(n))
+    assert_eq(sequence, List([0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89]))
+
+@test
+fn the_largest_number_that_fits_is_reached()
+    assert_eq(fibonacci(LARGEST_FIBONACCI_INDEX), 7540113804746346429)
+
+@test
+fn agrees_with_an_iterative_walk()
+    var previous = 0
+    var current = 1
+    for n in 1..LARGEST_FIBONACCI_INDEX
+        assert_eq(fibonacci(n), current)
+        let next = previous + current
+        previous = current
+        current = next
+    assert_eq(fibonacci(LARGEST_FIBONACCI_INDEX), current)
+
+@test
+fn each_value_is_computed_once()
+    let memo = FibonacciMemo()
+    assert_eq(memo.fibonacci(50), 12586269025)
+    // F(2) to F(50) are computed; F(0) and F(1) are given.
+    assert_eq(memo.computed(), 49)
+
+@test
+fn a_value_already_known_is_not_computed_again()
+    let memo = FibonacciMemo()
+    let _first = memo.fibonacci(40)
+    assert_eq(memo.computed(), 39)
+    assert_eq(memo.fibonacci(30), 832040)
+    assert_eq(memo.fibonacci(40), 102334155)
+    assert_eq(memo.computed(), 39)
+
+@test
+fn a_larger_value_extends_the_memo_by_the_missing_ones_only()
+    let memo = FibonacciMemo()
+    let _first = memo.fibonacci(20)
+    assert_eq(memo.fibonacci(25), 75025)
+    assert_eq(memo.computed(), 24)
+
+@test
+fn a_fresh_memo_has_computed_nothing()
+    let memo = FibonacciMemo()
+    assert_eq(memo.computed(), 0)
+    assert_eq(memo.fibonacci(1), 1)
+    assert_eq(memo.computed(), 0)
+
+@test
+fn cassini_identity_holds()
+    // F(n - 1) * F(n + 1) - F(n)^2 = (-1)^n.
+    let memo = FibonacciMemo()
+    for n in 1..45
+        let difference = memo.fibonacci(n - 1) * memo.fibonacci(n + 1) - memo.fibonacci(n) * memo.fibonacci(n)
+        assert_eq(difference, 1 if n % 2 == 0 else -1)
+
+@test
+fn every_number_is_the_sum_of_the_two_before_it()
+    let memo = FibonacciMemo()
+    for n in 2..=LARGEST_FIBONACCI_INDEX
+        assert(memo.fibonacci(n) == memo.fibonacci(n - 1) + memo.fibonacci(n - 2))

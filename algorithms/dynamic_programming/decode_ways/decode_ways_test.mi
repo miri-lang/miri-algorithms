@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.decode_ways
+
+/// Counts the readings of `digits` by trying every first code, written
+/// independently of the solution.
+fn readings_by_search(digits String) int
+    if digits.is_empty(): return 1
+    var count = 0
+    for width in 1..=2
+        if width > digits.length(): break
+        let code = digits.substring(0, width)
+        if code.starts_with("0"): continue
+        let value = code.to_int() ?? 0
+        if value >= 1 and value <= 26: count += readings_by_search(digits.substring(width, digits.length()))
+    count
+
+@test
+fn twelve_reads_as_ab_or_l()
+    assert_eq(decode_ways("12"), 2)
+
+@test
+fn two_two_six_has_three_readings()
+    // BZ, VF and BBF.
+    assert_eq(decode_ways("226"), 3)
+
+@test
+fn the_empty_text_is_the_empty_message()
+    assert_eq(decode_ways(""), 1)
+
+@test
+fn a_leading_zero_has_no_reading()
+    assert_eq(decode_ways("0"), 0)
+    assert_eq(decode_ways("06"), 0)
+
+@test
+fn ten_and_twenty_take_their_zero()
+    assert_eq(decode_ways("10"), 1)
+    assert_eq(decode_ways("2101"), 1)
+
+@test
+fn a_zero_that_no_code_can_take_has_no_reading()
+    assert_eq(decode_ways("30"), 0)
+    assert_eq(decode_ways("100"), 0)
+
+@test
+fn codes_above_twenty_six_split()
+    assert_eq(decode_ways("27"), 1)
+    assert_eq(decode_ways("99"), 1)
+
+@test
+fn characters_other_than_ascii_digits_have_no_reading()
+    assert_eq(decode_ways("1a2"), 0)
+    assert_eq(decode_ways("1 2"), 0)
+    // Arabic-Indic and full-width digits are not the digits of the codes.
+    assert_eq(decode_ways("١٢"), 0)
+    assert_eq(decode_ways("１２"), 0)
+    assert_eq(decode_ways("12é"), 0)
+
+@test
+fn agrees_with_an_exhaustive_search()
+    // Every text of up to four digits drawn from 0, 1, 2, 6 and 7, which
+    // reach every case of the recurrence.
+    let alphabet = List(["0", "1", "2", "6", "7"])
+    var texts = List([""])
+    for _ in 0..4
+        var longer = List<String>()
+        for text in texts
+            for digit in alphabet
+                longer.push(text + digit)
+        for text in longer
+            assert_eq(decode_ways(text), readings_by_search(text))
+        texts = longer
+
+@test
+fn agrees_with_an_exhaustive_search_on_longer_texts()
+    var seed = 7
+    for _ in 0..60
+        var text = ""
+        for _ in 0..14
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            text += f"{seed / 65536 % 10}"
+        assert_eq(decode_ways(text), readings_by_search(text))
+
+@test
+fn the_longest_run_of_ones_that_fits_is_counted()
+    // A run of ones of length n has F(n + 1) readings; F(92) is the largest
+    // Fibonacci number that fits in an int.
+    assert_eq(decode_ways("1".repeat(91)), 7540113804746346429)
