@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-33 algorithms: 30 ready, 3 waiting on a compiler fix.
+33 algorithms: 31 ready, 2 waiting on a compiler fix.
 
 ## Data structures
 
@@ -35,7 +35,7 @@ Every algorithm and data structure in this library, written in the
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
-| [FNV-1a hash](algorithms/hashing/fnv1a) | O(n) for n bytes. | O(1) for bytes; O(n) to encode text first. | 14 | [blocked](algorithms/hashing/fnv1a/BLOCKED.md) |
+| [FNV-1a hash](algorithms/hashing/fnv1a) | O(n) for n bytes. | O(1) for bytes; O(n) to encode text first. | 14 | ready |
 
 ## Math
 
