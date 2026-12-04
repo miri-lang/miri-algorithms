@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+
+// Lucas's theorem in Miri: the binomial coefficient C(n, k) modulo a prime p.
+// Written in base p, n and k have digits n_i and k_i, and the theorem says
+// C(n, k) is congruent to the product of the small coefficients C(n_i, k_i),
+// one per digit, with C(n_i, k_i) = 0 whenever k_i > n_i. So C(n, k) never
+// has to be computed in full, however large n is.
+//
+// Each small coefficient has both arguments below p. It is the product
+// n_i * (n_i - 1) * ... over k_i factors, divided by k_i!; modulo a prime the
+// division is a multiplication by the inverse, which Fermat's little theorem
+// gives as (k_i!)^(p - 2). Products are taken in 128 bits, so every prime an
+// `int` can hold is usable.
+//
+// Time: O((min(p, k) + log p) * log_p n) multiplications; each digit costs
+// min(k_i, n_i - k_i) multiplications and one inversion.
+// Space: O(1).
+
+/// Returns the binomial coefficient C(`n`, `k`), the number of ways to choose
+/// `k` items out of `n`, modulo `prime`. C(n, k) is 0 when `k` exceeds `n`,
+/// and 1 when `k` is 0 or `n`. `prime` must be a prime number; every prime
+/// up to the largest `int` is accepted, and every `n` and `k` from 0 up.
+fn binomial_modulo_prime(n int >= 0, k int >= 0, prime int >= 2) int
+    if k > n: return 0
+    var coefficient = 1
+    var upper = n
+    var lower = k
+    // The remaining digits of k are all zero once it is used up, and
+    // C(n_i, 0) is 1.
+    while lower > 0
+        let upper_digit = upper % prime
+        let lower_digit = lower % prime
+        if lower_digit > upper_digit: return 0
+        coefficient = multiply_modulo(coefficient, small_binomial(upper_digit, lower_digit, prime), prime)
+        upper /= prime
+        lower /= prime
+    coefficient
+
+/// Returns C(`n`, `k`) modulo `prime` for 0 <= k <= n < prime.
+fn small_binomial(n int, k int, prime int) int
+    // C(n, k) = C(n, n - k): the smaller of the two takes fewer factors.
+    let factors = k if k <= n - k else n - k
+    var numerator = 1
+    var denominator = 1
+    for i in 0..factors
+        numerator = multiply_modulo(numerator, n - i, prime)
+        denominator = multiply_modulo(denominator, i + 1, prime)
+    // No factor reaches the prime, so the denominator is not divisible by it.
+    multiply_modulo(numerator, power_modulo(denominator, prime - 2, prime), prime)
+
+/// Returns `base` to the power `exponent` modulo `modulus`, by repeated
+/// squaring, for `base` from 0 up to, not including, `modulus`.
+fn power_modulo(base int, exponent int, modulus int) int
+    var power = 1
+    var factor = base
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: power = multiply_modulo(power, factor, modulus)
+        factor = multiply_modulo(factor, factor, modulus)
+        remaining /= 2
+    power
+
+/// Returns `a * b % modulus` for `a` and `b` from 0 up to, not including,
+/// `modulus`, without overflowing.
+fn multiply_modulo(a int, b int, modulus int) int
+    (a as u128 * b as u128 % modulus as u128) as int

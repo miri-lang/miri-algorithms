@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.lucas_theorem
+
+/// The largest prime an `int` can hold, 2^63 - 25.
+const LARGEST_PRIME = 9223372036854775783
+
+/// Returns the rows 0 to `rows` of Pascal's triangle modulo `prime`, each
+/// entry the sum of the two above it.
+fn pascal_triangle(rows int, prime int) [[int]]
+    var triangle = List<[int]>()
+    for n in 0..=rows
+        var row = List<int>()
+        for k in 0..=n
+            if k == 0 or k == n
+                row.push(1 % prime)
+            else
+                row.push((triangle[n - 1][k - 1] + triangle[n - 1][k]) % prime)
+        triangle.push(row)
+    triangle
+
+@test
+fn computes_a_small_coefficient_below_the_prime()
+    assert_eq(binomial_modulo_prime(10, 3, 13), 3)
+
+@test
+fn combines_the_digits_of_the_arguments_in_base_p()
+    assert_eq(binomial_modulo_prime(10, 3, 7), 1)
+    assert_eq(binomial_modulo_prime(1000, 300, 13), 10)
+    assert_eq(binomial_modulo_prime(1000, 300, 101), 0)
+
+@test
+fn a_digit_of_k_above_the_digit_of_n_gives_zero()
+    assert_eq(binomial_modulo_prime(7, 3, 5), 0)
+
+@test
+fn choosing_more_than_there_are_gives_zero()
+    assert_eq(binomial_modulo_prime(3, 5, 7), 0)
+
+@test
+fn choosing_none_or_all_gives_one()
+    assert_eq(binomial_modulo_prime(0, 0, 2), 1)
+    assert_eq(binomial_modulo_prime(50, 0, 3), 1)
+    assert_eq(binomial_modulo_prime(50, 50, 3), 1)
+
+@test
+fn modulo_two_a_coefficient_is_odd_when_k_takes_only_bits_of_n()
+    for n in 0..200
+        for k in 0..=n
+            assert_eq(binomial_modulo_prime(n, k, 2), 1 if n & k == k else 0)
+
+@test
+fn agrees_with_pascals_triangle()
+    for prime in List([2, 3, 5, 7, 11, 13, 97])
+        let triangle = pascal_triangle(120, prime)
+        for n in 0..=120
+            for k in 0..=n
+                assert_eq(binomial_modulo_prime(n, k, prime), triangle[n][k])
+
+@test
+fn the_largest_arguments_do_not_overflow()
+    let largest = 9223372036854775807
+    assert_eq(binomial_modulo_prime(largest, LARGEST_PRIME + 1, LARGEST_PRIME), 24)
+    assert_eq(binomial_modulo_prime(largest, 24, LARGEST_PRIME), 1)
+    assert_eq(binomial_modulo_prime(LARGEST_PRIME - 1, 1000, LARGEST_PRIME), 1)
+    assert_eq(binomial_modulo_prime(LARGEST_PRIME - 1, 1001, LARGEST_PRIME), LARGEST_PRIME - 1)
+    assert_eq(binomial_modulo_prime(largest, 4611686018427387904, 3), 0)
+    assert_eq(binomial_modulo_prime(1000000000000000000, 500000000000000000, 1000003), 675584)

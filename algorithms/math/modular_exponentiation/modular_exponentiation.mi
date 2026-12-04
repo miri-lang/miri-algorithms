@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+
+// Modular exponentiation in Miri, by repeated squaring. The exponent is read
+// one binary digit at a time, from the lowest: the base is squared at every
+// step, so at step i it holds base^(2^i), and it is multiplied into the
+// result exactly when digit i of the exponent is one. Every product is
+// reduced modulo the modulus at once, so no number grows past it.
+//
+// Two numbers below the modulus can multiply to almost twice its width, so
+// each product is taken in 128 bits before it is reduced. That makes every
+// modulus an `int` can hold usable, up to 2^63 - 1.
+//
+// Time: O(log exponent) multiplications.
+// Space: O(1).
+
+/// Returns `base` raised to the power `exponent`, modulo `modulus`, as a
+/// number from 0 up to, not including, `modulus`. A negative base is reduced
+/// to its non-negative remainder first. Zero to the power zero is 1, so the
+/// result for exponent 0 is `1 % modulus`. Every `int` base is accepted, and
+/// every modulus from 1 up to the largest `int`.
+fn modular_exponentiation(base int, exponent int >= 0, modulus int > 0) int
+    var factor = base % modulus
+    if factor < 0: factor += modulus
+    var power = 1 % modulus
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: power = multiply_modulo(power, factor, modulus)
+        factor = multiply_modulo(factor, factor, modulus)
+        remaining /= 2
+    power
+
+/// Returns `a * b % modulus` for `a` and `b` from 0 up to, not including,
+/// `modulus`, without overflowing.
+fn multiply_modulo(a int, b int, modulus int) int
+    (a as u128 * b as u128 % modulus as u128) as int

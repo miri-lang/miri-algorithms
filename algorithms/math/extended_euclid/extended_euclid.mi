@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+
+// Extended Euclidean algorithm in Miri. Euclid's algorithm replaces the pair
+// (a, b) by (b, a mod b) until the remainder is zero; the extended form also
+// writes every remainder it meets as a combination a * x + b * y of the two
+// inputs. The first remainder is a = a * 1 + b * 0 and the second is
+// b = a * 0 + b * 1; each later one is the one two steps back less a multiple
+// of the one before, and its coefficients follow the same rule. The last
+// non-zero remainder is the greatest common divisor, and its coefficients are
+// the Bézout coefficients.
+//
+// Every coefficient stays no larger in size than |a| or |b|, so nothing
+// overflows for any pair of integers other than the smallest one.
+//
+// Time: O(log min(|a|, |b|)) divisions.
+// Space: O(1).
+
+/// The greatest common divisor of two integers together with Bézout
+/// coefficients: `a * x + b * y == gcd`.
+struct Bezout
+    gcd int
+    x int
+    y int
+
+/// Returns the greatest common divisor of `a` and `b` and coefficients `x` and
+/// `y` with `a * x + b * y` equal to it. The divisor is never negative, and
+/// `extended_euclid(0, 0)` is a divisor of 0 with `x` = 1 and `y` = 0. Correct
+/// for every `a` and `b` greater than the smallest `int`, whose size has no
+/// positive counterpart.
+fn extended_euclid(a int, b int) Bezout
+    var remainder = a
+    var next_remainder = b
+    var x = 1
+    var next_x = 0
+    var y = 0
+    var next_y = 1
+    // Invariant: a * x + b * y == remainder, and likewise for the next three.
+    while next_remainder != 0
+        let quotient = remainder / next_remainder
+        let following_remainder = remainder - quotient * next_remainder
+        remainder = next_remainder
+        next_remainder = following_remainder
+        let following_x = x - quotient * next_x
+        x = next_x
+        next_x = following_x
+        let following_y = y - quotient * next_y
+        y = next_y
+        next_y = following_y
+    if remainder < 0: return Bezout(gcd: -remainder, x: -x, y: -y)
+    Bezout(gcd: remainder, x: x, y: y)

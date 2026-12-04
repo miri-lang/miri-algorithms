@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.integer_power
+
+/// Returns `base` to the power `exponent` by multiplying one factor at a time
+/// in 128 bits, or `None` when the result leaves the range of an `int`; for
+/// exponents small enough that 128 bits cannot overflow on the way.
+fn power_by_repetition(base int, exponent int) int?
+    var power = 1 as i128
+    for _ in 0..exponent
+        power *= base as i128
+        if power > 9223372036854775807 or power < -9223372036854775808: return None
+    Some(power as int)
+
+@test
+fn raises_a_small_number_to_a_power()
+    assert_eq(integer_power(3, 4), Some(81))
+    assert_eq(integer_power(2, 10), Some(1024))
+
+@test
+fn an_exponent_of_zero_gives_one()
+    assert_eq(integer_power(7, 0), Some(1))
+    assert_eq(integer_power(0, 0), Some(1))
+    assert_eq(integer_power(-5, 0), Some(1))
+
+@test
+fn zero_and_one_raised_to_anything_stay_put()
+    assert_eq(integer_power(0, 9), Some(0))
+    assert_eq(integer_power(1, 9223372036854775807), Some(1))
+
+@test
+fn minus_one_alternates_in_sign()
+    assert_eq(integer_power(-1, 9223372036854775807), Some(-1))
+    assert_eq(integer_power(-1, 9223372036854775806), Some(1))
+
+@test
+fn a_negative_base_gives_a_negative_power_for_an_odd_exponent()
+    assert_eq(integer_power(-3, 3), Some(-27))
+    assert_eq(integer_power(-3, 4), Some(81))
+
+@test
+fn the_largest_powers_that_fit_are_returned()
+    assert_eq(integer_power(2, 62), Some(4611686018427387904))
+    assert_eq(integer_power(-2, 63), Some(-9223372036854775807 - 1))
+    assert_eq(integer_power(3, 39), Some(4052555153018976267))
+    assert_eq(integer_power(9223372036854775807, 1), Some(9223372036854775807))
+
+@test
+fn a_power_that_does_not_fit_is_none()
+    assert_eq(integer_power(2, 63), None)
+    assert_eq(integer_power(3, 40), None)
+    assert_eq(integer_power(-2, 64), None)
+    assert_eq(integer_power(9223372036854775807, 2), None)
+
+@test
+fn a_huge_exponent_on_a_large_base_stops_early()
+    assert_eq(integer_power(10, 9223372036854775807), None)
+
+@test
+fn agrees_with_repeated_multiplication()
+    for base in -40..=40
+        for exponent in 0..=70
+            assert_eq(integer_power(base, exponent), power_by_repetition(base, exponent))

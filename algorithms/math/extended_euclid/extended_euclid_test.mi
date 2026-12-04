@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.extended_euclid
+
+/// Returns whether `found` is a greatest common divisor of `a` and `b` with
+/// coefficients that combine `a` and `b` into it, computed without overflow.
+fn is_bezout(a int, b int, found Bezout) bool
+    let combination = a as i128 * found.x as i128 + b as i128 * found.y as i128
+    combination == found.gcd as i128
+
+/// Returns the greatest common divisor by trying every candidate, for small
+/// arguments.
+fn divisor_by_search(a int, b int) int
+    let larger = a if a > 0 else -a
+    let other = b if b > 0 else -b
+    var best = larger if other == 0 else other
+    if larger != 0 and other != 0
+        best = 1
+        for candidate in 1..=larger
+            if larger % candidate == 0 and other % candidate == 0: best = candidate
+    best
+
+@test
+fn finds_the_divisor_and_the_coefficients_of_a_textbook_pair()
+    assert_eq(extended_euclid(240, 46), Bezout(gcd: 2, x: -9, y: 47))
+
+@test
+fn the_coefficients_combine_the_arguments_into_the_divisor()
+    let found = extended_euclid(99, 78)
+    assert_eq(found.gcd, 3)
+    assert(is_bezout(99, 78, found))
+
+@test
+fn coprime_numbers_have_divisor_one()
+    let found = extended_euclid(17, 31)
+    assert_eq(found.gcd, 1)
+    assert(is_bezout(17, 31, found))
+
+@test
+fn zero_and_a_number_give_the_number()
+    assert_eq(extended_euclid(0, 9), Bezout(gcd: 9, x: 0, y: 1))
+    assert_eq(extended_euclid(9, 0), Bezout(gcd: 9, x: 1, y: 0))
+
+@test
+fn zero_and_zero_give_zero()
+    assert_eq(extended_euclid(0, 0), Bezout(gcd: 0, x: 1, y: 0))
+
+@test
+fn the_divisor_is_never_negative()
+    for pair in List([(-12, 18), (12, -18), (-12, -18)])
+        let found = extended_euclid(pair.0, pair.1)
+        assert_eq(found.gcd, 6)
+        assert(is_bezout(pair.0, pair.1, found))
+    assert_eq(extended_euclid(-7, 0), Bezout(gcd: 7, x: -1, y: 0))
+    assert_eq(extended_euclid(0, -7), Bezout(gcd: 7, x: 0, y: -1))
+
+@test
+fn a_multiple_gives_the_smaller_number()
+    let found = extended_euclid(7, 49)
+    assert_eq(found, Bezout(gcd: 7, x: 1, y: 0))
+
+@test
+fn consecutive_fibonacci_numbers_take_the_most_steps()
+    let found = extended_euclid(832040, 514229)
+    assert_eq(found.gcd, 1)
+    assert(is_bezout(832040, 514229, found))
+
+@test
+fn the_largest_integers_do_not_overflow()
+    let largest = 9223372036854775807
+    let found = extended_euclid(largest, largest - 1)
+    assert_eq(found, Bezout(gcd: 1, x: 1, y: -1))
+    let negative = extended_euclid(-largest, 9223372036854775783)
+    assert_eq(negative.gcd, 1)
+    assert(is_bezout(-largest, 9223372036854775783, negative))
+    let common = extended_euclid(largest, 7 * 73)
+    assert_eq(common.gcd, 511)
+    assert(is_bezout(largest, 511, common))
+
+@test
+fn agrees_with_a_search_for_the_divisor_on_many_pairs()
+    for a in -30..=30
+        for b in -30..=30
+            let found = extended_euclid(a, b)
+            assert_eq(found.gcd, divisor_by_search(a, b))
+            assert(is_bezout(a, b, found))

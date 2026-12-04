@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.modular_exponentiation
+
+/// The largest prime an `int` can hold, 2^63 - 25.
+const LARGEST_PRIME = 9223372036854775783
+
+/// Returns `base` to the power `exponent` modulo `modulus` by multiplying
+/// one factor at a time, for small exponents.
+fn power_by_repetition(base int, exponent int, modulus int) int
+    var power = 1 % modulus
+    for _ in 0..exponent
+        power = (power * base % modulus + modulus) % modulus
+    power
+
+@test
+fn raises_a_small_number_to_a_power()
+    assert_eq(modular_exponentiation(4, 13, 497), 445)
+
+@test
+fn an_exponent_of_zero_gives_one()
+    assert_eq(modular_exponentiation(7, 0, 10), 1)
+    assert_eq(modular_exponentiation(0, 0, 10), 1)
+
+@test
+fn a_modulus_of_one_gives_zero()
+    assert_eq(modular_exponentiation(7, 0, 1), 0)
+    assert_eq(modular_exponentiation(7, 5, 1), 0)
+
+@test
+fn zero_to_a_positive_power_is_zero()
+    assert_eq(modular_exponentiation(0, 5, 13), 0)
+
+@test
+fn a_negative_base_is_reduced_to_its_remainder()
+    assert_eq(modular_exponentiation(-2, 3, 5), 2)
+    assert_eq(modular_exponentiation(-1, 1001, 1000), 999)
+
+@test
+fn a_base_larger_than_the_modulus_is_reduced()
+    assert_eq(modular_exponentiation(1000003, 2, 1000), 9)
+
+@test
+fn fermats_little_theorem_holds_for_the_largest_prime()
+    assert_eq(modular_exponentiation(2, LARGEST_PRIME - 1, LARGEST_PRIME), 1)
+    assert_eq(modular_exponentiation(123456789, LARGEST_PRIME - 1, LARGEST_PRIME), 1)
+
+@test
+fn the_largest_modulus_and_exponent_do_not_overflow()
+    let largest = 9223372036854775807
+    assert_eq(modular_exponentiation(largest - 1, 2, largest), 1)
+    assert_eq(modular_exponentiation(largest - 1, largest, largest), largest - 1)
+    assert_eq(modular_exponentiation(3, largest, largest), 6348555216811415212)
+
+@test
+fn agrees_with_repeated_multiplication()
+    for modulus in 1..=40
+        for base in -12..=12
+            for exponent in 0..=20
+                assert_eq(modular_exponentiation(base, exponent, modulus), power_by_repetition(base, exponent, modulus))

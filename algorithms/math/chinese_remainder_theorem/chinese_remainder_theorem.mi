@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+
+// Chinese remainder theorem in Miri. A system of congruences x = r (mod m),
+// one per condition, is solved by merging the conditions two at a time. Two
+// conditions x = r1 (mod m1) and x = r2 (mod m2) have a common solution
+// exactly when r2 - r1 is a multiple of g = gcd(m1, m2), and then their
+// solutions are the numbers congruent to one of them modulo lcm(m1, m2). That
+// solution is r1 + m1 * t, where t solves m1 * t = r2 - r1 (mod m2), and the
+// extended Euclidean algorithm gives t from the Bézout coefficient of m1. The
+// moduli need not be pairwise coprime.
+//
+// Every merged remainder is below the least common multiple of the moduli
+// merged so far, and the one product that can be wider than an `int` is
+// taken in 128 bits.
+//
+// Time: O(k log M) for k congruences whose moduli have least common multiple
+// M.
+// Space: O(1).
+
+use system.collections.list
+
+/// The condition that a number leaves `remainder` when divided by `modulus`.
+struct Congruence
+    remainder int
+    modulus int
+
+/// Returns the congruence that the numbers satisfying every congruence in
+/// `congruences` satisfy, with its remainder from 0 up to, not including, its
+/// modulus, or `None` when no number satisfies them all. The modulus of the
+/// result is the least common multiple of the moduli. Every modulus must be
+/// at least 1, and their least common multiple must fit in an `int`;
+/// remainders may be any `int`, a negative one standing for its
+/// non-negative counterpart. With no congruences every integer qualifies:
+/// the result is 0 modulo 1.
+fn chinese_remainder(congruences [Congruence]) Congruence?
+    var merged = Congruence(remainder: 0, modulus: 1)
+    for congruence in congruences
+        let modulus = congruence.modulus
+        var remainder = congruence.remainder % modulus
+        if remainder < 0: remainder += modulus
+        let euclid = gcd_with_coefficient(merged.modulus, modulus)
+        let gcd = euclid.0
+        // Both remainders lie in [0, 2^63), so their difference fits.
+        let difference = remainder - merged.remainder
+        if difference % gcd != 0: return None
+        let step = modulus / gcd
+        var t = (difference / gcd) as i128 * euclid.1 as i128 % step as i128
+        if t < 0: t += step as i128
+        // t < step, so merged.modulus * t is below the new modulus.
+        merged = Congruence(remainder: merged.remainder + merged.modulus * t as int, modulus: merged.modulus * step)
+    Some(merged)
+
+/// Returns the greatest common divisor of the positive numbers `a` and `b`,
+/// and a coefficient `x` with `a * x` congruent to it modulo `b`.
+fn gcd_with_coefficient(a int, b int) (int, int)
+    var remainder = a
+    var next_remainder = b
+    var x = 1
+    var next_x = 0
+    while next_remainder != 0
+        let quotient = remainder / next_remainder
+        let following_remainder = remainder - quotient * next_remainder
+        remainder = next_remainder
+        next_remainder = following_remainder
+        let following_x = x - quotient * next_x
+        x = next_x
+        next_x = following_x
+    (remainder, x)

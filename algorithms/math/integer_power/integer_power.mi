@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: MIT
+
+// Integer power in Miri, by exponentiation by squaring, also called binary
+// exponentiation. The exponent is read one binary digit at a time, from the
+// lowest: the base is squared at every step, so at step i it holds
+// base^(2^i), and it is multiplied into the result exactly when digit i of
+// the exponent is one.
+//
+// Each product is taken in 128 bits, where two `int` values always fit, and
+// checked against the range of an `int` before the next step. A square is
+// only taken when a later digit will multiply it in, so a square that does
+// not fit means the power does not fit either: once the base is 2 or more in
+// size, the power is at least as large as every square it uses.
+//
+// Time: O(log exponent) multiplications.
+// Space: O(1).
+
+/// Returns `base` raised to the power `exponent`, or `None` when the result
+/// does not fit in an `int`. Every `int` base is accepted, and every exponent
+/// from 0 up; zero to the power zero is 1.
+fn integer_power(base int, exponent int >= 0) int?
+    var power = 1 as i128
+    var factor = base as i128
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1
+            power *= factor
+            if not fits_in_int(power): return None
+        remaining /= 2
+        if remaining > 0
+            factor *= factor
+            if not fits_in_int(factor): return None
+    Some(power as int)
+
+/// Returns whether `value` lies within the range of an `int`.
+fn fits_in_int(value i128) bool
+    value >= -9223372036854775808 and value <= 9223372036854775807

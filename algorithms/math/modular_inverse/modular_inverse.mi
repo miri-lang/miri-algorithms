@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: MIT
+
+// Modular inverse in Miri, by the extended Euclidean algorithm. An inverse of
+// a modulo m is a number x with a * x leaving remainder 1 when divided by m.
+// It exists exactly when a and m have no common factor: then the extended
+// algorithm finds x and y with a * x + m * y = 1, and modulo m that says
+// a * x = 1. Only the coefficient of a is needed, so the one of m is never
+// computed.
+//
+// Every remainder and coefficient stays no larger than the modulus in size,
+// so nothing overflows for any modulus an `int` can hold.
+//
+// Time: O(log m) divisions.
+// Space: O(1).
+
+/// Returns the number `x` from 0 up to, not including, `modulus` for which
+/// `value * x` leaves remainder 1 modulo `modulus`, or `None` when `value` and
+/// `modulus` share a factor and there is none. Every `int` value is accepted,
+/// a negative one standing for its non-negative remainder, and every modulus
+/// from 1 up to the largest `int`. Modulo 1 every number is 0, the inverse
+/// included, so the result is 0.
+fn modular_inverse(value int, modulus int > 0) int?
+    var remainder = value % modulus
+    if remainder < 0: remainder += modulus
+    var previous_remainder = modulus
+    // Invariant: value * coefficient is congruent to remainder, and
+    // value * previous_coefficient to previous_remainder, modulo `modulus`.
+    var coefficient = 1
+    var previous_coefficient = 0
+    while remainder != 0
+        let quotient = previous_remainder / remainder
+        let following_remainder = previous_remainder - quotient * remainder
+        previous_remainder = remainder
+        remainder = following_remainder
+        let following_coefficient = previous_coefficient - quotient * coefficient
+        previous_coefficient = coefficient
+        coefficient = following_coefficient
+    // previous_remainder is now the greatest common divisor of the two; for a
+    // modulus of 1 it is 1 at once, with the coefficient 0.
+    if previous_remainder != 1: return None
+    Some(previous_coefficient + modulus if previous_coefficient < 0 else previous_coefficient)

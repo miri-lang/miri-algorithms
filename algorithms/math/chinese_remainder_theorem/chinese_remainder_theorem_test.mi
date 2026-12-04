@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.chinese_remainder_theorem
+
+/// Returns the smallest non-negative number below `limit` that satisfies
+/// every congruence, by trying each in turn, or `None` when none does.
+fn solution_by_search(congruences [Congruence], limit int) int?
+    for candidate in 0..limit
+        if congruences.all(fn(c Congruence) bool: (candidate - c.remainder) % c.modulus == 0): return Some(candidate)
+    None
+
+@test
+fn solves_the_classic_puzzle()
+    let congruences = List([Congruence(2, 3), Congruence(3, 5), Congruence(2, 7)])
+    assert_eq(chinese_remainder(congruences), Some(Congruence(23, 105)))
+
+@test
+fn no_congruences_allow_every_integer()
+    assert_eq(chinese_remainder(List<Congruence>()), Some(Congruence(0, 1)))
+
+@test
+fn a_single_congruence_is_returned_reduced()
+    assert_eq(chinese_remainder(List([Congruence(17, 5)])), Some(Congruence(2, 5)))
+
+@test
+fn a_negative_remainder_stands_for_its_counterpart()
+    assert_eq(chinese_remainder(List([Congruence(-1, 4), Congruence(-1, 9)])), Some(Congruence(35, 36)))
+
+@test
+fn moduli_sharing_a_factor_combine_to_their_least_common_multiple()
+    assert_eq(chinese_remainder(List([Congruence(3, 4), Congruence(5, 6)])), Some(Congruence(11, 12)))
+
+@test
+fn inconsistent_congruences_have_no_solution()
+    assert_eq(chinese_remainder(List([Congruence(1, 4), Congruence(2, 6)])), None)
+    assert_eq(chinese_remainder(List([Congruence(0, 2), Congruence(1, 2)])), None)
+
+@test
+fn a_repeated_congruence_changes_nothing()
+    assert_eq(chinese_remainder(List([Congruence(4, 7), Congruence(4, 7)])), Some(Congruence(4, 7)))
+
+@test
+fn a_modulus_of_one_constrains_nothing()
+    assert_eq(chinese_remainder(List([Congruence(5, 1), Congruence(2, 3)])), Some(Congruence(2, 3)))
+
+@test
+fn the_largest_moduli_do_not_overflow()
+    let largest_prime = 9223372036854775783
+    let both = List([Congruence(largest_prime - 1, largest_prime), Congruence(0, 1)])
+    assert_eq(chinese_remainder(both), Some(Congruence(largest_prime - 1, largest_prime)))
+    // 2^63 - 1 = 7 * 7 * 73 * 127 * 337 * 92737 * 649657.
+    let factors = List([Congruence(-1, 49), Congruence(-1, 73), Congruence(-1, 127), Congruence(-1, 337), Congruence(-1, 92737), Congruence(-1, 649657)])
+    assert_eq(chinese_remainder(factors), Some(Congruence(9223372036854775806, 9223372036854775807)))
+
+@test
+fn agrees_with_a_search_on_every_pair_of_small_moduli()
+    for first in 1..=12
+        for second in 1..=12
+            for r1 in 0..first
+                for r2 in 0..second
+                    let congruences = List([Congruence(r1, first), Congruence(r2, second)])
+                    let found = chinese_remainder(congruences)
+                    let expected = solution_by_search(congruences, first * second)
+                    assert_eq(found == None, expected == None)
+                    if let Some(solution) = found
+                        assert_eq(Some(solution.remainder), expected)
+                        assert(first * second % solution.modulus == 0)

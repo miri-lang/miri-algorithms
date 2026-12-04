@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.linear_diophantine
+
+/// The largest size an argument may have, 2^62 - 1.
+const LARGEST = 4611686018427387903
+
+/// Returns the solution with the smallest non-negative `x` by trying each `x`
+/// in turn, for small arguments with `b` not zero, or `None` when no `x` below
+/// `|b|` works, in which case none works at all.
+fn solution_by_search(a int, b int, c int) Solution?
+    let size = b if b > 0 else -b
+    for x in 0..size
+        if (c - a * x) % b == 0: return Some(Solution(x: x, y: (c - a * x) / b))
+    None
+
+@test
+fn solves_a_textbook_equation()
+    assert_eq(linear_diophantine(3, 5, 7), Some(Solution(4, -1)))
+
+@test
+fn an_equation_whose_right_side_is_not_a_multiple_of_the_divisor_has_no_solution()
+    assert_eq(linear_diophantine(4, 6, 7), None)
+    assert_eq(linear_diophantine(10, -15, 4), None)
+
+@test
+fn a_common_factor_is_divided_out()
+    assert_eq(linear_diophantine(4, 6, 10), Some(Solution(1, 1)))
+
+@test
+fn a_zero_right_side_has_the_zero_solution()
+    assert_eq(linear_diophantine(12, 18, 0), Some(Solution(0, 0)))
+
+@test
+fn negative_coefficients_are_solved()
+    assert_eq(linear_diophantine(-3, 5, 7), Some(Solution(1, 2)))
+    assert_eq(linear_diophantine(3, -5, 7), Some(Solution(4, 1)))
+    assert_eq(linear_diophantine(-3, -5, -7), Some(Solution(4, -1)))
+
+@test
+fn a_zero_coefficient_leaves_one_unknown()
+    assert_eq(linear_diophantine(0, 4, 12), Some(Solution(0, 3)))
+    assert_eq(linear_diophantine(0, 4, 10), None)
+    assert_eq(linear_diophantine(4, 0, 12), Some(Solution(3, 0)))
+    assert_eq(linear_diophantine(4, 0, 10), None)
+
+@test
+fn both_coefficients_zero_solve_only_zero()
+    assert_eq(linear_diophantine(0, 0, 0), Some(Solution(0, 0)))
+    assert_eq(linear_diophantine(0, 0, 5), None)
+
+@test
+fn the_largest_arguments_do_not_overflow()
+    assert_eq(linear_diophantine(LARGEST, LARGEST - 1, LARGEST), Some(Solution(1, 0)))
+    assert_eq(linear_diophantine(LARGEST, -(LARGEST - 2), -LARGEST), Some(Solution(LARGEST - 3, LARGEST)))
+    assert_eq(linear_diophantine(-LARGEST, LARGEST, LARGEST), Some(Solution(0, 1)))
+
+@test
+fn agrees_with_a_search_on_every_small_equation()
+    for a in -9..=9
+        for b in -9..=9
+            if b == 0: continue
+            for c in -20..=20
+                assert_eq(linear_diophantine(a, b, c), solution_by_search(a, b, c))

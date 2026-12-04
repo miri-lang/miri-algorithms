@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use local.modular_inverse
+
+/// The largest prime an `int` can hold, 2^63 - 25.
+const LARGEST_PRIME = 9223372036854775783
+
+/// Returns the inverse of `value` modulo `modulus` by trying every candidate,
+/// for small moduli.
+fn inverse_by_search(value int, modulus int) int?
+    for candidate in 0..modulus
+        if (value % modulus + modulus) % modulus * candidate % modulus == 1 % modulus: return Some(candidate)
+    None
+
+/// Returns whether `x` is an inverse of `value` modulo `modulus`, for
+/// non-negative `value` and `x`, computed without overflow.
+fn inverts(value int, x int, modulus int) bool
+    value as i128 * x as i128 % modulus as i128 == 1 as i128
+
+@test
+fn finds_the_inverse_of_a_small_number()
+    assert_eq(modular_inverse(3, 11), Some(4))
+
+@test
+fn the_inverse_of_one_is_one()
+    assert_eq(modular_inverse(1, 97), Some(1))
+
+@test
+fn a_number_sharing_a_factor_with_the_modulus_has_none()
+    assert_eq(modular_inverse(6, 9), None)
+    assert_eq(modular_inverse(10, 4), None)
+
+@test
+fn zero_has_no_inverse()
+    assert_eq(modular_inverse(0, 7), None)
+
+@test
+fn modulo_one_the_inverse_is_zero()
+    assert_eq(modular_inverse(0, 1), Some(0))
+    assert_eq(modular_inverse(5, 1), Some(0))
+
+@test
+fn a_negative_number_stands_for_its_remainder()
+    assert_eq(modular_inverse(-3, 11), Some(7))
+    assert_eq(modular_inverse(-1, 10), Some(9))
+
+@test
+fn a_number_larger_than_the_modulus_is_reduced()
+    assert_eq(modular_inverse(14, 11), Some(4))
+
+@test
+fn the_largest_modulus_does_not_overflow()
+    let largest = 9223372036854775807
+    assert_eq(modular_inverse(largest - 1, largest), Some(largest - 1))
+    assert_eq(modular_inverse(2, largest), Some(4611686018427387904))
+    assert_eq(modular_inverse(7, largest), None)
+    let inverse = modular_inverse(123456789, LARGEST_PRIME) ?? 0
+    assert(inverts(123456789, inverse, LARGEST_PRIME))
+    assert_eq(modular_inverse(LARGEST_PRIME - 1, LARGEST_PRIME), Some(LARGEST_PRIME - 1))
+
+@test
+fn every_nonzero_remainder_modulo_a_prime_has_an_inverse()
+    for value in 1..101
+        let inverse = modular_inverse(value, 101) ?? 0
+        assert_eq(value * inverse % 101, 1)
+
+@test
+fn agrees_with_a_search_for_every_small_modulus()
+    for modulus in 1..=60
+        for value in -70..=70
+            assert_eq(modular_inverse(value, modulus), inverse_by_search(value, modulus))

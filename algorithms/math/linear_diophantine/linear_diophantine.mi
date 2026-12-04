@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+// Linear Diophantine equation in Miri: integers x and y with a * x + b * y = c.
+// Every combination a * x + b * y is a multiple of g = gcd(a, b), and the
+// extended Euclidean algorithm writes g itself as a * x0 + b * y0, so there is
+// a solution exactly when g divides c; scaling x0 by c / g gives one. The
+// others differ from it by multiples of b / g in x, so the solution returned
+// is the one with the smallest non-negative x, which also keeps every number
+// small.
+//
+// The product a * x can be wider than an `int`, so it is taken in 128 bits.
+// With every argument at most 2^62 - 1 in size, both x and y fit in an `int`.
+//
+// Time: O(log min(|a|, |b|)) divisions.
+// Space: O(1).
+
+use system.math.{abs}
+
+/// A pair of integers solving a linear Diophantine equation.
+struct Solution
+    x int
+    y int
+
+/// Returns integers `x` and `y` with `a * x + b * y == c`, or `None` when
+/// there are none. When `b` is not zero, `x` is the smallest non-negative
+/// value any solution has; when `b` is zero, `y` is 0. When `a` and `b` are
+/// both zero, only `c` = 0 has solutions, and `x` and `y` are both 0. Every
+/// argument must lie between -(2^62 - 1) and 2^62 - 1.
+fn linear_diophantine(a int, b int, c int) Solution?
+    if b == 0
+        if a == 0: return Some(Solution(x: 0, y: 0)) if c == 0 else None
+        if c % a != 0: return None
+        return Some(Solution(x: c / a, y: 0))
+    let euclid = gcd_with_coefficient(a, b)
+    let gcd = euclid.0
+    if c % gcd != 0: return None
+    let step = abs(b) / gcd
+    var x = (c / gcd) as i128 * euclid.1 as i128 % step as i128
+    if x < 0: x += step as i128
+    let y = (c as i128 - a as i128 * x) / b as i128
+    Some(Solution(x: x as int, y: y as int))
+
+/// Returns the greatest common divisor of `a` and `b`, which must not both be
+/// zero, and a coefficient `x` with `a * x` congruent to it modulo `b`. The
+/// divisor is positive.
+fn gcd_with_coefficient(a int, b int) (int, int)
+    var remainder = a
+    var next_remainder = b
+    var x = 1
+    var next_x = 0
+    while next_remainder != 0
+        let quotient = remainder / next_remainder
+        let following_remainder = remainder - quotient * next_remainder
+        remainder = next_remainder
+        next_remainder = following_remainder
+        let following_x = x - quotient * next_x
+        x = next_x
+        next_x = following_x
+    if remainder < 0: return (-remainder, -x)
+    (remainder, x)

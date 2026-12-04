@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-86 algorithms: 76 ready, 10 waiting on a compiler fix.
+93 algorithms: 81 ready, 12 waiting on a compiler fix.
 
 ## Arrays
 
@@ -76,7 +76,14 @@ Every algorithm and data structure in this library, written in the
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
+| [Chinese remainder theorem](algorithms/math/chinese_remainder_theorem) | O(k log M) for k congruences whose moduli have least common multiple M. | O(1). | 10 | [blocked](algorithms/math/chinese_remainder_theorem/BLOCKED.md) |
+| [Extended Euclidean algorithm](algorithms/math/extended_euclid) | O(log min(|a|, |b|)) divisions. | O(1). | 10 | ready |
 | [Greatest common divisor](algorithms/math/greatest_common_divisor) | O(log min(|a|, |b|)) divisions. | O(1). | 15 | ready |
+| [Integer power](algorithms/math/integer_power) | O(log exponent) multiplications. | O(1). | 9 | ready |
+| [Linear Diophantine equation](algorithms/math/linear_diophantine) | O(log min(|a|, |b|)) divisions. | O(1). | 9 | [blocked](algorithms/math/linear_diophantine/BLOCKED.md) |
+| [Lucas's theorem](algorithms/math/lucas_theorem) | O((min(p, k) + log p) * log_p n) multiplications; each digit costs min(k_i, n_i - k_i) multiplications and one inversion. | O(1). | 8 | ready |
+| [Modular exponentiation](algorithms/math/modular_exponentiation) | O(log exponent) multiplications. | O(1). | 9 | ready |
+| [Modular inverse](algorithms/math/modular_inverse) | O(log m) divisions. | O(1). | 10 | ready |
 | [Sieve of Eratosthenes](algorithms/math/sieve_of_eratosthenes) | O(n log log n). | O(n) for the table of crossed-out numbers. | 9 | ready |
 
 ## Searching
