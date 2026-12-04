@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+
+// Pair with a given sum in Miri, found with two pointers on an ascending
+// list. One pointer starts at the smallest element and one at the largest.
+// When their sum is too small, only moving the left pointer up can raise it;
+// when it is too large, only moving the right pointer down can lower it. Each
+// step rules out one element for good, so the two pointers meet after at most
+// n - 1 steps.
+//
+// Time: O(n).
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the indices `(left, right)`, with `left < right`, of two elements
+/// of `items` that add up to `target`, or `None` when no two elements do.
+/// `items` must be ascending. When several pairs qualify, the one with the
+/// smallest left index is returned, and for it the largest right index.
+fn pair_with_sum(items [int], target int) (int, int)?
+    var left = 0
+    var right = items.length() - 1
+    while left < right
+        let sum = items[left] + items[right]
+        if sum == target: return Some((left, right))
+        if sum < target
+            left += 1
+        else
+            right -= 1
+    None

@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT
+
+// Missing number in Miri. Of the n + 1 numbers 0 to n, a list holds all but
+// one, in any order; the one left out is found with exclusive or. Every number
+// x satisfies x ^ x == 0 and x ^ 0 == x, and the order of the operations does
+// not matter, so folding every index 0 to n and every element into one value
+// cancels each number that appears twice and leaves the one that appears once:
+// the missing number. Unlike subtracting the sum of the list from
+// n * (n + 1) / 2, the fold never needs more bits than the largest number,
+// so it cannot overflow.
+//
+// Time: O(n).
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the one number from 0 to `items.length()`, inclusive, that `items`
+/// does not hold. `items` must hold distinct numbers from that range, in any
+/// order; for an empty list the answer is 0.
+fn missing_number(items [int]) int
+    // The indices run 0 to n - 1, so n itself is folded in up front.
+    var missing = items.length()
+    for item, index in items
+        missing = missing ^ index ^ item
+    missing

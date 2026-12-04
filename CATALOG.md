@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-52 algorithms: 49 ready, 3 waiting on a compiler fix.
+56 algorithms: 52 ready, 4 waiting on a compiler fix.
 
 ## Data structures
 
@@ -52,6 +52,7 @@ Every algorithm and data structure in this library, written in the
 | [Equal range](algorithms/searching/equal_range) | O(log n) comparisons. | O(1). | 11 | [blocked](algorithms/searching/equal_range/BLOCKED.md) |
 | [Exponential search](algorithms/searching/exponential_search) | O(log i) comparisons, where i is the index of the first element not less than the target. | O(1). | 12 | ready |
 | [Fibonacci search](algorithms/searching/fibonacci_search) | O(log n) comparisons. | O(1). | 11 | ready |
+| [Find the duplicate number](algorithms/searching/find_duplicate) | O(n). | O(1); the list is only read. | 7 | ready |
 | [Find a peak element](algorithms/searching/find_peak_element) | O(log n) comparisons. | O(1). | 11 | ready |
 | [First bad version](algorithms/searching/first_bad_version) | O(log n) calls of the test. | O(1). | 9 | ready |
 | [Integer square root](algorithms/searching/integer_square_root) | O(log n) divisions. | O(1). | 8 | ready |
@@ -59,9 +60,12 @@ Every algorithm and data structure in this library, written in the
 | [Jump search](algorithms/searching/jump_search) | O(sqrt(n)) comparisons. | O(1). | 12 | ready |
 | [K-th largest element with a heap](algorithms/searching/kth_largest_with_heap) | O(n log k). | O(k) for the heap. | 12 | ready |
 | [Linear search](algorithms/searching/linear_search) | O(n) comparisons, or n calls of the predicate, in the worst case. | O(1). | 12 | [blocked](algorithms/searching/linear_search/BLOCKED.md) |
+| [Majority element](algorithms/searching/majority_element) | O(n), in two passes. | O(1). | 11 | ready |
 | [Median of medians](algorithms/searching/median_of_medians) | O(n) comparisons in the worst case. | O(n) for the partitions, O(log n) recursion depth. | 13 | ready |
 | [Median of two sorted lists](algorithms/searching/median_of_two_sorted_lists) | O(log min(m, n)) for lists of m and n elements. | O(1). | 12 | ready |
 | [Minimum ship capacity](algorithms/searching/minimum_capacity) | O(n log s) for n packages whose weights sum to s. | O(1). | 11 | ready |
+| [Missing number](algorithms/searching/missing_number) | O(n). | O(1). | 8 | ready |
+| [Pair with a given sum](algorithms/searching/pair_with_sum) | O(n). | O(1). | 10 | [blocked](algorithms/searching/pair_with_sum/BLOCKED.md) |
 | [Quickselect](algorithms/searching/quick_select) | O(n) on average; O(n^2) when every pivot is the largest or the smallest of its range. | O(n) for the working copy of the list. | 13 | ready |
 | [Search in a rotated sorted list](algorithms/searching/search_rotated_list) | O(log n) comparisons. | O(1). | 12 | ready |
 | [Search in a sorted matrix](algorithms/searching/search_sorted_matrix) | O(rows + columns) comparisons. | O(1). | 12 | [blocked](algorithms/searching/search_sorted_matrix/BLOCKED.md) |

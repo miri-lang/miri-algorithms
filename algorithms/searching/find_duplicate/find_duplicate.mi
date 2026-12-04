@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+
+// Find the duplicate number in Miri, with Floyd's cycle detection. A list of
+// n + 1 values, each between 1 and n, is read as a function from index to
+// value: from index i, go to index items[i]. Starting at index 0, which no
+// value points back to, the walk must enter a cycle, and the index where it
+// enters is a value two different indices point to: the duplicate. A slow
+// pointer taking one step and a fast pointer taking two meet inside the
+// cycle; a pointer restarted at 0 and the slow one, now both taking one step,
+// then meet at the cycle's entrance.
+//
+// Time: O(n).
+// Space: O(1); the list is only read.
+
+use system.collections.list
+
+/// Returns the value that occurs more than once in `items`. `items` must hold
+/// n + 1 values, each between 1 and n inclusive, with n at least 1, and
+/// exactly one distinct value may repeat, any number of times.
+fn find_duplicate(items [int]) int
+    var slow = items[0]
+    var fast = items[items[0]]
+    while slow != fast
+        slow = items[slow]
+        fast = items[items[fast]]
+    // The distance from index 0 to the cycle's entrance equals the distance
+    // from the meeting point onwards to the entrance, modulo the cycle length.
+    var entrance = 0
+    while entrance != slow
+        entrance = items[entrance]
+        slow = items[slow]
+    entrance

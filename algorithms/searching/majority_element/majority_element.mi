@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+
+// Majority element in Miri, with the Boyer–Moore majority vote. One pass keeps
+// a candidate and a count: an element equal to the candidate adds a vote, any
+// other takes one away, and at a count of zero the next element becomes the
+// candidate. Pairing each vote against a different element can cancel at most
+// half of the list, so an element that fills more than half of it survives as
+// the candidate. A list without a majority still leaves some candidate, so a
+// second pass counts it and keeps it only if it really holds the majority.
+//
+// Time: O(n), in two passes.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the element that occurs more than `items.length() / 2` times, or
+/// `None` when no element does; an empty list has none. Exactly half is not a
+/// majority.
+fn majority_element<T>(items [T]) T?
+    if items.is_empty(): return None
+    var candidate = items[0]
+    var votes = 0
+    for item in items
+        if votes == 0: candidate = item
+        if item == candidate
+            votes += 1
+        else
+            votes -= 1
+    let occurrences = items.count_where(fn(item T) bool: item == candidate)
+    if occurrences * 2 > items.length(): return Some(candidate)
+    None

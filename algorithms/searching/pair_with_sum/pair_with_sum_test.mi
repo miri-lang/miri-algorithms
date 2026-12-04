@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.pair_with_sum
+
+@test
+fn finds_a_pair_in_the_middle()
+    assert_eq(pair_with_sum(List([1, 3, 4, 6, 8]), 10), Some((2, 3)))
+
+@test
+fn finds_the_two_smallest_and_the_two_largest()
+    let items = List([2, 5, 8, 11, 14])
+    assert_eq(pair_with_sum(items, 7), Some((0, 1)))
+    assert_eq(pair_with_sum(items, 25), Some((3, 4)))
+
+@test
+fn a_sum_no_pair_reaches_is_none()
+    let items = List([1, 3, 4, 6, 9])
+    assert_eq(pair_with_sum(items, 2), None)
+    assert_eq(pair_with_sum(items, 11), None)
+    assert_eq(pair_with_sum(items, 100), None)
+
+@test
+fn an_empty_list_has_no_pair()
+    assert_eq(pair_with_sum(List<int>(), 0), None)
+
+@test
+fn a_single_element_does_not_pair_with_itself()
+    assert_eq(pair_with_sum(List([5]), 10), None)
+
+@test
+fn equal_elements_pair_with_each_other()
+    assert_eq(pair_with_sum(List([1, 5, 5, 7]), 10), Some((1, 2)))
+
+@test
+fn zero_and_negative_numbers_are_summed()
+    let items = List([-7, -3, 0, 2, 3, 8])
+    assert_eq(pair_with_sum(items, 0), Some((1, 4)))
+    assert_eq(pair_with_sum(items, -10), Some((0, 1)))
+    assert_eq(pair_with_sum(items, 1), Some((0, 5)))
+
+@test
+fn the_pair_with_the_smallest_left_index_is_returned()
+    assert_eq(pair_with_sum(List([1, 2, 3, 4, 5, 6]), 7), Some((0, 5)))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([1, 2, 3])
+    let _pair = pair_with_sum(items, 5)
+    assert_eq(items, List([1, 2, 3]))
+
+@test
+fn agrees_with_a_check_of_every_pair_on_a_longer_list()
+    var items = List<int>()
+    for i in 0..60
+        items.push(i * i % 97 - 40)
+    let sorted = items.sorted_by(fn(a int, b int) int: a - b)
+    for target in -90..110
+        var exists = false
+        for i in 0..sorted.length()
+            for j in i + 1..sorted.length()
+                if sorted[i] + sorted[j] == target: exists = true
+        match pair_with_sum(sorted, target)
+            Some((left, right))
+                assert(left < right)
+                assert_eq(sorted[left] + sorted[right], target)
+            None: assert(not exists)
