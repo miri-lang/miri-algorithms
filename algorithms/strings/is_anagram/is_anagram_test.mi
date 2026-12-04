@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert}
+use local.is_anagram
+
+@test
+fn rearranged_words_are_anagrams()
+    assert(is_anagram("listen", "silent"))
+    assert(is_anagram("triangle", "integral"))
+
+@test
+fn different_letters_are_not_anagrams()
+    assert(not is_anagram("apple", "paper"))
+
+@test
+fn the_same_letters_in_different_amounts_are_not_anagrams()
+    assert(not is_anagram("aab", "abb"))
+
+@test
+fn texts_of_different_lengths_are_not_anagrams()
+    assert(not is_anagram("abc", "abcc"))
+    assert(not is_anagram("", "a"))
+
+@test
+fn two_empty_texts_are_anagrams()
+    assert(is_anagram("", ""))
+
+@test
+fn a_text_is_an_anagram_of_itself()
+    assert(is_anagram("añ中", "añ中"))
+
+@test
+fn case_and_spaces_count()
+    assert(not is_anagram("Listen", "silent"))
+    assert(not is_anagram("dormitory", "dirty room"))
+
+@test
+fn cyrillic_words_are_compared_by_character()
+    assert(is_anagram("апельсин", "спаниель"))
+    assert(not is_anagram("апельсин", "спаниеля"))
+
+@test
+fn accented_letters_differ_from_plain_ones()
+    assert(is_anagram("été", "éét"))
+    assert(not is_anagram("été", "ete"))
+
+@test
+fn chinese_characters_and_emoji_are_compared_whole()
+    assert(is_anagram("中文😀", "😀文中"))
+    assert(not is_anagram("中文😀", "中文🎉"))
+
+@test
+fn agrees_with_comparing_sorted_characters()
+    let alphabet = List(["a", "b", "é", "ж", "中", "😀"])
+    for seed in 0..200
+        var first = ""
+        var second = ""
+        var first_characters = List<String>()
+        var second_characters = List<String>()
+        for i in 0..seed % 7
+            let one = alphabet[(seed + i * 5) % alphabet.length()]
+            let other = alphabet[(seed * 3 + i * 5) % alphabet.length()]
+            first = first + one
+            second = other + second
+            first_characters.push(one)
+            second_characters.push(other)
+        first_characters.sort()
+        second_characters.sort()
+        assert(is_anagram(first, second) == (first_characters == second_characters))

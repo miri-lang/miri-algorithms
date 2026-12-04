@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+
+// Palindrome check in Miri, ignoring case and punctuation: "A man, a plan, a
+// canal: Panama!" reads the same both ways once only its letters and digits
+// are kept and they are all lowercase. One pass removes every character that
+// is neither a letter nor a digit, in any script; the rest is lowercased, and
+// two positions walk in from both ends comparing characters until they meet.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the cleaned text and its characters.
+
+use system.collections.list
+use system.text
+
+/// Returns whether `text` reads the same forwards and backwards when only its
+/// letters and digits are kept, compared without regard to case. Letters and
+/// digits of every script count; spaces, punctuation, symbols and emoji are
+/// skipped. A text with no letter or digit, the empty text included, is a
+/// palindrome.
+fn is_palindrome(text String) bool
+    let kept = re"[^\p{L}\p{N}]".replace(text, "").to_lower()
+    var characters = List<String>()
+    for character in kept
+        characters.push(character)
+    var front = 0
+    var back = characters.length() - 1
+    while front < back
+        if characters[front] != characters[back]: return false
+        front += 1
+        back -= 1
+    true

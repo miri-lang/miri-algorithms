@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: MIT
+
+// First unique character in Miri: the position of the first character that
+// occurs exactly once in a text. A first pass counts every character in a map;
+// a second pass walks the text again and stops at the first character whose
+// count is one. Positions count characters, not bytes.
+//
+// Time: O(n) map operations for a text of n characters.
+// Space: O(k) for the counts of the k distinct characters.
+
+use system.collections.map
+
+/// Returns the position, counted in characters from zero, of the first
+/// character of `text` that occurs in it exactly once, or `None` when every
+/// character repeats, the empty text included. Characters are compared
+/// exactly, as Unicode code points.
+fn first_unique_character(text String) int?
+    var counts = Map<String, int>()
+    for character in text
+        counts[character] = (counts.get(character) ?? 0) + 1
+    for character, position in text
+        if counts[character] == 1: return Some(position)
+    None

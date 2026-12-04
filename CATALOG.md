@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-118 algorithms: 106 ready, 12 waiting on a compiler fix.
+124 algorithms: 112 ready, 12 waiting on a compiler fix.
 
 ## Arrays
 
@@ -168,6 +168,17 @@ Every algorithm and data structure in this library, written in the
 | [Three-way quicksort](algorithms/sorting/three_way_quick_sort) | O(n log n) on average, and O(n log d) on average when the list holds d distinct values; O(n^2) in the worst case. | O(n) beyond the returned list in the worst case, for the stack of pending ranges. Not stable: equal elements may leave their original order. | 15 | ready |
 | [Timsort](algorithms/sorting/tim_sort) | O(n log n) in every case; O(n) when the input is one ascending or one strictly descending run. | O(n) for the runs and their merges, O(log n) for the run stack. | 17 | ready |
 | [Tree sort](algorithms/sorting/tree_sort) | O(n log n) when the elements arrive in random order; O(n^2) when they arrive already sorted or reversed, since the tree is then a single path. | O(n) for the tree; the recursion is as deep as the tree is tall. | 13 | ready |
+
+## Strings
+
+| Algorithm | Time | Space | Tests | Status |
+|---|---|---|---|---|
+| [Character frequency](algorithms/strings/character_frequency) | O(n) map operations for a text of n characters. | O(k) for the counts of the k distinct characters. | 9 | ready |
+| [First unique character](algorithms/strings/first_unique_character) | O(n) map operations for a text of n characters. | O(k) for the counts of the k distinct characters. | 9 | ready |
+| [Group anagrams](algorithms/strings/group_anagrams) | O(n * k log k) for n words of at most k characters, for sorting each word's characters. | O(n * k) for the keys and the groups. | 10 | ready |
+| [Anagram check](algorithms/strings/is_anagram) | O(n + m) map operations for texts of n and m characters. | O(k) for the counts of the k distinct characters. | 11 | ready |
+| [Palindrome check](algorithms/strings/is_palindrome) | O(n) for a text of n characters. | O(n) for the cleaned text and its characters. | 11 | ready |
+| [Reverse a string](algorithms/strings/reverse_string) | O(n) for a text of n characters. | O(n) for the list of characters. | 10 | ready |
 
 ## Trees
 

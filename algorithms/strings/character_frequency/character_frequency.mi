@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: MIT
+
+// Character frequency in Miri: how many times each character occurs in a
+// text. One pass over the characters adds one to the count of each in a map
+// keyed by the character, a new character starting from zero.
+//
+// Time: O(n) map operations for a text of n characters.
+// Space: O(k) for the counts of the k distinct characters.
+
+use system.collections.map
+
+/// Returns a map from each character of `text` to the number of times it
+/// occurs. Characters are counted exactly, as Unicode code points: case,
+/// accents, spaces and punctuation all count. An empty text gives an empty
+/// map. The map's order says nothing about the text.
+fn character_frequency(text String) {String: int}
+    var counts = Map<String, int>()
+    for character in text
+        counts[character] = (counts.get(character) ?? 0) + 1
+    counts

@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+
+// Reverse a string in Miri. Text is stored as UTF-8, where one character may
+// take one to four bytes, so reversing the bytes would tear characters apart.
+// The characters are read into a list instead; two positions walk in from both
+// ends of it, swapping the characters they hold, and the list is joined.
+//
+// A character here is one Unicode code point. A letter written as a base
+// letter followed by a combining mark is two code points, and reversing moves
+// the mark in front of its letter.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the list of characters.
+
+use system.collections.list
+
+/// Returns the characters of `text` in reverse order.
+fn reverse_string(text String) String
+    var characters = List<String>()
+    characters.reserve(text.length())
+    for character in text
+        characters.push(character)
+    var front = 0
+    var back = characters.length() - 1
+    while front < back
+        let held = characters[front]
+        characters[front] = characters[back]
+        characters[back] = held
+        front += 1
+        back -= 1
+    "".join(characters)

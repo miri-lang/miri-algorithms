@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+
+// Group anagrams in Miri. Words that are anagrams of each other hold the same
+// characters, so listing a word's characters in sorted order gives the same
+// key for every word of its group and a different key for every other word.
+// One pass computes each word's key and files the word under it in a map from
+// key to group; the groups are kept in the order their first word appears.
+//
+// Time: O(n * k log k) for n words of at most k characters, for sorting each
+// word's characters.
+// Space: O(n * k) for the keys and the groups.
+
+use system.collections.list
+use system.collections.map
+
+/// Returns the words of `words` gathered into groups of anagrams: words with
+/// exactly the same characters, each as many times. Groups appear in the
+/// order of their first word in `words`, and the words of a group keep their
+/// order in `words`; a word that occurs twice is listed twice. Characters are
+/// compared exactly, case and accents included.
+fn group_anagrams(words [String]) [[String]]
+    var groups = List<[String]>()
+    var group_of_key = Map<String, int>()
+    for word in words
+        let key = sorted_characters(word)
+        match group_of_key.get(key)
+            Some(group): groups[group].push(word)
+            None
+                group_of_key[key] = groups.length()
+                groups.push(List([word]))
+    groups
+
+/// Returns the characters of `word` in ascending order, joined into one text.
+fn sorted_characters(word String) String
+    var characters = List<String>()
+    for character in word
+        characters.push(character)
+    characters.sort()
+    "".join(characters)

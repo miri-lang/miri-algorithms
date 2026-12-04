@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq}
+use local.group_anagrams
+
+@test
+fn groups_the_classic_example()
+    let groups = group_anagrams(List(["eat", "tea", "tan", "ate", "nat", "bat"]))
+    assert_eq(groups, List([List(["eat", "tea", "ate"]), List(["tan", "nat"]), List(["bat"])]))
+
+@test
+fn no_words_give_no_groups()
+    assert(group_anagrams(List<String>()).is_empty())
+
+@test
+fn a_single_word_is_its_own_group()
+    assert_eq(group_anagrams(List(["word"])), List([List(["word"])]))
+
+@test
+fn words_without_anagrams_each_form_a_group()
+    assert_eq(group_anagrams(List(["one", "two", "six"])), List([List(["one"]), List(["two"]), List(["six"])]))
+
+@test
+fn a_repeated_word_is_listed_each_time()
+    assert_eq(group_anagrams(List(["ab", "ba", "ab"])), List([List(["ab", "ba", "ab"])]))
+
+@test
+fn the_empty_word_forms_its_own_group()
+    assert_eq(group_anagrams(List(["", "a", ""])), List([List(["", ""]), List(["a"])]))
+
+@test
+fn case_and_accents_keep_words_apart()
+    assert_eq(group_anagrams(List(["Eat", "tea", "été", "tée", "éét"])), List([List(["Eat"]), List(["tea"]), List(["été", "éét"]), List(["tée"])]))
+
+@test
+fn cyrillic_and_chinese_words_are_grouped_by_character()
+    let groups = group_anagrams(List(["апельсин", "кот", "спаниель", "ток", "中文", "文中"]))
+    assert_eq(groups, List([List(["апельсин", "спаниель"]), List(["кот", "ток"]), List(["中文", "文中"])]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let words = List(["ab", "ba"])
+    let _groups = group_anagrams(words)
+    assert_eq(words, List(["ab", "ba"]))
+
+@test
+fn every_word_lands_once_in_the_group_of_its_anagrams()
+    let alphabet = List(["a", "b", "é", "ж", "中"])
+    var words = List<String>()
+    for seed in 0..120
+        var word = ""
+        for i in 0..seed % 4
+            word = word + alphabet[(seed * 3 + i * i) % alphabet.length()]
+        words.push(word)
+    let groups = group_anagrams(words)
+    var placed = 0
+    var group_of_word = Map<String, int>()
+    for group, index in groups
+        for word in group
+            placed += 1
+            group_of_word[word] = index
+    assert_eq(placed, words.length())
+    // Two words share a group exactly when they hold the same characters.
+    for first in words
+        for second in words
+            var first_characters = List<String>()
+            for character in first
+                first_characters.push(character)
+            var second_characters = List<String>()
+            for character in second
+                second_characters.push(character)
+            first_characters.sort()
+            second_characters.sort()
+            assert_eq(group_of_word[first] == group_of_word[second], first_characters == second_characters)

@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.first_unique_character
+
+@test
+fn finds_the_first_character_that_occurs_once()
+    assert_eq(first_unique_character("leetcode"), Some(0))
+    assert_eq(first_unique_character("loveleetcode"), Some(2))
+
+@test
+fn every_character_repeating_gives_none()
+    assert_eq(first_unique_character("aabb"), None)
+
+@test
+fn an_empty_text_gives_none()
+    assert_eq(first_unique_character(""), None)
+
+@test
+fn a_single_character_is_unique()
+    assert_eq(first_unique_character("z"), Some(0))
+
+@test
+fn the_unique_character_may_be_last()
+    assert_eq(first_unique_character("aabbc"), Some(4))
+
+@test
+fn case_is_distinguished()
+    assert_eq(first_unique_character("aA"), Some(0))
+    assert_eq(first_unique_character("aAa"), Some(1))
+
+@test
+fn positions_count_characters_not_bytes()
+    assert_eq(first_unique_character("ééx"), Some(2))
+    assert_eq(first_unique_character("中中文"), Some(2))
+    assert_eq(first_unique_character("😀😀🎉"), Some(2))
+
+@test
+fn cyrillic_text_is_searched_by_character()
+    assert_eq(first_unique_character("молоко"), Some(0))
+    assert_eq(first_unique_character("ммоолк"), Some(4))
+
+@test
+fn agrees_with_counting_each_character_by_scanning()
+    let alphabet = List(["a", "b", "é", "ж", "中", "😀"])
+    for seed in 0..200
+        var text = ""
+        for i in 0..seed % 9
+            text = text + alphabet[(seed * 5 + i * i * 3) % alphabet.length()]
+        var expected int? = None
+        for i in 0..text.length()
+            var occurrences = 0
+            for j in 0..text.length()
+                if text.element_at(j) == text.element_at(i): occurrences += 1
+            if occurrences == 1
+                expected = Some(i)
+                break
+        assert_eq(first_unique_character(text), expected)

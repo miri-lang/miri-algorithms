@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+
+// Anagram check in Miri. Two texts are anagrams when one is a rearrangement of
+// the other: the same characters, each the same number of times. One pass
+// counts the characters of the first text in a map, a second pass takes the
+// characters of the other text off those counts, and the texts are anagrams
+// when no count goes below zero and the lengths agree.
+//
+// Time: O(n + m) map operations for texts of n and m characters.
+// Space: O(k) for the counts of the k distinct characters.
+
+use system.collections.map
+
+/// Returns whether `second` holds exactly the characters of `first`, each as
+/// many times, in any order. Characters are compared exactly: case, accents,
+/// spaces and punctuation all count.
+fn is_anagram(first String, second String) bool
+    if first.length() != second.length(): return false
+    var counts = Map<String, int>()
+    for character in first
+        counts[character] = (counts.get(character) ?? 0) + 1
+    for character in second
+        let remaining = counts.get(character) ?? 0
+        if remaining == 0: return false
+        counts[character] = remaining - 1
+    true

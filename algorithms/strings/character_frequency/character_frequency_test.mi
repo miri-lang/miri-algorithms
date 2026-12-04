@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq}
+use local.character_frequency
+
+@test
+fn counts_the_letters_of_a_word()
+    assert_eq(character_frequency("banana"), {"b": 1, "a": 3, "n": 2})
+
+@test
+fn an_empty_text_has_no_counts()
+    assert(character_frequency("").is_empty())
+
+@test
+fn a_single_character_is_counted_once()
+    assert_eq(character_frequency("x"), {"x": 1})
+
+@test
+fn case_is_distinguished()
+    assert_eq(character_frequency("aAa"), {"a": 2, "A": 1})
+
+@test
+fn spaces_and_punctuation_are_counted()
+    assert_eq(character_frequency("a, a!"), {"a": 2, ",": 1, " ": 1, "!": 1})
+
+@test
+fn accented_letters_are_counted_apart_from_plain_ones()
+    assert_eq(character_frequency("été"), {"é": 2, "t": 1})
+    assert_eq(character_frequency("eé"), {"e": 1, "é": 1})
+
+@test
+fn cyrillic_chinese_and_emoji_are_counted_by_character()
+    assert_eq(character_frequency("молоко"), {"м": 1, "о": 3, "л": 1, "к": 1})
+    assert_eq(character_frequency("人人中"), {"人": 2, "中": 1})
+    assert_eq(character_frequency("😀😀🎉"), {"😀": 2, "🎉": 1})
+
+@test
+fn the_counts_add_up_to_the_length()
+    let text = "añ中😀 añ!"
+    let counts = character_frequency(text)
+    var total = 0
+    for character in counts
+        total += counts[character]
+    assert_eq(total, text.length())
+
+@test
+fn agrees_with_counting_each_character_by_scanning()
+    let alphabet = List(["a", "B", "é", "ж", "中", "😀", " "])
+    var text = ""
+    for i in 0..500
+        text = text + alphabet[i * i % alphabet.length()]
+    let counts = character_frequency(text)
+    for symbol in alphabet
+        var expected = 0
+        for i in 0..text.length()
+            if text.element_at(i) == symbol: expected += 1
+        assert_eq(counts.get(symbol) ?? 0, expected)

@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.reverse_string
+
+@test
+fn reverses_a_word()
+    assert_eq(reverse_string("stressed"), "desserts")
+
+@test
+fn an_empty_text_stays_empty()
+    assert_eq(reverse_string(""), "")
+
+@test
+fn a_single_character_is_its_own_reverse()
+    assert_eq(reverse_string("x"), "x")
+    assert_eq(reverse_string("ж"), "ж")
+
+@test
+fn spaces_and_punctuation_move_with_the_rest()
+    assert_eq(reverse_string("Hi, there!"), "!ereht ,iH")
+
+@test
+fn accented_letters_stay_whole()
+    assert_eq(reverse_string("café"), "éfac")
+    assert_eq(reverse_string("ñandú"), "údnañ")
+
+@test
+fn cyrillic_and_chinese_text_is_reversed_by_character()
+    assert_eq(reverse_string("привет"), "тевирп")
+    assert_eq(reverse_string("你好世界"), "界世好你")
+
+@test
+fn emoji_stay_whole()
+    assert_eq(reverse_string("a😀b🎉"), "🎉b😀a")
+
+@test
+fn a_combining_mark_moves_in_front_of_its_letter()
+    let accent = String.from_code_point(769) ?? ""
+    let decomposed = f"e{accent}x"
+    assert_eq(reverse_string(decomposed), f"x{accent}e")
+
+@test
+fn the_length_in_characters_is_kept()
+    let text = "añ中😀"
+    assert_eq(reverse_string(text).length(), text.length())
+    assert_eq(reverse_string(text).size(), text.size())
+
+@test
+fn reversing_twice_gives_the_text_back()
+    let alphabet = List(["a", "é", "ж", "中", "😀", " ", "7"])
+    var text = ""
+    for i in 0..200
+        text = text + alphabet[i * 7 % alphabet.length()]
+    assert_eq(reverse_string(reverse_string(text)), text)
+    let reversed = reverse_string(text)
+    for i in 0..text.length()
+        assert_eq(reversed.element_at(i), text.element_at(text.length() - 1 - i))
