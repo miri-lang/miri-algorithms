@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.upper_bound
+
+@test
+fn returns_the_index_after_an_element_that_is_present()
+    assert_eq(upper_bound(List([1, 3, 5, 7, 9]), 5), 3)
+
+@test
+fn returns_the_insertion_point_of_an_absent_element()
+    assert_eq(upper_bound(List([1, 3, 5, 7, 9]), 4), 2)
+
+@test
+fn steps_past_every_copy_of_a_duplicate()
+    assert_eq(upper_bound(List([1, 2, 2, 2, 3]), 2), 4)
+
+@test
+fn a_target_below_every_element_is_index_zero()
+    assert_eq(upper_bound(List([10, 20, 30]), 5), 0)
+
+@test
+fn a_target_at_or_above_the_last_element_is_the_length()
+    let items = List([10, 20, 30])
+    assert_eq(upper_bound(items, 30), 3)
+    assert_eq(upper_bound(items, 99), 3)
+
+@test
+fn an_empty_list_gives_zero()
+    assert_eq(upper_bound(List<int>(), 4), 0)
+
+@test
+fn a_single_element_list_is_split_on_either_side()
+    let items = List([7])
+    assert_eq(upper_bound(items, 6), 0)
+    assert_eq(upper_bound(items, 7), 1)
+    assert_eq(upper_bound(items, 8), 1)
+
+@test
+fn a_list_of_equal_elements_is_passed_whole()
+    let items = List([4, 4, 4, 4])
+    assert_eq(upper_bound(items, 4), 4)
+    assert_eq(upper_bound(items, 3), 0)
+
+@test
+fn negative_numbers_and_zero_are_ordered()
+    let items = List([-9, -3, 0, 0, 5])
+    assert_eq(upper_bound(items, -3), 2)
+    assert_eq(upper_bound(items, 0), 4)
+    assert_eq(upper_bound(items, -10), 0)
+
+@test
+fn strings_are_compared_alphabetically()
+    let words = List(["apple", "fig", "fig", "kiwi", "pear"])
+    assert_eq(upper_bound(words, "fig"), 3)
+    assert_eq(upper_bound(words, "grape"), 3)
+    assert_eq(upper_bound(words, "zucchini"), 5)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([1, 2, 3])
+    let _index = upper_bound(items, 2)
+    assert_eq(items, List([1, 2, 3]))
+
+@test
+fn agrees_with_a_linear_scan_on_a_long_list_with_duplicates()
+    var items = List<int>()
+    for i in 0..600
+        items.push(i / 3 * 2)
+    for target in -2..402
+        var expected = 0
+        while expected < items.length() and items[expected] <= target
+            expected += 1
+        assert_eq(upper_bound(items, target), expected)

@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+
+// Equal range in Miri: the first and the last position of a value in an
+// ascending list. Two binary searches find the edges of the run of equal
+// elements: one for the first element not less than the value, one for the
+// first element greater than it. The run lies between them, and is empty
+// when the value is absent.
+//
+// Time: O(log n) comparisons.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the first and the last index, both inclusive, of the elements
+/// equal to `target`, or `None` when the list does not hold it. `items` must
+/// be ascending.
+fn equal_range<T>(items [T], target T) (int, int)?
+    let first = first_not_below(items, target)
+    if first == items.length() or items[first] != target: return None
+    Some((first, first_above(items, target) - 1))
+
+/// Returns the first index whose element is not less than `target`, or the
+/// list's length when every element is smaller.
+fn first_not_below<T>(items [T], target T) int
+    var low = 0
+    var high = items.length()
+    while low < high
+        let middle = low + (high - low) / 2
+        if items[middle] < target
+            low = middle + 1
+        else
+            high = middle
+    low
+
+/// Returns the first index whose element is greater than `target`, or the
+/// list's length when no element is.
+fn first_above<T>(items [T], target T) int
+    var low = 0
+    var high = items.length()
+    while low < high
+        let middle = low + (high - low) / 2
+        if items[middle] <= target
+            low = middle + 1
+        else
+            high = middle
+    low

@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+
+// Upper bound in Miri: a binary search for the first element greater than a
+// target in an ascending list. A half-open window [low, high) always holds the
+// answer; every probe at its middle discards the half that cannot hold it.
+// The index it returns is where `target` would be inserted after every
+// element equal to it, so `upper_bound(items, x) - lower_bound(items, x)`
+// counts the copies of `x`.
+//
+// Time: O(log n) comparisons.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the first index whose element is greater than `target`, or the
+/// list's length when no element is. `items` must be ascending.
+fn upper_bound<T>(items [T], target T) int
+    var low = 0
+    var high = items.length()
+    while low < high
+        let middle = low + (high - low) / 2
+        if items[middle] <= target
+            low = middle + 1
+        else
+            high = middle
+    low

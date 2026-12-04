@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.exponential_search
+
+@test
+fn finds_an_element_in_the_middle()
+    assert_eq(exponential_search(List([1, 3, 5, 7, 9, 11, 13]), 7), Some(3))
+
+@test
+fn finds_the_first_and_the_last_element()
+    let items = List([1, 3, 5, 7, 9, 11, 13])
+    assert_eq(exponential_search(items, 1), Some(0))
+    assert_eq(exponential_search(items, 13), Some(6))
+
+@test
+fn a_missing_element_is_none()
+    let items = List([1, 3, 5, 7, 9, 11, 13])
+    assert_eq(exponential_search(items, 0), None)
+    assert_eq(exponential_search(items, 8), None)
+    assert_eq(exponential_search(items, 14), None)
+
+@test
+fn an_empty_list_holds_nothing()
+    assert_eq(exponential_search(List<int>(), 1), None)
+
+@test
+fn a_single_element_list_is_searched()
+    assert_eq(exponential_search(List([7]), 7), Some(0))
+    assert_eq(exponential_search(List([7]), 6), None)
+    assert_eq(exponential_search(List([7]), 8), None)
+
+@test
+fn duplicates_resolve_to_the_first_occurrence()
+    assert_eq(exponential_search(List([1, 2, 2, 2, 2, 2, 2, 2, 3]), 2), Some(1))
+    assert_eq(exponential_search(List([5, 5, 5, 5, 5]), 5), Some(0))
+
+@test
+fn a_run_straddling_a_probe_resolves_to_its_start()
+    // Positions 4 to 9 hold 6; the gallop first meets the run at position 8.
+    let items = List([1, 2, 3, 4, 6, 6, 6, 6, 6, 6, 9])
+    assert_eq(exponential_search(items, 6), Some(4))
+
+@test
+fn negative_numbers_and_zero_are_found()
+    let items = List([-40, -7, -1, 0, 0, 3])
+    assert_eq(exponential_search(items, -40), Some(0))
+    assert_eq(exponential_search(items, -1), Some(2))
+    assert_eq(exponential_search(items, 0), Some(3))
+
+@test
+fn strings_are_searched_alphabetically()
+    let words = List(["apple", "fig", "grape", "kiwi", "lime", "pear"])
+    assert_eq(exponential_search(words, "lime"), Some(4))
+    assert_eq(exponential_search(words, "banana"), None)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([1, 2, 3])
+    let _index = exponential_search(items, 3)
+    assert_eq(items, List([1, 2, 3]))
+
+@test
+fn every_length_up_to_seventy_finds_every_element()
+    // Lengths on both sides of each power of two exercise every way the
+    // gallop can stop: on an element, past the end, or exactly at it.
+    for length in 0..70
+        var items = List<int>()
+        for i in 0..length
+            items.push(i * 2)
+        for i in 0..length
+            assert_eq(exponential_search(items, i * 2), Some(i))
+            assert_eq(exponential_search(items, i * 2 + 1), None)
+        assert_eq(exponential_search(items, -1), None)
+
+@test
+fn agrees_with_a_linear_scan_on_a_long_list_with_duplicates()
+    var items = List<int>()
+    for i in 0..1500
+        items.push(i / 4 * 3)
+    for target in -2..1130
+        var expected int? = None
+        for item, index in items
+            if item == target
+                expected = Some(index)
+                break
+        assert_eq(exponential_search(items, target), expected)

@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-33 algorithms: 33 ready, 0 waiting on a compiler fix.
+40 algorithms: 38 ready, 2 waiting on a compiler fix.
 
 ## Data structures
 
@@ -49,6 +49,13 @@ Every algorithm and data structure in this library, written in the
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
 | [Binary search](algorithms/searching/binary_search) | O(log n) comparisons. | O(1). | 9 | ready |
+| [Equal range](algorithms/searching/equal_range) | O(log n) comparisons. | O(1). | 11 | [blocked](algorithms/searching/equal_range/BLOCKED.md) |
+| [Exponential search](algorithms/searching/exponential_search) | O(log i) comparisons, where i is the index of the first element not less than the target. | O(1). | 12 | ready |
+| [Fibonacci search](algorithms/searching/fibonacci_search) | O(log n) comparisons. | O(1). | 11 | ready |
+| [Interpolation search](algorithms/searching/interpolation_search) | O(log log n) probes on average for evenly spread values; O(n) in the worst case, when the values grow very unevenly. | O(1). | 13 | ready |
+| [Jump search](algorithms/searching/jump_search) | O(sqrt(n)) comparisons. | O(1). | 12 | ready |
+| [Linear search](algorithms/searching/linear_search) | O(n) comparisons, or n calls of the predicate, in the worst case. | O(1). | 12 | [blocked](algorithms/searching/linear_search/BLOCKED.md) |
+| [Upper bound](algorithms/searching/upper_bound) | O(log n) comparisons. | O(1). | 12 | ready |
 
 ## Sorting
 

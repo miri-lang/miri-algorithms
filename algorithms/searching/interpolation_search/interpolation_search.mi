@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+
+// Interpolation search in Miri, over an ascending list of integers. Where a
+// binary search probes the middle of its window, interpolation search guesses
+// where the target should sit if the values rose evenly from one end of the
+// window to the other, the way a reader opens a dictionary near the front for
+// "apple". On evenly spread values the guess lands close every time.
+//
+// The guess is the fraction (target - first) / (last - first) of the window.
+// It is computed in floating point: the differences and their product with
+// the window's width can overflow an integer when the values are far apart.
+// Rounding is monotonic, so the fraction stays within [0, 1] and the probe
+// within the window.
+//
+// Time: O(log log n) probes on average for evenly spread values; O(n) in the
+// worst case, when the values grow very unevenly.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the index of an element equal to `target`, or `None` when the list
+/// does not hold it. When `target` occurs more than once, any one of its
+/// indexes may be returned. `items` must be ascending.
+fn interpolation_search(items [int], target int) int?
+    var low = 0
+    var high = items.length() - 1
+    while low <= high and items[low] <= target and target <= items[high]
+        if items[low] == items[high]: return Some(low)
+        let spread = items[high] as float - items[low] as float
+        // Distinct values too large to tell apart as floats leave no spread to
+        // divide by; probing the front of the window still makes progress.
+        let fraction = (target as float - items[low] as float) / spread if spread > 0.0 else 0.0
+        let probe = low + ((high - low) as float * fraction) as int
+        if items[probe] == target: return Some(probe)
+        if items[probe] < target
+            low = probe + 1
+        else
+            high = probe - 1
+    None

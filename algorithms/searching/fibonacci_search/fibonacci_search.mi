@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+
+// Fibonacci search in Miri, over an ascending list. Splits its window at
+// Fibonacci numbers instead of halving it: a window of F(k) elements is
+// divided into F(k - 2) and F(k - 1) elements by one probe, and either side
+// is again a Fibonacci length, one or two steps down the sequence. Finding
+// the probes needs only addition and subtraction, never a division, and the
+// probes of one search are close together, which suits storage where nearby
+// reads are cheap.
+//
+// The list is treated as if padded with elements larger than any other up to
+// the next Fibonacci length; a probe past the end reads the last element
+// instead.
+//
+// Time: O(log n) comparisons.
+// Space: O(1).
+
+use system.collections.list
+use system.math.{min}
+
+/// Returns the index of an element equal to `target`, or `None` when the list
+/// does not hold it. When `target` occurs more than once, any one of its
+/// indexes may be returned. `items` must be ascending.
+fn fibonacci_search<T>(items [T], target T) int?
+    // Three consecutive Fibonacci numbers, F(k - 2), F(k - 1) and F(k),
+    // grown until F(k) covers the whole list.
+    var smaller = 0
+    var larger = 1
+    var span = 1
+    while span < items.length()
+        smaller = larger
+        larger = span
+        span = smaller + larger
+    // Every element up to and including `offset` is smaller than the target;
+    // the window is the F(k) positions after it.
+    var offset = -1
+    while span > 1
+        let probe = min(offset + smaller, items.length() - 1)
+        if items[probe] < target
+            // Keep the F(k - 1) positions after the probe.
+            span = larger
+            larger = smaller
+            smaller = span - larger
+            offset = probe
+        else if items[probe] > target
+            // Keep the F(k - 2) positions up to the probe.
+            span = smaller
+            larger = larger - smaller
+            smaller = span - larger
+        else
+            return Some(probe)
+    // A window of one position is left unprobed by the loop.
+    if larger == 1 and offset + 1 < items.length() and items[offset + 1] == target: return Some(offset + 1)
+    None

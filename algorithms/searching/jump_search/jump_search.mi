@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+
+// Jump search in Miri, over an ascending list. Jumps ahead a fixed number of
+// elements at a time, looking only at the last element of each block, until
+// it reaches a block whose last element is not less than the target. The
+// target can only be in that block, which it then scans from the front. A
+// block of sqrt(n) elements balances the two phases: about sqrt(n) jumps,
+// then at most sqrt(n) steps of the scan. It never moves backwards by more
+// than one block, which suits storage that is cheap to read forwards.
+//
+// Time: O(sqrt(n)) comparisons.
+// Space: O(1).
+
+use system.collections.list
+use system.math.{max, min, sqrt}
+
+/// Returns the index of the first element equal to `target`, or `None` when
+/// the list does not hold it. `items` must be ascending.
+fn jump_search<T>(items [T], target T) int?
+    let step = max(sqrt(items.length() as float) as int, 1)
+    // Everything before `block_start` is smaller than the target, so its
+    // first occurrence, if any, lies in [block_start, block_end).
+    var block_start = 0
+    var block_end = step
+    while block_end < items.length() and items[block_end - 1] < target
+        block_start = block_end
+        block_end += step
+    for i in block_start..min(block_end, items.length())
+        if items[i] == target: return Some(i)
+        if items[i] > target: return None
+    None

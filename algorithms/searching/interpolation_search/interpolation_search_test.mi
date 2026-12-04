@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.interpolation_search
+
+@test
+fn finds_an_element_of_an_evenly_spread_list()
+    assert_eq(interpolation_search(List([10, 20, 30, 40, 50, 60, 70]), 50), Some(4))
+
+@test
+fn finds_the_first_and_the_last_element()
+    let items = List([10, 20, 30, 40, 50, 60, 70])
+    assert_eq(interpolation_search(items, 10), Some(0))
+    assert_eq(interpolation_search(items, 70), Some(6))
+
+@test
+fn a_missing_element_is_none()
+    let items = List([10, 20, 30, 40, 50])
+    assert_eq(interpolation_search(items, 5), None)
+    assert_eq(interpolation_search(items, 35), None)
+    assert_eq(interpolation_search(items, 55), None)
+
+@test
+fn an_empty_list_holds_nothing()
+    assert_eq(interpolation_search(List<int>(), 1), None)
+
+@test
+fn a_single_element_list_is_searched()
+    assert_eq(interpolation_search(List([7]), 7), Some(0))
+    assert_eq(interpolation_search(List([7]), 6), None)
+    assert_eq(interpolation_search(List([7]), 8), None)
+
+@test
+fn a_list_of_equal_elements_is_searched_without_dividing_by_zero()
+    let items = List([4, 4, 4, 4])
+    assert_eq(interpolation_search(items, 4), Some(0))
+    assert_eq(interpolation_search(items, 3), None)
+    assert_eq(interpolation_search(items, 5), None)
+
+@test
+fn a_duplicated_target_resolves_to_one_of_its_copies()
+    let items = List([1, 2, 2, 2, 2, 9])
+    if let Some(index) = interpolation_search(items, 2)
+        assert_eq(items[index], 2)
+    else
+        assert(false, "2 is held")
+
+@test
+fn negative_numbers_and_zero_are_found()
+    let items = List([-300, -20, -1, 0, 8, 1000])
+    assert_eq(interpolation_search(items, -300), Some(0))
+    assert_eq(interpolation_search(items, -1), Some(2))
+    assert_eq(interpolation_search(items, 0), Some(3))
+    assert_eq(interpolation_search(items, -2), None)
+
+@test
+fn values_at_the_ends_of_the_integer_range_do_not_overflow()
+    let items = List([-9223372036854775807, -5, 0, 7, 9223372036854775807])
+    assert_eq(interpolation_search(items, -9223372036854775807), Some(0))
+    assert_eq(interpolation_search(items, 7), Some(3))
+    assert_eq(interpolation_search(items, 9223372036854775807), Some(4))
+    assert_eq(interpolation_search(items, 6), None)
+
+@test
+fn neighbouring_values_too_large_to_tell_apart_as_floats_are_found()
+    let base = 4611686018427387904
+    let items = List([base, base + 1, base + 2, base + 3])
+    for i in 0..4
+        assert_eq(interpolation_search(items, base + i), Some(i))
+    assert_eq(interpolation_search(items, base + 4), None)
+
+@test
+fn unevenly_spread_values_are_still_found()
+    var items = List<int>()
+    for i in 0..40
+        items.push(i * i * i)
+    for i in 0..40
+        assert_eq(interpolation_search(items, i * i * i), Some(i))
+        assert_eq(interpolation_search(items, i * i * i + 2), None)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([1, 2, 3])
+    let _index = interpolation_search(items, 2)
+    assert_eq(items, List([1, 2, 3]))
+
+@test
+fn agrees_with_a_linear_scan_on_a_long_list_with_duplicates()
+    var items = List<int>()
+    for i in 0..1200
+        items.push(i * 7 / 5)
+    for target in -2..1685
+        var present = false
+        for item in items
+            if item == target
+                present = true
+                break
+        match interpolation_search(items, target)
+            Some(index): assert_eq(items[index], target)
+            None: assert(not present, f"{target} is held")

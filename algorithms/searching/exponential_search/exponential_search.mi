@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+
+// Exponential search in Miri, over an ascending list. Gallops from the front,
+// probing positions 1, 2, 4, 8, ... until it reaches an element not less than
+// the target or runs off the end, then binary-searches the last stretch it
+// jumped over. The cost depends on where the answer lies, not on the length of
+// the list, which suits long lists whose answers sit near the front and lists
+// whose end is expensive to find.
+//
+// Time: O(log i) comparisons, where i is the index of the first element not
+// less than the target.
+// Space: O(1).
+
+use system.collections.list
+use system.math.{min}
+
+/// Returns the index of the first element equal to `target`, or `None` when
+/// the list does not hold it. `items` must be ascending.
+fn exponential_search<T>(items [T], target T) int?
+    var bound = 1
+    while bound < items.length() and items[bound] < target
+        bound *= 2
+    // The previous probe, at bound / 2, held a smaller element (or is the
+    // front, never probed), and the last one did not, or fell off the end. So
+    // the first element not less than the target lies in [bound / 2, bound].
+    var low = bound / 2
+    var high = min(bound + 1, items.length())
+    while low < high
+        let middle = low + (high - low) / 2
+        if items[middle] < target
+            low = middle + 1
+        else
+            high = middle
+    if low < items.length() and items[low] == target: return Some(low)
+    None

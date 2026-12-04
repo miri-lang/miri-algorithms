@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.fibonacci_search
+
+@test
+fn finds_an_element_in_the_middle()
+    assert_eq(fibonacci_search(List([10, 22, 35, 40, 45, 50, 80, 82, 85, 90, 100]), 85), Some(8))
+
+@test
+fn finds_the_first_and_the_last_element()
+    let items = List([10, 22, 35, 40, 45, 50, 80, 82, 85, 90, 100])
+    assert_eq(fibonacci_search(items, 10), Some(0))
+    assert_eq(fibonacci_search(items, 100), Some(10))
+
+@test
+fn a_missing_element_is_none()
+    let items = List([10, 22, 35, 40, 45, 50, 80, 82, 85, 90, 100])
+    assert_eq(fibonacci_search(items, 5), None)
+    assert_eq(fibonacci_search(items, 41), None)
+    assert_eq(fibonacci_search(items, 101), None)
+
+@test
+fn an_empty_list_holds_nothing()
+    assert_eq(fibonacci_search(List<int>(), 1), None)
+
+@test
+fn a_single_element_list_is_searched()
+    assert_eq(fibonacci_search(List([7]), 7), Some(0))
+    assert_eq(fibonacci_search(List([7]), 6), None)
+    assert_eq(fibonacci_search(List([7]), 8), None)
+
+@test
+fn a_duplicated_target_resolves_to_one_of_its_copies()
+    let items = List([1, 2, 2, 2, 2, 9])
+    if let Some(index) = fibonacci_search(items, 2)
+        assert_eq(items[index], 2)
+    else
+        assert(false, "2 is held")
+
+@test
+fn negative_numbers_and_zero_are_found()
+    let items = List([-40, -7, -1, 0, 3])
+    assert_eq(fibonacci_search(items, -40), Some(0))
+    assert_eq(fibonacci_search(items, -1), Some(2))
+    assert_eq(fibonacci_search(items, 0), Some(3))
+    assert_eq(fibonacci_search(items, -2), None)
+
+@test
+fn strings_are_searched_alphabetically()
+    let words = List(["apple", "fig", "grape", "kiwi", "lime", "pear"])
+    assert_eq(fibonacci_search(words, "lime"), Some(4))
+    assert_eq(fibonacci_search(words, "banana"), None)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([1, 2, 3])
+    let _index = fibonacci_search(items, 3)
+    assert_eq(items, List([1, 2, 3]))
+
+@test
+fn every_length_up_to_one_hundred_finds_every_element()
+    // Lengths on both sides of each Fibonacci number change how far the list
+    // is padded and how the window first splits.
+    for length in 0..100
+        var items = List<int>()
+        for i in 0..length
+            items.push(i * 2)
+        for i in 0..length
+            assert_eq(fibonacci_search(items, i * 2), Some(i))
+            assert_eq(fibonacci_search(items, i * 2 + 1), None)
+        assert_eq(fibonacci_search(items, -1), None)
+
+@test
+fn agrees_with_a_linear_scan_on_a_long_list_with_duplicates()
+    var items = List<int>()
+    for i in 0..1500
+        items.push(i / 4 * 3)
+    for target in -2..1130
+        var present = false
+        for item in items
+            if item == target
+                present = true
+                break
+        match fibonacci_search(items, target)
+            Some(index): assert_eq(items[index], target)
+            None: assert(not present, f"{target} is held")

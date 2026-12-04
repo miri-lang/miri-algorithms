@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.jump_search
+
+@test
+fn finds_an_element_in_the_middle()
+    assert_eq(jump_search(List([1, 3, 5, 7, 9, 11, 13, 15, 17]), 11), Some(5))
+
+@test
+fn finds_the_first_and_the_last_element()
+    let items = List([1, 3, 5, 7, 9, 11, 13, 15, 17])
+    assert_eq(jump_search(items, 1), Some(0))
+    assert_eq(jump_search(items, 17), Some(8))
+
+@test
+fn a_missing_element_is_none()
+    let items = List([1, 3, 5, 7, 9, 11, 13, 15, 17])
+    assert_eq(jump_search(items, 0), None)
+    assert_eq(jump_search(items, 6), None)
+    assert_eq(jump_search(items, 18), None)
+
+@test
+fn an_empty_list_holds_nothing()
+    assert_eq(jump_search(List<int>(), 1), None)
+
+@test
+fn a_single_element_list_is_searched()
+    assert_eq(jump_search(List([7]), 7), Some(0))
+    assert_eq(jump_search(List([7]), 6), None)
+    assert_eq(jump_search(List([7]), 8), None)
+
+@test
+fn duplicates_resolve_to_the_first_occurrence()
+    assert_eq(jump_search(List([1, 2, 2, 2, 2, 2, 2, 2, 3]), 2), Some(1))
+    assert_eq(jump_search(List([5, 5, 5, 5, 5, 5, 5, 5, 5]), 5), Some(0))
+
+@test
+fn a_run_crossing_a_block_boundary_resolves_to_its_start()
+    // Blocks of three: the run of 6 starts in the second block and ends in
+    // the third.
+    let items = List([1, 2, 3, 4, 6, 6, 6, 8, 9])
+    assert_eq(jump_search(items, 6), Some(4))
+
+@test
+fn negative_numbers_and_zero_are_found()
+    let items = List([-40, -7, -1, 0, 0, 3])
+    assert_eq(jump_search(items, -40), Some(0))
+    assert_eq(jump_search(items, -1), Some(2))
+    assert_eq(jump_search(items, 0), Some(3))
+
+@test
+fn strings_are_searched_alphabetically()
+    let words = List(["apple", "fig", "grape", "kiwi", "lime", "pear"])
+    assert_eq(jump_search(words, "lime"), Some(4))
+    assert_eq(jump_search(words, "banana"), None)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([1, 2, 3])
+    let _index = jump_search(items, 3)
+    assert_eq(items, List([1, 2, 3]))
+
+@test
+fn every_length_up_to_seventy_finds_every_element()
+    // Lengths on both sides of each perfect square change the block size and
+    // leave a short last block.
+    for length in 0..70
+        var items = List<int>()
+        for i in 0..length
+            items.push(i * 2)
+        for i in 0..length
+            assert_eq(jump_search(items, i * 2), Some(i))
+            assert_eq(jump_search(items, i * 2 + 1), None)
+        assert_eq(jump_search(items, -1), None)
+
+@test
+fn agrees_with_a_linear_scan_on_a_long_list_with_duplicates()
+    var items = List<int>()
+    for i in 0..1500
+        items.push(i / 4 * 3)
+    for target in -2..1130
+        var expected int? = None
+        for item, index in items
+            if item == target
+                expected = Some(index)
+                break
+        assert_eq(jump_search(items, target), expected)

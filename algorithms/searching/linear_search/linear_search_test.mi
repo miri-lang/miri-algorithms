@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.linear_search
+
+/// Records the elements a predicate was called on.
+class CallLog
+    public var seen [int]
+
+    fn init()
+        self.seen = List<int>()
+
+@test
+fn finds_an_element_of_an_unsorted_list()
+    assert_eq(linear_search(List([7, 3, 9, 1, 5]), 9), Some(2))
+
+@test
+fn finds_the_first_and_the_last_element()
+    let items = List([7, 3, 9, 1, 5])
+    assert_eq(linear_search(items, 7), Some(0))
+    assert_eq(linear_search(items, 5), Some(4))
+
+@test
+fn a_missing_element_is_none()
+    assert_eq(linear_search(List([7, 3, 9, 1, 5]), 4), None)
+
+@test
+fn an_empty_list_holds_nothing()
+    assert_eq(linear_search(List<int>(), 1), None)
+    assert_eq(find_index(List<int>(), fn(item int) bool: true), None)
+
+@test
+fn duplicates_resolve_to_the_first_occurrence()
+    assert_eq(linear_search(List([4, 2, 4, 2, 4]), 2), Some(1))
+
+@test
+fn zero_and_negative_numbers_are_found()
+    let items = List([3, -8, 0, -1])
+    assert_eq(linear_search(items, -8), Some(1))
+    assert_eq(linear_search(items, 0), Some(2))
+    assert_eq(linear_search(items, -1), Some(3))
+
+@test
+fn strings_are_searched()
+    let words = List(["pear", "fig", "apple", "fig"])
+    assert_eq(linear_search(words, "fig"), Some(1))
+    assert_eq(linear_search(words, "kiwi"), None)
+
+@test
+fn find_index_returns_the_first_element_that_matches()
+    let items = List([5, 7, 8, 3, 10])
+    assert_eq(find_index(items, fn(item int) bool: item % 2 == 0), Some(2))
+    assert_eq(find_index(items, fn(item int) bool: item > 100), None)
+
+@test
+fn find_index_reads_strings_with_a_closure()
+    let words = List(["kiwi", "banana", "fig", "cherry"])
+    assert_eq(find_index(words, fn(word String) bool: word.length() == 3), Some(2))
+
+@test
+fn find_index_stops_calling_the_predicate_after_the_first_match()
+    let log = CallLog()
+    let index = find_index(List([1, 2, 3, 4, 5]), fn(item int) bool
+        log.seen.push(item)
+        item == 3
+    )
+    assert_eq(index, Some(2))
+    assert_eq(log.seen, List([1, 2, 3]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([3, 1, 2])
+    let _index = linear_search(items, 2)
+    assert_eq(items, List([3, 1, 2]))
+
+@test
+fn every_element_of_a_long_list_is_found_at_its_first_index()
+    var items = List<int>()
+    for i in 0..1000
+        items.push(i * 7 % 500)
+    for value in 0..500
+        var expected int? = None
+        for item, index in items
+            if item == value
+                expected = Some(index)
+                break
+        assert_eq(linear_search(items, value), expected)
+        assert_eq(find_index(items, fn(item int) bool: item == value), expected)

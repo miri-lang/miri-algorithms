@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+
+// Linear search in Miri. Looks at the elements one by one, from the front,
+// and stops at the first that matches. It asks nothing of the list's order,
+// which makes it the search for unsorted data and for questions a sort cannot
+// answer, such as "the first even number".
+//
+// Time: O(n) comparisons, or n calls of the predicate, in the worst case.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns the index of the first element equal to `target`, or `None` when
+/// the list does not hold it.
+fn linear_search<T>(items [T], target T) int?
+    for item, index in items
+        if item == target: return Some(index)
+    None
+
+/// Returns the index of the first element for which `matches` is true, or
+/// `None` when it holds for no element. `matches` is called on the elements in
+/// order and is not called again after the first match.
+fn find_index<T>(items [T], matches fn(T) bool) int?
+    for item, index in items
+        if matches(item): return Some(index)
+    None
