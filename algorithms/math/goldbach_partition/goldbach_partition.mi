@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+
+// Goldbach partition in Miri. Goldbach's conjecture says every even number
+// greater than 2 is the sum of two primes; it is unproven, but has been
+// checked for every even number up to 4 * 10^18. The search tries the
+// candidates p = 2, 3, 5, 7, ... in turn and stops at the first p for which
+// both p and n - p are prime, so the pair returned is the one with the
+// smallest first prime. That p is small in practice, a few hundred at most
+// over the whole 64-bit range, so the search is quick; the cost lies in
+// deciding whether n - p is prime, which a deterministic Miller–Rabin test
+// does in O(log n) multiplications, products formed in `u128`.
+//
+// Time: O(p log n) for the smallest first prime p, which is small in
+// practice; no bound on p has been proven.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns two primes `(p, q)` with `p + q == n` and `p <= q`, the one with
+/// the smallest `p`, or `None` when `n` is odd or less than 4. Every even
+/// `int` up to the largest is answered; above 4 * 10^18, where the
+/// conjecture has not been checked, `None` would mean a counterexample.
+fn goldbach_partition(n int) (int, int)?
+    if n < 4 or n % 2 == 1: return None
+    if n == 4: return Some((2, 2))
+    // Above 4, 2 + (n - 2) pairs 2 with an even number, so p is odd.
+    var candidate = 3
+    while candidate <= n / 2
+        if is_prime(candidate) and is_prime(n - candidate): return Some((candidate, n - candidate))
+        candidate += 2
+    None
+
+/// Returns whether `n` is prime, by the Miller–Rabin test with the first
+/// twelve primes as bases, which is exact for every `int`.
+fn is_prime(n int) bool
+    if n < 2: return false
+    let bases = List([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37])
+    for base in bases
+        if n % base == 0: return n == base
+    var odd_part = n - 1
+    var halvings = 0
+    while odd_part % 2 == 0
+        odd_part /= 2
+        halvings += 1
+    for base in bases
+        if is_witness(base, n, odd_part, halvings): return false
+    true
+
+/// Returns whether `base` proves `n` composite, where n - 1 is
+/// `odd_part * 2^halvings` with `odd_part` odd.
+fn is_witness(base int, n int, odd_part int, halvings int) bool
+    var residue = power_modulo(base, odd_part, n)
+    if residue == 1 or residue == n - 1: return false
+    for _ in 1..halvings
+        residue = multiply_modulo(residue, residue, n)
+        if residue == n - 1: return false
+    true
+
+/// Returns `base` raised to `exponent`, modulo `modulus`, by repeated
+/// squaring. All three must be positive.
+fn power_modulo(base int, exponent int, modulus int) int
+    var power = 1
+    var square = base % modulus
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: power = multiply_modulo(power, square, modulus)
+        square = multiply_modulo(square, square, modulus)
+        remaining /= 2
+    power
+
+/// Returns `a * b` modulo `modulus` for non-negative `a` and `b`, without
+/// overflow.
+fn multiply_modulo(a int, b int, modulus int) int
+    (a as u128 * b as u128 % modulus as u128) as int

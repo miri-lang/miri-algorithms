@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+
+// Segmented sieve of Eratosthenes in Miri. Finds the primes in a window
+// [low, high] without a table reaching down to zero. Every composite number
+// up to high has a prime factor no larger than sqrt(high), so a plain sieve
+// first finds those base primes; then the window is sieved one segment of
+// sqrt(high) numbers at a time, crossing out the multiples of each base
+// prime that fall inside the segment. Memory grows with sqrt(high) and the
+// segment, not with high.
+//
+// Every step stays within [low, high]: the first multiple in a segment is
+// found from a remainder, and a multiple is advanced only when the next one
+// is still inside the segment. No intermediate value exceeds high, so any
+// `int` range is handled without overflow, as long as the base primes fit in
+// memory.
+//
+// Time: O((high - low) log log high + sqrt(high) log log high).
+// Space: O(sqrt(high)) for the base primes and one segment, beside the
+// primes returned.
+
+use system.collections.list
+use system.math.{max, min, sqrt}
+
+/// Returns every prime p with `low <= p <= high`, in ascending order. The
+/// window may start below 2 or be empty (`low > high`), in which case only
+/// the primes it does contain, if any, are returned.
+fn primes_between(low int, high int) [int]
+    var primes = List<int>()
+    let start = max(low, 2)
+    if start > high: return primes
+    let root = integer_square_root(high)
+    let base_primes = primes_up_to(root)
+    let width = max(root, 1)
+    var segment_low = start
+    forever
+        let segment_high = segment_low + min(width - 1, high - segment_low)
+        var crossed_out = List<bool>()
+        crossed_out.resize(segment_high - segment_low + 1, false)
+        for prime in base_primes
+            // The first multiple of `prime` in the segment, but never the
+            // prime itself: crossing out starts at its square.
+            let remainder = segment_low % prime
+            let gap = 0 if remainder == 0 else prime - remainder
+            if gap > segment_high - segment_low: continue
+            var multiple = max(segment_low + gap, prime * prime)
+            while multiple <= segment_high
+                crossed_out[multiple - segment_low] = true
+                if multiple > segment_high - prime: break
+                multiple += prime
+        for crossed, offset in crossed_out
+            if not crossed: primes.push(segment_low + offset)
+        if segment_high == high: break
+        segment_low = segment_high + 1
+    primes
+
+/// Returns every prime not greater than `limit`, by the plain sieve of
+/// Eratosthenes.
+fn primes_up_to(limit int) [int]
+    var primes = List<int>()
+    if limit < 2: return primes
+    var crossed_out = List<bool>()
+    crossed_out.resize(limit + 1, false)
+    for candidate in 2..=limit
+        if crossed_out[candidate]: continue
+        primes.push(candidate)
+        var multiple = candidate * candidate
+        while multiple <= limit
+            crossed_out[multiple] = true
+            multiple += candidate
+    primes
+
+/// Returns the largest integer whose square is at most `n`, which must not
+/// be negative.
+fn integer_square_root(n int) int
+    // The floating-point root is close; the two loops correct its rounding.
+    var root = sqrt(n as float) as int
+    while root > 0 and root > n / root
+        root -= 1
+    while root + 1 <= n / (root + 1)
+        root += 1
+    root

@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use local.goldbach_partition
+
+/// Returns whether `n` is prime by trial division, an answer independent of
+/// the solution.
+fn is_prime_by_trial_division(n int) bool
+    if n < 2: return false
+    var divisor = 2
+    while divisor <= n / divisor
+        if n % divisor == 0: return false
+        divisor += 1
+    true
+
+@test
+fn four_is_two_plus_two()
+    assert_eq(goldbach_partition(4), Some((2, 2)))
+
+@test
+fn the_smallest_first_prime_is_chosen()
+    assert_eq(goldbach_partition(6), Some((3, 3)))
+    assert_eq(goldbach_partition(8), Some((3, 5)))
+    assert_eq(goldbach_partition(28), Some((5, 23)))
+    assert_eq(goldbach_partition(100), Some((3, 97)))
+
+@test
+fn an_odd_number_has_no_partition()
+    assert_eq(goldbach_partition(9), None)
+    assert_eq(goldbach_partition(27), None)
+
+@test
+fn numbers_below_four_have_no_partition()
+    assert_eq(goldbach_partition(2), None)
+    assert_eq(goldbach_partition(0), None)
+    assert_eq(goldbach_partition(-4), None)
+
+@test
+fn a_large_even_number_is_partitioned()
+    assert_eq(goldbach_partition(1000000000000000000), Some((11, 999999999999999989)))
+
+@test
+fn the_last_checked_bound_is_partitioned()
+    assert_eq(goldbach_partition(4000000000000000000), Some((113, 3999999999999999887)))
+
+@test
+fn the_largest_even_int_is_partitioned()
+    assert_eq(goldbach_partition(9223372036854775806), Some((23, 9223372036854775783)))
+
+@test
+fn every_even_number_up_to_three_thousand_has_the_smallest_partition()
+    for half in 2..=1500
+        let n = 2 * half
+        var expected_first = 2
+        while not (is_prime_by_trial_division(expected_first) and is_prime_by_trial_division(n - expected_first))
+            expected_first += 1
+        match goldbach_partition(n)
+            Some(pair)
+                assert_eq(pair.0, expected_first)
+                assert_eq(pair.1, n - expected_first)
+            None: assert(false)

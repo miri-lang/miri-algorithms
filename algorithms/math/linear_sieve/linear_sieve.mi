@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+
+// Linear sieve in Miri, also called the sieve of Euler. Like the sieve of
+// Eratosthenes it finds every prime up to a limit, but it crosses out each
+// composite number exactly once, by its smallest prime factor, so the work
+// is linear. For every number i it walks the primes found so far, p, up to
+// and including the smallest prime factor of i, and records p as the
+// smallest prime factor of i * p. A larger p would not be the smallest
+// factor of i * p, and that number is reached later from a different i.
+//
+// The table of smallest prime factors is what makes the sieve worth
+// keeping: it factors any number up to the limit in O(log n) divisions.
+//
+// Time: O(n) to build the table; O(log n) to factor a number.
+// Space: O(n) for the table and the primes.
+
+use system.collections.list
+
+/// The primes up to a limit and the smallest prime factor of every number up
+/// to it.
+class LinearSieve
+    private var limit int
+    private var primes_found [int]
+    // `smallest_factors[n]` is the smallest prime factor of n, for n >= 2;
+    // the entries for 0 and 1 stay 0 and are never read.
+    private var smallest_factors [int]
+
+    /// Sieves the numbers from 0 to `limit`. A limit below 2 holds no
+    /// primes.
+    fn init(limit int)
+        self.limit = limit
+        self.primes_found = List<int>()
+        self.smallest_factors = List<int>()
+        if limit < 2: return
+        self.smallest_factors.resize(limit + 1, 0)
+        for i in 2..=limit
+            if self.smallest_factors[i] == 0
+                self.smallest_factors[i] = i
+                self.primes_found.push(i)
+            let factor_of_i = self.smallest_factors[i]
+            for prime in self.primes_found
+                // Stopping here keeps `prime` the smallest factor of the
+                // product; `prime <= limit / i` keeps the product in range.
+                if prime > factor_of_i or prime > limit / i: break
+                self.smallest_factors[i * prime] = prime
+
+    /// Returns every prime not greater than the limit, in ascending order.
+    public fn primes() [int]
+        self.primes_found
+
+    /// Returns the smallest prime factor of `n`, or `None` when `n` is below
+    /// 2 or above the limit.
+    public fn smallest_prime_factor(n int) int?
+        if n < 2 or n > self.limit: return None
+        Some(self.smallest_factors[n])
+
+    /// Returns the prime factors of `n` in ascending order, each repeated as
+    /// often as it divides `n`. `n` must lie between 1 and the limit; one has
+    /// no prime factors.
+    public fn factorize(n int >= 1) [int]
+        var factors = List<int>()
+        var remaining = n
+        while remaining > 1
+            let factor = self.smallest_factors[remaining]
+            factors.push(factor)
+            remaining /= factor
+        factors

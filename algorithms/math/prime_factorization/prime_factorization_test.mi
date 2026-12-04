@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.prime_factorization
+
+/// Returns whether `n` has no divisor between 2 and n - 1, by trying them
+/// all: slow, and independent of the solution.
+fn is_prime_by_brute_force(n int) bool
+    if n < 2: return false
+    for divisor in 2..n
+        if n % divisor == 0: return false
+    true
+
+/// Returns the product of `factors`.
+fn product(factors [int]) int
+    var total = 1
+    for factor in factors
+        total *= factor
+    total
+
+@test
+fn factors_a_composite_number()
+    assert_eq(prime_factors(360), List([2, 2, 2, 3, 3, 5]))
+
+@test
+fn one_has_no_prime_factors()
+    assert(prime_factors(1).is_empty())
+
+@test
+fn a_prime_is_its_own_factorization()
+    assert_eq(prime_factors(2), List([2]))
+    assert_eq(prime_factors(97), List([97]))
+    assert_eq(prime_factors(1000000007), List([1000000007]))
+
+@test
+fn a_prime_power_repeats_its_prime()
+    assert_eq(prime_factors(1024), List([2, 2, 2, 2, 2, 2, 2, 2, 2, 2]))
+    assert_eq(prime_factors(2187), List([3, 3, 3, 3, 3, 3, 3]))
+
+@test
+fn a_large_prime_factor_is_left_over_at_the_end()
+    assert_eq(prime_factors(2 * 999999999989), List([2, 999999999989]))
+
+@test
+fn a_square_of_a_large_prime_is_found()
+    assert_eq(prime_factors(1000003 * 1000003), List([1000003, 1000003]))
+
+@test
+fn the_largest_int_is_factored_without_overflow()
+    assert_eq(prime_factors(9223372036854775807), List([7, 7, 73, 127, 337, 92737, 649657]))
+
+@test
+fn the_largest_power_of_two_that_fits_is_factored()
+    var expected = List<int>()
+    for _ in 0..62
+        expected.push(2)
+    assert_eq(prime_factors(4611686018427387904), expected)
+
+@test
+fn every_factor_is_prime_ascending_and_their_product_is_the_number()
+    for n in 1..=3000
+        let factors = prime_factors(n)
+        assert_eq(product(factors), n)
+        for factor, index in factors
+            assert(is_prime_by_brute_force(factor))
+            if index > 0: assert(factors[index - 1] <= factor)

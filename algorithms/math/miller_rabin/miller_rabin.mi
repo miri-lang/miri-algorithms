@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT
+
+// Miller–Rabin primality test in Miri, deterministic for every 64-bit
+// unsigned integer. Write n - 1 as d * 2^s with d odd. For a prime n and any
+// base a not divisible by n, the sequence a^d, a^2d, ..., a^(2^s d) taken
+// modulo n either starts at 1 or reaches n - 1 before its last step. A base
+// for which neither holds is a witness that n is composite. No single base
+// catches every composite, but the first twelve primes taken together do for
+// every n below 3.3 * 10^24, which covers the whole 64-bit range, so the test
+// gives a certain answer.
+//
+// Products of two residues need up to 128 bits, so they are formed in `u128`
+// and reduced before narrowing back to `u64`.
+//
+// Time: O(log n) modular multiplications for each of the twelve bases.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns whether `n` is prime. Every value of `u64` is answered correctly,
+/// the largest included; 0 and 1 are not prime.
+fn is_prime(n u64) bool
+    if n < 2: return false
+    let bases = List<u64>([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37])
+    // The bases themselves, and numbers they divide, are settled directly.
+    for base in bases
+        if n % base == 0: return n == base
+    var odd_part = n - 1
+    var halvings = 0
+    while odd_part % 2 == 0
+        odd_part /= 2
+        halvings += 1
+    for base in bases
+        if is_witness(base, n, odd_part, halvings): return false
+    true
+
+/// Returns whether `base` proves `n` composite, where n - 1 is
+/// `odd_part * 2^halvings` with `odd_part` odd.
+fn is_witness(base u64, n u64, odd_part u64, halvings int) bool
+    var residue = power_modulo(base, odd_part, n)
+    if residue == 1 or residue == n - 1: return false
+    for _ in 1..halvings
+        residue = multiply_modulo(residue, residue, n)
+        if residue == n - 1: return false
+    true
+
+/// Returns `base` raised to `exponent`, modulo `modulus`, by repeated
+/// squaring.
+fn power_modulo(base u64, exponent u64, modulus u64) u64
+    var power u64 = 1
+    var square = base % modulus
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: power = multiply_modulo(power, square, modulus)
+        square = multiply_modulo(square, square, modulus)
+        remaining /= 2
+    power
+
+/// Returns `a * b` modulo `modulus`, without overflow.
+fn multiply_modulo(a u64, b u64, modulus u64) u64
+    (a as u128 * b as u128 % modulus as u128) as u64

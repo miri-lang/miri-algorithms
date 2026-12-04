@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.pollard_rho
+
+/// Returns the prime factors of `n` by trial division, an answer independent
+/// of Pollard's rho.
+fn factors_by_trial_division(n u64) [u64]
+    var factors = List<u64>()
+    var remaining = n
+    var divisor u64 = 2
+    while divisor * divisor <= remaining
+        while remaining % divisor == 0
+            factors.push(divisor)
+            remaining /= divisor
+        divisor += 1
+    if remaining > 1: factors.push(remaining)
+    factors
+
+/// Returns the product of `factors`.
+fn product(factors [u64]) u64
+    var total u64 = 1
+    for factor in factors
+        total *= factor
+    total
+
+@test
+fn factors_a_composite_number()
+    assert_eq(prime_factors(360), List<u64>([2, 2, 2, 3, 3, 5]))
+
+@test
+fn one_has_no_prime_factors()
+    assert(prime_factors(1).is_empty())
+
+@test
+fn a_prime_is_its_own_factorization()
+    assert_eq(prime_factors(2), List<u64>([2]))
+    assert_eq(prime_factors(1000000007), List<u64>([1000000007]))
+
+@test
+fn powers_of_small_primes_are_split()
+    assert_eq(prime_factors(9), List<u64>([3, 3]))
+    assert_eq(prime_factors(25), List<u64>([5, 5]))
+    assert_eq(prime_factors(3 * 3 * 3 * 3 * 3 * 7 * 7), List<u64>([3, 3, 3, 3, 3, 7, 7]))
+
+@test
+fn pollard_rho_returns_a_proper_divisor()
+    for composite in List<u64>([4, 15, 91, 8051, 10403, 1000000016000000063])
+        let divisor = pollard_rho(composite)
+        assert(divisor > 1 and divisor < composite)
+        assert_eq(composite % divisor, 0)
+
+@test
+fn a_product_of_two_primes_near_two_to_the_thirty_second_is_split()
+    assert_eq(prime_factors(4294967279 * 4294967291), List<u64>([4294967279, 4294967291]))
+
+@test
+fn a_square_of_a_large_prime_is_split()
+    assert_eq(prime_factors(4294967291 * 4294967291), List<u64>([4294967291, 4294967291]))
+
+@test
+fn the_largest_values_are_factored()
+    assert_eq(prime_factors(18446744073709551615), List<u64>([3, 5, 17, 257, 641, 65537, 6700417]))
+    assert_eq(prime_factors(18446744073709551557), List<u64>([18446744073709551557]))
+    var twos = List<u64>()
+    for _ in 0..63
+        twos.push(2)
+    assert_eq(prime_factors(9223372036854775808), twos)
+
+@test
+fn agrees_with_trial_division_up_to_three_thousand()
+    for n in 1..=3000
+        let number = n as u64
+        assert_eq(prime_factors(number), factors_by_trial_division(number))
+
+@test
+fn agrees_with_trial_division_on_numbers_near_ten_to_the_twelfth()
+    for offset in 0..60
+        let number = (1000000000000 + offset * 7919) as u64
+        let factors = prime_factors(number)
+        assert_eq(product(factors), number)
+        assert_eq(factors, factors_by_trial_division(number))

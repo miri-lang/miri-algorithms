@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+
+// Trial division primality test in Miri. A composite number has a divisor no
+// larger than its square root, so it is enough to try the divisors up to
+// there. After 2 and 3, every prime has the form 6k - 1 or 6k + 1, so only
+// those candidates are tried: a third of the numbers.
+//
+// The loop asks whether `divisor <= n / divisor` rather than whether
+// `divisor * divisor <= n`, so the square is never formed and the test is
+// correct for every `int`, the largest included.
+//
+// Time: O(sqrt(n)) divisions in the worst case, when n is prime.
+// Space: O(1).
+
+/// Returns whether `n` is prime: greater than 1 and divisible only by 1 and
+/// itself. Zero, one and every negative number are not prime.
+fn is_prime(n int) bool
+    if n < 2: return false
+    if n < 4: return true
+    if n % 2 == 0 or n % 3 == 0: return false
+    // Candidates come in pairs 6k - 1 and 6k + 1, starting from 5 and 7.
+    var divisor = 5
+    while divisor <= n / divisor
+        if n % divisor == 0 or n % (divisor + 2) == 0: return false
+        divisor += 6
+    true

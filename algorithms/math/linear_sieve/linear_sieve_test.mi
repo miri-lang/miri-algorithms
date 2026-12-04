@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.linear_sieve
+
+/// Returns the smallest divisor of `n` above 1, by trying them in turn: an
+/// answer independent of the sieve. `n` must be at least 2.
+fn smallest_divisor(n int) int
+    var divisor = 2
+    while divisor <= n / divisor
+        if n % divisor == 0: return divisor
+        divisor += 1
+    n
+
+@test
+fn lists_the_primes_up_to_thirty()
+    assert_eq(LinearSieve(30).primes(), List([2, 3, 5, 7, 11, 13, 17, 19, 23, 29]))
+
+@test
+fn a_limit_below_two_holds_no_primes()
+    assert(LinearSieve(1).primes().is_empty())
+    assert(LinearSieve(0).primes().is_empty())
+    assert(LinearSieve(-5).primes().is_empty())
+
+@test
+fn a_prime_limit_is_included()
+    assert_eq(LinearSieve(2).primes(), List([2]))
+    assert_eq(LinearSieve(13).primes().last(), Some(13))
+
+@test
+fn records_the_smallest_prime_factor()
+    let sieve = LinearSieve(100)
+    assert_eq(sieve.smallest_prime_factor(2), Some(2))
+    assert_eq(sieve.smallest_prime_factor(91), Some(7))
+    assert_eq(sieve.smallest_prime_factor(97), Some(97))
+    assert_eq(sieve.smallest_prime_factor(100), Some(2))
+
+@test
+fn numbers_outside_the_table_have_no_answer()
+    let sieve = LinearSieve(100)
+    assert_eq(sieve.smallest_prime_factor(1), None)
+    assert_eq(sieve.smallest_prime_factor(0), None)
+    assert_eq(sieve.smallest_prime_factor(-7), None)
+    assert_eq(sieve.smallest_prime_factor(101), None)
+
+@test
+fn factorizes_by_repeated_smallest_factors()
+    let sieve = LinearSieve(1000)
+    assert_eq(sieve.factorize(360), List([2, 2, 2, 3, 3, 5]))
+    assert_eq(sieve.factorize(997), List([997]))
+    assert_eq(sieve.factorize(1000), List([2, 2, 2, 5, 5, 5]))
+    assert(sieve.factorize(1).is_empty())
+
+@test
+fn every_smallest_factor_agrees_with_trial_division()
+    let limit = 20000
+    let sieve = LinearSieve(limit)
+    var primes = 0
+    for n in 2..=limit
+        let expected = smallest_divisor(n)
+        assert_eq(sieve.smallest_prime_factor(n), Some(expected))
+        if expected == n: primes += 1
+    assert_eq(sieve.primes().length(), primes)
+
+@test
+fn a_table_of_a_million_counts_the_known_number_of_primes()
+    // There are 78498 primes below one million.
+    let sieve = LinearSieve(1000000)
+    assert_eq(sieve.primes().length(), 78498)
+    assert_eq(sieve.primes().last(), Some(999983))
+    assert_eq(sieve.factorize(999999), List([3, 3, 3, 7, 11, 13, 37]))

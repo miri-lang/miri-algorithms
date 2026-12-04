@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: MIT
+
+// Pollard's rho factorization in Miri. The map x -> x^2 + c, taken modulo a
+// composite n, is also a map modulo each prime factor p of n, and there it
+// must start repeating within about sqrt(p) steps: its path is shaped like
+// the Greek letter rho. Floyd's cycle detection runs a tortoise one step at
+// a time and a hare two steps at a time; when they meet modulo p but not
+// modulo n, the gcd of their difference and n is a proper divisor of n. When
+// they meet modulo n as well, the walk is repeated with the next c.
+//
+// A full factorization splits n by that divisor and factors both parts,
+// until every part is prime by a deterministic Miller–Rabin test. Every
+// product of two residues is formed in `u128`, so the whole 64-bit range is
+// handled without overflow.
+//
+// Time: about O(n^(1/4)) modular multiplications to find a factor, expected;
+// it is a heuristic bound, not a proven one.
+// Space: O(log n) for the factors and the recursion.
+
+use system.collections.list
+
+/// Returns the prime factors of `n` in ascending order, each repeated as
+/// often as it divides `n`, so that their product is `n`. One has no prime
+/// factors. Every value of `u64` is factored, the largest included.
+fn prime_factors(n u64 >= 1) [u64]
+    if n == 1: return List<u64>()
+    if is_prime(n): return List<u64>([n])
+    let divisor = pollard_rho(n)
+    var factors = prime_factors(divisor)
+    for factor in prime_factors(n / divisor)
+        factors.push(factor)
+    factors.sort()
+    factors
+
+/// Returns a divisor of `n` other than 1 and `n`. `n` must be composite.
+fn pollard_rho(n u64) u64
+    if n % 2 == 0: return 2
+    var increment u64 = 1
+    forever
+        var tortoise u64 = 2
+        var hare u64 = 2
+        var divisor u64 = 1
+        while divisor == 1
+            tortoise = next_on_path(tortoise, increment, n)
+            hare = next_on_path(next_on_path(hare, increment, n), increment, n)
+            divisor = gcd(tortoise - hare if tortoise > hare else hare - tortoise, n)
+        if divisor != n: return divisor
+        // The two met modulo n itself: this path yields nothing.
+        increment += 1
+
+/// Returns `x^2 + increment` modulo `n`.
+fn next_on_path(x u64, increment u64, n u64) u64
+    ((x as u128 * x as u128 + increment as u128) % n as u128) as u64
+
+/// Returns the greatest common divisor of `a` and `b`.
+fn gcd(a u64, b u64) u64
+    var dividend = a
+    var divisor = b
+    while divisor != 0
+        let remainder = dividend % divisor
+        dividend = divisor
+        divisor = remainder
+    dividend
+
+/// Returns whether `n` is prime, by the Miller–Rabin test with the first
+/// twelve primes as bases, which is exact for every `u64`.
+fn is_prime(n u64) bool
+    if n < 2: return false
+    let bases = List<u64>([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37])
+    for base in bases
+        if n % base == 0: return n == base
+    var odd_part = n - 1
+    var halvings = 0
+    while odd_part % 2 == 0
+        odd_part /= 2
+        halvings += 1
+    for base in bases
+        if is_witness(base, n, odd_part, halvings): return false
+    true
+
+/// Returns whether `base` proves `n` composite, where n - 1 is
+/// `odd_part * 2^halvings` with `odd_part` odd.
+fn is_witness(base u64, n u64, odd_part u64, halvings int) bool
+    var residue = power_modulo(base, odd_part, n)
+    if residue == 1 or residue == n - 1: return false
+    for _ in 1..halvings
+        residue = multiply_modulo(residue, residue, n)
+        if residue == n - 1: return false
+    true
+
+/// Returns `base` raised to `exponent`, modulo `modulus`, by repeated
+/// squaring.
+fn power_modulo(base u64, exponent u64, modulus u64) u64
+    var power u64 = 1
+    var square = base % modulus
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: power = multiply_modulo(power, square, modulus)
+        square = multiply_modulo(square, square, modulus)
+        remaining /= 2
+    power
+
+/// Returns `a * b` modulo `modulus`, without overflow.
+fn multiply_modulo(a u64, b u64, modulus u64) u64
+    (a as u128 * b as u128 % modulus as u128) as u64

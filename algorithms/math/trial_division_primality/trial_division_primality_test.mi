@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.trial_division_primality
+
+/// Lists the primes up to `limit` by crossing out multiples, an answer
+/// independent of trial division.
+fn primes_by_sieve(limit int) [int]
+    var crossed_out = List<bool>()
+    crossed_out.resize(limit + 1, false)
+    var primes = List<int>()
+    for candidate in 2..=limit
+        if crossed_out[candidate]: continue
+        primes.push(candidate)
+        var multiple = candidate * candidate
+        while multiple <= limit
+            crossed_out[multiple] = true
+            multiple += candidate
+    primes
+
+@test
+fn the_small_primes_are_prime()
+    for prime in List([2, 3, 5, 7, 11, 13, 17, 19, 23, 29])
+        assert(is_prime(prime))
+
+@test
+fn the_small_composites_are_not()
+    for composite in List([4, 6, 8, 9, 10, 12, 14, 15, 21, 25, 35, 49])
+        assert(not is_prime(composite))
+
+@test
+fn zero_and_one_are_not_prime()
+    assert(not is_prime(0))
+    assert(not is_prime(1))
+
+@test
+fn negative_numbers_are_not_prime()
+    assert(not is_prime(-1))
+    assert(not is_prime(-2))
+    assert(not is_prime(-7))
+
+@test
+fn squares_of_primes_are_not_prime()
+    assert(not is_prime(25))
+    assert(not is_prime(121))
+    assert(not is_prime(1000003 * 1000003))
+
+@test
+fn a_product_of_the_two_candidates_of_one_pair_is_found()
+    // 5 * 7 and 11 * 13 are caught by the second candidate of a pair.
+    assert(not is_prime(5 * 7 * 7))
+    assert(not is_prime(13 * 13 * 11))
+
+@test
+fn large_primes_are_recognised()
+    assert(is_prime(1000000007))
+    assert(is_prime(999999999989))
+
+@test
+fn the_largest_int_is_tested_without_overflow()
+    // 2^63 - 1 = 7 * 7 * 73 * 127 * 337 * 92737 * 649657.
+    assert(not is_prime(9223372036854775807))
+    assert(not is_prime(9223372036854775806))
+
+@test
+fn agrees_with_a_sieve_up_to_ten_thousand()
+    let primes = primes_by_sieve(10000)
+    var count = 0
+    for n in -10..=10000
+        if is_prime(n): count += 1
+    assert_eq(count, primes.length())
+    for prime in primes
+        assert(is_prime(prime))

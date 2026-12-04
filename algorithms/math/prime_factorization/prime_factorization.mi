@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+
+// Prime factorization in Miri, by trial division. Divides out each candidate
+// divisor as often as it goes, from 2 upward. A divisor is only ever tried
+// after every smaller one has been divided out, so each divisor that goes is
+// prime. Once the next divisor exceeds the square root of what is left, what
+// is left is 1 or a prime itself.
+//
+// The loop asks whether `divisor <= remaining / divisor` rather than whether
+// `divisor * divisor <= remaining`, so the square is never formed and every
+// positive `int` is factored without overflow.
+//
+// Time: O(sqrt(n)) divisions in the worst case, when n is prime or a product
+// of two large primes; far fewer when n has small factors.
+// Space: O(log n) for the factors.
+
+use system.collections.list
+
+/// Returns the prime factors of `n` in ascending order, each repeated as
+/// often as it divides `n`, so that their product is `n`. One has no prime
+/// factors.
+fn prime_factors(n int >= 1) [int]
+    var factors = List<int>()
+    var remaining = n
+    var divisor = 2
+    while divisor <= remaining / divisor
+        while remaining % divisor == 0
+            factors.push(divisor)
+            remaining /= divisor
+        // After 2, only odd candidates can be prime.
+        divisor += 1 if divisor == 2 else 2
+    if remaining > 1: factors.push(remaining)
+    factors
