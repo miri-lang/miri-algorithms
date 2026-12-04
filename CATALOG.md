@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-33 algorithms: 29 ready, 4 waiting on a compiler fix.
+33 algorithms: 30 ready, 3 waiting on a compiler fix.
 
 ## Data structures
 
@@ -83,4 +83,4 @@ Every algorithm and data structure in this library, written in the
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
-| [Binary search tree](algorithms/trees/binary_search_tree) | O(h) for `insert` and `contains`, where h is the height: O(log n) for keys inserted in random order, O(n) for keys inserted in sorted order. | O(h) recursion depth; an insert builds O(h) new nodes. | 10 | [blocked](algorithms/trees/binary_search_tree/BLOCKED.md) |
+| [Binary search tree](algorithms/trees/binary_search_tree) | O(h) for `insert` and `contains`, where h is the height: O(log n) for keys inserted in random order, O(n) for keys inserted in sorted order. | O(h) recursion depth; an insert builds O(h) new nodes. | 10 | ready |
