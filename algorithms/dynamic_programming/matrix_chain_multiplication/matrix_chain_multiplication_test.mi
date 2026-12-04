@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{min}
+use system.testing.{assert, assert_eq}
+use local.matrix_chain_multiplication
+
+/// A product already worked out: its size and what it cost.
+struct Product
+    rows int
+    columns int
+    cost int
+
+/// Returns the cost of multiplying in the order `written`, read with a stack:
+/// a name pushes its matrix, a closing parenthesis multiplies the top two.
+fn cost_of(written String, dimensions [int]) int
+    var pending = List<Product>()
+    var number = 0
+    var reading_name = false
+    for character in written + " "
+        // 48 is the code of `0`, 57 the code of `9`.
+        let code = character.code_at(0) ?? 0
+        if code >= 48 and code <= 57
+            number = number * 10 + code - 48
+            continue
+        if reading_name
+            pending.push(Product(dimensions[number - 1], dimensions[number], 0))
+            reading_name = false
+            number = 0
+        if character == "A"
+            reading_name = true
+        else if character == ")"
+            let right = pending.pop() ?? Product(0, 0, 0)
+            let left = pending.pop() ?? Product(0, 0, 0)
+            pending.push(Product(left.rows, right.columns, left.cost + right.cost + left.rows * left.columns * right.columns))
+    assert_eq(pending.length(), 1)
+    pending[0].cost
+
+/// Returns the cheapest cost of multiplying the matrices `first` to `last`
+/// (counting from 0), by trying every order.
+fn cheapest_by_brute_force(dimensions [int], first int, last int) int
+    if first == last: return 0
+    var best = -1
+    for middle in first..last
+        let cost = cheapest_by_brute_force(dimensions, first, middle) + cheapest_by_brute_force(dimensions, middle + 1, last) + dimensions[first] * dimensions[middle + 1] * dimensions[last + 1]
+        best = cost if best < 0 else min(best, cost)
+    best
+
+/// Returns the names of the matrices in `written`, in order, without the
+/// parentheses.
+fn names_in_order(written String) String
+    written.replace("(", "").replace(")", "")
+
+@test
+fn finds_the_cheapest_order_of_six_matrices()
+    assert_eq(matrix_chain_multiplication(List([30, 35, 15, 5, 10, 20, 25])), ChainOrder(15125, "((A1(A2A3))((A4A5)A6))"))
+
+@test
+fn a_single_matrix_costs_nothing()
+    assert_eq(matrix_chain_multiplication(List([10, 20])), ChainOrder(0, "A1"))
+
+@test
+fn two_matrices_have_one_order()
+    assert_eq(matrix_chain_multiplication(List([10, 20, 30])), ChainOrder(6000, "(A1A2)"))
+
+@test
+fn the_cheaper_of_two_orders_is_chosen()
+    assert_eq(matrix_chain_multiplication(List([10, 30, 5, 60])), ChainOrder(4500, "((A1A2)A3)"))
+    assert_eq(matrix_chain_multiplication(List([50, 10, 40, 30])), ChainOrder(27000, "(A1(A2A3))"))
+
+@test
+fn a_tie_goes_to_the_earliest_split()
+    assert_eq(matrix_chain_multiplication(List([2, 2, 2, 2])), ChainOrder(16, "(A1(A2A3))"))
+
+@test
+fn a_row_and_column_chain_collapses_early()
+    assert_eq(matrix_chain_multiplication(List([1, 100, 1, 100])), ChainOrder(200, "((A1A2)A3)"))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let dimensions = List([4, 3, 2, 1])
+    let _order = matrix_chain_multiplication(dimensions)
+    assert_eq(dimensions, List([4, 3, 2, 1]))
+
+@test
+fn agrees_with_trying_every_order()
+    var seed = 5
+    for _ in 0..60
+        seed = (seed * 1103 + 12345) % 65536
+        let count = seed % 7 + 1
+        var dimensions = List<int>()
+        for _ in 0..=count
+            seed = (seed * 1103 + 12345) % 65536
+            dimensions.push(seed % 20 + 1)
+        let order = matrix_chain_multiplication(dimensions)
+        assert_eq(order.cost, cheapest_by_brute_force(dimensions, 0, count - 1))
+        assert_eq(cost_of(order.parenthesization, dimensions), order.cost)
+
+@test
+fn a_long_chain_is_written_out_in_full()
+    var dimensions = List<int>()
+    for i in 0..41
+        dimensions.push(i * 37 % 29 + 1)
+    let order = matrix_chain_multiplication(dimensions)
+    assert_eq(cost_of(order.parenthesization, dimensions), order.cost)
+    var expected = ""
+    for i in 1..=40
+        expected += f"A{i}"
+    assert_eq(names_in_order(order.parenthesization), expected)
+    assert(order.parenthesization.starts_with("(") and order.parenthesization.ends_with(")"))

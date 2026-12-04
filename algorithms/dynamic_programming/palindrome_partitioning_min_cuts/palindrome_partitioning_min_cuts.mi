@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+
+// Palindrome partitioning with the fewest cuts in Miri: cutting a text into
+// pieces that each read the same both ways, using as few cuts as possible.
+// The fewest pieces for the first k characters is one more than the fewest
+// for the characters before the last piece, minimised over every palindrome
+// the prefix could end with.
+//
+// Instead of a table of which runs are palindromes, every palindrome is found
+// by growing it outwards from its center, one character on each side at a
+// time, and each one found offers its prefix a new way to end. A palindrome
+// ending before a center is grown from an earlier center, so the counts it
+// reads are final by then. Two rows are kept: the fewest pieces for every
+// prefix, and where the last piece of that best partition starts, from which
+// the pieces are read back.
+//
+// Time: O(n^2) for a text of n characters.
+// Space: O(n) for the two rows and the characters.
+
+use system.collections.list
+use system.math.{max}
+
+/// Returns `text` cut into the fewest pieces that each read the same forwards
+/// and backwards, in order. Characters are compared exactly, as Unicode code
+/// points. An empty text gives no pieces. When several partitions have the
+/// fewest pieces, any one of them may be returned.
+fn palindrome_partition(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    let length = characters.length()
+    // fewest[k] is the fewest pieces the first k characters can be cut into,
+    // and last_start[k] where the last of those pieces starts. Single
+    // characters are always palindromes, so k pieces always do.
+    var fewest = List<int>()
+    var last_start = List<int>()
+    for k in 0..=length
+        fewest.push(k)
+        last_start.push(max(k - 1, 0))
+    for center in 0..length
+        // An odd palindrome is centered on a character, an even one between
+        // this character and the next.
+        for right_start in center..=center + 1
+            var left = center
+            var right = right_start
+            while left >= 0 and right < length and characters[left] == characters[right]
+                if fewest[left] + 1 < fewest[right + 1]
+                    fewest[right + 1] = fewest[left] + 1
+                    last_start[right + 1] = left
+                left -= 1
+                right += 1
+    var pieces = List<String>()
+    var end = length
+    while end > 0
+        pieces.push(text.substring(last_start[end], end))
+        end = last_start[end]
+    // The pieces were read from the last to the first.
+    pieces.reversed()
+
+/// Returns the fewest cuts that split `text` into pieces that each read the
+/// same forwards and backwards. A palindrome, the empty text included, needs
+/// none.
+fn minimum_palindrome_cuts(text String) int
+    max(palindrome_partition(text).length() - 1, 0)

@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+
+// Subset sum in Miri: whether some of the given numbers add up exactly to a
+// target, and which ones. The items are taken one at a time, and a single row
+// of the table remembers, for every sum from 0 to the target, whether a subset
+// of the items taken so far reaches it. Walking the sums from the top down
+// lets each item extend only the subsets formed before it, so no item is used
+// twice.
+//
+// To give back the subset itself, the row stores for each sum the index of the
+// item that first completed it, not just whether it was reached. That item's
+// subset continues at the sum less the item, which was completed by an earlier
+// item, so following the stored indices down from the target walks back
+// through the subset, one item at a time, until the sum is zero.
+//
+// Time: O(n * t) for n items and a target t.
+// Space: O(t) for the one row of the table.
+
+use system.collections.list
+
+/// Returns a subset of `items` that adds up to exactly `target`, its elements
+/// in the order they appear in `items`, or `None` when no subset does. Every
+/// item must be zero or more; an item is used at most once, but equal items
+/// are separate items. The empty subset adds up to zero, and a negative
+/// target is never reached. The row of the table holds `target` + 1 entries.
+fn subset_sum(items [int], target int) [int]?
+    if target < 0: return None
+    // completed_by[s] is the index of the item that first completed a subset
+    // adding up to s; the rest of that subset comes from earlier items. Zero
+    // is reached by the empty subset and needs no item.
+    var completed_by = List<int?>()
+    completed_by.resize(target + 1, None)
+    for item, index in items
+        if item < 0: panic("subset_sum needs items of zero or more")
+        if item == 0: continue
+        // From the top down, so `sum - item` still shows the subsets formed
+        // before this item.
+        var sum = target
+        while sum >= item
+            if completed_by[sum] == None and (sum == item or completed_by[sum - item] != None): completed_by[sum] = Some(index)
+            sum -= 1
+    var subset = List<int>()
+    var remaining = target
+    while remaining > 0
+        match completed_by[remaining]
+            Some(index)
+                subset.push(items[index])
+                remaining -= items[index]
+            None: return None
+    // The walk found the items from the last to the first.
+    Some(subset.reversed())

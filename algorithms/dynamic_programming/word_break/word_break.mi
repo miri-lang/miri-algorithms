@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+
+// Word break in Miri: whether a text can be cut into words that all come from
+// a dictionary, and where to cut it. The first k characters can be cut that
+// way exactly when some word of the dictionary ends them and the characters
+// before that word can be cut that way too; the empty prefix always can.
+//
+// One row holds, for every prefix that can be cut, where its last word starts.
+// Only words as long as the longest one in the dictionary are tried, and
+// following the stored starts back from the end of the text reads the words
+// of one split, from the last to the first.
+//
+// Time: O(n * w^2) for a text of n characters and words of at most w
+// characters, for the w candidate words at each position and the time to
+// look one up.
+// Space: O(n) for the row of starts and the characters.
+
+use system.collections.list
+use system.collections.set
+use system.math.{max}
+
+/// Returns `text` cut into words of `dictionary`, in order, or `None` when it
+/// cannot be cut that way. A word may be used any number of times; the empty
+/// word is never used. Characters are compared exactly, as Unicode code
+/// points, and positions count characters. The empty text is cut into no
+/// words. When several splits exist, any one of them may be returned.
+fn word_break(text String, dictionary {String}) [String]?
+    var longest = 0
+    for word in dictionary
+        longest = max(longest, word.length())
+    let length = text.length()
+    // last_word_start[k] is where the last word of a split of the first k
+    // characters starts, or `None` when those characters cannot be split.
+    var last_word_start = List<int?>()
+    last_word_start.resize(length + 1, None)
+    for end in 1..=length
+        for start in max(end - longest, 0)..end
+            let prefix_splits = start == 0 or last_word_start[start] != None
+            if prefix_splits and dictionary.contains(text.substring(start, end))
+                last_word_start[end] = Some(start)
+                break
+    var words = List<String>()
+    var end = length
+    while end > 0
+        match last_word_start[end]
+            Some(start)
+                words.push(text.substring(start, end))
+                end = start
+            None: return None
+    // The words were read from the last to the first.
+    Some(words.reversed())

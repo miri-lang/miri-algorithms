@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq}
+use local.word_break
+
+/// Checks that `words` all come from `dictionary` and give back `text`.
+fn assert_splits(words [String], text String, dictionary {String})
+    assert_eq("".join(words), text)
+    for word in words
+        assert(not word.is_empty() and dictionary.contains(word))
+
+/// Returns whether `text` can be cut into words of `dictionary`, by trying
+/// every first word and recursing on the rest.
+fn splits_by_brute_force(text String, dictionary {String}) bool
+    if text.is_empty(): return true
+    for end in 1..=text.length()
+        if dictionary.contains(text.substring(0, end)) and splits_by_brute_force(text.substring(end, text.length()), dictionary): return true
+    false
+
+@test
+fn cuts_a_text_into_dictionary_words()
+    assert_eq(word_break("leetcode", {"leet", "code"}), Some(List(["leet", "code"])))
+
+@test
+fn a_text_that_cannot_be_cut_is_none()
+    assert_eq(word_break("catsandog", {"cats", "dog", "sand", "and", "cat"}), None)
+
+@test
+fn a_word_may_be_used_again()
+    assert_eq(word_break("applepenapple", {"apple", "pen"}), Some(List(["apple", "pen", "apple"])))
+
+@test
+fn one_of_several_splits_is_returned()
+    let dictionary = {"cat", "cats", "and", "sand", "dog"}
+    match word_break("catsanddog", dictionary)
+        Some(words): assert_splits(words, "catsanddog", dictionary)
+        None: assert(false, "cats and dog")
+
+@test
+fn the_empty_text_is_cut_into_no_words()
+    assert_eq(word_break("", {"a"}), Some(List<String>()))
+    assert_eq(word_break("", Set<String>()), Some(List<String>()))
+
+@test
+fn an_empty_dictionary_cuts_nothing()
+    assert_eq(word_break("a", Set<String>()), None)
+
+@test
+fn the_empty_word_is_never_used()
+    assert_eq(word_break("ab", {"", "a"}), None)
+
+@test
+fn characters_outside_ascii_are_compared_whole()
+    assert_eq(word_break("日本語テキスト", {"日本語", "テキスト", "日本"}), Some(List(["日本語", "テキスト"])))
+    assert_eq(word_break("привет мир", {"привет", " ", "мир"}), Some(List(["привет", " ", "мир"])))
+    assert_eq(word_break("café", {"caf", "e"}), None)
+
+@test
+fn agrees_with_trying_every_first_word()
+    var seed = 9
+    for _ in 0..200
+        var dictionary = Set<String>()
+        seed = (seed * 1103 + 12345) % 65536
+        let size = seed % 5
+        for _ in 0..size
+            var word = ""
+            seed = (seed * 1103 + 12345) % 65536
+            let word_length = seed % 3 + 1
+            for _ in 0..word_length
+                seed = (seed * 1103 + 12345) % 65536
+                word += "a" if seed % 2 == 0 else "b"
+            dictionary.add(word)
+        var text = ""
+        seed = (seed * 1103 + 12345) % 65536
+        let text_length = seed % 13
+        for _ in 0..text_length
+            seed = (seed * 1103 + 12345) % 65536
+            text += "a" if seed % 3 > 0 else "b"
+        match word_break(text, dictionary)
+            Some(words): assert_splits(words, text, dictionary)
+            None: assert(not splits_by_brute_force(text, dictionary))
+
+@test
+fn a_long_text_is_cut_or_refused_quickly()
+    var text = ""
+    for _ in 0..600
+        text += "a"
+    let dictionary = {"a", "aa", "aaa"}
+    match word_break(text, dictionary)
+        Some(words): assert_splits(words, text, dictionary)
+        None: assert(false, "a run of a is always split")
+    assert_eq(word_break(text + "b", dictionary), None)

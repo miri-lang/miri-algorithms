@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.palindrome_partitioning_min_cuts
+
+/// Returns whether `piece` reads the same forwards and backwards.
+fn reads_the_same_both_ways(piece String) bool
+    var characters = List<String>()
+    for character in piece
+        characters.push(character)
+    for i in 0..characters.length() / 2
+        if characters[i] != characters[characters.length() - 1 - i]: return false
+    true
+
+/// Returns the fewest palindromic pieces `text` can be cut into, by trying
+/// every set of cut positions.
+fn fewest_pieces_by_brute_force(text String) int
+    let length = text.length()
+    if length == 0: return 0
+    var cut_sets = 1
+    for _ in 1..length
+        cut_sets *= 2
+    var fewest = length
+    for mask in 0..cut_sets
+        var remaining_mask = mask
+        var start = 0
+        var pieces = 0
+        var all_palindromes = true
+        for end in 1..=length
+            // A cut after every position the mask marks, and at the end.
+            let cut_here = end == length or remaining_mask % 2 == 1
+            if end < length: remaining_mask /= 2
+            if cut_here
+                if not reads_the_same_both_ways(text.substring(start, end)): all_palindromes = false
+                pieces += 1
+                start = end
+        if all_palindromes and pieces < fewest: fewest = pieces
+    fewest
+
+/// Checks that `pieces` are palindromes that give back `text`.
+fn assert_partitions(pieces [String], text String)
+    assert_eq("".join(pieces), text)
+    for piece in pieces
+        assert(not piece.is_empty() and reads_the_same_both_ways(piece))
+
+@test
+fn cuts_a_text_into_the_fewest_palindromes()
+    assert_eq(palindrome_partition("aab"), List(["aa", "b"]))
+    assert_eq(minimum_palindrome_cuts("aab"), 1)
+
+@test
+fn a_palindrome_needs_no_cut()
+    assert_eq(palindrome_partition("racecar"), List(["racecar"]))
+    assert_eq(minimum_palindrome_cuts("racecar"), 0)
+
+@test
+fn an_empty_text_has_no_pieces_and_no_cuts()
+    assert_eq(palindrome_partition(""), List<String>())
+    assert_eq(minimum_palindrome_cuts(""), 0)
+
+@test
+fn a_single_character_is_one_piece()
+    assert_eq(palindrome_partition("x"), List(["x"]))
+    assert_eq(minimum_palindrome_cuts("x"), 0)
+
+@test
+fn distinct_characters_are_cut_apart()
+    assert_eq(palindrome_partition("abc"), List(["a", "b", "c"]))
+    assert_eq(minimum_palindrome_cuts("abc"), 2)
+
+@test
+fn a_long_palindrome_inside_is_kept_whole()
+    assert_eq(palindrome_partition("banana"), List(["b", "anana"]))
+    assert_eq(minimum_palindrome_cuts("abaccd"), 2)
+
+@test
+fn characters_outside_ascii_are_compared_whole()
+    assert_eq(palindrome_partition("шалаш"), List(["шалаш"]))
+    assert_eq(palindrome_partition("日本日語"), List(["日本日", "語"]))
+    assert_eq(palindrome_partition("🙂🙃🙂"), List(["🙂🙃🙂"]))
+    assert_eq(minimum_palindrome_cuts("éeé"), 0)
+    assert_eq(minimum_palindrome_cuts("éee"), 1)
+
+@test
+fn agrees_with_trying_every_set_of_cuts()
+    var seed = 3
+    for _ in 0..150
+        var text = ""
+        seed = (seed * 1103 + 12345) % 65536
+        let length = seed % 11
+        for _ in 0..length
+            seed = (seed * 1103 + 12345) % 65536
+            text += ["a", "b", "é"][seed % 3]
+        let pieces = palindrome_partition(text)
+        assert_partitions(pieces, text)
+        assert_eq(pieces.length(), fewest_pieces_by_brute_force(text))
+
+@test
+fn a_long_text_is_partitioned()
+    var same = ""
+    var alternating = ""
+    for i in 0..400
+        same += "a"
+        alternating += "ab" if i % 2 == 0 else "c"
+    assert_eq(palindrome_partition(same), List([same]))
+    let pieces = palindrome_partition(alternating)
+    assert_partitions(pieces, alternating)
+    assert_eq(minimum_palindrome_cuts(alternating), pieces.length() - 1)

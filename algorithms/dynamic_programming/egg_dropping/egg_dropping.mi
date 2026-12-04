@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+
+// Egg dropping in Miri: the fewest drops that are always enough to find the
+// highest floor of a building from which an egg survives a fall, with a given
+// number of eggs. A broken egg is lost; a whole one can be dropped again.
+//
+// The question is turned around: with e eggs and m drops, how many floors can
+// be settled? The first drop is made from just above the floors that e - 1
+// eggs and m - 1 drops can settle, so if it breaks, those floors are searched
+// below it; if it survives, the floors that e eggs and m - 1 drops can settle
+// are searched above it. So covered(e, m) = covered(e - 1, m - 1) + 1 +
+// covered(e, m - 1), and the answer is the fewest drops m whose count reaches
+// the number of floors. Each count reads only the previous drop's counts, so
+// one row over the eggs is kept and updated from the most eggs down.
+//
+// With at least m eggs, m drops settle 2^m - 1 floors, the most any number of
+// eggs can, so 63 drops settle every count of floors an `int` holds and more
+// than 63 eggs never shorten the search. Counts are capped at the number of
+// floors, so none can overflow.
+//
+// Time: O(min(e, 63) * d), where d is the answer.
+// Space: O(min(e, 63)) for the one row.
+
+use system.collections.list
+use system.math.{min}
+
+/// Returns the fewest drops that always suffice to find, among `floors`
+/// floors, the highest one from which an egg survives, with `eggs` eggs. An
+/// egg that survives may be dropped again; one that breaks is lost. It may be
+/// that every floor breaks the egg, or none does. No floors need no drop.
+fn egg_dropping(eggs int > 0, floors int >= 0) int
+    let useful_eggs = min(eggs, 63)
+    // covered[e] is the most floors e eggs can settle with the drops made so
+    // far; no eggs settle nothing.
+    var covered = List<int>()
+    covered.resize(useful_eggs + 1, 0)
+    var drops = 0
+    while covered[useful_eggs] < floors
+        drops += 1
+        // From the most eggs down, so `covered[e - 1]` still holds its count
+        // before this drop.
+        var e = useful_eggs
+        while e >= 1
+            let gained = covered[e - 1] + 1
+            covered[e] = floors if covered[e] >= floors - gained else covered[e] + gained
+            e -= 1
+    drops

@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+
+// Partition into two equal-sum subsets in Miri. The two halves must each add
+// up to half of the total, so an odd total cannot be split, and otherwise the
+// question is whether some subset reaches half the total: the subset-sum
+// problem. The items are taken one at a time, and a single row of the table
+// remembers, for every sum up to half the total, the index of the item that
+// first completed a subset reaching it. Walking the sums from the top down
+// lets each item extend only the subsets formed before it, so no item is used
+// twice.
+//
+// Following the stored indices down from half the total walks back through
+// one half, one item at a time; every item not on that walk forms the other.
+//
+// Time: O(n * s) for n items adding up to s.
+// Space: O(s) for the one row of the table, plus O(n) for the halves.
+
+use system.collections.list
+
+/// Two halves of a list of numbers, each adding up to the same sum.
+struct Partition
+    first [int]
+    second [int]
+
+/// Returns a split of `items` into two halves with equal sums, each half in
+/// the order its elements appear in `items`, or `None` when there is no such
+/// split. Every item goes to exactly one half; equal items are separate
+/// items. Every item must be zero or more. An empty list splits into two
+/// empty halves. When several splits exist, any one of them may be returned.
+fn partition_equal_subset_sum(items [int]) Partition?
+    var total = 0
+    for item in items
+        if item < 0: panic("partition_equal_subset_sum needs items of zero or more")
+        total += item
+    if total % 2 == 1: return None
+    let half = total / 2
+    // completed_by[s] is the index of the item that first completed a subset
+    // adding up to s; the rest of that subset comes from earlier items. Zero
+    // is reached by the empty subset and needs no item.
+    var completed_by = List<int?>()
+    completed_by.resize(half + 1, None)
+    for item, index in items
+        if item == 0: continue
+        // From the top down, so `sum - item` still shows the subsets formed
+        // before this item.
+        var sum = half
+        while sum >= item
+            if completed_by[sum] == None and (sum == item or completed_by[sum - item] != None): completed_by[sum] = Some(index)
+            sum -= 1
+    var in_first = List<bool>()
+    in_first.resize(items.length(), false)
+    var remaining = half
+    while remaining > 0
+        match completed_by[remaining]
+            Some(index)
+                in_first[index] = true
+                remaining -= items[index]
+            None: return None
+    var first = List<int>()
+    var second = List<int>()
+    for item, index in items
+        if in_first[index]
+            first.push(item)
+        else
+            second.push(item)
+    Some(Partition(first, second))

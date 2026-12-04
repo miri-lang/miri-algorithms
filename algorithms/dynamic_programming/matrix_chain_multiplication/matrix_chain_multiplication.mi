@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: MIT
+
+// Matrix chain multiplication in Miri: the order in which to multiply a chain
+// of matrices so that the fewest scalar multiplications are spent. The product
+// is the same in every order, but its cost is not: multiplying a p by q matrix
+// with a q by r matrix takes p * q * r multiplications. The cheapest way to
+// multiply the matrices i to j splits them once, at some k, into i to k and
+// k + 1 to j, multiplies each part the cheapest way, and then multiplies the
+// two results; so the table is filled for ever longer runs of the chain, each
+// trying every split of its run.
+//
+// Every run reads the answers of all the shorter runs inside it, so the whole
+// triangle of the table is kept, and beside it the best split of every run,
+// from which the parenthesization is written out.
+//
+// Time: O(n^3) for a chain of n matrices.
+// Space: O(n^2) for the table of costs and the table of splits.
+
+use system.collections.list
+
+/// The cheapest order for multiplying a chain of matrices.
+struct ChainOrder
+    /// The number of scalar multiplications that order takes.
+    cost int
+    /// The order written out, the matrices named A1, A2, ... and every product
+    /// of two parts in parentheses: "((A1A2)A3)".
+    parenthesization String
+
+/// Returns the cheapest order for multiplying the chain of matrices whose
+/// sizes are given by `dimensions`: matrix i (counting from 1) has
+/// `dimensions[i - 1]` rows and `dimensions[i]` columns, so n matrices take
+/// n + 1 dimensions. At least one matrix is needed, and every dimension must
+/// be positive. Of several equally cheap orders, the one whose outermost
+/// split comes first is chosen, and the same inside each part. Every cost on
+/// the way must fit in an `int`.
+fn matrix_chain_multiplication(dimensions [int]) ChainOrder
+    if dimensions.length() < 2: panic("matrix_chain_multiplication needs at least one matrix, given by two dimensions")
+    for dimension in dimensions
+        if dimension <= 0: panic("matrix_chain_multiplication needs positive dimensions")
+    let count = dimensions.length() - 1
+    // cost[i][j] is the cheapest cost of multiplying the matrices i to j
+    // (counting from 0), and split[i][j] the last matrix of its left part.
+    var cost = List<[int]>()
+    var split = List<[int]>()
+    for _ in 0..count
+        var row = List<int>()
+        row.resize(count, 0)
+        cost.push(row)
+        split.push(row)
+    for length in 2..=count
+        for first in 0..=count - length
+            let last = first + length - 1
+            for middle in first..last
+                let candidate = cost[first][middle] + cost[middle + 1][last] + dimensions[first] * dimensions[middle + 1] * dimensions[last + 1]
+                if middle == first or candidate < cost[first][last]
+                    cost[first][last] = candidate
+                    split[first][last] = middle
+    ChainOrder(cost[0][count - 1], written(split, 0, count - 1))
+
+/// Returns the parenthesization of the matrices `first` to `last` (counting
+/// from 0) that `split` records.
+fn written(split [[int]], first int, last int) String
+    if first == last: return f"A{first + 1}"
+    let middle = split[first][last]
+    "(" + written(split, first, middle) + written(split, middle + 1, last) + ")"

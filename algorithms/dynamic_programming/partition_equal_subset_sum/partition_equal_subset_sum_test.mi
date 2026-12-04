@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.partition_equal_subset_sum
+
+/// Returns the sum of `numbers`.
+fn total(numbers [int]) int
+    var sum = 0
+    for number in numbers
+        sum += number
+    sum
+
+/// Returns whether `first` and `second`, interleaved in order, give back
+/// exactly `items`: every item lands in one half, keeping its place.
+fn splits(items [int], first [int], second [int]) bool
+    if first.length() + second.length() != items.length(): return false
+    var in_first = 0
+    var in_second = 0
+    for item in items
+        if in_first < first.length() and first[in_first] == item
+            in_first += 1
+        else if in_second < second.length() and second[in_second] == item
+            in_second += 1
+        else
+            return false
+    true
+
+/// Returns whether `items` can be split into two halves of equal sum, by
+/// trying every way of assigning the items to the halves.
+fn splittable_by_brute_force(items [int]) bool
+    var assignments = 1
+    for _ in items
+        assignments *= 2
+    for mask in 0..assignments
+        var remaining_mask = mask
+        var difference = 0
+        for item in items
+            difference += item if remaining_mask % 2 == 1 else -item
+            remaining_mask /= 2
+        if difference == 0: return true
+    false
+
+@test
+fn splits_a_list_into_halves_of_equal_sum()
+    let items = List([1, 5, 11, 5])
+    match partition_equal_subset_sum(items)
+        Some(partition)
+            assert_eq(total(partition.first), 11)
+            assert_eq(total(partition.second), 11)
+            assert(splits(items, partition.first, partition.second))
+        None: assert(false, "11 = 1 + 5 + 5")
+
+@test
+fn an_odd_total_cannot_be_split()
+    assert_eq(partition_equal_subset_sum(List([1, 2, 4])), None)
+
+@test
+fn an_even_total_without_a_split_is_none()
+    assert_eq(partition_equal_subset_sum(List([1, 2, 3, 8])), None)
+
+@test
+fn the_only_split_is_found_exactly()
+    assert_eq(partition_equal_subset_sum(List([3, 1, 2])), Some(Partition(List([3]), List([1, 2]))))
+
+@test
+fn an_empty_list_splits_into_two_empty_halves()
+    assert_eq(partition_equal_subset_sum(List<int>()), Some(Partition(List<int>(), List<int>())))
+
+@test
+fn a_single_item_splits_only_when_it_is_zero()
+    assert_eq(partition_equal_subset_sum(List([4])), None)
+    match partition_equal_subset_sum(List([0]))
+        Some(partition): assert(splits(List([0]), partition.first, partition.second))
+        None: assert(false, "0 splits into 0 and nothing")
+
+@test
+fn equal_items_are_separate_items()
+    assert_eq(partition_equal_subset_sum(List([7, 7])), Some(Partition(List([7]), List([7]))))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([2, 2, 4])
+    let _partition = partition_equal_subset_sum(items)
+    assert_eq(items, List([2, 2, 4]))
+
+@test
+fn agrees_with_trying_every_assignment()
+    var seed = 11
+    for _ in 0..200
+        var items = List<int>()
+        seed = (seed * 1103 + 12345) % 65536
+        let length = seed % 11
+        for _ in 0..length
+            seed = (seed * 1103 + 12345) % 65536
+            items.push(seed % 16)
+        match partition_equal_subset_sum(items)
+            Some(partition)
+                assert_eq(total(partition.first), total(partition.second))
+                assert(splits(items, partition.first, partition.second))
+            None: assert(not splittable_by_brute_force(items))

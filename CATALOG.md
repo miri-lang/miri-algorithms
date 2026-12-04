@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-164 algorithms: 143 ready, 21 waiting on a compiler fix.
+170 algorithms: 146 ready, 24 waiting on a compiler fix.
 
 ## Arrays
 
@@ -57,6 +57,7 @@ Every algorithm and data structure in this library, written in the
 | [Coin change (number of ways)](algorithms/dynamic_programming/coin_change_ways) | O(k * amount) for k denominations. | O(amount) for the one row. | 11 | ready |
 | [Decode ways](algorithms/dynamic_programming/decode_ways) | O(n) for a text of n characters. | O(1). | 11 | ready |
 | [Edit distance](algorithms/dynamic_programming/edit_distance) | O(n * m) for strings of n and m characters. | O(m). | 13 | ready |
+| [Egg dropping](algorithms/dynamic_programming/egg_dropping) | O(min(e, 63) * d), where d is the answer. | O(min(e, 63)) for the one row. | 8 | ready |
 | [Memoized Fibonacci](algorithms/dynamic_programming/fibonacci_memoized) | O(n) additions the first time, O(1) for a value already known. | O(n) for the memo and the recursion depth. | 10 | ready |
 | [House robber](algorithms/dynamic_programming/house_robber) | O(n). | O(1) for the total alone; O(n) for the decisions that name the houses. | 10 | [blocked](algorithms/dynamic_programming/house_robber/BLOCKED.md) |
 | [Interleaving strings](algorithms/dynamic_programming/interleaving_strings) | O(n * m) for texts of n and m characters. | O(m) for the row. | 8 | ready |
@@ -67,10 +68,15 @@ Every algorithm and data structure in this library, written in the
 | [Longest increasing subsequence](algorithms/dynamic_programming/longest_increasing_subsequence) | O(n^2) comparisons. | O(n) for the lengths and the links. | 11 | ready |
 | [Longest increasing subsequence in O(n log n)](algorithms/dynamic_programming/longest_increasing_subsequence_fast) | O(n log n) comparisons. | O(n) for the tails and the links. | 11 | ready |
 | [Longest palindromic subsequence](algorithms/dynamic_programming/longest_palindromic_subsequence) | O(n^2) for a text of n characters. | O(n^2) for the table. | 9 | ready |
+| [Matrix chain multiplication](algorithms/dynamic_programming/matrix_chain_multiplication) | O(n^3) for a chain of n matrices. | O(n^2) for the table of costs and the table of splits. | 9 | ready |
 | [Min cost climbing stairs](algorithms/dynamic_programming/min_cost_climbing_stairs) | O(n). | O(1) for the cost alone; O(n) for the strides that name the steps. | 9 | [blocked](algorithms/dynamic_programming/min_cost_climbing_stairs/BLOCKED.md) |
 | [Minimum jumps to reach the end](algorithms/dynamic_programming/minimum_jumps) | O(n). | O(n) for the position each jump left from. | 11 | [blocked](algorithms/dynamic_programming/minimum_jumps/BLOCKED.md) |
+| [Palindrome partitioning with the fewest cuts](algorithms/dynamic_programming/palindrome_partitioning_min_cuts) | O(n^2) for a text of n characters. | O(n) for the two rows and the characters. | 9 | ready |
+| [Partition equal subset sum](algorithms/dynamic_programming/partition_equal_subset_sum) | O(n * s) for n items adding up to s. | O(s) for the one row of the table, plus O(n) for the halves. | 9 | [blocked](algorithms/dynamic_programming/partition_equal_subset_sum/BLOCKED.md) |
 | [Perfect squares](algorithms/dynamic_programming/perfect_squares) | O(n * sqrt(n)). | O(n) for the two rows. | 9 | ready |
 | [Rod cutting](algorithms/dynamic_programming/rod_cutting) | O(n^2) for a rod of length n. | O(n) for the two rows. | 11 | [blocked](algorithms/dynamic_programming/rod_cutting/BLOCKED.md) |
+| [Subset sum](algorithms/dynamic_programming/subset_sum) | O(n * t) for n items and a target t. | O(t) for the one row of the table. | 11 | [blocked](algorithms/dynamic_programming/subset_sum/BLOCKED.md) |
+| [Word break](algorithms/dynamic_programming/word_break) | O(n * w^2) for a text of n characters and words of at most w characters, for the w candidate words at each position and the time to look one up. | O(n) for the row of starts and the characters. | 10 | [blocked](algorithms/dynamic_programming/word_break/BLOCKED.md) |
 
 ## Graphs
 
