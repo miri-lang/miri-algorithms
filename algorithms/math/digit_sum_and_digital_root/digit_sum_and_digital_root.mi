@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+
+// Digit sum and digital root in Miri. The digit sum adds up the decimal
+// digits of a number. Repeating it until one digit is left gives the digital
+// root, which needs no repetition at all: a number and its digit sum leave
+// the same remainder when divided by nine, because 10 leaves 1, so the
+// digital root of a positive number is its remainder mod 9, with 9 in place
+// of 0.
+//
+// Both work on the digits of the number's absolute value, and read them from
+// the remainders of the number itself, so the most negative integer, whose
+// absolute value has no `int`, needs no special case.
+//
+// Time: O(d) for the digit sum of a d-digit number; O(1) for the digital
+// root.
+// Space: O(1).
+
+/// Returns the sum of the decimal digits of `n`, ignoring its sign. The digit
+/// sum of 0 is 0. Correct for every `int`.
+fn digit_sum(n int) int
+    var remaining = n
+    var total = 0
+    while remaining != 0
+        let digit = remaining % 10
+        // The remainder of a negative number is negative or zero.
+        total += -digit if digit < 0 else digit
+        remaining /= 10
+    total
+
+/// Returns the digital root of `n`, ignoring its sign: the single digit left
+/// after replacing the number by its digit sum until one digit remains. The
+/// digital root of 0 is 0, and that of any other number is between 1 and 9.
+/// Correct for every `int`.
+fn digital_root(n int) int
+    if n == 0: return 0
+    let remainder = n % 9
+    // For a negative n the remainder is that of |n|, negated.
+    let positive = -remainder if remainder < 0 else remainder
+    9 if positive == 0 else positive

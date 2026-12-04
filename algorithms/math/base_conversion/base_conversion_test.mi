@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.base_conversion
+
+@test
+fn writes_a_number_in_binary_octal_and_hexadecimal()
+    assert_eq(to_base(10, 2), "1010")
+    assert_eq(to_base(493, 8), "755")
+    assert_eq(to_base(48879, 16), "beef")
+
+@test
+fn writes_a_number_in_base_thirty_six()
+    assert_eq(to_base(35, 36), "z")
+    assert_eq(to_base(36, 36), "10")
+    assert_eq(to_base(1295, 36), "zz")
+
+@test
+fn zero_is_written_as_a_single_digit_in_every_base()
+    for base in 2..=36
+        assert_eq(to_base(0, base), "0")
+
+@test
+fn a_negative_number_is_written_with_a_minus_sign()
+    assert_eq(to_base(-255, 16), "-ff")
+    assert_eq(to_base(-1, 2), "-1")
+
+@test
+fn the_largest_and_smallest_integers_are_written()
+    assert_eq(to_base(9223372036854775807, 16), "7fffffffffffffff")
+    assert_eq(to_base(-9223372036854775807 - 1, 16), "-8000000000000000")
+    assert_eq(to_base(-9223372036854775807 - 1, 2), "-1" + "0".repeat(63))
+    assert_eq(to_base(9223372036854775807, 36), "1y2p0ij32e8e7")
+
+@test
+fn reads_a_number_in_several_bases()
+    assert_eq(from_base("1010", 2), Some(10))
+    assert_eq(from_base("755", 8), Some(493))
+    assert_eq(from_base("zz", 36), Some(1295))
+
+@test
+fn reads_letters_in_either_case()
+    assert_eq(from_base("BeEf", 16), Some(48879))
+    assert_eq(from_base("BEEF", 16), from_base("beef", 16))
+
+@test
+fn reads_negative_numbers_and_negative_zero()
+    assert_eq(from_base("-ff", 16), Some(-255))
+    assert_eq(from_base("-0", 10), Some(0))
+
+@test
+fn reads_the_largest_and_smallest_integers()
+    assert_eq(from_base("7fffffffffffffff", 16), Some(9223372036854775807))
+    assert_eq(from_base("-8000000000000000", 16), Some(-9223372036854775807 - 1))
+    assert_eq(from_base("9223372036854775807", 10), Some(9223372036854775807))
+
+@test
+fn a_number_outside_the_range_of_int_is_none()
+    assert_eq(from_base("8000000000000000", 16), None)
+    assert_eq(from_base("-8000000000000001", 16), None)
+    assert_eq(from_base("9223372036854775808", 10), None)
+    assert_eq(from_base("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", 36), None)
+
+@test
+fn a_digit_that_does_not_belong_to_the_base_is_none()
+    assert_eq(from_base("102", 2), None)
+    assert_eq(from_base("g", 16), None)
+    assert_eq(from_base("12 3", 10), None)
+    assert_eq(from_base("+5", 10), None)
+    assert_eq(from_base("--5", 10), None)
+
+@test
+fn empty_text_and_a_lone_sign_are_none()
+    assert_eq(from_base("", 10), None)
+    assert_eq(from_base("-", 10), None)
+
+@test
+fn leading_zeros_are_read()
+    assert_eq(from_base("000101", 2), Some(5))
+
+@test
+fn writing_then_reading_gives_back_every_number_in_every_base()
+    var numbers = List([0, 1, -1, 9223372036854775807, -9223372036854775807 - 1])
+    var n = 7
+    for _ in 0..40
+        numbers.push(n)
+        numbers.push(-n)
+        n = n * 2 + 3
+    for base in 2..=36
+        for number in numbers
+            let written = to_base(number, base)
+            assert_eq(from_base(written, base), Some(number))
+            assert_eq(from_base(written.to_upper(), base), Some(number))
+            // The text agrees with the standard library in base 10.
+            if base == 10: assert_eq(written.to_int(), Some(number))

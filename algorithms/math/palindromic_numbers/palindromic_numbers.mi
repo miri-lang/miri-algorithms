@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT
+
+// Palindromic numbers in Miri: numbers whose decimal digits read the same
+// backwards, such as 121 or 9009, tested without writing them out as text.
+// Reversing the whole number could overflow, since the reversal of a large
+// int can be larger than any int, so only the lower half is reversed: digits
+// move from the end of the number onto a reversed number until that is at
+// least as large as what is left. For a palindrome the two halves are then
+// equal, or equal once the middle digit of an odd count is dropped.
+//
+// Time: O(d) for a number of d digits.
+// Space: O(1).
+
+/// Returns whether the decimal digits of `n` read the same forwards and
+/// backwards. Every single digit, 0 included, is a palindrome; a negative
+/// number is not, as its minus sign has no mirror. Correct for every `int`.
+fn is_palindrome(n int) bool
+    // A number ending in 0 would need a leading 0; only 0 itself qualifies.
+    if n < 0 or n % 10 == 0 and n != 0: return false
+    var remaining = n
+    var reversed = 0
+    while reversed < remaining
+        reversed = reversed * 10 + remaining % 10
+        remaining /= 10
+    remaining == reversed or remaining == reversed / 10

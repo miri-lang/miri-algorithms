@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+
+// Happy numbers in Miri. Replacing a positive number by the sum of the
+// squares of its digits, again and again, either reaches 1, where it stays,
+// or falls into a cycle that never holds 1 (4, 16, 37, 58, 89, 145, 42, 20).
+// A number is happy when it reaches 1.
+//
+// Every walk ends in a cycle, 1 being a cycle of its own, so the test is
+// cycle detection, done with Floyd's tortoise and hare: one walker takes a
+// step at a time and another two, and they meet inside the cycle, after
+// which it only remains to see whether the cycle is the one at 1. No record
+// of the numbers already seen is kept.
+//
+// Time: O(log n) steps: the first step brings any int down to at most 1539
+// (nineteen nines squared), and every walk from there is short.
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns whether `n` is a happy number: whether repeatedly replacing it by
+/// the sum of the squares of its decimal digits reaches 1. Zero and negative
+/// numbers are not happy. Correct for every `int`.
+fn is_happy(n int) bool
+    if n <= 0: return false
+    var slow = n
+    var fast = square_digit_sum(n)
+    while slow != fast
+        slow = square_digit_sum(slow)
+        fast = square_digit_sum(square_digit_sum(fast))
+    slow == 1
+
+/// Returns the happy numbers from 1 to `limit` inclusive, in ascending order;
+/// none when `limit` is less than 1.
+fn happy_numbers_up_to(limit int) [int]
+    var found = List<int>()
+    for n in 1..=limit
+        if is_happy(n): found.push(n)
+    found
+
+/// Returns the sum of the squares of the decimal digits of the non-negative
+/// `n`.
+fn square_digit_sum(n int) int
+    var remaining = n
+    var total = 0
+    while remaining > 0
+        let digit = remaining % 10
+        total += digit * digit
+        remaining /= 10
+    total

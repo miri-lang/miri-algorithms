@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.armstrong_numbers
+
+/// Returns whether `n` is an Armstrong number by way of its decimal text:
+/// each character's digit raised to the length of the text.
+fn is_armstrong_by_text(n int) bool
+    let text = f"{n}"
+    var total = 0
+    for character in text
+        let digit = character.to_int() ?? 0
+        var power = 1
+        for _ in 0..text.length()
+            power *= digit
+        total += power
+    total == n
+
+@test
+fn three_digit_armstrong_numbers_are_recognised()
+    assert(is_armstrong(153))
+    assert(is_armstrong(370))
+    assert(is_armstrong(371))
+    assert(is_armstrong(407))
+
+@test
+fn numbers_close_to_armstrong_numbers_are_not()
+    assert(not is_armstrong(152))
+    assert(not is_armstrong(154))
+    assert(not is_armstrong(100))
+
+@test
+fn every_single_digit_is_an_armstrong_number()
+    for digit in 0..=9
+        assert(is_armstrong(digit))
+
+@test
+fn two_digit_numbers_are_never_armstrong_numbers()
+    for n in 10..=99
+        assert(not is_armstrong(n))
+
+@test
+fn negative_numbers_are_not_armstrong_numbers()
+    assert(not is_armstrong(-1))
+    assert(not is_armstrong(-153))
+    assert(not is_armstrong(-9223372036854775807 - 1))
+
+@test
+fn the_largest_armstrong_numbers_that_fit_are_recognised()
+    // Four of the 19-digit Armstrong numbers; their powers come close to the
+    // largest int.
+    assert(is_armstrong(1517841543307505039))
+    assert(is_armstrong(3289582984443187032))
+    assert(is_armstrong(4498128791164624869))
+    assert(is_armstrong(4929273885928088826))
+
+@test
+fn the_largest_integer_is_checked_without_overflow()
+    assert(not is_armstrong(9223372036854775807))
+    // Eighteen nines: their powers add up far past the largest int.
+    assert(not is_armstrong(8999999999999999999))
+
+@test
+fn lists_the_armstrong_numbers_up_to_ten_thousand()
+    let expected = List([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 153, 370, 371, 407, 1634, 8208, 9474])
+    assert_eq(armstrong_numbers_up_to(10000), expected)
+
+@test
+fn listing_includes_the_limit_itself()
+    assert_eq(armstrong_numbers_up_to(153).last(), Some(153))
+    assert_eq(armstrong_numbers_up_to(152).last(), Some(9))
+
+@test
+fn listing_up_to_a_negative_limit_is_empty()
+    assert(armstrong_numbers_up_to(-1).is_empty())
+
+@test
+fn agrees_with_a_test_by_decimal_text()
+    for n in 0..=20000
+        assert_eq(is_armstrong(n), is_armstrong_by_text(n))
+    assert_eq(armstrong_numbers_up_to(100000).length(), 20)

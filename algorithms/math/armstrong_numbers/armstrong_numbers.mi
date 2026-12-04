@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: MIT
+
+// Armstrong numbers in Miri. A number of k decimal digits is an Armstrong
+// number when the k-th powers of its digits add up to the number itself:
+// 153 = 1^3 + 5^3 + 3^3. The test counts the digits, then adds up the
+// powers.
+//
+// A 19-digit number can have powers adding up past the largest `int`, so the
+// sum is checked against the number before every addition and the test stops
+// as soon as it has gone past: the sum then cannot come back down to the
+// number, and it never overflows. A single power, at most 9^19, always fits.
+//
+// Time: O(d^2) multiplications for a number of d digits; O(n d^2) to list the
+// Armstrong numbers up to n.
+// Space: O(1) for the test; O(r) for a list of r results.
+
+use system.collections.list
+
+/// Returns whether `n` is an Armstrong number: whether the sum of its digits,
+/// each raised to the number of digits, is `n`. Every single digit, 0
+/// included, is one. A negative number is not. Correct for every `int`.
+fn is_armstrong(n int) bool
+    if n < 0: return false
+    var digit_count = 1
+    var remaining = n / 10
+    while remaining > 0
+        digit_count += 1
+        remaining /= 10
+    var total = 0
+    remaining = n
+    while remaining > 0
+        let digit = remaining % 10
+        var power = 1
+        for _ in 0..digit_count
+            power *= digit
+        // Kept as a comparison rather than a sum, which could overflow.
+        if power > n - total: return false
+        total += power
+        remaining /= 10
+    total == n
+
+/// Returns the Armstrong numbers from 0 to `limit` inclusive, in ascending
+/// order; none when `limit` is negative.
+fn armstrong_numbers_up_to(limit int) [int]
+    var found = List<int>()
+    for n in 0..=limit
+        if is_armstrong(n): found.push(n)
+    found

@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.digit_sum_and_digital_root
+
+/// Returns the digital root of `n` the slow way: digit sums repeated until a
+/// single digit is left.
+fn repeated_digit_sum(n int) int
+    var current = digit_sum(n)
+    while current > 9
+        current = digit_sum(current)
+    current
+
+@test
+fn digit_sum_adds_the_decimal_digits()
+    assert_eq(digit_sum(12345), 15)
+    assert_eq(digit_sum(9999), 36)
+
+@test
+fn digit_sum_of_zero_is_zero()
+    assert_eq(digit_sum(0), 0)
+
+@test
+fn digit_sum_of_a_single_digit_is_the_digit()
+    assert_eq(digit_sum(7), 7)
+
+@test
+fn digit_sum_ignores_zeros_inside_the_number()
+    assert_eq(digit_sum(1000000), 1)
+    assert_eq(digit_sum(10203), 6)
+
+@test
+fn digit_sum_ignores_the_sign()
+    assert_eq(digit_sum(-12345), 15)
+    assert_eq(digit_sum(-7), 7)
+
+@test
+fn digit_sum_of_the_largest_and_smallest_integers()
+    assert_eq(digit_sum(9223372036854775807), 88)
+    assert_eq(digit_sum(-9223372036854775807 - 1), 89)
+
+@test
+fn digital_root_of_zero_is_zero()
+    assert_eq(digital_root(0), 0)
+
+@test
+fn digital_root_of_a_multiple_of_nine_is_nine()
+    assert_eq(digital_root(9), 9)
+    assert_eq(digital_root(18), 9)
+    assert_eq(digital_root(123456789), 9)
+
+@test
+fn digital_root_of_a_known_number()
+    // 65536 -> 25 -> 7.
+    assert_eq(digital_root(65536), 7)
+    assert_eq(digital_root(942), 6)
+
+@test
+fn digital_root_ignores_the_sign()
+    assert_eq(digital_root(-65536), 7)
+    assert_eq(digital_root(-9), 9)
+
+@test
+fn digital_root_of_the_largest_and_smallest_integers()
+    // 88 -> 16 -> 7 and 89 -> 17 -> 8.
+    assert_eq(digital_root(9223372036854775807), 7)
+    assert_eq(digital_root(-9223372036854775807 - 1), 8)
+
+@test
+fn digital_root_agrees_with_repeated_digit_sums()
+    for n in -2000..=2000
+        assert_eq(digital_root(n), repeated_digit_sum(n))
+    var n = 1
+    for _ in 0..60
+        // Numbers that grow by a factor of three, spread over the whole range.
+        assert_eq(digital_root(n), repeated_digit_sum(n))
+        assert_eq(digital_root(-n), repeated_digit_sum(-n))
+        if n > 3074457345618258602: break
+        n = n * 3 + 1

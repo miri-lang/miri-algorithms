@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq}
+use local.happy_numbers
+
+/// Returns whether `n` is happy by walking until a number repeats, keeping
+/// every number seen in a set, and reading the digits from the decimal text.
+fn is_happy_by_set(n int) bool
+    var seen = Set<int>()
+    var current = n
+    while current != 1 and not seen.contains(current)
+        seen.add(current)
+        var next = 0
+        for character in f"{current}"
+            let digit = character.to_int() ?? 0
+            next += digit * digit
+        current = next
+    current == 1
+
+@test
+fn one_is_happy()
+    assert(is_happy(1))
+
+@test
+fn a_known_happy_number_reaches_one()
+    // 19 -> 82 -> 68 -> 100 -> 1.
+    assert(is_happy(19))
+    assert(is_happy(7))
+
+@test
+fn a_number_that_falls_into_the_unhappy_cycle_is_not_happy()
+    assert(not is_happy(2))
+    assert(not is_happy(4))
+    assert(not is_happy(20))
+
+@test
+fn every_number_of_the_unhappy_cycle_is_unhappy()
+    for n in List([4, 16, 37, 58, 89, 145, 42, 20])
+        assert(not is_happy(n))
+
+@test
+fn zero_and_negative_numbers_are_not_happy()
+    assert(not is_happy(0))
+    assert(not is_happy(-1))
+    assert(not is_happy(-19))
+    assert(not is_happy(-9223372036854775807 - 1))
+
+@test
+fn powers_of_ten_are_happy()
+    var power = 1
+    for _ in 0..19
+        assert(is_happy(power))
+        if power > 922337203685477580: break
+        power *= 10
+
+@test
+fn the_largest_integer_is_tested_without_overflow()
+    // The first step takes the largest int to 546.
+    assert_eq(is_happy(9223372036854775807), is_happy_by_set(9223372036854775807))
+    assert(not is_happy(9223372036854775807))
+    assert(is_happy(1000000000000000000))
+
+@test
+fn lists_the_happy_numbers_up_to_fifty()
+    assert_eq(happy_numbers_up_to(50), List([1, 7, 10, 13, 19, 23, 28, 31, 32, 44, 49]))
+
+@test
+fn listing_up_to_a_limit_below_one_is_empty()
+    assert(happy_numbers_up_to(0).is_empty())
+    assert(happy_numbers_up_to(-5).is_empty())
+
+@test
+fn there_are_143_happy_numbers_up_to_a_thousand()
+    assert_eq(happy_numbers_up_to(1000).length(), 143)
+
+@test
+fn agrees_with_a_walk_that_remembers_every_number()
+    for n in 1..=5000
+        assert_eq(is_happy(n), is_happy_by_set(n))
+    var n = 9223372036854775807
+    for _ in 0..200
+        assert_eq(is_happy(n), is_happy_by_set(n))
+        n -= 46116860184273879

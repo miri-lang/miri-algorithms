@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+
+// Base conversion in Miri: writing an integer in any base from 2 to 36, and
+// reading it back. Writing takes the remainder by the base as the last digit
+// and repeats on the quotient, so the digits come out from the least
+// significant up. Reading goes the other way, by Horner's rule: each digit
+// multiplies everything read so far by the base and adds itself. Digits past
+// 9 are the letters a to z.
+//
+// Writing reads the digits from the remainders of the number itself, which
+// are never larger than the base, so the most negative integer needs no
+// special case. Reading builds the magnitude in a 128-bit integer, where it
+// cannot overflow before it is checked against the range of `int`.
+//
+// Time: O(d) for a number of d digits in the given base.
+// Space: O(d) for the text.
+
+use system.collections.list
+
+const DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+/// Returns `n` written in `base`, with lowercase letters for the digits past
+/// 9 and a leading `-` when `n` is negative. Zero is written `0`. Correct for
+/// every `int`.
+fn to_base(n int, base int in 2..=36) String
+    if n == 0: return "0"
+    var digits = List<String>()
+    var remaining = n
+    while remaining != 0
+        let remainder = remaining % base
+        // The remainder of a negative number is negative or zero.
+        digits.push(DIGITS.element_at(-remainder if remainder < 0 else remainder))
+        remaining /= base
+    if n < 0: digits.push("-")
+    "".join(digits.reversed())
+
+/// Returns the integer that `text` writes in `base`, or `None` when it is not
+/// one: when it is empty, holds a character that is not a digit of the base
+/// (letters in either case), or writes a number outside the range of `int`.
+/// A single leading `-` makes the number negative.
+fn from_base(text String, base int in 2..=36) int?
+    let negative = text.starts_with("-")
+    let digits = text.substring(1, text.length()) if negative else text
+    if digits.is_empty(): return None
+    // The most negative int has a magnitude one larger than the largest.
+    let largest = 9223372036854775807 as u128
+    let limit = largest + 1 if negative else largest
+    var magnitude u128 = 0
+    for character in digits.to_lower()
+        let digit = DIGITS.index_of_any(character, 0) ?? base
+        if digit >= base: return None
+        magnitude = magnitude * base as u128 + digit as u128
+        if magnitude > limit: return None
+    if magnitude <= largest
+        let value = magnitude as int
+        return Some(-value if negative else value)
+    // Only the most negative int has a magnitude beyond the largest.
+    Some(-9223372036854775807 - 1)

@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-113 algorithms: 100 ready, 13 waiting on a compiler fix.
+118 algorithms: 105 ready, 13 waiting on a compiler fix.
 
 ## Arrays
 
@@ -77,9 +77,12 @@ Every algorithm and data structure in this library, written in the
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
 | [Amicable numbers](algorithms/math/amicable_numbers) | O(n log n) additions. | O(n) for the table of sums. | 9 | ready |
+| [Armstrong numbers](algorithms/math/armstrong_numbers) | O(d^2) multiplications for a number of d digits; O(n d^2) to list the Armstrong numbers up to n. | O(1) for the test; O(r) for a list of r results. | 11 | ready |
+| [Base conversion](algorithms/math/base_conversion) | O(d) for a number of d digits in the given base. | O(d) for the text. | 14 | ready |
 | [Binomial coefficient](algorithms/math/binomial_coefficient) | O(min(k, n - k)) multiplications and divisions. | O(1). | 9 | ready |
 | [Chinese remainder theorem](algorithms/math/chinese_remainder_theorem) | O(k log M) for k congruences whose moduli have least common multiple M. | O(1). | 10 | [blocked](algorithms/math/chinese_remainder_theorem/BLOCKED.md) |
 | [Collatz steps](algorithms/math/collatz_steps) | O(s) for a path of s steps. | O(1). | 10 | ready |
+| [Digit sum and digital root](algorithms/math/digit_sum_and_digital_root) | O(d) for the digit sum of a d-digit number; O(1) for the digital root. | O(1). | 12 | ready |
 | [Divisors of a number](algorithms/math/divisors) | O(sqrt(n)) divisions in the worst case for the factorisation, plus O(d log d) to order the d divisors in the list. | O(d) for the list, O(log n) for the factorisation. | 10 | ready |
 | [Euler's totient function](algorithms/math/euler_totient) | O(sqrt(n)) divisions in the worst case, when n has a large prime factor; far fewer when its factors are small. | O(1). | 11 | ready |
 | [Extended Euclidean algorithm](algorithms/math/extended_euclid) | O(log min(|a|, |b|)) divisions. | O(1). | 10 | ready |
@@ -89,6 +92,7 @@ Every algorithm and data structure in this library, written in the
 | [Fibonacci numbers by matrix exponentiation](algorithms/math/fibonacci_matrix) | O(log n) matrix products of eight multiplications each. | O(1). | 11 | ready |
 | [Goldbach partition](algorithms/math/goldbach_partition) | O(p log n) for the smallest first prime p, which is small in practice; no bound on p has been proven. | O(1). | 8 | [blocked](algorithms/math/goldbach_partition/BLOCKED.md) |
 | [Greatest common divisor](algorithms/math/greatest_common_divisor) | O(log min(|a|, |b|)) divisions. | O(1). | 15 | ready |
+| [Happy numbers](algorithms/math/happy_numbers) | O(log n) steps: the first step brings any int down to at most 1539 (nineteen nines squared), and every walk from there is short. | O(1). | 11 | ready |
 | [Integer power](algorithms/math/integer_power) | O(log exponent) multiplications. | O(1). | 9 | ready |
 | [The Josephus problem](algorithms/math/josephus_problem) | O(n). | O(1). | 9 | ready |
 | [Legendre's formula](algorithms/math/legendre_formula) | O(log n / log p) divisions. | O(1). | 9 | ready |
@@ -98,6 +102,7 @@ Every algorithm and data structure in this library, written in the
 | [Miller–Rabin primality test](algorithms/math/miller_rabin) | O(log n) modular multiplications for each of the twelve bases. | O(1). | 10 | ready |
 | [Modular exponentiation](algorithms/math/modular_exponentiation) | O(log exponent) multiplications. | O(1). | 9 | ready |
 | [Modular inverse](algorithms/math/modular_inverse) | O(log m) divisions. | O(1). | 10 | ready |
+| [Palindromic numbers](algorithms/math/palindromic_numbers) | O(d) for a number of d digits. | O(1). | 9 | ready |
 | [Perfect numbers](algorithms/math/perfect_numbers) | O(sqrt(n)) divisions in the worst case for `is_perfect`; O(n log n) additions for `perfect_numbers_up_to`. | O(1) for `is_perfect`; O(n) for the sieve. | 13 | ready |
 | [Pollard's rho factorization](algorithms/math/pollard_rho) | about O(n^(1/4)) modular multiplications to find a factor, expected; it is a heuristic bound, not a proven one. | O(log n) for the factors and the recursion. | 10 | ready |
 | [Prime factorization](algorithms/math/prime_factorization) | O(sqrt(n)) divisions in the worst case, when n is prime or a product of two large primes; far fewer when n has small factors. | O(log n) for the factors. | 9 | ready |
