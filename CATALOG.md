@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-175 algorithms: 151 ready, 24 waiting on a compiler fix.
+175 algorithms: 152 ready, 23 waiting on a compiler fix.
 
 ## Arrays
 
@@ -155,7 +155,7 @@ Every algorithm and data structure in this library, written in the
 | [Interpolation search](algorithms/searching/interpolation_search) | O(log log n) probes on average for evenly spread values; O(n) in the worst case, when the values grow very unevenly. | O(1). | 13 | ready |
 | [Jump search](algorithms/searching/jump_search) | O(sqrt(n)) comparisons. | O(1). | 12 | ready |
 | [K-th largest element with a heap](algorithms/searching/kth_largest_with_heap) | O(n log k). | O(k) for the heap. | 12 | ready |
-| [Linear search](algorithms/searching/linear_search) | O(n) comparisons, or n calls of the predicate, in the worst case. | O(1). | 12 | [blocked](algorithms/searching/linear_search/BLOCKED.md) |
+| [Linear search](algorithms/searching/linear_search) | O(n) comparisons, or n calls of the predicate, in the worst case. | O(1). | 12 | ready |
 | [Majority element](algorithms/searching/majority_element) | O(n), in two passes. | O(1). | 11 | ready |
 | [Median of medians](algorithms/searching/median_of_medians) | O(n) comparisons in the worst case. | O(n) for the partitions, O(log n) recursion depth. | 13 | ready |
 | [Median of two sorted lists](algorithms/searching/median_of_two_sorted_lists) | O(log min(m, n)) for lists of m and n elements. | O(1). | 12 | ready |
