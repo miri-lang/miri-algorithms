@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-175 algorithms: 150 ready, 25 waiting on a compiler fix.
+175 algorithms: 151 ready, 24 waiting on a compiler fix.
 
 ## Arrays
 
@@ -14,7 +14,7 @@ Every algorithm and data structure in this library, written in the
 | [Best time to buy and sell stock](algorithms/arrays/best_time_to_buy_and_sell) | O(n). | O(1). | 10 | ready |
 | [Container with most water](algorithms/arrays/container_with_most_water) | O(n). | O(1). | 9 | ready |
 | [Count inversions](algorithms/arrays/count_inversions) | O(n log n) comparisons. | O(n) for the sorted copies, O(log n) recursion depth. | 10 | ready |
-| [Difference array](algorithms/arrays/difference_array) | O(1) for each range update, O(n) to read the values back. | O(n) for the differences. | 9 | [blocked](algorithms/arrays/difference_array/BLOCKED.md) |
+| [Difference array](algorithms/arrays/difference_array) | O(1) for each range update, O(n) to read the values back. | O(n) for the differences. | 9 | ready |
 | [Dutch national flag partition](algorithms/arrays/dutch_national_flag) | O(n), with at most n swaps. | O(1) beyond the returned list. Not stable: elements within a band may leave their original order. | 11 | ready |
 | [Equilibrium index](algorithms/arrays/equilibrium_index) | O(n). | O(1). | 9 | ready |
 | [Fisher-Yates shuffle](algorithms/arrays/fisher_yates_shuffle) | O(n), with n - 1 draws. | O(1) beyond the returned list. | 9 | ready |
