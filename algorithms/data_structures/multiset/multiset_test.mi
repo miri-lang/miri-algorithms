@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq, assert_panics}
+use local.multiset
+
+@test
+fn a_new_multiset_is_empty()
+    let bag = Multiset<int>()
+    assert(bag.is_empty())
+    assert_eq(bag.length(), 0)
+    assert_eq(bag.distinct_count(), 0)
+    assert_eq(bag.count(3), 0)
+
+@test
+fn every_copy_is_counted()
+    let bag = Multiset<String>()
+    for word in ["fig", "pear", "fig", "fig"]
+        bag.add(word)
+    assert_eq(bag.count("fig"), 3)
+    assert_eq(bag.count("pear"), 1)
+    assert_eq(bag.count("plum"), 0)
+    assert_eq(bag.length(), 4)
+    assert_eq(bag.distinct_count(), 2)
+
+@test
+fn copies_can_be_added_at_once()
+    let bag = Multiset<int>()
+    bag.add_copies(7, 5)
+    bag.add(7)
+    bag.add_copies(8, 0)
+    assert_eq(bag.count(7), 6)
+    assert_eq(bag.count(8), 0)
+    assert_eq(bag.distinct_count(), 1)
+    assert_eq(bag.length(), 6)
+
+@test
+fn removing_takes_away_one_copy()
+    let bag = Multiset<int>()
+    bag.add_copies(2, 2)
+    assert(bag.remove(2))
+    assert_eq(bag.count(2), 1)
+    assert(bag.remove(2))
+    assert_eq(bag.count(2), 0)
+    assert_eq(bag.distinct_count(), 0)
+    assert(not bag.remove(2))
+    assert(bag.is_empty())
+
+@test
+fn removing_all_reports_how_many_copies_went()
+    let bag = Multiset<int>()
+    bag.add_copies(-4, 3)
+    bag.add(0)
+    assert_eq(bag.remove_all(-4), 3)
+    assert_eq(bag.remove_all(-4), 0)
+    assert_eq(bag.remove_all(9), 0)
+    assert_eq(bag.length(), 1)
+    assert_eq(bag.distinct_count(), 1)
+
+@test
+fn distinct_elements_lists_each_element_once()
+    let bag = Multiset<String>()
+    for word in ["pear", "apple", "pear", "fig", "apple"]
+        bag.add(word)
+    var words = bag.distinct_elements()
+    words.sort()
+    assert_eq(words, List(["apple", "fig", "pear"]))
+
+@test
+fn a_negative_number_of_copies_stops_the_program()
+    let bag = Multiset<int>()
+    for copies in List([-1, -10])
+        assert_panics(fn(): bag.add_copies(1, copies))
+
+@test
+fn a_long_mixed_run_agrees_with_counting_in_a_map()
+    let bag = Multiset<int>()
+    var expected = Map<int, int>()
+    var total = 0
+    var value = 29
+    for _ in 0..3000
+        value = (value * 41 + 13) % 5003
+        let element = value % 37
+        let held = expected.get(element) ?? 0
+        if value % 3 == 0
+            assert_eq(bag.remove(element), held > 0)
+            if held > 0
+                expected[element] = held - 1
+                total -= 1
+        else
+            bag.add(element)
+            expected[element] = held + 1
+            total += 1
+    assert_eq(bag.length(), total)
+    for element in 0..37
+        assert_eq(bag.count(element), expected.get(element) ?? 0)

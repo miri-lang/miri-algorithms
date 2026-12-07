@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: MIT
+
+// Least recently used (LRU) cache in Miri. A cache of fixed capacity that,
+// when full, makes room by evicting the entry that was used longest ago. The
+// entries live in slots: parallel lists of keys and values, plus two lists of
+// links that chain the slots into a doubly linked list from the newest use to
+// the oldest. A map from key to slot finds an entry in constant time, and the
+// links let that slot be unhooked and moved to the newest end in constant
+// time too. An evicted entry's slot is reused by the entry that replaces it,
+// so the lists never grow past the capacity.
+//
+// Time: O(1) expected for get, put, peek and contains.
+// Space: O(c) for a capacity of c entries.
+
+use system.collections.list
+use system.collections.map
+use system.ops
+
+/// A cache holding at most `capacity` entries, evicting the least recently
+/// used one to make room.
+class LruCache<K implements Hashable and Equatable, V>
+    private var slot_of {K: int}
+    private var keys [K]
+    private var values [V]
+    private var newer [int?]
+    private var older [int?]
+    private var newest int?
+    private var oldest int?
+    private var limit int
+
+    /// Creates an empty cache that holds at most `capacity` entries.
+    fn init(capacity int > 0)
+        self.slot_of = Map<K, int>()
+        self.keys = List<K>()
+        self.values = List<V>()
+        self.newer = List<int?>()
+        self.older = List<int?>()
+        self.newest = None
+        self.oldest = None
+        self.limit = capacity
+
+    /// Returns the number of entries held.
+    public fn length() int
+        self.keys.length()
+
+    /// Returns the most entries the cache holds.
+    public fn capacity() int
+        self.limit
+
+    /// Returns whether `key` has an entry, without counting as a use.
+    public fn contains(key K) bool
+        self.slot_of.contains_key(key)
+
+    /// Returns the value under `key`, or `None` when it is absent, without
+    /// counting as a use.
+    public fn peek(key K) V?
+        match self.slot_of.get(key)
+            Some(slot): Some(self.values[slot])
+            None: None
+
+    /// Returns the value under `key`, or `None` when it is absent, and marks
+    /// the entry as the most recently used.
+    public fn get(key K) V?
+        match self.slot_of.get(key)
+            Some(slot)
+                self.mark_newest(slot)
+                Some(self.values[slot])
+            None: None
+
+    /// Stores `value` under `key` and marks the entry as the most recently
+    /// used. When the key is new and the cache is full, the least recently
+    /// used entry is evicted to make room.
+    public fn put(key K, value V)
+        match self.slot_of.get(key)
+            Some(slot)
+                self.values[slot] = value
+                self.mark_newest(slot)
+            None: self.insert(key, value)
+
+    /// Returns the keys from the most recently used to the least.
+    public fn keys_by_recency() [K]
+        var ordered = List<K>()
+        var cursor = self.newest
+        while let Some(slot) = cursor
+            ordered.push(self.keys[slot])
+            cursor = self.older[slot]
+        ordered
+
+    private fn insert(key K, value V)
+        let slot = match self.oldest
+            Some(evicted) if self.keys.length() == self.limit
+                self.unlink(evicted)
+                self.slot_of.remove(self.keys[evicted])
+                self.keys[evicted] = key
+                self.values[evicted] = value
+                evicted
+            _
+                self.keys.push(key)
+                self.values.push(value)
+                self.newer.push(None)
+                self.older.push(None)
+                self.keys.length() - 1
+        self.slot_of[key] = slot
+        self.link_as_newest(slot)
+
+    private fn mark_newest(slot int)
+        self.unlink(slot)
+        self.link_as_newest(slot)
+
+    private fn unlink(slot int)
+        let newer = self.newer[slot]
+        let older = self.older[slot]
+        match newer
+            Some(neighbour): self.older[neighbour] = older
+            None: self.newest = older
+        match older
+            Some(neighbour): self.newer[neighbour] = newer
+            None: self.oldest = newer
+
+    private fn link_as_newest(slot int)
+        self.newer[slot] = None
+        self.older[slot] = self.newest
+        match self.newest
+            Some(previous): self.newer[previous] = Some(slot)
+            None: self.oldest = Some(slot)
+        self.newest = Some(slot)

@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq}
+use local.hash_map_open_addressing
+
+@test
+fn a_new_map_is_empty()
+    let map = OpenAddressingMap<int, String>()
+    assert(map.is_empty())
+    assert_eq(map.length(), 0)
+    assert_eq(map.get(1), None)
+    assert(not map.contains(1))
+
+@test
+fn a_stored_value_is_found_under_its_key()
+    let map = OpenAddressingMap<String, int>()
+    map.set("apple", 3)
+    map.set("pear", 5)
+    assert_eq(map.get("apple"), Some(3))
+    assert_eq(map.get("pear"), Some(5))
+    assert_eq(map.get("plum"), None)
+    assert_eq(map.length(), 2)
+
+@test
+fn setting_a_key_again_replaces_its_value()
+    let map = OpenAddressingMap<String, int>()
+    map.set("apple", 3)
+    map.set("apple", 7)
+    assert_eq(map.get("apple"), Some(7))
+    assert_eq(map.length(), 1)
+
+@test
+fn removing_a_key_reports_whether_it_was_present()
+    let map = OpenAddressingMap<int, int>()
+    map.set(4, 40)
+    assert(map.remove(4))
+    assert(not map.remove(4))
+    assert(not map.remove(5))
+    assert_eq(map.get(4), None)
+    assert(map.is_empty())
+
+@test
+fn keys_that_collide_are_all_kept()
+    // With eight slots, keys eight apart share a home slot.
+    let map = OpenAddressingMap<int, int>()
+    for key in [1, 9, 17, 25]
+        map.set(key, key * 10)
+    for key in [1, 9, 17, 25]
+        assert_eq(map.get(key), Some(key * 10))
+    assert_eq(map.get(33), None)
+
+@test
+fn a_key_past_a_removed_neighbour_is_still_found()
+    let map = OpenAddressingMap<int, int>()
+    map.set(1, 10)
+    map.set(9, 90)
+    map.set(17, 170)
+    assert(map.remove(9))
+    assert_eq(map.get(17), Some(170))
+    assert_eq(map.get(1), Some(10))
+    map.set(17, 171)
+    assert_eq(map.get(17), Some(171))
+    assert_eq(map.length(), 2)
+
+@test
+fn negative_and_zero_keys_are_stored()
+    let map = OpenAddressingMap<int, String>()
+    map.set(0, "zero")
+    map.set(-1, "minus one")
+    map.set(-9223372036854775807, "lowest")
+    assert_eq(map.get(0), Some("zero"))
+    assert_eq(map.get(-1), Some("minus one"))
+    assert_eq(map.get(-9223372036854775807), Some("lowest"))
+
+@test
+fn the_table_grows_and_keeps_every_entry()
+    let map = OpenAddressingMap<int, int>()
+    for key in 0..100
+        map.set(key, key * key)
+    assert_eq(map.length(), 100)
+    assert(map.capacity() > 100)
+    for key in 0..100
+        assert_eq(map.get(key), Some(key * key))
+
+@test
+fn churning_removals_do_not_grow_the_table()
+    // Each round leaves a tombstone; rebuilding at the same size clears them.
+    let map = OpenAddressingMap<int, int>()
+    for key in 0..1000
+        map.set(key, key)
+        assert(map.remove(key))
+    assert(map.is_empty())
+    assert_eq(map.capacity(), 8)
+    assert_eq(map.get(999), None)
+
+@test
+fn keys_lists_every_key_once()
+    let map = OpenAddressingMap<String, int>()
+    for word in ["fig", "apple", "pear", "fig"]
+        map.set(word, 1)
+    var keys = map.keys()
+    keys.sort()
+    assert_eq(keys, List(["apple", "fig", "pear"]))
+
+@test
+fn a_long_mixed_run_agrees_with_the_standard_map()
+    let map = OpenAddressingMap<int, int>()
+    var expected = Map<int, int>()
+    var value = 17
+    for step in 0..3000
+        value = (value * 37 + 11) % 1009
+        let key = value % 211
+        if value % 3 == 0
+            assert_eq(map.remove(key), expected.remove(key))
+        else
+            map.set(key, step)
+            expected[key] = step
+    assert_eq(map.length(), expected.length())
+    for key in 0..211
+        assert_eq(map.get(key), expected.get(key))

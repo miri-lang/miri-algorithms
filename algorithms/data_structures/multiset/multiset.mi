@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+
+// Multiset in Miri, also called a bag: a set that remembers how many times
+// each element was added. Rather than storing every copy, it keeps one count
+// per distinct element in a map, along with the total number of copies, so
+// adding or removing a copy is one map update and an element whose count
+// falls to zero leaves the map.
+//
+// Time: O(1) expected for add, remove and count; O(d) to list the d distinct
+// elements.
+// Space: O(d), whatever the number of copies.
+
+use system.collections.list
+use system.collections.map
+use system.ops
+
+/// A multiset over any element type that can be hashed and compared for
+/// equality.
+class Multiset<T implements Hashable and Equatable>
+    private var counts {T: int}
+    private var total int
+
+    fn init()
+        self.counts = Map<T, int>()
+        self.total = 0
+
+    /// Returns the number of copies held, counting every copy.
+    public fn length() int
+        self.total
+
+    /// Returns the number of distinct elements held.
+    public fn distinct_count() int
+        self.counts.length()
+
+    /// Returns whether the multiset holds no copy of anything.
+    public fn is_empty() bool
+        self.total == 0
+
+    /// Returns how many copies of `element` are held; zero when it is absent.
+    public fn count(element T) int
+        self.counts.get(element) ?? 0
+
+    /// Adds one copy of `element`.
+    public fn add(element T)
+        self.add_copies(element, 1)
+
+    /// Adds `copies` copies of `element`; adding zero copies changes nothing.
+    public fn add_copies(element T, copies int >= 0)
+        if copies == 0: return
+        self.counts[element] = self.count(element) + copies
+        self.total += copies
+
+    /// Removes one copy of `element`. Returns whether there was one to remove.
+    public fn remove(element T) bool
+        let held = self.count(element)
+        if held == 0: return false
+        if held == 1
+            self.counts.remove(element)
+        else
+            self.counts[element] = held - 1
+        self.total -= 1
+        true
+
+    /// Removes every copy of `element` and returns how many there were.
+    public fn remove_all(element T) int
+        let held = self.count(element)
+        self.counts.remove(element)
+        self.total -= held
+        held
+
+    /// Returns each distinct element once, in no particular order.
+    public fn distinct_elements() [T]
+        var found = List<T>()
+        for element in self.counts
+            found.push(element)
+        found

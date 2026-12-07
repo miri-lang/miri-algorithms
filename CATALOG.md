@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-186 algorithms: 186 ready, 0 waiting on a compiler fix.
+192 algorithms: 192 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -50,13 +50,19 @@ Every algorithm and data structure in this library, written in the
 | [D-ary heap](algorithms/data_structures/d_ary_heap) | O(log n / log d) for push, O(d log n / log d) for pop, O(1) for peek. | O(n). | 10 | ready |
 | [Deque](algorithms/data_structures/deque) | O(1) amortized for push_front and push_back; O(1) for the pops, peeks and get. | O(n). | 10 | ready |
 | [Gap buffer](algorithms/data_structures/gap_buffer) | O(1) amortized per inserted character; O(1) for each deletion; O(d) to move the cursor d characters; O(n) to read the text. | O(n). | 10 | ready |
+| [Hash map with separate chaining](algorithms/data_structures/hash_map_chaining) | O(1) expected for set, get and remove; O(n) for a single insert that doubles the table, O(1) amortized. | O(n + b) for n entries in b buckets, with b at most 2n once the table has grown. | 9 | ready |
+| [Hash map with open addressing](algorithms/data_structures/hash_map_open_addressing) | O(1) expected for set, get and remove while the load stays bounded; O(n) for a single operation that rebuilds the table, O(1) amortized. | O(n). | 11 | ready |
+| [Hash set](algorithms/data_structures/hash_set) | O(1) expected for add, remove and contains; O(n + m) for union, intersection and difference of sets of sizes n and m; O(n) for a subset test of a set of size n. | O(n). | 11 | ready |
 | [Indexed priority queue](algorithms/data_structures/indexed_priority_queue) | O(log n) for push, pop, decrease_key and remove; O(1) for peek, contains and key_of. | O(capacity). | 12 | ready |
+| [LRU cache](algorithms/data_structures/lru_cache) | O(1) expected for get, put, peek and contains. | O(c) for a capacity of c entries. | 10 | ready |
 | [Median of a stream](algorithms/data_structures/median_of_stream) | O(log n) per number added, O(1) for the median. | O(n). | 10 | ready |
 | [Min stack](algorithms/data_structures/min_stack) | O(1) amortized for push; O(1) for pop, peek and minimum. | O(n). | 9 | ready |
 | [Monotonic queue](algorithms/data_structures/monotonic_queue) | O(1) amortized for push and pop; O(1) for maximum. | O(n). | 10 | ready |
+| [Multiset](algorithms/data_structures/multiset) | O(1) expected for add, remove and count; O(d) to list the d distinct elements. | O(d), whatever the number of copies. | 8 | ready |
 | [Priority queue](algorithms/data_structures/priority_queue) | O(log n) for push and pop, O(1) for peek, counting comparator calls. | O(n). | 9 | ready |
 | [Queue from two stacks](algorithms/data_structures/queue_from_two_stacks) | O(1) amortized for enqueue, dequeue and peek; a single dequeue or peek may take O(n) when it refills the outbox. | O(n). | 9 | ready |
 | [Ring buffer queue](algorithms/data_structures/ring_buffer_queue) | O(1) for every operation. | O(capacity), allocated when the queue is made. | 9 | ready |
+| [Sparse set](algorithms/data_structures/sparse_set) | O(1) for add, remove, contains and clear; O(n) to list the n members. | O(u) for a universe of u values, set up once. | 10 | ready |
 | [Stack](algorithms/data_structures/stack) | O(1) amortized for push; O(1) for pop, peek and length. | O(n). | 10 | ready |
 
 ## Dynamic programming

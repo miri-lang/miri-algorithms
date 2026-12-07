@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+
+// Sparse set in Miri: a set of small non-negative integers, all below a fixed
+// universe size, with constant-time add, remove, membership and clear. Two
+// lists cooperate. `dense` holds the members packed at its front, in no
+// particular order; `sparse` maps a value to the position where `dense` would
+// hold it. A value is a member exactly when that position is inside the
+// packed front and `dense` really holds the value there, so stale entries
+// left in `sparse` never matter and clearing only resets the member count.
+// Removing a member moves the last packed member into its place.
+//
+// Time: O(1) for add, remove, contains and clear; O(n) to list the n members.
+// Space: O(u) for a universe of u values, set up once.
+
+use system.collections.list
+
+/// A set of integers in `0..universe`.
+class SparseSet
+    private var dense [int]
+    private var sparse [int]
+    private var count int
+
+    /// Creates an empty set that can hold the integers in `0..universe`.
+    fn init(universe int >= 0)
+        self.dense = List<int>()
+        self.dense.resize(universe, 0)
+        self.sparse = List<int>()
+        self.sparse.resize(universe, 0)
+        self.count = 0
+
+    /// Returns the number of members.
+    public fn length() int
+        self.count
+
+    /// Returns whether the set has no member.
+    public fn is_empty() bool
+        self.count == 0
+
+    /// Returns the number of values the set can hold, `universe`.
+    public fn universe() int
+        self.sparse.length()
+
+    /// Returns whether `value` is a member; a value outside the universe
+    /// never is.
+    public fn contains(value int) bool
+        if value < 0 or value >= self.sparse.length(): return false
+        let position = self.sparse[value]
+        position < self.count and self.dense[position] == value
+
+    /// Adds `value`, which must lie in `0..universe`. Returns whether it was
+    /// new.
+    public fn add(value int) bool
+        if value < 0 or value >= self.sparse.length()
+            panic(f"SparseSet.add: {value} is outside 0..{self.sparse.length()}")
+        if self.contains(value): return false
+        self.dense[self.count] = value
+        self.sparse[value] = self.count
+        self.count += 1
+        true
+
+    /// Removes `value`. Returns whether it was a member.
+    public fn remove(value int) bool
+        if not self.contains(value): return false
+        let position = self.sparse[value]
+        let last = self.dense[self.count - 1]
+        self.dense[position] = last
+        self.sparse[last] = position
+        self.count -= 1
+        true
+
+    /// Removes every member in constant time.
+    public fn clear()
+        self.count = 0
+
+    /// Returns the members, in the order the set keeps them, which changes
+    /// as members are removed.
+    public fn members() [int]
+        self.dense.take(self.count)

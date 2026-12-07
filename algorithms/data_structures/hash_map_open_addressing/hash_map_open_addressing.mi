@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: MIT
+
+// Hash map with open addressing in Miri. Every entry lives directly in one
+// list of slots. A key's hash picks its home slot; when that slot is taken by
+// another key, the search walks forward one slot at a time (linear probing),
+// wrapping at the end, until it finds the key or an empty slot. Removing an
+// entry leaves a tombstone rather than an empty slot, so a later search for a
+// key that was placed past it still walks on. Tombstones count towards the
+// load, and when live entries and tombstones together would fill three
+// quarters of the slots, the table is rebuilt: twice as large when the live
+// entries alone need the room, the same size when clearing the tombstones is
+// enough.
+//
+// Time: O(1) expected for set, get and remove while the load stays bounded;
+// O(n) for a single operation that rebuilds the table, O(1) amortized.
+// Space: O(n).
+
+use system.collections.list
+use system.ops
+
+const INITIAL_CAPACITY = 8
+
+enum Slot<K, V>
+    Empty
+    Tombstone
+    Filled(K, V)
+
+fn empty_table<K, V>(capacity int) [Slot<K, V>]
+    var table = List<Slot<K, V>>()
+    table.resize(capacity, Slot.Empty)
+    table
+
+/// A map from keys to values, stored in one table of slots probed linearly.
+class OpenAddressingMap<K implements Hashable and Equatable, V>
+    private var slots [Slot<K, V>]
+    private var live int
+    private var tombstones int
+
+    fn init()
+        self.slots = empty_table(INITIAL_CAPACITY)
+        self.live = 0
+        self.tombstones = 0
+
+    /// Returns the number of entries held.
+    public fn length() int
+        self.live
+
+    /// Returns whether the map holds no entry.
+    public fn is_empty() bool
+        self.live == 0
+
+    /// Returns the number of slots in the table; always a power of two, at
+    /// least 8, and more than the number of entries.
+    public fn capacity() int
+        self.slots.length()
+
+    /// Returns the value stored under `key`, or `None` when the key is absent.
+    public fn get(key K) V?
+        match self.slots[self.find(key)]
+            Slot.Filled(_, value): Some(value)
+            _: None
+
+    /// Returns whether `key` has a value.
+    public fn contains(key K) bool
+        self.get(key) != None
+
+    /// Stores `value` under `key`, replacing the value held there before.
+    public fn set(key K, value V)
+        let index = self.find(key)
+        if let Slot.Filled(_, _) = self.slots[index]
+            self.slots[index] = Slot.Filled(key, value)
+        else
+            if (self.live + self.tombstones + 1) * 4 > self.slots.length() * 3
+                self.rebuild()
+            self.insert_new(key, value)
+
+    /// Removes `key` and its value. Returns whether the key was present.
+    public fn remove(key K) bool
+        let index = self.find(key)
+        match self.slots[index]
+            Slot.Filled(_, _)
+                self.slots[index] = Slot.Tombstone
+                self.live -= 1
+                self.tombstones += 1
+                true
+            _: false
+
+    /// Returns the keys held, in table order, which has no meaning of its own.
+    public fn keys() [K]
+        var found = List<K>()
+        for slot in self.slots
+            if let Slot.Filled(key, _) = slot: found.push(key)
+        found
+
+    // Returns the slot holding `key`, or the empty slot that ends its probe
+    // sequence when the key is absent. The table always keeps an empty slot,
+    // so the walk ends.
+    private fn find(key K) int
+        let mask = self.slots.length() - 1
+        var index = self.home(key)
+        forever
+            match self.slots[index]
+                Slot.Empty: return index
+                Slot.Filled(held, _)
+                    if held == key: return index
+                Slot.Tombstone: ()
+            index = index + 1 & mask
+
+    // Places a key known to be absent in the first empty slot or tombstone of
+    // its probe sequence.
+    private fn insert_new(key K, value V)
+        let mask = self.slots.length() - 1
+        var index = self.home(key)
+        forever
+            match self.slots[index]
+                Slot.Empty: break
+                Slot.Tombstone
+                    self.tombstones -= 1
+                    break
+                Slot.Filled(_, _): ()
+            index = index + 1 & mask
+        self.slots[index] = Slot.Filled(key, value)
+        self.live += 1
+
+    private fn home(key K) int
+        // The capacity is a power of two, so masking keeps the low bits of
+        // the hash, and the result is never negative.
+        key.hash() & (self.slots.length() - 1)
+
+    private fn rebuild()
+        var capacity = self.slots.length()
+        if (self.live + 1) * 2 > capacity: capacity *= 2
+        let previous = self.slots
+        self.slots = empty_table(capacity)
+        self.live = 0
+        self.tombstones = 0
+        for slot in previous
+            if let Slot.Filled(key, value) = slot: self.insert_new(key, value)

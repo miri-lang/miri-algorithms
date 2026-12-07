@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq}
+use local.hash_map_chaining
+
+@test
+fn a_new_map_is_empty()
+    let map = ChainingMap<int, String>()
+    assert(map.is_empty())
+    assert_eq(map.length(), 0)
+    assert_eq(map.get(1), None)
+    assert(not map.contains(1))
+    assert_eq(map.keys(), List<int>())
+
+@test
+fn a_stored_value_is_found_under_its_key()
+    let map = ChainingMap<String, int>()
+    map.set("apple", 3)
+    map.set("pear", 5)
+    assert_eq(map.get("apple"), Some(3))
+    assert_eq(map.get("pear"), Some(5))
+    assert_eq(map.get("plum"), None)
+    assert(map.contains("pear"))
+    assert_eq(map.length(), 2)
+
+@test
+fn setting_a_key_again_replaces_its_value()
+    let map = ChainingMap<String, int>()
+    map.set("apple", 3)
+    map.set("apple", 7)
+    assert_eq(map.get("apple"), Some(7))
+    assert_eq(map.length(), 1)
+
+@test
+fn removing_a_key_reports_whether_it_was_present()
+    let map = ChainingMap<int, int>()
+    map.set(4, 40)
+    assert(map.remove(4))
+    assert(not map.remove(4))
+    assert(not map.remove(5))
+    assert_eq(map.get(4), None)
+    assert(map.is_empty())
+
+@test
+fn keys_in_one_bucket_are_kept_apart()
+    // With eight buckets, keys eight apart land in the same bucket.
+    let map = ChainingMap<int, int>()
+    for key in [3, 11, 19]
+        map.set(key, key * 10)
+    assert(map.remove(11))
+    assert_eq(map.get(3), Some(30))
+    assert_eq(map.get(11), None)
+    assert_eq(map.get(19), Some(190))
+    map.set(19, 191)
+    assert_eq(map.get(19), Some(191))
+    assert_eq(map.length(), 2)
+
+@test
+fn negative_and_zero_keys_are_stored()
+    let map = ChainingMap<int, String>()
+    map.set(0, "zero")
+    map.set(-1, "minus one")
+    map.set(-9223372036854775807, "lowest")
+    assert_eq(map.get(0), Some("zero"))
+    assert_eq(map.get(-1), Some("minus one"))
+    assert_eq(map.get(-9223372036854775807), Some("lowest"))
+
+@test
+fn the_buckets_double_once_the_entries_outnumber_them()
+    let map = ChainingMap<int, int>()
+    for key in 0..8
+        map.set(key, key)
+    assert_eq(map.bucket_count(), 8)
+    map.set(8, 8)
+    assert_eq(map.bucket_count(), 16)
+    for key in 9..100
+        map.set(key, key * key)
+    assert_eq(map.bucket_count(), 128)
+    assert_eq(map.length(), 100)
+    for key in 9..100
+        assert_eq(map.get(key), Some(key * key))
+
+@test
+fn keys_lists_every_key_once()
+    let map = ChainingMap<String, int>()
+    for word in ["fig", "apple", "pear", "fig"]
+        map.set(word, 1)
+    var keys = map.keys()
+    keys.sort()
+    assert_eq(keys, List(["apple", "fig", "pear"]))
+
+@test
+fn a_long_mixed_run_agrees_with_the_standard_map()
+    let map = ChainingMap<int, int>()
+    var expected = Map<int, int>()
+    var value = 17
+    for step in 0..3000
+        value = (value * 37 + 11) % 1009
+        let key = value % 211
+        if value % 3 == 0
+            assert_eq(map.remove(key), expected.remove(key))
+        else
+            map.set(key, step)
+            expected[key] = step
+    assert_eq(map.length(), expected.length())
+    for key in 0..211
+        assert_eq(map.get(key), expected.get(key))

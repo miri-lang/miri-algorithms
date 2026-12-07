@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+
+// Hash set in Miri: a collection of distinct elements with constant expected
+// time membership tests. Elements are spread over a table of buckets by their
+// hash, and each bucket holds the few elements that hash to it, so a lookup
+// scans one short bucket. The table doubles once the elements outnumber the
+// buckets. Union, intersection and difference are built on membership: each
+// walks one set and asks the other about every element.
+//
+// Time: O(1) expected for add, remove and contains; O(n + m) for union,
+// intersection and difference of sets of sizes n and m; O(n) for a subset
+// test of a set of size n.
+// Space: O(n).
+
+use system.collections.list
+use system.ops
+
+const INITIAL_BUCKETS = 8
+
+fn empty_buckets<T>(count int) [[T]]
+    var buckets = List<[T]>()
+    buckets.resize(count, List<T>())
+    buckets
+
+/// A set of distinct elements of any type that can be hashed and compared
+/// for equality.
+class HashSet<T implements Hashable and Equatable>
+    private var buckets [[T]]
+    private var count int
+
+    fn init()
+        self.buckets = empty_buckets(INITIAL_BUCKETS)
+        self.count = 0
+
+    /// Returns the number of elements held.
+    public fn length() int
+        self.count
+
+    /// Returns whether the set holds no element.
+    public fn is_empty() bool
+        self.count == 0
+
+    /// Returns whether `element` is in the set.
+    public fn contains(element T) bool
+        self.buckets[self.bucket_of(element)].contains(element)
+
+    /// Adds `element`. Returns whether it was new; adding an element already
+    /// present leaves the set as it was.
+    public fn add(element T) bool
+        let bucket = self.bucket_of(element)
+        if self.buckets[bucket].contains(element): return false
+        self.buckets[bucket].push(element)
+        self.count += 1
+        if self.count > self.buckets.length(): self.grow()
+        true
+
+    /// Removes `element`. Returns whether it was present.
+    public fn remove(element T) bool
+        if not self.buckets[self.bucket_of(element)].remove(element): return false
+        self.count -= 1
+        true
+
+    /// Returns the elements, each once, in no particular order.
+    public fn elements() [T]
+        var found = List<T>()
+        for bucket in self.buckets
+            for element in bucket
+                found.push(element)
+        found
+
+    /// Returns a new set holding every element of this set or of `other`.
+    public fn union(other HashSet<T>) HashSet<T>
+        let combined = HashSet<T>()
+        for element in self.elements()
+            combined.add(element)
+        for element in other.elements()
+            combined.add(element)
+        combined
+
+    /// Returns a new set holding the elements this set shares with `other`.
+    public fn intersection(other HashSet<T>) HashSet<T>
+        let common = HashSet<T>()
+        for element in self.elements()
+            if other.contains(element): common.add(element)
+        common
+
+    /// Returns a new set holding the elements of this set that are not in
+    /// `other`.
+    public fn difference(other HashSet<T>) HashSet<T>
+        let remaining = HashSet<T>()
+        for element in self.elements()
+            if not other.contains(element): remaining.add(element)
+        remaining
+
+    /// Returns whether every element of this set is also in `other`. The
+    /// empty set is a subset of every set.
+    public fn is_subset_of(other HashSet<T>) bool
+        if self.count > other.length(): return false
+        self.elements().all(fn(element T) bool: other.contains(element))
+
+    private fn bucket_of(element T) int
+        // The bucket count is a power of two, so masking keeps the low bits
+        // of the hash, and the result is never negative.
+        element.hash() & (self.buckets.length() - 1)
+
+    private fn grow()
+        let previous = self.buckets
+        self.buckets = empty_buckets(previous.length() * 2)
+        for bucket in previous
+            for element in bucket
+                self.buckets[self.bucket_of(element)].push(element)

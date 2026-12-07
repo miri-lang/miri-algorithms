@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq, assert_panics}
+use local.lru_cache
+
+@test
+fn a_new_cache_is_empty()
+    let cache = LruCache<int, String>(3)
+    assert_eq(cache.length(), 0)
+    assert_eq(cache.capacity(), 3)
+    assert_eq(cache.get(1), None)
+    assert_eq(cache.keys_by_recency(), List<int>())
+
+@test
+fn a_stored_value_is_returned()
+    let cache = LruCache<String, int>(2)
+    cache.put("apple", 3)
+    assert_eq(cache.get("apple"), Some(3))
+    assert_eq(cache.get("pear"), None)
+    assert(cache.contains("apple"))
+
+@test
+fn the_least_recently_used_entry_is_evicted()
+    let cache = LruCache<int, int>(2)
+    cache.put(1, 10)
+    cache.put(2, 20)
+    cache.put(3, 30)
+    assert(not cache.contains(1))
+    assert_eq(cache.get(2), Some(20))
+    assert_eq(cache.get(3), Some(30))
+    assert_eq(cache.length(), 2)
+
+@test
+fn reading_an_entry_saves_it_from_eviction()
+    let cache = LruCache<int, int>(2)
+    cache.put(1, 10)
+    cache.put(2, 20)
+    assert_eq(cache.get(1), Some(10))
+    cache.put(3, 30)
+    assert(cache.contains(1))
+    assert(not cache.contains(2))
+    assert_eq(cache.keys_by_recency(), List([3, 1]))
+
+@test
+fn peeking_does_not_count_as_a_use()
+    let cache = LruCache<int, int>(2)
+    cache.put(1, 10)
+    cache.put(2, 20)
+    assert_eq(cache.peek(1), Some(10))
+    assert_eq(cache.peek(9), None)
+    cache.put(3, 30)
+    assert(not cache.contains(1))
+
+@test
+fn putting_an_existing_key_replaces_its_value_and_refreshes_it()
+    let cache = LruCache<String, int>(2)
+    cache.put("a", 1)
+    cache.put("b", 2)
+    cache.put("a", 100)
+    assert_eq(cache.length(), 2)
+    cache.put("c", 3)
+    assert_eq(cache.get("a"), Some(100))
+    assert(not cache.contains("b"))
+    assert_eq(cache.keys_by_recency(), List(["a", "c"]))
+
+@test
+fn a_cache_of_one_keeps_only_the_latest_entry()
+    let cache = LruCache<int, int>(1)
+    cache.put(1, 10)
+    cache.put(2, 20)
+    assert_eq(cache.get(1), None)
+    assert_eq(cache.get(2), Some(20))
+    cache.put(2, 21)
+    assert_eq(cache.get(2), Some(21))
+    assert_eq(cache.length(), 1)
+
+@test
+fn keys_are_listed_from_newest_to_oldest_use()
+    let cache = LruCache<int, int>(4)
+    for key in [5, 6, 7, 8]
+        cache.put(key, key)
+    cache.get(6)
+    cache.get(5)
+    assert_eq(cache.keys_by_recency(), List([5, 6, 8, 7]))
+
+@test
+fn a_capacity_below_one_stops_the_program()
+    for capacity in List([0, -3])
+        assert_panics(fn(): LruCache<int, int>(capacity))
+
+@test
+fn a_long_run_agrees_with_a_list_kept_in_recency_order()
+    let cache = LruCache<int, int>(16)
+    var recency = List<int>()
+    var stored = Map<int, int>()
+    var value = 29
+    for step in 0..3000
+        value = (value * 41 + 13) % 5003
+        let key = value % 40
+        if value % 2 == 0
+            let expected = stored.get(key)
+            if expected != None
+                recency.remove(key)
+                recency.insert(0, key)
+            assert_eq(cache.get(key), expected)
+        else
+            if stored.contains_key(key)
+                recency.remove(key)
+            else if recency.length() == 16
+                if let Some(evicted) = recency.pop(): stored.remove(evicted)
+            recency.insert(0, key)
+            stored[key] = step
+            cache.put(key, step)
+    assert_eq(cache.keys_by_recency(), recency)

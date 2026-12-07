@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq}
+use local.hash_set
+
+fn set_of(items [int]) HashSet<int>
+    let built = HashSet<int>()
+    for item in items
+        built.add(item)
+    built
+
+fn sorted_elements(set HashSet<int>) [int]
+    var elements = set.elements()
+    elements.sort()
+    elements
+
+@test
+fn a_new_set_is_empty()
+    let set = HashSet<int>()
+    assert(set.is_empty())
+    assert_eq(set.length(), 0)
+    assert(not set.contains(0))
+    assert_eq(set.elements(), List<int>())
+
+@test
+fn adding_reports_whether_the_element_was_new()
+    let set = HashSet<int>()
+    assert(set.add(5))
+    assert(not set.add(5))
+    assert(set.contains(5))
+    assert_eq(set.length(), 1)
+
+@test
+fn removing_reports_whether_the_element_was_present()
+    let set = set_of(List([1, 2, 3]))
+    assert(set.remove(2))
+    assert(not set.remove(2))
+    assert(not set.remove(7))
+    assert(not set.contains(2))
+    assert_eq(sorted_elements(set), List([1, 3]))
+
+@test
+fn duplicates_are_kept_once()
+    let set = set_of(List([4, 1, 4, 1, 4, 0, -3]))
+    assert_eq(set.length(), 4)
+    assert_eq(sorted_elements(set), List([-3, 0, 1, 4]))
+
+@test
+fn strings_are_elements_too()
+    let set = HashSet<String>()
+    for word in ["pear", "apple", "pear", "fig"]
+        set.add(word)
+    assert_eq(set.length(), 3)
+    assert(set.contains("apple"))
+    assert(not set.contains("plum"))
+    var words = set.elements()
+    words.sort()
+    assert_eq(words, List(["apple", "fig", "pear"]))
+
+@test
+fn union_holds_the_elements_of_both()
+    let left = set_of(List([1, 2, 3]))
+    let right = set_of(List([3, 4]))
+    assert_eq(sorted_elements(left.union(right)), List([1, 2, 3, 4]))
+
+@test
+fn intersection_holds_the_shared_elements()
+    let left = set_of(List([1, 2, 3, 5]))
+    let right = set_of(List([5, 3, 8]))
+    assert_eq(sorted_elements(left.intersection(right)), List([3, 5]))
+    assert(left.intersection(HashSet<int>()).is_empty())
+
+@test
+fn difference_holds_the_elements_only_in_the_first()
+    let left = set_of(List([1, 2, 3, 5]))
+    let right = set_of(List([5, 3, 8]))
+    assert_eq(sorted_elements(left.difference(right)), List([1, 2]))
+    assert_eq(sorted_elements(right.difference(left)), List([8]))
+
+@test
+fn set_operations_leave_both_sets_as_they_were()
+    let left = set_of(List([1, 2]))
+    let right = set_of(List([2, 3]))
+    left.union(right)
+    left.intersection(right)
+    left.difference(right)
+    assert_eq(sorted_elements(left), List([1, 2]))
+    assert_eq(sorted_elements(right), List([2, 3]))
+
+@test
+fn subsets_are_recognised()
+    let small = set_of(List([2, 3]))
+    let large = set_of(List([1, 2, 3]))
+    assert(small.is_subset_of(large))
+    assert(not large.is_subset_of(small))
+    assert(large.is_subset_of(large))
+    assert(HashSet<int>().is_subset_of(small))
+    assert(not set_of(List([2, 9])).is_subset_of(large))
+
+@test
+fn a_long_mixed_run_agrees_with_the_standard_set()
+    let set = HashSet<int>()
+    var expected = Set<int>()
+    var value = 29
+    for _ in 0..3000
+        value = (value * 41 + 13) % 5003
+        let element = value % 307 - 150
+        if value % 4 == 0
+            assert_eq(set.remove(element), expected.remove(element))
+        else
+            assert_eq(set.add(element), expected.add(element))
+    assert_eq(set.length(), expected.length())
+    for element in -150..157
+        assert_eq(set.contains(element), expected.contains(element))
