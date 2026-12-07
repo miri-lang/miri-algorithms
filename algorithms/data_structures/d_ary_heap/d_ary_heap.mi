@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+// D-ary heap in Miri: a min-heap whose nodes have d children instead of two.
+// The tree is stored level by level in a list, so the children of the element
+// at index i sit at d*i + 1 through d*i + d and its parent at (i - 1) / d. A
+// wider node makes the tree shallower, so a push, which only climbs, gets
+// cheaper, while a pop, which compares all d children at every level on the
+// way down, gets dearer.
+//
+// Time: O(log n / log d) for push, O(d log n / log d) for pop, O(1) for peek.
+// Space: O(n).
+
+use system.collections.list
+use system.math.{min}
+
+/// A min-heap over any ordered element type in which every node has up to
+/// `arity` children.
+class DAryHeap<T>
+    private var items [T]
+    private let arity int
+
+    /// Creates an empty heap whose nodes have up to `arity` children; `arity`
+    /// must be at least 2.
+    fn init(arity int >= 2)
+        self.items = List<T>()
+        self.arity = arity
+
+    /// Returns the number of elements held.
+    public fn length() int
+        self.items.length()
+
+    /// Returns whether the heap holds no element.
+    public fn is_empty() bool
+        self.items.is_empty()
+
+    /// Returns the smallest element without removing it, or `None` when the
+    /// heap is empty.
+    public fn peek() T?
+        self.items.first()
+
+    /// Adds `item` to the heap.
+    public fn push(item T)
+        self.items.push(item)
+        var child = self.items.length() - 1
+        while child > 0
+            let parent = (child - 1) / self.arity
+            if self.items[parent] <= self.items[child]: break
+            self.swap(parent, child)
+            child = parent
+
+    /// Removes and returns the smallest element, or `None` when the heap is
+    /// empty.
+    public fn pop() T?
+        if self.items.is_empty(): return None
+        self.swap(0, self.items.length() - 1)
+        let smallest = self.items.pop()
+        var parent = 0
+        forever
+            let first_child = self.arity * parent + 1
+            let past_last_child = min(first_child + self.arity, self.items.length())
+            var least = parent
+            for child in first_child..past_last_child
+                if self.items[child] < self.items[least]: least = child
+            if least == parent: break
+            self.swap(parent, least)
+            parent = least
+        smallest
+
+    private fn swap(first int, second int)
+        let held = self.items[first]
+        self.items[first] = self.items[second]
+        self.items[second] = held

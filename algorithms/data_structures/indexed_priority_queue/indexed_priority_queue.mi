@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: MIT
+
+// Indexed priority queue in Miri: a min-priority queue over the indices 0 to
+// capacity - 1, each held with a key, that can find an index's entry and lower
+// its key in place. A binary heap of (index, key) pairs is stored level by
+// level in a list, and a second list records where in the heap each index
+// sits. Every swap updates both, so lowering a key or removing an index starts
+// at its place in the heap instead of searching for it. Shortest-path and
+// minimum-spanning-tree searches use it to keep one entry per vertex.
+//
+// Time: O(log n) for push, pop, decrease_key and remove; O(1) for peek,
+// contains and key_of.
+// Space: O(capacity).
+
+use system.collections.list
+
+/// A min-priority queue of indices below a fixed capacity, each held at most
+/// once, ordered by the key held with it.
+class IndexedPriorityQueue<T>
+    private var heap [(int, T)]
+    private var positions [int?]
+
+    /// Creates an empty queue for the indices 0 to `capacity` - 1.
+    fn init(capacity int >= 0)
+        self.heap = List<(int, T)>()
+        self.positions = List<int?>()
+        self.positions.resize(capacity, None)
+
+    /// Returns the number of indices held.
+    public fn length() int
+        self.heap.length()
+
+    /// Returns whether the queue holds no index.
+    public fn is_empty() bool
+        self.heap.is_empty()
+
+    /// Returns whether `index` is held. Stops the program when `index` is not
+    /// below the capacity.
+    public fn contains(index int) bool
+        self.place_of(index) != None
+
+    /// Returns the key held with `index`, or `None` when `index` is not held.
+    /// Stops the program when `index` is not below the capacity.
+    public fn key_of(index int) T?
+        match self.place_of(index)
+            Some(place): Some(self.heap[place].1)
+            None: None
+
+    /// Returns the index with the smallest key, and that key, without removing
+    /// them, or `None` when the queue is empty.
+    public fn peek() (int, T)?
+        self.heap.first()
+
+    /// Adds `index` with `key`. Stops the program when `index` is not below the
+    /// capacity or is already held.
+    public fn push(index int, key T)
+        if self.place_of(index) != None: panic("push needs an index that is not already held")
+        self.heap.push((index, key))
+        let place = self.heap.length() - 1
+        self.positions[index] = Some(place)
+        self.sift_up(place)
+
+    /// Removes and returns the index with the smallest key, and that key, or
+    /// `None` when the queue is empty. Of indices with equal keys, any one may
+    /// come out first.
+    public fn pop() (int, T)?
+        let first = self.heap.first()
+        if let Some((index, _)) = first: self.remove(index)
+        first
+
+    /// Lowers the key held with `index` to `key`. Stops the program when
+    /// `index` is not held or `key` is greater than its current key.
+    public fn decrease_key(index int, key T)
+        match self.place_of(index)
+            Some(place)
+                if key > self.heap[place].1: panic("decrease_key needs a key no greater than the current one")
+                self.heap[place] = (index, key)
+                self.sift_up(place)
+            None: panic("decrease_key needs an index that is held")
+
+    /// Removes `index` and returns the key it was held with, or `None` when
+    /// `index` is not held. Stops the program when `index` is not below the
+    /// capacity.
+    public fn remove(index int) T?
+        match self.place_of(index)
+            Some(place)
+                let key = self.heap[place].1
+                let last = self.heap.length() - 1
+                self.swap(place, last)
+                self.heap.pop()
+                self.positions[index] = None
+                // The entry moved into the vacated place may belong above it or
+                // below it; at most one of the two sifts moves it.
+                if place < last
+                    self.sift_up(place)
+                    self.sift_down(place)
+                Some(key)
+            None: None
+
+    private fn place_of(index int) int?
+        if index < 0 or index >= self.positions.length(): panic("the index must be at least 0 and below the capacity")
+        self.positions[index]
+
+    private fn before(first int, second int) bool
+        self.heap[first].1 < self.heap[second].1
+
+    private fn sift_up(start int)
+        var child = start
+        while child > 0
+            let parent = (child - 1) / 2
+            if not self.before(child, parent): break
+            self.swap(parent, child)
+            child = parent
+
+    private fn sift_down(start int)
+        var parent = start
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var smallest = parent
+            if left < self.heap.length() and self.before(left, smallest): smallest = left
+            if right < self.heap.length() and self.before(right, smallest): smallest = right
+            if smallest == parent: break
+            self.swap(parent, smallest)
+            parent = smallest
+
+    private fn swap(first int, second int)
+        let held = self.heap[first]
+        self.heap[first] = self.heap[second]
+        self.heap[second] = held
+        self.positions[self.heap[first].0] = Some(first)
+        self.positions[self.heap[second].0] = Some(second)

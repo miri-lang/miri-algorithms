@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MIT
+
+// Priority queue in Miri, ordered by a comparator the caller supplies. The
+// elements form a binary heap stored level by level in a list: the children of
+// the element at index i sit at 2i + 1 and 2i + 2, and no child comes before
+// its parent by the comparator. The comparator is a closure kept in a field, so
+// one class serves a min-queue, a max-queue, or records ordered by any key.
+//
+// Time: O(log n) for push and pop, O(1) for peek, counting comparator calls.
+// Space: O(n).
+
+use system.collections.list
+
+/// A priority queue that hands out first the element its comparator ranks
+/// first.
+class PriorityQueue<T>
+    private var items [T]
+    private let compare fn(T, T) int
+
+    /// Creates an empty queue. `compare(a, b)` is negative when `a` must come
+    /// out before `b`, positive when after, and zero when either may.
+    fn init(compare fn(T, T) int)
+        self.items = List<T>()
+        self.compare = compare
+
+    /// Returns the number of elements held.
+    public fn length() int
+        self.items.length()
+
+    /// Returns whether the queue holds no element.
+    public fn is_empty() bool
+        self.items.is_empty()
+
+    /// Returns the element that would come out next without removing it, or
+    /// `None` when the queue is empty.
+    public fn peek() T?
+        self.items.first()
+
+    /// Adds `item` to the queue.
+    public fn push(item T)
+        self.items.push(item)
+        self.sift_up(self.items.length() - 1)
+
+    /// Removes and returns the element ranked first, or `None` when the queue
+    /// is empty. Elements the comparator ranks equal come out in no promised
+    /// order.
+    public fn pop() T?
+        if self.items.is_empty(): return None
+        self.swap(0, self.items.length() - 1)
+        let first = self.items.pop()
+        self.sift_down(0)
+        first
+
+    private fn before(first int, second int) bool
+        self.compare(self.items[first], self.items[second]) < 0
+
+    private fn sift_up(start int)
+        var child = start
+        while child > 0
+            let parent = (child - 1) / 2
+            if not self.before(child, parent): break
+            self.swap(parent, child)
+            child = parent
+
+    private fn sift_down(start int)
+        var parent = start
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var first = parent
+            if left < self.items.length() and self.before(left, first): first = left
+            if right < self.items.length() and self.before(right, first): first = right
+            if first == parent: break
+            self.swap(parent, first)
+            parent = first
+
+    private fn swap(first int, second int)
+        let held = self.items[first]
+        self.items[first] = self.items[second]
+        self.items[second] = held

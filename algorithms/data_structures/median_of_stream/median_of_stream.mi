@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+
+// Median of a stream in Miri, kept with two heaps. The smaller half of the
+// numbers seen so far sits in a heap that hands out its largest, the larger
+// half in a heap that hands out its smallest, and the halves differ in size by
+// at most one, the lower half being the larger. The median is then the top of
+// the lower half, or the mean of both tops when the halves are equal in size.
+// Each new number joins the half it belongs to, and one top moves across when
+// the sizes drift apart.
+//
+// Time: O(log n) per number added, O(1) for the median.
+// Space: O(n).
+
+use system.collections.list
+
+/// The running median of a stream of integers.
+class MedianOfStream
+    private var lower Heap
+    private var upper Heap
+
+    fn init()
+        self.lower = Heap(fn(a int, b int) bool: a > b)
+        self.upper = Heap(fn(a int, b int) bool: a < b)
+
+    /// Returns how many numbers have been added.
+    public fn length() int
+        self.lower.length() + self.upper.length()
+
+    /// Adds `value` to the stream.
+    public fn add(value int)
+        match self.lower.peek()
+            Some(lower_top) if value > lower_top: self.upper.push(value)
+            _: self.lower.push(value)
+        if self.lower.length() > self.upper.length() + 1
+            if let Some(moved) = self.lower.pop(): self.upper.push(moved)
+        else if self.upper.length() > self.lower.length()
+            if let Some(moved) = self.upper.pop(): self.lower.push(moved)
+
+    /// Returns the median of the numbers added so far: the middle one for an
+    /// odd count, the mean of the two middle ones for an even count, or `None`
+    /// before the first number.
+    public fn median() float?
+        match (self.lower.peek(), self.upper.peek())
+            (Some(low), Some(high)) if self.lower.length() == self.upper.length(): Some((low as float + high as float) / 2.0)
+            (Some(low), _): Some(low as float)
+            _: None
+
+// A binary heap of integers that hands out first the element `precedes` ranks
+// ahead of every other.
+private class Heap
+    private var items [int]
+    private let precedes fn(int, int) bool
+
+    fn init(precedes fn(int, int) bool)
+        self.items = List<int>()
+        self.precedes = precedes
+
+    public fn length() int
+        self.items.length()
+
+    public fn peek() int?
+        self.items.first()
+
+    public fn push(item int)
+        self.items.push(item)
+        var child = self.items.length() - 1
+        while child > 0
+            let parent = (child - 1) / 2
+            if not self.precedes(self.items[child], self.items[parent]): break
+            self.swap(parent, child)
+            child = parent
+
+    public fn pop() int?
+        if self.items.is_empty(): return None
+        self.swap(0, self.items.length() - 1)
+        let top = self.items.pop()
+        var parent = 0
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var first = parent
+            if left < self.items.length() and self.precedes(self.items[left], self.items[first]): first = left
+            if right < self.items.length() and self.precedes(self.items[right], self.items[first]): first = right
+            if first == parent: break
+            self.swap(parent, first)
+            parent = first
+        top
+
+    private fn swap(first int, second int)
+        let held = self.items[first]
+        self.items[first] = self.items[second]
+        self.items[second] = held

@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.d_ary_heap
+
+fn drain(heap DAryHeap<int>) [int]
+    var drained = List<int>()
+    while let Some(item) = heap.pop()
+        drained.push(item)
+    drained
+
+fn pseudo_random(count int, seed int) [int]
+    var items = List<int>()
+    var value = seed
+    for _ in 0..count
+        value = (value * 41 + 13) % 5003
+        items.push(value)
+    items
+
+@test
+fn a_new_heap_is_empty()
+    let heap = DAryHeap<int>(4)
+    assert(heap.is_empty())
+    assert_eq(heap.length(), 0)
+    assert_eq(heap.peek(), None)
+    assert_eq(heap.pop(), None)
+
+@test
+fn elements_come_out_in_ascending_order()
+    let heap = DAryHeap<int>(3)
+    for item in [5, 2, 8, 1, 9, 3, 7]
+        heap.push(item)
+    assert_eq(drain(heap), List([1, 2, 3, 5, 7, 8, 9]))
+
+@test
+fn peek_shows_the_smallest_element_and_keeps_it()
+    let heap = DAryHeap<int>(4)
+    heap.push(6)
+    heap.push(-3)
+    heap.push(0)
+    assert_eq(heap.peek(), Some(-3))
+    assert_eq(heap.length(), 3)
+
+@test
+fn duplicates_are_all_kept()
+    let heap = DAryHeap<int>(5)
+    for item in [2, 2, 1, 2, 1]
+        heap.push(item)
+    assert_eq(drain(heap), List([1, 1, 2, 2, 2]))
+
+@test
+fn pushes_and_pops_can_interleave()
+    let heap = DAryHeap<int>(3)
+    heap.push(7)
+    heap.push(3)
+    assert_eq(heap.pop(), Some(3))
+    heap.push(1)
+    heap.push(9)
+    assert_eq(heap.pop(), Some(1))
+    assert_eq(heap.pop(), Some(7))
+    assert_eq(heap.pop(), Some(9))
+    assert(heap.is_empty())
+
+@test
+fn strings_come_out_alphabetically()
+    let heap = DAryHeap<String>(3)
+    for word in ["pear", "apple", "fig", "date"]
+        heap.push(word)
+    assert_eq(heap.pop(), Some("apple"))
+    assert_eq(heap.pop(), Some("date"))
+    assert_eq(heap.pop(), Some("fig"))
+    assert_eq(heap.pop(), Some("pear"))
+
+@test
+fn an_arity_of_two_is_an_ordinary_binary_heap()
+    let heap = DAryHeap<int>(2)
+    let items = pseudo_random(200, 3)
+    for item in items
+        heap.push(item)
+    var expected = items
+    expected.sort()
+    assert_eq(drain(heap), expected)
+
+@test
+fn an_arity_wider_than_the_heap_still_orders_its_elements()
+    let heap = DAryHeap<int>(100)
+    for item in [4, -1, 9, 0]
+        heap.push(item)
+    assert_eq(drain(heap), List([-1, 0, 4, 9]))
+
+@test
+fn a_thousand_elements_come_out_sorted_for_every_arity()
+    let items = pseudo_random(1000, 29)
+    var expected = items
+    expected.sort()
+    for arity in [2, 3, 4, 7, 16]
+        let heap = DAryHeap<int>(arity)
+        for item in items
+            heap.push(item)
+        assert_eq(heap.length(), 1000)
+        assert_eq(drain(heap), expected)
+
+@test
+fn an_arity_below_two_stops_the_program()
+    for arity in List([1, 0, -4])
+        assert_panics(fn(): DAryHeap<int>(arity))

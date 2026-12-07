@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.indexed_priority_queue
+
+fn drain(queue IndexedPriorityQueue<int>) [(int, int)]
+    var drained = List<(int, int)>()
+    while let Some(entry) = queue.pop()
+        drained.push(entry)
+    drained
+
+fn smallest_entry(keys [int?]) (int, int)?
+    var smallest (int, int)? = None
+    for held, index in keys
+        if let Some(key) = held
+            let beaten = match smallest
+                Some((_, best)): key < best
+                None: true
+            if beaten: smallest = Some((index, key))
+    smallest
+
+@test
+fn a_new_queue_is_empty()
+    let queue = IndexedPriorityQueue<int>(5)
+    assert(queue.is_empty())
+    assert_eq(queue.length(), 0)
+    assert_eq(queue.peek(), None)
+    assert_eq(queue.pop(), None)
+    assert(not queue.contains(3))
+
+@test
+fn indices_come_out_in_order_of_their_keys()
+    let queue = IndexedPriorityQueue<int>(5)
+    queue.push(0, 40)
+    queue.push(3, 10)
+    queue.push(1, 30)
+    queue.push(4, 20)
+    assert_eq(drain(queue), List([(3, 10), (4, 20), (1, 30), (0, 40)]))
+
+@test
+fn peek_shows_the_smallest_entry_and_keeps_it()
+    let queue = IndexedPriorityQueue<int>(3)
+    queue.push(2, 7)
+    queue.push(0, -1)
+    assert_eq(queue.peek(), Some((0, -1)))
+    assert_eq(queue.length(), 2)
+
+@test
+fn contains_and_key_of_report_what_is_held()
+    let queue = IndexedPriorityQueue<int>(4)
+    queue.push(1, 15)
+    assert(queue.contains(1))
+    assert(not queue.contains(2))
+    assert_eq(queue.key_of(1), Some(15))
+    assert_eq(queue.key_of(2), None)
+    queue.pop()
+    assert(not queue.contains(1))
+    assert_eq(queue.key_of(1), None)
+
+@test
+fn decreasing_a_key_moves_its_index_forward()
+    let queue = IndexedPriorityQueue<int>(4)
+    queue.push(0, 10)
+    queue.push(1, 20)
+    queue.push(2, 30)
+    queue.decrease_key(2, 5)
+    assert_eq(queue.key_of(2), Some(5))
+    assert_eq(drain(queue), List([(2, 5), (0, 10), (1, 20)]))
+
+@test
+fn decreasing_a_key_to_the_same_value_changes_nothing()
+    let queue = IndexedPriorityQueue<int>(2)
+    queue.push(0, 3)
+    queue.push(1, 8)
+    queue.decrease_key(1, 8)
+    assert_eq(drain(queue), List([(0, 3), (1, 8)]))
+
+@test
+fn removing_an_index_takes_it_out_and_returns_its_key()
+    let queue = IndexedPriorityQueue<int>(6)
+    for index in 0..6
+        queue.push(index, 60 - index * 10)
+    assert_eq(queue.remove(2), Some(40))
+    assert_eq(queue.remove(2), None)
+    assert_eq(queue.remove(5), Some(10))
+    assert_eq(drain(queue), List([(4, 20), (3, 30), (1, 50), (0, 60)]))
+
+@test
+fn a_popped_index_can_be_pushed_again()
+    let queue = IndexedPriorityQueue<int>(2)
+    queue.push(1, 4)
+    assert_eq(queue.pop(), Some((1, 4)))
+    queue.push(1, 9)
+    assert_eq(queue.key_of(1), Some(9))
+
+@test
+fn string_keys_are_ordered_alphabetically()
+    let queue = IndexedPriorityQueue<String>(3)
+    queue.push(0, "pear")
+    queue.push(1, "apple")
+    queue.push(2, "fig")
+    queue.decrease_key(0, "banana")
+    assert_eq(queue.pop(), Some((1, "apple")))
+    assert_eq(queue.pop(), Some((0, "banana")))
+    assert_eq(queue.pop(), Some((2, "fig")))
+
+@test
+fn a_long_mix_of_operations_agrees_with_a_linear_scan()
+    let capacity = 50
+    let queue = IndexedPriorityQueue<int>(capacity)
+    var keys = List<int?>()
+    keys.resize(capacity, None)
+    var value = 7
+    for step in 0..3000
+        value = (value * 73 + 19) % 10007
+        let index = value % capacity
+        // Keys are made distinct, so the smallest is never a tie.
+        let key = value * capacity + index
+        match keys[index]
+            Some(held)
+                if step % 3 == 0
+                    assert_eq(queue.remove(index), Some(held))
+                    keys[index] = None
+                else if key < held
+                    queue.decrease_key(index, key)
+                    keys[index] = Some(key)
+            None
+                queue.push(index, key)
+                keys[index] = Some(key)
+        if step % 5 == 0
+            let expected = smallest_entry(keys)
+            assert_eq(queue.pop(), expected)
+            if let Some((popped, _)) = expected: keys[popped] = None
+    assert_eq(queue.length(), keys.count_where(fn(held int?) bool: held != None))
+
+@test
+fn bad_indices_and_keys_stop_the_program()
+    let queue = IndexedPriorityQueue<int>(3)
+    queue.push(0, 5)
+    for index in List([-1, 3])
+        assert_panics(fn(): queue.push(index, 1))
+    assert_panics(fn(): queue.push(0, 1))
+    assert_panics(fn(): queue.decrease_key(1, 1))
+    assert_panics(fn(): queue.decrease_key(0, 6))
+
+@test
+fn a_negative_capacity_stops_the_program()
+    for capacity in List([-1, -8])
+        assert_panics(fn(): IndexedPriorityQueue<int>(capacity))
