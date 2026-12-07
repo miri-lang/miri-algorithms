@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+
+// Monotonic queue in Miri: a first-in, first-out queue that reports its
+// largest element in constant time, the structure behind the sliding window
+// maximum. Beside the elements it keeps the positions of the candidates, the
+// elements that are larger than everything that arrived after them. Their
+// values decrease from the oldest candidate to the newest, so the oldest
+// candidate is the maximum. A push discards every candidate that is no larger
+// than the new element, since that candidate leaves the queue first and can
+// never be the maximum again. A pop retires the oldest candidate when it is
+// the element leaving.
+//
+// Both lists are read from a moving front index rather than shifted on every
+// pop; once the popped prefix is as long as what remains, it is cut off.
+//
+// Time: O(1) amortized for push and pop; O(1) for maximum.
+// Space: O(n).
+
+use system.collections.list
+
+/// A first-in, first-out queue over any ordered element type that reports
+/// its largest element.
+class MonotonicQueue<T>
+    private var items [T]
+    private var front int
+    private var candidates [int]
+    private var first_candidate int
+
+    fn init()
+        self.items = List<T>()
+        self.front = 0
+        self.candidates = List<int>()
+        self.first_candidate = 0
+
+    /// Returns the number of elements held.
+    public fn length() int
+        self.items.length() - self.front
+
+    /// Returns whether the queue holds no element.
+    public fn is_empty() bool
+        self.front == self.items.length()
+
+    /// Adds `item` at the back of the queue.
+    public fn push(item T)
+        while self.candidates.length() > self.first_candidate and self.items[self.newest_candidate()] <= item
+            self.candidates.pop()
+        self.items.push(item)
+        self.candidates.push(self.items.length() - 1)
+
+    /// Removes and returns the oldest element, or `None` when the queue is
+    /// empty.
+    public fn pop() T?
+        if self.is_empty(): return None
+        let oldest = self.items[self.front]
+        if self.candidates[self.first_candidate] == self.front: self.first_candidate += 1
+        self.front += 1
+        if 2 * self.front >= self.items.length(): self.compact()
+        oldest
+
+    /// Returns the oldest element without removing it, or `None` when the
+    /// queue is empty.
+    public fn peek() T?
+        if self.is_empty(): return None
+        self.items[self.front]
+
+    /// Returns the largest element held, or `None` when the queue is empty.
+    public fn maximum() T?
+        if self.is_empty(): return None
+        self.items[self.candidates[self.first_candidate]]
+
+    private fn newest_candidate() int
+        self.candidates[self.candidates.length() - 1]
+
+    // A cut copies only the elements that remain, which are no more than the
+    // pops since the last cut, so its cost is spread over those pops.
+    private fn compact()
+        let shift = self.front
+        self.items = self.items.skip(shift)
+        self.candidates = self.candidates.skip(self.first_candidate).map(fn(position int) int: position - shift)
+        self.front = 0
+        self.first_candidate = 0

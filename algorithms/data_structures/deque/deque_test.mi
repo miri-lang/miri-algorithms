@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.deque
+
+fn contents(deque Deque<int>) [int]
+    var items = List<int>()
+    for i in 0..deque.length()
+        items.push(deque.get(i) ?? 0)
+    items
+
+@test
+fn a_new_deque_is_empty()
+    let deque = Deque<int>()
+    assert(deque.is_empty())
+    assert_eq(deque.length(), 0)
+    assert_eq(deque.peek_front(), None)
+    assert_eq(deque.peek_back(), None)
+    assert_eq(deque.get(0), None)
+
+@test
+fn popping_an_empty_deque_gives_none_at_both_ends()
+    let deque = Deque<int>()
+    assert_eq(deque.pop_front(), None)
+    assert_eq(deque.pop_back(), None)
+    assert(deque.is_empty())
+
+@test
+fn pushing_at_the_back_and_popping_at_the_front_is_a_queue()
+    let deque = Deque<int>()
+    for item in [1, 2, 3, 4, 5, 6]
+        deque.push_back(item)
+    var popped = List<int>()
+    while let Some(item) = deque.pop_front()
+        popped.push(item)
+    assert_eq(popped, List([1, 2, 3, 4, 5, 6]))
+
+@test
+fn pushing_and_popping_at_the_back_is_a_stack()
+    let deque = Deque<int>()
+    for item in [1, 2, 3, 4, 5, 6]
+        deque.push_back(item)
+    var popped = List<int>()
+    while let Some(item) = deque.pop_back()
+        popped.push(item)
+    assert_eq(popped, List([6, 5, 4, 3, 2, 1]))
+
+@test
+fn pushing_at_the_front_reverses_the_order()
+    let deque = Deque<int>()
+    for item in [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        deque.push_front(item)
+    assert_eq(contents(deque), List([9, 8, 7, 6, 5, 4, 3, 2, 1]))
+    assert_eq(deque.peek_front(), Some(9))
+    assert_eq(deque.peek_back(), Some(1))
+
+@test
+fn growth_keeps_the_order_when_the_elements_wrap_around()
+    let deque = Deque<int>()
+    for item in [3, 4, 5]
+        deque.push_back(item)
+    deque.push_front(2)
+    deque.push_front(1)
+    deque.push_back(6)
+    deque.push_front(0)
+    deque.push_back(7)
+    deque.push_back(8)
+    assert_eq(contents(deque), List([0, 1, 2, 3, 4, 5, 6, 7, 8]))
+
+@test
+fn get_outside_the_elements_gives_none()
+    let deque = Deque<int>()
+    deque.push_back(-4)
+    deque.push_front(0)
+    assert_eq(deque.get(0), Some(0))
+    assert_eq(deque.get(1), Some(-4))
+    assert_eq(deque.get(2), None)
+    assert_eq(deque.get(-1), None)
+
+@test
+fn a_single_element_is_both_ends()
+    let deque = Deque<int>()
+    deque.push_front(42)
+    assert_eq(deque.peek_front(), Some(42))
+    assert_eq(deque.peek_back(), Some(42))
+    assert_eq(deque.pop_back(), Some(42))
+    assert(deque.is_empty())
+
+@test
+fn strings_are_held_at_both_ends()
+    let deque = Deque<String>()
+    deque.push_back("middle")
+    deque.push_front("first")
+    deque.push_back("last")
+    assert_eq(deque.pop_front(), Some("first"))
+    assert_eq(deque.pop_back(), Some("last"))
+    assert_eq(deque.pop_front(), Some("middle"))
+    assert_eq(deque.pop_back(), None)
+
+@test
+fn two_thousand_operations_match_a_list_used_at_both_ends()
+    let deque = Deque<int>()
+    var expected = List<int>()
+    var value = 5
+    for _ in 0..2000
+        value = (value * 73 + 19) % 1013
+        let choice = value % 7
+        if choice < 2
+            deque.push_front(value)
+            expected.insert(0, value)
+        else if choice < 4
+            deque.push_back(value)
+            expected.push(value)
+        else if choice < 6
+            assert_eq(deque.pop_front(), expected.remove_at(0))
+        else
+            assert_eq(deque.pop_back(), expected.pop())
+        assert_eq(deque.length(), expected.length())
+        assert_eq(deque.peek_front(), expected.first())
+        assert_eq(deque.peek_back(), expected.last())
+    assert_eq(contents(deque), expected)

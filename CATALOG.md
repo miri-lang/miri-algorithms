@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-175 algorithms: 175 ready, 0 waiting on a compiler fix.
+182 algorithms: 182 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -47,6 +47,13 @@ Every algorithm and data structure in this library, written in the
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
 | [Binary heap](algorithms/data_structures/binary_heap) | O(log n) for push and pop, O(1) for peek. | O(n). | 10 | ready |
+| [Deque](algorithms/data_structures/deque) | O(1) amortized for push_front and push_back; O(1) for the pops, peeks and get. | O(n). | 10 | ready |
+| [Gap buffer](algorithms/data_structures/gap_buffer) | O(1) amortized per inserted character; O(1) for each deletion; O(d) to move the cursor d characters; O(n) to read the text. | O(n). | 10 | ready |
+| [Min stack](algorithms/data_structures/min_stack) | O(1) amortized for push; O(1) for pop, peek and minimum. | O(n). | 9 | ready |
+| [Monotonic queue](algorithms/data_structures/monotonic_queue) | O(1) amortized for push and pop; O(1) for maximum. | O(n). | 10 | ready |
+| [Queue from two stacks](algorithms/data_structures/queue_from_two_stacks) | O(1) amortized for enqueue, dequeue and peek; a single dequeue or peek may take O(n) when it refills the outbox. | O(n). | 9 | ready |
+| [Ring buffer queue](algorithms/data_structures/ring_buffer_queue) | O(1) for every operation. | O(capacity), allocated when the queue is made. | 9 | ready |
+| [Stack](algorithms/data_structures/stack) | O(1) amortized for push; O(1) for pop, peek and length. | O(n). | 10 | ready |
 
 ## Dynamic programming
 

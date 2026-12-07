@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+
+// Queue from two stacks in Miri: a first-in, first-out queue made of two
+// last-in, first-out stacks. New elements are pushed onto the inbox. The
+// outbox holds older elements with the oldest on top; when it runs dry, the
+// whole inbox is popped onto it, which reverses the inbox so that its oldest
+// element ends up on top. Every element is moved from inbox to outbox once.
+//
+// Time: O(1) amortized for enqueue, dequeue and peek; a single dequeue or
+// peek may take O(n) when it refills the outbox.
+// Space: O(n).
+
+use system.collections.list
+
+/// A first-in, first-out queue over any element type, kept in two stacks.
+class QueueFromTwoStacks<T>
+    private var inbox [T]
+    private var outbox [T]
+
+    fn init()
+        self.inbox = List<T>()
+        self.outbox = List<T>()
+
+    /// Returns the number of elements held.
+    public fn length() int
+        self.inbox.length() + self.outbox.length()
+
+    /// Returns whether the queue holds no element.
+    public fn is_empty() bool
+        self.inbox.is_empty() and self.outbox.is_empty()
+
+    /// Adds `item` at the back of the queue.
+    public fn enqueue(item T)
+        self.inbox.push(item)
+
+    /// Removes and returns the oldest element, or `None` when the queue is
+    /// empty.
+    public fn dequeue() T?
+        self.refill()
+        self.outbox.pop()
+
+    /// Returns the oldest element without removing it, or `None` when the
+    /// queue is empty.
+    public fn peek() T?
+        self.refill()
+        self.outbox.last()
+
+    // Moving elements while the outbox still holds some would put newer
+    // elements above older ones, so the outbox is refilled only when empty.
+    private fn refill()
+        if not self.outbox.is_empty(): return
+        while let Some(item) = self.inbox.pop()
+            self.outbox.push(item)

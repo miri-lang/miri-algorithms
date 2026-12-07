@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+
+// Stack in Miri: a last-in, first-out container. The elements sit in a list
+// with the top of the stack at its end, so a push appends, a pop removes the
+// last element, and neither moves any other element.
+//
+// Time: O(1) amortized for push; O(1) for pop, peek and length.
+// Space: O(n).
+
+use system.collections.list
+
+/// A last-in, first-out stack over any element type.
+class Stack<T>
+    private var items [T]
+
+    fn init()
+        self.items = List<T>()
+
+    /// Returns the number of elements held.
+    public fn length() int
+        self.items.length()
+
+    /// Returns whether the stack holds no element.
+    public fn is_empty() bool
+        self.items.is_empty()
+
+    /// Puts `item` on top of the stack.
+    public fn push(item T)
+        self.items.push(item)
+
+    /// Removes and returns the top element, or `None` when the stack is empty.
+    public fn pop() T?
+        self.items.pop()
+
+    /// Returns the top element without removing it, or `None` when the stack
+    /// is empty.
+    public fn peek() T?
+        self.items.last()

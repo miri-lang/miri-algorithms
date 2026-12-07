@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+
+// Ring buffer queue in Miri: a first-in, first-out queue of fixed capacity,
+// also called a circular buffer. The elements live in a list of slots that is
+// allocated once. `head` is the slot of the oldest element and the queue runs
+// on from there for `count` slots, wrapping from the last slot back to the
+// first, so neither end ever moves the elements in between.
+//
+// Time: O(1) for every operation.
+// Space: O(capacity), allocated when the queue is made.
+
+use system.collections.list
+
+/// A first-in, first-out queue that holds at most a fixed number of elements.
+class RingBufferQueue<T>
+    private var slots [T?]
+    private var head int
+    private var count int
+
+    /// Makes an empty queue that can hold `capacity` elements. Stops the
+    /// program when `capacity` is less than one.
+    fn init(capacity int)
+        if capacity < 1: panic("a ring buffer queue needs a capacity of at least one")
+        self.slots = List<T?>()
+        self.slots.resize(capacity, None)
+        self.head = 0
+        self.count = 0
+
+    /// Returns the most elements the queue can hold at once.
+    public fn capacity() int
+        self.slots.length()
+
+    /// Returns the number of elements held.
+    public fn length() int
+        self.count
+
+    /// Returns whether the queue holds no element.
+    public fn is_empty() bool
+        self.count == 0
+
+    /// Returns whether the queue holds as many elements as its capacity.
+    public fn is_full() bool
+        self.count == self.slots.length()
+
+    /// Adds `item` at the back and returns `true`, or leaves the queue as it
+    /// was and returns `false` when it is full.
+    public fn enqueue(item T) bool
+        if self.is_full(): return false
+        self.slots[(self.head + self.count) % self.slots.length()] = Some(item)
+        self.count += 1
+        true
+
+    /// Removes and returns the element at the front, or `None` when the queue
+    /// is empty.
+    public fn dequeue() T?
+        if self.count == 0: return None
+        let front = self.slots[self.head]
+        // Clearing the slot lets the queue drop its hold on the element.
+        self.slots[self.head] = None
+        self.head = (self.head + 1) % self.slots.length()
+        self.count -= 1
+        front
+
+    /// Returns the element at the front without removing it, or `None` when
+    /// the queue is empty.
+    public fn peek() T?
+        self.slots[self.head]

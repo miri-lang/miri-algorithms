@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+
+// Gap buffer in Miri: the text buffer behind many editors. The characters sit
+// in one list with a gap of free slots at the cursor: the text before the
+// cursor fills the slots in front of the gap and the text after it fills the
+// slots behind. Typing fills the gap from the front and deleting widens it,
+// so editing at the cursor is cheap; moving the cursor carries characters
+// across the gap one by one. When the gap is used up, the list is copied into
+// one twice as large with the new gap at the cursor.
+//
+// Time: O(1) amortized per inserted character; O(1) for each deletion;
+// O(d) to move the cursor d characters; O(n) to read the text.
+// Space: O(n).
+
+use system.collections.list
+use system.math.{max}
+
+/// An editable text with a cursor, kept as a gap buffer. Positions count
+/// characters, from 0 before the first to `length()` after the last.
+class GapBuffer
+    private var characters [String]
+    private var gap_start int
+    private var gap_end int
+
+    fn init()
+        self.characters = List<String>()
+        self.gap_start = 0
+        self.gap_end = 0
+
+    /// Returns the number of characters in the text.
+    public fn length() int
+        self.characters.length() - (self.gap_end - self.gap_start)
+
+    /// Returns the position of the cursor.
+    public fn cursor() int
+        self.gap_start
+
+    /// Returns the whole text.
+    public fn text() String
+        var parts = self.characters.take(self.gap_start)
+        for i in self.gap_end..self.characters.length()
+            parts.push(self.characters[i])
+        "".join(parts)
+
+    /// Inserts `text` at the cursor and leaves the cursor after it.
+    public fn insert(text String)
+        for character in text
+            if self.gap_start == self.gap_end: self.grow()
+            self.characters[self.gap_start] = character
+            self.gap_start += 1
+
+    /// Removes and returns the character before the cursor, or `None` when
+    /// the cursor is at the start.
+    public fn delete_before() String?
+        if self.gap_start == 0: return None
+        self.gap_start -= 1
+        let removed = self.characters[self.gap_start]
+        self.characters[self.gap_start] = ""
+        removed
+
+    /// Removes and returns the character after the cursor, or `None` when the
+    /// cursor is at the end.
+    public fn delete_after() String?
+        if self.gap_end == self.characters.length(): return None
+        let removed = self.characters[self.gap_end]
+        self.characters[self.gap_end] = ""
+        self.gap_end += 1
+        removed
+
+    /// Moves the cursor to `position`. Stops the program when `position` is
+    /// negative or greater than the length.
+    public fn move_to(position int)
+        if position < 0 or position > self.length(): panic("a cursor position must lie within the text")
+        while self.gap_start > position
+            self.gap_start -= 1
+            self.gap_end -= 1
+            self.characters[self.gap_end] = self.characters[self.gap_start]
+            self.characters[self.gap_start] = ""
+        while self.gap_start < position
+            self.characters[self.gap_start] = self.characters[self.gap_end]
+            self.characters[self.gap_end] = ""
+            self.gap_start += 1
+            self.gap_end += 1
+
+    private fn grow()
+        let after = self.characters.length() - self.gap_end
+        var larger = self.characters.take(self.gap_start)
+        larger.resize(max(16, 2 * self.characters.length()) - after, "")
+        for i in self.gap_end..self.characters.length()
+            larger.push(self.characters[i])
+        self.gap_end = larger.length() - after
+        self.characters = larger

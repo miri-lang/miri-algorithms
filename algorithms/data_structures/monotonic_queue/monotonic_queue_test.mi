@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.monotonic_queue
+
+fn window_maximums(values [int], width int) [int]
+    let window = MonotonicQueue<int>()
+    var maximums = List<int>()
+    for value, index in values
+        window.push(value)
+        if index >= width: window.pop()
+        if index >= width - 1: maximums.push(window.maximum() ?? 0)
+    maximums
+
+@test
+fn a_new_queue_is_empty_and_has_no_maximum()
+    let queue = MonotonicQueue<int>()
+    assert(queue.is_empty())
+    assert_eq(queue.length(), 0)
+    assert_eq(queue.peek(), None)
+    assert_eq(queue.maximum(), None)
+
+@test
+fn popping_an_empty_queue_gives_none()
+    let queue = MonotonicQueue<int>()
+    assert_eq(queue.pop(), None)
+    queue.push(1)
+    queue.pop()
+    assert_eq(queue.pop(), None)
+    assert_eq(queue.maximum(), None)
+
+@test
+fn elements_come_out_in_the_order_they_went_in()
+    let queue = MonotonicQueue<int>()
+    for item in [2, 9, 4, 7]
+        queue.push(item)
+    var popped = List<int>()
+    while let Some(item) = queue.pop()
+        popped.push(item)
+    assert_eq(popped, List([2, 9, 4, 7]))
+
+@test
+fn the_maximum_follows_pushes_and_pops()
+    let queue = MonotonicQueue<int>()
+    queue.push(3)
+    assert_eq(queue.maximum(), Some(3))
+    queue.push(1)
+    assert_eq(queue.maximum(), Some(3))
+    queue.push(2)
+    assert_eq(queue.maximum(), Some(3))
+    assert_eq(queue.pop(), Some(3))
+    assert_eq(queue.maximum(), Some(2))
+    queue.push(5)
+    assert_eq(queue.maximum(), Some(5))
+    assert_eq(queue.pop(), Some(1))
+    assert_eq(queue.pop(), Some(2))
+    assert_eq(queue.maximum(), Some(5))
+
+@test
+fn a_repeated_maximum_survives_popping_one_copy()
+    let queue = MonotonicQueue<int>()
+    for item in [4, 4, 1]
+        queue.push(item)
+    assert_eq(queue.pop(), Some(4))
+    assert_eq(queue.maximum(), Some(4))
+    assert_eq(queue.pop(), Some(4))
+    assert_eq(queue.maximum(), Some(1))
+
+@test
+fn descending_input_keeps_every_element_a_candidate()
+    let queue = MonotonicQueue<int>()
+    for item in [0, -1, -2, -3]
+        queue.push(item)
+    for expected in [0, -1, -2, -3]
+        assert_eq(queue.maximum(), Some(expected))
+        assert_eq(queue.pop(), Some(expected))
+
+@test
+fn the_oldest_and_the_largest_are_separate()
+    let queue = MonotonicQueue<int>()
+    queue.push(1)
+    queue.push(8)
+    queue.push(3)
+    assert_eq(queue.peek(), Some(1))
+    assert_eq(queue.maximum(), Some(8))
+    assert_eq(queue.length(), 3)
+
+@test
+fn strings_report_the_alphabetically_last()
+    let queue = MonotonicQueue<String>()
+    queue.push("kiwi")
+    queue.push("plum")
+    queue.push("apple")
+    assert_eq(queue.maximum(), Some("plum"))
+    queue.pop()
+    queue.pop()
+    assert_eq(queue.maximum(), Some("apple"))
+
+@test
+fn sliding_window_maximums_of_a_known_sequence()
+    assert_eq(window_maximums(List([1, 3, -1, -3, 5, 3, 6, 7]), 3), List([3, 3, 5, 5, 6, 7]))
+    assert_eq(window_maximums(List([4, 2]), 1), List([4, 2]))
+
+@test
+fn a_thousand_operations_match_a_scan_of_a_list()
+    let queue = MonotonicQueue<int>()
+    var expected = List<int>()
+    var value = 13
+    for _ in 0..1000
+        value = (value * 89 + 3) % 1033
+        if value % 5 < 2
+            assert_eq(queue.pop(), expected.remove_at(0))
+        else
+            queue.push(value % 50)
+            expected.push(value % 50)
+        assert_eq(queue.length(), expected.length())
+        assert_eq(queue.peek(), expected.first())
+        assert_eq(queue.maximum(), expected.max())

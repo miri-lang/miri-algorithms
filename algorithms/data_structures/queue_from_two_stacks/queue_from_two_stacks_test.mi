@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.queue_from_two_stacks
+
+fn drain(queue QueueFromTwoStacks<int>) [int]
+    var drained = List<int>()
+    while let Some(item) = queue.dequeue()
+        drained.push(item)
+    drained
+
+@test
+fn a_new_queue_is_empty()
+    let queue = QueueFromTwoStacks<int>()
+    assert(queue.is_empty())
+    assert_eq(queue.length(), 0)
+    assert_eq(queue.peek(), None)
+
+@test
+fn dequeuing_an_empty_queue_gives_none()
+    let queue = QueueFromTwoStacks<int>()
+    assert_eq(queue.dequeue(), None)
+    assert(queue.is_empty())
+
+@test
+fn elements_come_out_in_the_order_they_went_in()
+    let queue = QueueFromTwoStacks<int>()
+    for item in [5, 3, 8, 1]
+        queue.enqueue(item)
+    assert_eq(queue.length(), 4)
+    assert_eq(drain(queue), List([5, 3, 8, 1]))
+
+@test
+fn peek_shows_the_oldest_element_and_keeps_it()
+    let queue = QueueFromTwoStacks<int>()
+    queue.enqueue(4)
+    queue.enqueue(6)
+    assert_eq(queue.peek(), Some(4))
+    assert_eq(queue.peek(), Some(4))
+    assert_eq(queue.length(), 2)
+
+@test
+fn elements_added_after_a_refill_wait_behind_the_older_ones()
+    let queue = QueueFromTwoStacks<int>()
+    queue.enqueue(1)
+    queue.enqueue(2)
+    queue.enqueue(3)
+    assert_eq(queue.dequeue(), Some(1))
+    queue.enqueue(4)
+    queue.enqueue(5)
+    assert_eq(queue.dequeue(), Some(2))
+    assert_eq(queue.peek(), Some(3))
+    assert_eq(queue.length(), 3)
+    assert_eq(drain(queue), List([3, 4, 5]))
+
+@test
+fn duplicates_zero_and_negatives_are_all_kept()
+    let queue = QueueFromTwoStacks<int>()
+    for item in [0, -1, -1, 0]
+        queue.enqueue(item)
+    assert_eq(drain(queue), List([0, -1, -1, 0]))
+
+@test
+fn a_single_element_is_enqueued_and_dequeued()
+    let queue = QueueFromTwoStacks<int>()
+    queue.enqueue(9)
+    assert_eq(queue.dequeue(), Some(9))
+    assert_eq(queue.dequeue(), None)
+    assert(queue.is_empty())
+
+@test
+fn strings_come_out_in_order()
+    let queue = QueueFromTwoStacks<String>()
+    queue.enqueue("one")
+    queue.enqueue("two")
+    assert_eq(queue.dequeue(), Some("one"))
+    queue.enqueue("three")
+    assert_eq(queue.dequeue(), Some("two"))
+    assert_eq(queue.dequeue(), Some("three"))
+    assert_eq(queue.dequeue(), None)
+
+@test
+fn a_thousand_operations_match_a_list_used_as_a_queue()
+    let queue = QueueFromTwoStacks<int>()
+    var expected = List<int>()
+    var value = 31
+    for _ in 0..1000
+        value = (value * 53 + 17) % 1021
+        if value % 3 == 0
+            assert_eq(queue.dequeue(), expected.remove_at(0))
+        else
+            queue.enqueue(value)
+            expected.push(value)
+        assert_eq(queue.length(), expected.length())
+        assert_eq(queue.peek(), expected.first())

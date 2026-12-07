@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.min_stack
+
+@test
+fn a_new_stack_is_empty_and_has_no_minimum()
+    let stack = MinStack<int>()
+    assert(stack.is_empty())
+    assert_eq(stack.length(), 0)
+    assert_eq(stack.peek(), None)
+    assert_eq(stack.minimum(), None)
+
+@test
+fn popping_an_empty_stack_gives_none()
+    let stack = MinStack<int>()
+    assert_eq(stack.pop(), None)
+    assert_eq(stack.minimum(), None)
+
+@test
+fn the_minimum_follows_pushes_and_pops()
+    let stack = MinStack<int>()
+    stack.push(5)
+    assert_eq(stack.minimum(), Some(5))
+    stack.push(7)
+    assert_eq(stack.minimum(), Some(5))
+    stack.push(2)
+    assert_eq(stack.minimum(), Some(2))
+    stack.push(4)
+    assert_eq(stack.minimum(), Some(2))
+    assert_eq(stack.pop(), Some(4))
+    assert_eq(stack.minimum(), Some(2))
+    assert_eq(stack.pop(), Some(2))
+    assert_eq(stack.minimum(), Some(5))
+    assert_eq(stack.pop(), Some(7))
+    assert_eq(stack.pop(), Some(5))
+    assert_eq(stack.minimum(), None)
+
+@test
+fn a_repeated_minimum_survives_popping_one_copy()
+    let stack = MinStack<int>()
+    stack.push(3)
+    stack.push(1)
+    stack.push(1)
+    assert_eq(stack.pop(), Some(1))
+    assert_eq(stack.minimum(), Some(1))
+    assert_eq(stack.pop(), Some(1))
+    assert_eq(stack.minimum(), Some(3))
+
+@test
+fn descending_pushes_lower_the_minimum_each_time()
+    let stack = MinStack<int>()
+    for item in [4, 2, 0, -2, -4]
+        stack.push(item)
+        assert_eq(stack.minimum(), Some(item))
+
+@test
+fn ascending_pushes_keep_the_first_as_the_minimum()
+    let stack = MinStack<int>()
+    for item in [-4, -2, 0, 2, 4]
+        stack.push(item)
+        assert_eq(stack.minimum(), Some(-4))
+    assert_eq(stack.peek(), Some(4))
+
+@test
+fn the_top_and_the_minimum_are_separate()
+    let stack = MinStack<int>()
+    stack.push(1)
+    stack.push(9)
+    assert_eq(stack.peek(), Some(9))
+    assert_eq(stack.minimum(), Some(1))
+    assert_eq(stack.length(), 2)
+
+@test
+fn strings_report_the_alphabetically_first()
+    let stack = MinStack<String>()
+    stack.push("pear")
+    stack.push("apple")
+    stack.push("fig")
+    assert_eq(stack.minimum(), Some("apple"))
+    stack.pop()
+    stack.pop()
+    assert_eq(stack.minimum(), Some("pear"))
+
+@test
+fn a_thousand_operations_match_a_scan_of_a_list()
+    let stack = MinStack<int>()
+    var expected = List<int>()
+    var value = 41
+    for _ in 0..1000
+        value = (value * 67 + 29) % 1031
+        if value % 3 == 0
+            assert_eq(stack.pop(), expected.pop())
+        else
+            stack.push(value - 500)
+            expected.push(value - 500)
+        assert_eq(stack.length(), expected.length())
+        assert_eq(stack.peek(), expected.last())
+        assert_eq(stack.minimum(), expected.min())

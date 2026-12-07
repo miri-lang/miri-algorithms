@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+
+// Deque in Miri: a double-ended queue that adds and removes elements at both
+// ends. The elements live in a ring of slots: `head` is the slot of the front
+// element and the deque runs on from there for `count` slots, wrapping from
+// the last slot back to the first. When every slot is taken, the ring is
+// copied in order into one twice as large, so a long run of additions costs
+// O(1) each on average.
+//
+// Time: O(1) amortized for push_front and push_back; O(1) for the pops,
+// peeks and get.
+// Space: O(n).
+
+use system.collections.list
+use system.math.{max}
+
+/// A double-ended queue over any element type.
+class Deque<T>
+    private var slots [T?]
+    private var head int
+    private var count int
+
+    fn init()
+        self.slots = List<T?>()
+        self.head = 0
+        self.count = 0
+
+    /// Returns the number of elements held.
+    public fn length() int
+        self.count
+
+    /// Returns whether the deque holds no element.
+    public fn is_empty() bool
+        self.count == 0
+
+    /// Adds `item` before the front element.
+    public fn push_front(item T)
+        if self.count == self.slots.length(): self.grow()
+        self.head = (self.head - 1 + self.slots.length()) % self.slots.length()
+        self.slots[self.head] = Some(item)
+        self.count += 1
+
+    /// Adds `item` after the back element.
+    public fn push_back(item T)
+        if self.count == self.slots.length(): self.grow()
+        self.slots[self.slot_of(self.count)] = Some(item)
+        self.count += 1
+
+    /// Removes and returns the front element, or `None` when the deque is
+    /// empty.
+    public fn pop_front() T?
+        if self.count == 0: return None
+        let front = self.slots[self.head]
+        self.slots[self.head] = None
+        self.head = (self.head + 1) % self.slots.length()
+        self.count -= 1
+        front
+
+    /// Removes and returns the back element, or `None` when the deque is
+    /// empty.
+    public fn pop_back() T?
+        if self.count == 0: return None
+        let slot = self.slot_of(self.count - 1)
+        let back = self.slots[slot]
+        self.slots[slot] = None
+        self.count -= 1
+        back
+
+    /// Returns the front element without removing it, or `None` when the
+    /// deque is empty.
+    public fn peek_front() T?
+        self.get(0)
+
+    /// Returns the back element without removing it, or `None` when the deque
+    /// is empty.
+    public fn peek_back() T?
+        self.get(self.count - 1)
+
+    /// Returns the element `index` places behind the front, or `None` when
+    /// `index` is negative or not less than the length.
+    public fn get(index int) T?
+        if index < 0 or index >= self.count: return None
+        self.slots[self.slot_of(index)]
+
+    private fn slot_of(index int) int
+        (self.head + index) % self.slots.length()
+
+    private fn grow()
+        var larger = List<T?>()
+        larger.resize(max(4, 2 * self.slots.length()), None)
+        for i in 0..self.count
+            larger[i] = self.slots[self.slot_of(i)]
+        self.slots = larger
+        self.head = 0

@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.stack
+
+fn drain(stack Stack<int>) [int]
+    var drained = List<int>()
+    while let Some(item) = stack.pop()
+        drained.push(item)
+    drained
+
+@test
+fn a_new_stack_is_empty()
+    let stack = Stack<int>()
+    assert(stack.is_empty())
+    assert_eq(stack.length(), 0)
+    assert_eq(stack.peek(), None)
+
+@test
+fn popping_an_empty_stack_gives_none()
+    let stack = Stack<int>()
+    assert_eq(stack.pop(), None)
+    assert(stack.is_empty())
+
+@test
+fn the_last_element_pushed_comes_out_first()
+    let stack = Stack<int>()
+    for item in [1, 2, 3, 4]
+        stack.push(item)
+    assert_eq(drain(stack), List([4, 3, 2, 1]))
+    assert(stack.is_empty())
+
+@test
+fn peek_shows_the_top_element_and_keeps_it()
+    let stack = Stack<int>()
+    stack.push(7)
+    stack.push(9)
+    assert_eq(stack.peek(), Some(9))
+    assert_eq(stack.peek(), Some(9))
+    assert_eq(stack.length(), 2)
+
+@test
+fn a_single_element_is_pushed_and_popped()
+    let stack = Stack<int>()
+    stack.push(-5)
+    assert_eq(stack.length(), 1)
+    assert_eq(stack.pop(), Some(-5))
+    assert_eq(stack.pop(), None)
+
+@test
+fn duplicates_and_zero_are_all_kept()
+    let stack = Stack<int>()
+    for item in [0, 3, 3, 0]
+        stack.push(item)
+    assert_eq(stack.length(), 4)
+    assert_eq(drain(stack), List([0, 3, 3, 0]))
+
+@test
+fn pushes_and_pops_can_interleave()
+    let stack = Stack<int>()
+    stack.push(1)
+    stack.push(2)
+    assert_eq(stack.pop(), Some(2))
+    stack.push(3)
+    assert_eq(stack.peek(), Some(3))
+    assert_eq(stack.pop(), Some(3))
+    assert_eq(stack.pop(), Some(1))
+    assert(stack.is_empty())
+
+@test
+fn strings_come_out_in_reverse_order()
+    let stack = Stack<String>()
+    for word in ["first", "second", "third"]
+        stack.push(word)
+    assert_eq(stack.peek(), Some("third"))
+    assert_eq(stack.pop(), Some("third"))
+    assert_eq(stack.pop(), Some("second"))
+    assert_eq(stack.pop(), Some("first"))
+    assert_eq(stack.pop(), None)
+
+@test
+fn a_thousand_operations_match_a_list_used_as_a_stack()
+    let stack = Stack<int>()
+    var expected = List<int>()
+    var value = 17
+    for _ in 0..1000
+        value = (value * 37 + 11) % 1009
+        if value % 3 == 0
+            assert_eq(stack.pop(), expected.pop())
+        else
+            stack.push(value)
+            expected.push(value)
+        assert_eq(stack.length(), expected.length())
+        assert_eq(stack.peek(), expected.last())
+
+@test
+fn brackets_balance_when_every_closer_matches_the_top_opener()
+    assert(balanced("([]{()})"))
+    assert(balanced(""))
+    assert(not balanced("([)]"))
+    assert(not balanced("(("))
+    assert(not balanced("())"))
+
+fn balanced(text String) bool
+    let openers = Stack<String>()
+    for symbol in text
+        if symbol == "(" or symbol == "[" or symbol == "{"
+            openers.push(symbol)
+        else
+            let expected = "(" if symbol == ")" else "[" if symbol == "]" else "{"
+            if openers.pop() != Some(expected): return false
+    openers.is_empty()
