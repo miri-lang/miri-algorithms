@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert_eq}
+use system.testing.{assert_eq, assert_panics}
 use local.collatz_steps
 
 @test
@@ -70,3 +70,8 @@ fn the_longest_path_below_ten_thousand_starts_at_6171()
             start = n
     assert_eq(start, 6171)
     assert_eq(longest, 261)
+
+@test
+fn a_number_below_one_stops_the_program()
+    for n in List([0, -3])
+        assert_panics(fn(): collatz_steps(n))

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert, assert_eq}
+use system.testing.{assert, assert_eq, assert_panics}
 use local.coin_change_fewest_coins
 
 /// Returns the fewest coins adding up to `amount` by trying every number of
@@ -93,3 +93,8 @@ fn a_large_amount_is_made_with_the_fewest_coins()
         assert_eq(sum, 99999)
     else
         assert(false, "99999 can be made")
+
+@test
+fn a_negative_amount_stops_the_program()
+    for amount in List([-1, -5])
+        assert_panics(fn(): fewest_coins(List([1, 2]), amount))

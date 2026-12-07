@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert_eq}
+use system.testing.{assert_eq, assert_panics}
 use local.fibonacci
 
 @test
@@ -51,3 +51,8 @@ fn the_sum_of_the_first_numbers_is_one_less_than_a_later_one()
 fn every_third_number_is_even()
     for n in 0..=LARGEST_FIBONACCI_INDEX
         assert_eq(fibonacci(n) % 2 == 0, n % 3 == 0)
+
+@test
+fn a_negative_index_stops_the_program()
+    for n in List([-1, -10])
+        assert_panics(fn(): fibonacci(n))

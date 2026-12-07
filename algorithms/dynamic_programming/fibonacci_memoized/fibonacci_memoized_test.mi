@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert, assert_eq}
+use system.testing.{assert, assert_eq, assert_panics}
 use local.fibonacci_memoized
 
 @test
@@ -74,3 +74,8 @@ fn every_number_is_the_sum_of_the_two_before_it()
     let memo = FibonacciMemo()
     for n in 2..=LARGEST_FIBONACCI_INDEX
         assert(memo.fibonacci(n) == memo.fibonacci(n - 1) + memo.fibonacci(n - 2))
+
+@test
+fn an_index_outside_the_supported_range_stops_the_program()
+    for n in List([-1, LARGEST_FIBONACCI_INDEX + 1])
+        assert_panics(fn(): fibonacci(n))

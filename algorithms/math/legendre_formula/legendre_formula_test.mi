@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-use system.testing.{assert_eq}
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
 use local.legendre_formula
 
 /// Counts the factors `prime` in each of 1 to `n` and adds them up.
@@ -79,3 +80,14 @@ fn the_largest_int_does_not_overflow()
     assert_eq(prime_exponent_in_factorial(9223372036854775807, 2), 9223372036854775744)
     assert_eq(trailing_zeros_of_factorial(9223372036854775807), 2305843009213693937)
     assert_eq(prime_exponent_in_factorial(9223372036854775807, 9223372036854775783), 1)
+
+@test
+fn a_negative_n_stops_the_program()
+    for n in List([-1, -10])
+        assert_panics(fn(): prime_exponent_in_factorial(n, 2))
+        assert_panics(fn(): trailing_zeros_of_factorial(n))
+
+@test
+fn a_prime_below_two_stops_the_program()
+    for prime in List([1, 0, -3])
+        assert_panics(fn(): prime_exponent_in_factorial(10, prime))

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-use system.testing.{assert, assert_eq}
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
 use local.integer_square_root
 
 @test
@@ -48,3 +49,8 @@ fn every_number_around_a_square_is_rounded_correctly()
         assert_eq(integer_square_root(root * root - 1), root - 1)
         assert_eq(integer_square_root(root * root), root)
         assert_eq(integer_square_root(root * root + root), root)
+
+@test
+fn a_negative_number_stops_the_program()
+    for n in List([-1, -16])
+        assert_panics(fn(): integer_square_root(n))

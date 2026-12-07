@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert_eq}
+use system.testing.{assert_eq, assert_panics}
 use local.fibonacci_fast_doubling
 
 @test
@@ -70,3 +70,8 @@ fn powers_of_two_and_their_neighbours_are_answered()
     assert_eq(fibonacci(63), 6557470319842)
     assert_eq(fibonacci(64), 10610209857723)
     assert_eq(fibonacci(65), 17167680177565)
+
+@test
+fn a_negative_index_stops_the_program()
+    for n in List([-1, -10])
+        assert_panics(fn(): fibonacci(n))

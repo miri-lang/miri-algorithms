@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-use system.testing.{assert, assert_eq}
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
 use local.integer_to_roman
 
 /// Spells one decimal digit from the letters for one, five and ten of its
@@ -74,3 +75,8 @@ fn only_the_seven_ascii_letters_are_used()
 fn agrees_with_spelling_each_place_on_every_number()
     for number in 1..=3999
         assert_eq(integer_to_roman(number), spelled_by_place(number))
+
+@test
+fn a_number_outside_one_to_3999_stops_the_program()
+    for number in List([0, 4000, -1])
+        assert_panics(fn(): integer_to_roman(number))

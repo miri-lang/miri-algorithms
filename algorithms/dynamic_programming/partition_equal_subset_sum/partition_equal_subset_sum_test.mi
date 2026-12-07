@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert, assert_eq}
+use system.testing.{assert, assert_eq, assert_panics}
 use local.partition_equal_subset_sum
 
 /// Returns the sum of `numbers`.
@@ -99,3 +99,8 @@ fn agrees_with_trying_every_assignment()
                 assert_eq(total(partition.first), total(partition.second))
                 assert(splits(items, partition.first, partition.second))
             None: assert(not splittable_by_brute_force(items))
+
+@test
+fn a_negative_item_stops_the_program()
+    for items in List([List([2, -2, 4]), List([-3, -3])])
+        assert_panics(fn(): partition_equal_subset_sum(items))

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-use system.testing.{assert, assert_eq}
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
 use local.modular_inverse
 
 /// The largest prime an `int` can hold, 2^63 - 25.
@@ -70,3 +71,8 @@ fn agrees_with_a_search_for_every_small_modulus()
     for modulus in 1..=60
         for value in -70..=70
             assert_eq(modular_inverse(value, modulus), inverse_by_search(value, modulus))
+
+@test
+fn a_modulus_below_one_stops_the_program()
+    for modulus in List([0, -7])
+        assert_panics(fn(): modular_inverse(3, modulus))

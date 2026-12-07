@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert_eq}
+use system.testing.{assert_eq, assert_panics}
 use local.minimum_capacity
 
 /// Returns the least capacity found by trying every capacity from one
@@ -68,3 +68,8 @@ fn agrees_with_trying_every_capacity()
             weights.push((i * 7 + seed * 3) % 9 + 1)
         for days in 1..6
             assert_eq(minimum_capacity(weights, days), least_capacity_by_trying(weights, days))
+
+@test
+fn fewer_than_one_day_stops_the_program()
+    for days in List([0, -1])
+        assert_panics(fn(): minimum_capacity(List([3, 4]), days))

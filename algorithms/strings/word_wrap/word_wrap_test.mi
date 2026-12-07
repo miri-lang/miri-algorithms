@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert, assert_eq}
+use system.testing.{assert, assert_eq, assert_panics}
 use local.word_wrap
 
 @test
@@ -67,3 +67,8 @@ fn every_line_of_a_long_generated_text_is_greedy_and_keeps_the_words()
             if index + 1 < lines.length()
                 let next_word = lines[index + 1].split(" ")[0]
                 assert(line.length() + 1 + next_word.length() > width)
+
+@test
+fn a_width_below_one_stops_the_program()
+    for width in List([0, -1])
+        assert_panics(fn(): word_wrap("a b", width))

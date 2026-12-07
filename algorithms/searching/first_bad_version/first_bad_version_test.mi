@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert, assert_eq}
+use system.testing.{assert, assert_eq, assert_panics}
 use local.first_bad_version
 
 /// A version history whose versions are bad from `first_bad` on. It records
@@ -79,3 +79,8 @@ fn tests_allowed(n int) int
         tests += 1
         reach *= 2
     tests
+
+@test
+fn a_negative_count_stops_the_program()
+    for n in List([-1, -8])
+        assert_panics(fn(): first_bad_version(n, fn(version int) bool: version >= 0))

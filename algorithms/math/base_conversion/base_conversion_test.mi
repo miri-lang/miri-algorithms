@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert_eq}
+use system.testing.{assert_eq, assert_panics}
 use local.base_conversion
 
 @test
@@ -94,3 +94,9 @@ fn writing_then_reading_gives_back_every_number_in_every_base()
             assert_eq(from_base(written.to_upper(), base), Some(number))
             // The text agrees with the standard library in base 10.
             if base == 10: assert_eq(written.to_int(), Some(number))
+
+@test
+fn a_base_outside_two_to_thirty_six_stops_the_program()
+    for base in List([1, 37, 0, -2])
+        assert_panics(fn(): to_base(10, base))
+        assert_panics(fn(): from_base("10", base))

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert_eq}
+use system.testing.{assert_eq, assert_panics}
 use local.josephus_problem
 
 @test
@@ -66,3 +66,13 @@ fn simulated_survivor(people int, step int) int
         index = (index + step - 1) % circle.length()
         circle.remove_at(index)
     circle[0]
+
+@test
+fn fewer_than_one_person_stops_the_program()
+    for people in List([0, -1])
+        assert_panics(fn(): josephus_survivor(people, 2))
+
+@test
+fn a_step_below_one_stops_the_program()
+    for step in List([0, -2])
+        assert_panics(fn(): josephus_survivor(5, step))

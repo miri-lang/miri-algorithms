@@ -2,7 +2,7 @@
 
 use system.collections.list
 use system.math.{max, min}
-use system.testing.{assert_eq}
+use system.testing.{assert_eq, assert_panics}
 use local.egg_dropping
 
 const LARGEST_INT = 9223372036854775807
@@ -76,3 +76,13 @@ fn agrees_with_trying_every_first_floor()
     for eggs in 1..=5
         for floors in 0..=120
             assert_eq(egg_dropping(eggs, floors), drops[eggs][floors])
+
+@test
+fn fewer_than_one_egg_stops_the_program()
+    for eggs in List([0, -1])
+        assert_panics(fn(): egg_dropping(eggs, 10))
+
+@test
+fn a_negative_floor_count_stops_the_program()
+    for floors in List([-1, -9])
+        assert_panics(fn(): egg_dropping(2, floors))

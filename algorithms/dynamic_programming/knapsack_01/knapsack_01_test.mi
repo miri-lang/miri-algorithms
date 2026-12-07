@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert, assert_eq}
+use system.testing.{assert, assert_eq, assert_panics}
 use local.knapsack_01
 
 /// Returns the best value by trying every subset of `items`, each subset
@@ -111,3 +111,8 @@ fn a_large_knapsack_packs_the_best_value()
     assert(weight <= 400)
     assert_eq(value, packing.value)
     assert_eq(packing.value, best_by_table(items, 400))
+
+@test
+fn a_negative_capacity_stops_the_program()
+    for capacity in List([-1, -10])
+        assert_panics(fn(): knapsack_01(List([Item(1, 1)]), capacity))

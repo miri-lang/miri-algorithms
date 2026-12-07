@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-use system.testing.{assert_eq}
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
 use local.euler_totient
 
 fn coprime_count_by_brute_force(n int) int
@@ -71,3 +72,8 @@ fn sums_to_the_published_value_up_to_ten_thousand()
     for n in 1..=10000
         total += euler_totient(n)
     assert_eq(total, 30397486)
+
+@test
+fn a_number_below_one_stops_the_program()
+    for n in List([0, -4])
+        assert_panics(fn(): euler_totient(n))

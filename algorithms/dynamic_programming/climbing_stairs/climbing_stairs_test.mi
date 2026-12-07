@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert_eq}
+use system.testing.{assert_eq, assert_panics}
 use local.climbing_stairs
 
 /// Counts the climbs of `steps` steps by trying every first move.
@@ -47,3 +47,8 @@ fn the_largest_staircase_fits()
 fn each_count_is_the_sum_of_the_two_before_it()
     for steps in 2..=LARGEST_STAIRCASE
         assert_eq(climbing_stairs(steps), climbing_stairs(steps - 1) + climbing_stairs(steps - 2))
+
+@test
+fn a_staircase_outside_the_supported_range_stops_the_program()
+    for steps in List([-1, LARGEST_STAIRCASE + 1])
+        assert_panics(fn(): climbing_stairs(steps))

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert, assert_eq}
+use system.testing.{assert, assert_eq, assert_panics}
 use local.perfect_squares
 
 /// Returns the fewest squares adding up to `n` by number theory: one for a
@@ -80,3 +80,8 @@ fn four_times_a_number_that_needs_four_also_needs_four()
     // 28 = 4 * 7 and 60 = 4 * 15 have the form 4^a * (8b + 7).
     assert_eq(perfect_squares(28), List([25, 1, 1, 1]))
     assert_eq(perfect_squares(60), List([49, 9, 1, 1]))
+
+@test
+fn a_negative_number_stops_the_program()
+    for n in List([-1, -4])
+        assert_panics(fn(): perfect_squares(n))

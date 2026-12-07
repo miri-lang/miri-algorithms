@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert_eq}
+use system.testing.{assert_eq, assert_panics}
 use local.fibonacci_matrix
 
 @test
@@ -76,3 +76,8 @@ fn the_product_of_two_matrices_is_computed_entry_by_entry()
     let left = Matrix(top_left: 1, top_right: 2, bottom_left: 3, bottom_right: 4)
     let right = Matrix(top_left: 5, top_right: 6, bottom_left: 7, bottom_right: 8)
     assert_eq(product(left, right), Matrix(top_left: 19, top_right: 22, bottom_left: 43, bottom_right: 50))
+
+@test
+fn a_negative_index_stops_the_program()
+    for n in List([-1, -10])
+        assert_panics(fn(): fibonacci(n))

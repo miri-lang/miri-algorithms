@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-use system.testing.{assert_eq}
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
 use local.integer_power
 
 /// Returns `base` to the power `exponent` by multiplying one factor at a time
@@ -62,3 +63,8 @@ fn agrees_with_repeated_multiplication()
     for base in -40..=40
         for exponent in 0..=70
             assert_eq(integer_power(base, exponent), power_by_repetition(base, exponent))
+
+@test
+fn a_negative_exponent_stops_the_program()
+    for exponent in List([-1, -3])
+        assert_panics(fn(): integer_power(2, exponent))

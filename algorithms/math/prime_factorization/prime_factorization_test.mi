@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert, assert_eq}
+use system.testing.{assert, assert_eq, assert_panics}
 use local.prime_factorization
 
 /// Returns whether `n` has no divisor between 2 and n - 1, by trying them
@@ -65,3 +65,8 @@ fn every_factor_is_prime_ascending_and_their_product_is_the_number()
         for factor, index in factors
             assert(is_prime_by_brute_force(factor))
             if index > 0: assert(factors[index - 1] <= factor)
+
+@test
+fn a_number_below_one_stops_the_program()
+    for n in List([0, -12])
+        assert_panics(fn(): prime_factors(n))

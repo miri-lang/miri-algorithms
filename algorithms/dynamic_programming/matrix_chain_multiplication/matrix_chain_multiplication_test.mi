@@ -2,7 +2,7 @@
 
 use system.collections.list
 use system.math.{min}
-use system.testing.{assert, assert_eq}
+use system.testing.{assert, assert_eq, assert_panics}
 use local.matrix_chain_multiplication
 
 /// A product already worked out: its size and what it cost.
@@ -108,3 +108,13 @@ fn a_long_chain_is_written_out_in_full()
         expected += f"A{i}"
     assert_eq(names_in_order(order.parenthesization), expected)
     assert(order.parenthesization.starts_with("(") and order.parenthesization.ends_with(")"))
+
+@test
+fn fewer_than_two_dimensions_stop_the_program()
+    for dimensions in List([List<int>(), List([5])])
+        assert_panics(fn(): matrix_chain_multiplication(dimensions))
+
+@test
+fn a_dimension_below_one_stops_the_program()
+    for dimensions in List([List([2, 0, 3]), List([2, -3, 4])])
+        assert_panics(fn(): matrix_chain_multiplication(dimensions))

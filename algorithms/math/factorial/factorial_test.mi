@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert_eq}
+use system.testing.{assert_eq, assert_panics}
 use local.factorial
 
 @test
@@ -74,3 +74,8 @@ fn orderings(n int) int
             low += 1
             high -= 1
         count += 1
+
+@test
+fn a_negative_number_stops_the_program()
+    for n in List([-1, -5])
+        assert_panics(fn(): factorial(n))

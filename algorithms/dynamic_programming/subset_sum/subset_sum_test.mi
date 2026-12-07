@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert, assert_eq}
+use system.testing.{assert, assert_eq, assert_panics}
 use local.subset_sum
 
 /// Returns whether `subset` can be picked from `items` keeping their order.
@@ -97,3 +97,8 @@ fn agrees_with_trying_every_subset()
                     assert_eq(total(subset), target)
                     assert(picked_in_order(subset, items))
                 None: assert(not reachable_by_brute_force(items, target))
+
+@test
+fn a_negative_item_stops_the_program()
+    for items in List([List([3, -1, 4]), List([-5])])
+        assert_panics(fn(): subset_sum(items, 3))

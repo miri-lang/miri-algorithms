@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
-use system.testing.{assert_eq}
+use system.testing.{assert_eq, assert_panics}
 use local.lucas_theorem
 
 /// The largest prime an `int` can hold, 2^63 - 25.
@@ -68,3 +68,14 @@ fn the_largest_arguments_do_not_overflow()
     assert_eq(binomial_modulo_prime(LARGEST_PRIME - 1, 1001, LARGEST_PRIME), LARGEST_PRIME - 1)
     assert_eq(binomial_modulo_prime(largest, 4611686018427387904, 3), 0)
     assert_eq(binomial_modulo_prime(1000000000000000000, 500000000000000000, 1000003), 675584)
+
+@test
+fn a_negative_n_or_k_stops_the_program()
+    for negative in List([-1, -6])
+        assert_panics(fn(): binomial_modulo_prime(negative, 0, 5))
+        assert_panics(fn(): binomial_modulo_prime(5, negative, 5))
+
+@test
+fn a_prime_below_two_stops_the_program()
+    for prime in List([1, 0, -3])
+        assert_panics(fn(): binomial_modulo_prime(5, 2, prime))
