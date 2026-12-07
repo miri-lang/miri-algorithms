@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-175 algorithms: 152 ready, 23 waiting on a compiler fix.
+175 algorithms: 175 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -23,13 +23,13 @@ Every algorithm and data structure in this library, written in the
 | [Longest consecutive sequence](algorithms/arrays/longest_consecutive_sequence) | O(n) on average, for the set lookups. | O(n) for the set of numbers and the set of starts already walked. | 10 | ready |
 | [Longest increasing run](algorithms/arrays/longest_increasing_run) | O(n). | O(1). | 12 | ready |
 | [Maximum product subarray](algorithms/arrays/maximum_product_subarray) | O(n). | O(1). | 10 | ready |
-| [Maximum subarray](algorithms/arrays/maximum_subarray) | O(n). | O(1). | 9 | [blocked](algorithms/arrays/maximum_subarray/BLOCKED.md) |
+| [Maximum subarray](algorithms/arrays/maximum_subarray) | O(n). | O(1). | 9 | ready |
 | [Merge intervals](algorithms/arrays/merge_intervals) | O(n log n) for the sort, O(n) for the pass. | O(n) for the sorted copy and the merged list. | 12 | ready |
 | [Merge k sorted lists](algorithms/arrays/merge_k_sorted_lists) | O(n log k) for n elements in k lists. | O(k) for the heap, beyond the merged list. | 11 | ready |
 | [Merge two sorted lists](algorithms/arrays/merge_sorted_lists) | O(m + n) comparisons for lists of m and n elements. | O(m + n) for the merged list. | 10 | ready |
 | [Move zeroes](algorithms/arrays/move_zeroes) | O(n). | O(1) beyond the returned list. | 10 | ready |
 | [Next greater element](algorithms/arrays/next_greater_element) | O(n): every index is pushed once and popped at most once. | O(n) for the stack and the answers. | 12 | ready |
-| [Next permutation](algorithms/arrays/next_permutation) | O(n). | O(1) beyond the returned list. | 10 | [blocked](algorithms/arrays/next_permutation/BLOCKED.md) |
+| [Next permutation](algorithms/arrays/next_permutation) | O(n). | O(1) beyond the returned list. | 10 | ready |
 | [Prefix sums](algorithms/arrays/prefix_sums) | O(n) to build the table, O(1) for each range sum. | O(n) for the table. | 9 | ready |
 | [Product of array except self](algorithms/arrays/product_except_self) | O(n). | O(1) beyond the returned list. | 10 | ready |
 | [Remove duplicates from a sorted list](algorithms/arrays/remove_duplicates_from_sorted) | O(n). | O(n) for the working copy the pointers write into. | 10 | ready |
@@ -40,7 +40,7 @@ Every algorithm and data structure in this library, written in the
 | [Subarray sum equals k](algorithms/arrays/subarray_sum_equals_k) | O(n) on average, for n map lookups and updates. | O(n) for the map of prefix sums. | 10 | ready |
 | [Three sum](algorithms/arrays/three_sum) | O(n^2), after an O(n log n) sort. | O(n) for the sorted copy, beyond the returned triples. | 10 | ready |
 | [Trapping rain water](algorithms/arrays/trapping_rain_water) | O(n). | O(1). | 9 | ready |
-| [Two sum](algorithms/arrays/two_sum) | O(n) on average, one map lookup and one insertion per element. | O(n) for the map. | 10 | [blocked](algorithms/arrays/two_sum/BLOCKED.md) |
+| [Two sum](algorithms/arrays/two_sum) | O(n) on average, one map lookup and one insertion per element. | O(n) for the map. | 10 | ready |
 
 ## Data structures
 
@@ -52,36 +52,36 @@ Every algorithm and data structure in this library, written in the
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
-| [Climbing stairs](algorithms/dynamic_programming/climbing_stairs) | O(n). | O(1). | 8 | ready |
-| [Coin change (fewest coins)](algorithms/dynamic_programming/coin_change_fewest_coins) | O(k * amount) for k denominations. | O(amount) for the two rows. | 10 | [blocked](algorithms/dynamic_programming/coin_change_fewest_coins/BLOCKED.md) |
-| [Coin change (number of ways)](algorithms/dynamic_programming/coin_change_ways) | O(k * amount) for k denominations. | O(amount) for the one row. | 11 | ready |
+| [Climbing stairs](algorithms/dynamic_programming/climbing_stairs) | O(n). | O(1). | 9 | ready |
+| [Coin change (fewest coins)](algorithms/dynamic_programming/coin_change_fewest_coins) | O(k * amount) for k denominations. | O(amount) for the two rows. | 11 | ready |
+| [Coin change (number of ways)](algorithms/dynamic_programming/coin_change_ways) | O(k * amount) for k denominations. | O(amount) for the one row. | 12 | ready |
 | [Decode ways](algorithms/dynamic_programming/decode_ways) | O(n) for a text of n characters. | O(1). | 11 | ready |
 | [Edit distance](algorithms/dynamic_programming/edit_distance) | O(n * m) for strings of n and m characters. | O(m). | 13 | ready |
-| [Egg dropping](algorithms/dynamic_programming/egg_dropping) | O(min(e, 63) * d), where d is the answer. | O(min(e, 63)) for the one row. | 8 | ready |
-| [Memoized Fibonacci](algorithms/dynamic_programming/fibonacci_memoized) | O(n) additions the first time, O(1) for a value already known. | O(n) for the memo and the recursion depth. | 10 | ready |
-| [House robber](algorithms/dynamic_programming/house_robber) | O(n). | O(1) for the total alone; O(n) for the decisions that name the houses. | 10 | [blocked](algorithms/dynamic_programming/house_robber/BLOCKED.md) |
+| [Egg dropping](algorithms/dynamic_programming/egg_dropping) | O(min(e, 63) * d), where d is the answer. | O(min(e, 63)) for the one row. | 10 | ready |
+| [Memoized Fibonacci](algorithms/dynamic_programming/fibonacci_memoized) | O(n) additions the first time, O(1) for a value already known. | O(n) for the memo and the recursion depth. | 11 | ready |
+| [House robber](algorithms/dynamic_programming/house_robber) | O(n). | O(1) for the total alone; O(n) for the decisions that name the houses. | 10 | ready |
 | [Interleaving strings](algorithms/dynamic_programming/interleaving_strings) | O(n * m) for texts of n and m characters. | O(m) for the row. | 8 | ready |
-| [0/1 knapsack](algorithms/dynamic_programming/knapsack_01) | O(n * capacity) for n items. | O(n * capacity) for the decisions, O(capacity) for the values. | 9 | [blocked](algorithms/dynamic_programming/knapsack_01/BLOCKED.md) |
-| [Unbounded knapsack](algorithms/dynamic_programming/knapsack_unbounded) | O(n * capacity) for n items. | O(capacity + n). | 10 | [blocked](algorithms/dynamic_programming/knapsack_unbounded/BLOCKED.md) |
+| [0/1 knapsack](algorithms/dynamic_programming/knapsack_01) | O(n * capacity) for n items. | O(n * capacity) for the decisions, O(capacity) for the values. | 10 | ready |
+| [Unbounded knapsack](algorithms/dynamic_programming/knapsack_unbounded) | O(n * capacity) for n items. | O(capacity + n). | 11 | ready |
 | [Longest common subsequence](algorithms/dynamic_programming/longest_common_subsequence) | O(n * m) for texts of n and m characters. | O(n * m) for the table. | 10 | ready |
 | [Longest common substring](algorithms/dynamic_programming/longest_common_substring) | O(n * m) for texts of n and m characters. | O(m) for the two rows. | 9 | ready |
 | [Longest increasing subsequence](algorithms/dynamic_programming/longest_increasing_subsequence) | O(n^2) comparisons. | O(n) for the lengths and the links. | 11 | ready |
 | [Longest increasing subsequence in O(n log n)](algorithms/dynamic_programming/longest_increasing_subsequence_fast) | O(n log n) comparisons. | O(n) for the tails and the links. | 11 | ready |
 | [Longest palindromic subsequence](algorithms/dynamic_programming/longest_palindromic_subsequence) | O(n^2) for a text of n characters. | O(n^2) for the table. | 9 | ready |
-| [Matrix chain multiplication](algorithms/dynamic_programming/matrix_chain_multiplication) | O(n^3) for a chain of n matrices. | O(n^2) for the table of costs and the table of splits. | 9 | ready |
+| [Matrix chain multiplication](algorithms/dynamic_programming/matrix_chain_multiplication) | O(n^3) for a chain of n matrices. | O(n^2) for the table of costs and the table of splits. | 11 | ready |
 | [Maximal square](algorithms/dynamic_programming/maximal_square) | O(rows * columns). | O(columns) for one row of sides. | 11 | ready |
-| [Min cost climbing stairs](algorithms/dynamic_programming/min_cost_climbing_stairs) | O(n). | O(1) for the cost alone; O(n) for the strides that name the steps. | 9 | [blocked](algorithms/dynamic_programming/min_cost_climbing_stairs/BLOCKED.md) |
-| [Minimum jumps to reach the end](algorithms/dynamic_programming/minimum_jumps) | O(n). | O(n) for the position each jump left from. | 11 | [blocked](algorithms/dynamic_programming/minimum_jumps/BLOCKED.md) |
+| [Min cost climbing stairs](algorithms/dynamic_programming/min_cost_climbing_stairs) | O(n). | O(1) for the cost alone; O(n) for the strides that name the steps. | 9 | ready |
+| [Minimum jumps to reach the end](algorithms/dynamic_programming/minimum_jumps) | O(n). | O(n) for the position each jump left from. | 11 | ready |
 | [Minimum path sum](algorithms/dynamic_programming/minimum_path_sum) | O(rows * columns). | O(columns) for the sum; O(rows * columns) for the choices when the path is asked for. | 11 | ready |
-| [Paint house](algorithms/dynamic_programming/paint_house) | O(n * k) for n houses and k colours. | O(k) for the cost; O(n + k) when the colours are asked for. | 11 | [blocked](algorithms/dynamic_programming/paint_house/BLOCKED.md) |
+| [Paint house](algorithms/dynamic_programming/paint_house) | O(n * k) for n houses and k colours. | O(k) for the cost; O(n + k) when the colours are asked for. | 11 | ready |
 | [Palindrome partitioning with the fewest cuts](algorithms/dynamic_programming/palindrome_partitioning_min_cuts) | O(n^2) for a text of n characters. | O(n) for the two rows and the characters. | 9 | ready |
-| [Partition equal subset sum](algorithms/dynamic_programming/partition_equal_subset_sum) | O(n * s) for n items adding up to s. | O(s) for the one row of the table, plus O(n) for the halves. | 9 | [blocked](algorithms/dynamic_programming/partition_equal_subset_sum/BLOCKED.md) |
-| [Perfect squares](algorithms/dynamic_programming/perfect_squares) | O(n * sqrt(n)). | O(n) for the two rows. | 9 | ready |
-| [Rod cutting](algorithms/dynamic_programming/rod_cutting) | O(n^2) for a rod of length n. | O(n) for the two rows. | 11 | [blocked](algorithms/dynamic_programming/rod_cutting/BLOCKED.md) |
-| [Subset sum](algorithms/dynamic_programming/subset_sum) | O(n * t) for n items and a target t. | O(t) for the one row of the table. | 11 | [blocked](algorithms/dynamic_programming/subset_sum/BLOCKED.md) |
+| [Partition equal subset sum](algorithms/dynamic_programming/partition_equal_subset_sum) | O(n * s) for n items adding up to s. | O(s) for the one row of the table, plus O(n) for the halves. | 10 | ready |
+| [Perfect squares](algorithms/dynamic_programming/perfect_squares) | O(n * sqrt(n)). | O(n) for the two rows. | 10 | ready |
+| [Rod cutting](algorithms/dynamic_programming/rod_cutting) | O(n^2) for a rod of length n. | O(n) for the two rows. | 11 | ready |
+| [Subset sum](algorithms/dynamic_programming/subset_sum) | O(n * t) for n items and a target t. | O(t) for the one row of the table. | 12 | ready |
 | [Triangle minimum path](algorithms/dynamic_programming/triangle_minimum_path) | O(n^2) for a triangle of n rows. | O(n) for the sum; O(n^2) for the choices when the path is asked for. | 9 | ready |
 | [Unique paths](algorithms/dynamic_programming/unique_paths) | O(rows * columns). | O(columns) for one row of counts. | 12 | ready |
-| [Word break](algorithms/dynamic_programming/word_break) | O(n * w^2) for a text of n characters and words of at most w characters, for the w candidate words at each position and the time to look one up. | O(n) for the row of starts and the characters. | 10 | [blocked](algorithms/dynamic_programming/word_break/BLOCKED.md) |
+| [Word break](algorithms/dynamic_programming/word_break) | O(n * w^2) for a text of n characters and words of at most w characters, for the w candidate words at each position and the time to look one up. | O(n) for the row of starts and the characters. | 10 | ready |
 
 ## Graphs
 
@@ -107,34 +107,34 @@ Every algorithm and data structure in this library, written in the
 |---|---|---|---|---|
 | [Amicable numbers](algorithms/math/amicable_numbers) | O(n log n) additions. | O(n) for the table of sums. | 9 | ready |
 | [Armstrong numbers](algorithms/math/armstrong_numbers) | O(d^2) multiplications for a number of d digits; O(n d^2) to list the Armstrong numbers up to n. | O(1) for the test; O(r) for a list of r results. | 11 | ready |
-| [Base conversion](algorithms/math/base_conversion) | O(d) for a number of d digits in the given base. | O(d) for the text. | 14 | ready |
-| [Binomial coefficient](algorithms/math/binomial_coefficient) | O(min(k, n - k)) multiplications and divisions. | O(1). | 9 | ready |
-| [Chinese remainder theorem](algorithms/math/chinese_remainder_theorem) | O(k log M) for k congruences whose moduli have least common multiple M. | O(1). | 10 | [blocked](algorithms/math/chinese_remainder_theorem/BLOCKED.md) |
-| [Collatz steps](algorithms/math/collatz_steps) | O(s) for a path of s steps. | O(1). | 10 | ready |
+| [Base conversion](algorithms/math/base_conversion) | O(d) for a number of d digits in the given base. | O(d) for the text. | 15 | ready |
+| [Binomial coefficient](algorithms/math/binomial_coefficient) | O(min(k, n - k)) multiplications and divisions. | O(1). | 10 | ready |
+| [Chinese remainder theorem](algorithms/math/chinese_remainder_theorem) | O(k log M) for k congruences whose moduli have least common multiple M. | O(1). | 10 | ready |
+| [Collatz steps](algorithms/math/collatz_steps) | O(s) for a path of s steps. | O(1). | 11 | ready |
 | [Digit sum and digital root](algorithms/math/digit_sum_and_digital_root) | O(d) for the digit sum of a d-digit number; O(1) for the digital root. | O(1). | 12 | ready |
-| [Divisors of a number](algorithms/math/divisors) | O(sqrt(n)) divisions in the worst case for the factorisation, plus O(d log d) to order the d divisors in the list. | O(d) for the list, O(log n) for the factorisation. | 10 | ready |
-| [Euler's totient function](algorithms/math/euler_totient) | O(sqrt(n)) divisions in the worst case, when n has a large prime factor; far fewer when its factors are small. | O(1). | 11 | ready |
+| [Divisors of a number](algorithms/math/divisors) | O(sqrt(n)) divisions in the worst case for the factorisation, plus O(d log d) to order the d divisors in the list. | O(d) for the list, O(log n) for the factorisation. | 11 | ready |
+| [Euler's totient function](algorithms/math/euler_totient) | O(sqrt(n)) divisions in the worst case, when n has a large prime factor; far fewer when its factors are small. | O(1). | 12 | ready |
 | [Extended Euclidean algorithm](algorithms/math/extended_euclid) | O(log min(|a|, |b|)) divisions. | O(1). | 10 | ready |
-| [Factorial](algorithms/math/factorial) | O(n) multiplications. | O(1). | 8 | ready |
-| [Fibonacci numbers](algorithms/math/fibonacci) | O(n) additions. | O(1). | 8 | ready |
-| [Fibonacci numbers by fast doubling](algorithms/math/fibonacci_fast_doubling) | O(log n) multiplications. | O(log n) for the recursion. | 10 | ready |
-| [Fibonacci numbers by matrix exponentiation](algorithms/math/fibonacci_matrix) | O(log n) matrix products of eight multiplications each. | O(1). | 11 | ready |
-| [Goldbach partition](algorithms/math/goldbach_partition) | O(p log n) for the smallest first prime p, which is small in practice; no bound on p has been proven. | O(1). | 8 | [blocked](algorithms/math/goldbach_partition/BLOCKED.md) |
+| [Factorial](algorithms/math/factorial) | O(n) multiplications. | O(1). | 9 | ready |
+| [Fibonacci numbers](algorithms/math/fibonacci) | O(n) additions. | O(1). | 9 | ready |
+| [Fibonacci numbers by fast doubling](algorithms/math/fibonacci_fast_doubling) | O(log n) multiplications. | O(log n) for the recursion. | 11 | ready |
+| [Fibonacci numbers by matrix exponentiation](algorithms/math/fibonacci_matrix) | O(log n) matrix products of eight multiplications each. | O(1). | 12 | ready |
+| [Goldbach partition](algorithms/math/goldbach_partition) | O(p log n) for the smallest first prime p, which is small in practice; no bound on p has been proven. | O(1). | 8 | ready |
 | [Greatest common divisor](algorithms/math/greatest_common_divisor) | O(log min(|a|, |b|)) divisions. | O(1). | 15 | ready |
 | [Happy numbers](algorithms/math/happy_numbers) | O(log n) steps: the first step brings any int down to at most 1539 (nineteen nines squared), and every walk from there is short. | O(1). | 11 | ready |
-| [Integer power](algorithms/math/integer_power) | O(log exponent) multiplications. | O(1). | 9 | ready |
-| [The Josephus problem](algorithms/math/josephus_problem) | O(n). | O(1). | 9 | ready |
-| [Legendre's formula](algorithms/math/legendre_formula) | O(log n / log p) divisions. | O(1). | 9 | ready |
-| [Linear Diophantine equation](algorithms/math/linear_diophantine) | O(log min(|a|, |b|)) divisions. | O(1). | 9 | [blocked](algorithms/math/linear_diophantine/BLOCKED.md) |
+| [Integer power](algorithms/math/integer_power) | O(log exponent) multiplications. | O(1). | 10 | ready |
+| [The Josephus problem](algorithms/math/josephus_problem) | O(n). | O(1). | 11 | ready |
+| [Legendre's formula](algorithms/math/legendre_formula) | O(log n / log p) divisions. | O(1). | 11 | ready |
+| [Linear Diophantine equation](algorithms/math/linear_diophantine) | O(log min(|a|, |b|)) divisions. | O(1). | 9 | ready |
 | [Linear sieve](algorithms/math/linear_sieve) | O(n) to build the table; O(log n) to factor a number. | O(n) for the table and the primes. | 8 | ready |
-| [Lucas's theorem](algorithms/math/lucas_theorem) | O((min(p, k) + log p) * log_p n) multiplications; each digit costs min(k_i, n_i - k_i) multiplications and one inversion. | O(1). | 8 | ready |
+| [Lucas's theorem](algorithms/math/lucas_theorem) | O((min(p, k) + log p) * log_p n) multiplications; each digit costs min(k_i, n_i - k_i) multiplications and one inversion. | O(1). | 10 | ready |
 | [Miller–Rabin primality test](algorithms/math/miller_rabin) | O(log n) modular multiplications for each of the twelve bases. | O(1). | 10 | ready |
-| [Modular exponentiation](algorithms/math/modular_exponentiation) | O(log exponent) multiplications. | O(1). | 9 | ready |
-| [Modular inverse](algorithms/math/modular_inverse) | O(log m) divisions. | O(1). | 10 | ready |
+| [Modular exponentiation](algorithms/math/modular_exponentiation) | O(log exponent) multiplications. | O(1). | 11 | ready |
+| [Modular inverse](algorithms/math/modular_inverse) | O(log m) divisions. | O(1). | 11 | ready |
 | [Palindromic numbers](algorithms/math/palindromic_numbers) | O(d) for a number of d digits. | O(1). | 9 | ready |
 | [Perfect numbers](algorithms/math/perfect_numbers) | O(sqrt(n)) divisions in the worst case for `is_perfect`; O(n log n) additions for `perfect_numbers_up_to`. | O(1) for `is_perfect`; O(n) for the sieve. | 13 | ready |
-| [Pollard's rho factorization](algorithms/math/pollard_rho) | about O(n^(1/4)) modular multiplications to find a factor, expected; it is a heuristic bound, not a proven one. | O(log n) for the factors and the recursion. | 10 | ready |
-| [Prime factorization](algorithms/math/prime_factorization) | O(sqrt(n)) divisions in the worst case, when n is prime or a product of two large primes; far fewer when n has small factors. | O(log n) for the factors. | 9 | ready |
+| [Pollard's rho factorization](algorithms/math/pollard_rho) | about O(n^(1/4)) modular multiplications to find a factor, expected; it is a heuristic bound, not a proven one. | O(log n) for the factors and the recursion. | 11 | ready |
+| [Prime factorization](algorithms/math/prime_factorization) | O(sqrt(n)) divisions in the worst case, when n is prime or a product of two large primes; far fewer when n has small factors. | O(log n) for the factors. | 10 | ready |
 | [Segmented sieve of Eratosthenes](algorithms/math/segmented_sieve) | O((high - low) log log high + sqrt(high) log log high). | O(sqrt(high)) for the base primes and one segment, beside the primes returned. | 10 | ready |
 | [Sieve of Eratosthenes](algorithms/math/sieve_of_eratosthenes) | O(n log log n). | O(n) for the table of crossed-out numbers. | 9 | ready |
 | [Totient sieve](algorithms/math/totient_sieve) | O(n log log n). | O(n) for the table. | 10 | ready |
@@ -145,13 +145,13 @@ Every algorithm and data structure in this library, written in the
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
 | [Binary search](algorithms/searching/binary_search) | O(log n) comparisons. | O(1). | 9 | ready |
-| [Equal range](algorithms/searching/equal_range) | O(log n) comparisons. | O(1). | 11 | [blocked](algorithms/searching/equal_range/BLOCKED.md) |
+| [Equal range](algorithms/searching/equal_range) | O(log n) comparisons. | O(1). | 11 | ready |
 | [Exponential search](algorithms/searching/exponential_search) | O(log i) comparisons, where i is the index of the first element not less than the target. | O(1). | 12 | ready |
 | [Fibonacci search](algorithms/searching/fibonacci_search) | O(log n) comparisons. | O(1). | 11 | ready |
 | [Find the duplicate number](algorithms/searching/find_duplicate) | O(n). | O(1); the list is only read. | 7 | ready |
 | [Find a peak element](algorithms/searching/find_peak_element) | O(log n) comparisons. | O(1). | 11 | ready |
-| [First bad version](algorithms/searching/first_bad_version) | O(log n) calls of the test. | O(1). | 9 | ready |
-| [Integer square root](algorithms/searching/integer_square_root) | O(log n) divisions. | O(1). | 8 | ready |
+| [First bad version](algorithms/searching/first_bad_version) | O(log n) calls of the test. | O(1). | 10 | ready |
+| [Integer square root](algorithms/searching/integer_square_root) | O(log n) divisions. | O(1). | 9 | ready |
 | [Interpolation search](algorithms/searching/interpolation_search) | O(log log n) probes on average for evenly spread values; O(n) in the worst case, when the values grow very unevenly. | O(1). | 13 | ready |
 | [Jump search](algorithms/searching/jump_search) | O(sqrt(n)) comparisons. | O(1). | 12 | ready |
 | [K-th largest element with a heap](algorithms/searching/kth_largest_with_heap) | O(n log k). | O(k) for the heap. | 12 | ready |
@@ -159,12 +159,12 @@ Every algorithm and data structure in this library, written in the
 | [Majority element](algorithms/searching/majority_element) | O(n), in two passes. | O(1). | 11 | ready |
 | [Median of medians](algorithms/searching/median_of_medians) | O(n) comparisons in the worst case. | O(n) for the partitions, O(log n) recursion depth. | 13 | ready |
 | [Median of two sorted lists](algorithms/searching/median_of_two_sorted_lists) | O(log min(m, n)) for lists of m and n elements. | O(1). | 12 | ready |
-| [Minimum ship capacity](algorithms/searching/minimum_capacity) | O(n log s) for n packages whose weights sum to s. | O(1). | 11 | ready |
+| [Minimum ship capacity](algorithms/searching/minimum_capacity) | O(n log s) for n packages whose weights sum to s. | O(1). | 12 | ready |
 | [Missing number](algorithms/searching/missing_number) | O(n). | O(1). | 8 | ready |
-| [Pair with a given sum](algorithms/searching/pair_with_sum) | O(n). | O(1). | 10 | [blocked](algorithms/searching/pair_with_sum/BLOCKED.md) |
+| [Pair with a given sum](algorithms/searching/pair_with_sum) | O(n). | O(1). | 10 | ready |
 | [Quickselect](algorithms/searching/quick_select) | O(n) on average; O(n^2) when every pivot is the largest or the smallest of its range. | O(n) for the working copy of the list. | 13 | ready |
 | [Search in a rotated sorted list](algorithms/searching/search_rotated_list) | O(log n) comparisons. | O(1). | 12 | ready |
-| [Search in a sorted matrix](algorithms/searching/search_sorted_matrix) | O(rows + columns) comparisons. | O(1). | 12 | [blocked](algorithms/searching/search_sorted_matrix/BLOCKED.md) |
+| [Search in a sorted matrix](algorithms/searching/search_sorted_matrix) | O(rows + columns) comparisons. | O(1). | 12 | ready |
 | [Ternary search](algorithms/searching/ternary_search) | O(log n) calls of the function for a range of n integers. | O(1). | 10 | ready |
 | [Top k frequent elements](algorithms/searching/top_k_frequent) | O(n) on average, for the counting and the n + 1 buckets. | O(n) for the counts and the buckets. | 13 | ready |
 | [Upper bound](algorithms/searching/upper_bound) | O(log n) comparisons. | O(1). | 12 | ready |
@@ -209,8 +209,8 @@ Every algorithm and data structure in this library, written in the
 | [Character frequency](algorithms/strings/character_frequency) | O(n) map operations for a text of n characters. | O(k) for the counts of the k distinct characters. | 9 | ready |
 | [First unique character](algorithms/strings/first_unique_character) | O(n) map operations for a text of n characters. | O(k) for the counts of the k distinct characters. | 9 | ready |
 | [Group anagrams](algorithms/strings/group_anagrams) | O(n * k log k) for n words of at most k characters, for sorting each word's characters. | O(n * k) for the keys and the groups. | 10 | ready |
-| [Hamming distance](algorithms/strings/hamming_distance) | O(n) for texts of n characters. | O(n) for the characters of the second text, read once into a list so that each can be reached by its position. | 10 | [blocked](algorithms/strings/hamming_distance/BLOCKED.md) |
-| [Integer to Roman numerals](algorithms/strings/integer_to_roman) | O(1): at most fifteen symbols are written, for 3888. | O(1). | 8 | ready |
+| [Hamming distance](algorithms/strings/hamming_distance) | O(n) for texts of n characters. | O(n) for the characters of the second text, read once into a list so that each can be reached by its position. | 10 | ready |
+| [Integer to Roman numerals](algorithms/strings/integer_to_roman) | O(1): at most fifteen symbols are written, for 3888. | O(1). | 9 | ready |
 | [Anagram check](algorithms/strings/is_anagram) | O(n + m) map operations for texts of n and m characters. | O(k) for the counts of the k distinct characters. | 11 | ready |
 | [Palindrome check](algorithms/strings/is_palindrome) | O(n) for a text of n characters. | O(n) for the cleaned text and its characters. | 11 | ready |
 | [Pangram check](algorithms/strings/is_pangram) | O(n + a) set operations for a text of n characters and an alphabet of a letters. | O(k) for the set, k the number of distinct characters in the text. | 11 | ready |
@@ -224,12 +224,12 @@ Every algorithm and data structure in this library, written in the
 | [Reverse words](algorithms/strings/reverse_words) | O(n) for a text of n characters. | O(n) for the words and the result. | 11 | ready |
 | [Roman numerals to integer](algorithms/strings/roman_to_integer) | O(n) for a text of n characters. | O(1). | 10 | ready |
 | [ROT13](algorithms/strings/rot13) | O(n) for a text of n characters. | O(n) for the result. | 9 | ready |
-| [Run-length encoding](algorithms/strings/run_length_encoding) | O(n) for a text of n characters, and O(n + m) to decode m characters. | O(n) for the runs and the result. | 12 | [blocked](algorithms/strings/run_length_encoding/BLOCKED.md) |
+| [Run-length encoding](algorithms/strings/run_length_encoding) | O(n) for a text of n characters, and O(n + m) to decode m characters. | O(n) for the runs and the result. | 12 | ready |
 | [String to integer](algorithms/strings/string_to_integer) | O(n) for a text of n characters. | O(1). | 11 | ready |
 | [Valid parentheses](algorithms/strings/valid_parentheses) | O(n) for a text of n characters. | O(n) for the stack of brackets still open. | 11 | ready |
-| [Vigenère cipher](algorithms/strings/vigenere_cipher) | O(n + k) for a text of n characters and a key of k. | O(n + k) for the result and the key's shifts. | 11 | [blocked](algorithms/strings/vigenere_cipher/BLOCKED.md) |
+| [Vigenère cipher](algorithms/strings/vigenere_cipher) | O(n + k) for a text of n characters and a key of k. | O(n + k) for the result and the key's shifts. | 11 | ready |
 | [Word count](algorithms/strings/word_count) | O(n) on average for a text of n characters, one map update per word. | O(n) for the map. | 12 | ready |
-| [Word wrap](algorithms/strings/word_wrap) | O(n) for a text of n characters. | O(n) for the lines. | 10 | ready |
+| [Word wrap](algorithms/strings/word_wrap) | O(n) for a text of n characters. | O(n) for the lines. | 11 | ready |
 
 ## Trees
 
