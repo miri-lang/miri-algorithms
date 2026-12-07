@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq, assert_panics}
+use local.lfu_cache
+
+// The key with the fewest uses, and the oldest last use among equals.
+fn entry_to_evict(uses {int: int}, last_use {int: int}) int?
+    var chosen int? = None
+    for key in uses
+        match chosen
+            Some(current)
+                let fewer = uses[key] < uses[current]
+                let older = uses[key] == uses[current] and last_use[key] < last_use[current]
+                if fewer or older: chosen = Some(key)
+            None: chosen = Some(key)
+    chosen
+
+@test
+fn a_new_cache_is_empty()
+    let cache = LfuCache<int, String>(3)
+    assert_eq(cache.length(), 0)
+    assert_eq(cache.capacity(), 3)
+    assert_eq(cache.get(1), None)
+    assert_eq(cache.uses_of(1), None)
+
+@test
+fn a_stored_value_is_returned_and_its_uses_counted()
+    let cache = LfuCache<String, int>(2)
+    cache.put("apple", 3)
+    assert_eq(cache.uses_of("apple"), Some(1))
+    assert_eq(cache.get("apple"), Some(3))
+    assert_eq(cache.get("apple"), Some(3))
+    assert_eq(cache.uses_of("apple"), Some(3))
+    assert_eq(cache.get("pear"), None)
+
+@test
+fn the_least_frequently_used_entry_is_evicted()
+    let cache = LfuCache<int, int>(2)
+    cache.put(1, 10)
+    cache.put(2, 20)
+    cache.get(1)
+    cache.put(3, 30)
+    assert(cache.contains(1))
+    assert(not cache.contains(2))
+    assert(cache.contains(3))
+
+@test
+fn among_equally_used_entries_the_oldest_use_is_evicted()
+    let cache = LfuCache<int, int>(3)
+    cache.put(1, 10)
+    cache.put(2, 20)
+    cache.put(3, 30)
+    cache.get(2)
+    cache.get(1)
+    cache.get(3)
+    cache.put(4, 40)
+    assert(not cache.contains(2))
+    assert(cache.contains(1))
+    assert(cache.contains(3))
+    assert(cache.contains(4))
+
+@test
+fn a_new_entry_is_the_first_candidate_for_eviction()
+    // A new entry has one use, fewer than entries read since, so the next
+    // new key evicts it rather than them.
+    let cache = LfuCache<int, int>(2)
+    cache.put(1, 10)
+    cache.get(1)
+    cache.put(2, 20)
+    cache.put(3, 30)
+    assert(cache.contains(1))
+    assert(not cache.contains(2))
+    assert_eq(cache.get(3), Some(30))
+
+@test
+fn putting_an_existing_key_replaces_its_value_and_counts_a_use()
+    let cache = LfuCache<String, int>(2)
+    cache.put("a", 1)
+    cache.put("b", 2)
+    cache.put("a", 100)
+    assert_eq(cache.length(), 2)
+    assert_eq(cache.uses_of("a"), Some(2))
+    cache.put("c", 3)
+    assert_eq(cache.peek("a"), Some(100))
+    assert(not cache.contains("b"))
+
+@test
+fn peeking_does_not_count_as_a_use()
+    let cache = LfuCache<int, int>(2)
+    cache.put(1, 10)
+    cache.put(2, 20)
+    assert_eq(cache.peek(1), Some(10))
+    assert_eq(cache.peek(9), None)
+    assert_eq(cache.uses_of(1), Some(1))
+    cache.put(3, 30)
+    assert(not cache.contains(1))
+
+@test
+fn a_cache_of_one_keeps_only_the_latest_entry()
+    let cache = LfuCache<int, int>(1)
+    cache.put(1, 10)
+    cache.get(1)
+    cache.get(1)
+    cache.put(2, 20)
+    assert_eq(cache.get(1), None)
+    assert_eq(cache.get(2), Some(20))
+    assert_eq(cache.length(), 1)
+
+@test
+fn a_capacity_below_one_stops_the_program()
+    for capacity in List([0, -3])
+        assert_panics(fn(): LfuCache<int, int>(capacity))
+
+@test
+fn a_long_run_agrees_with_counting_uses_by_brute_force()
+    let cache = LfuCache<int, int>(8)
+    var stored = Map<int, int>()
+    var uses = Map<int, int>()
+    var last_use = Map<int, int>()
+    var value = 29
+    for step in 0..3000
+        value = (value * 41 + 13) % 5003
+        let key = value % 20
+        if value % 2 == 0
+            let expected = stored.get(key)
+            if expected != None
+                uses[key] = (uses.get(key) ?? 0) + 1
+                last_use[key] = step
+            assert_eq(cache.get(key), expected)
+        else
+            if stored.contains_key(key)
+                uses[key] = (uses.get(key) ?? 0) + 1
+            else
+                if stored.length() == 8
+                    if let Some(evicted) = entry_to_evict(uses, last_use)
+                        stored.remove(evicted)
+                        uses.remove(evicted)
+                        last_use.remove(evicted)
+                uses[key] = 1
+            stored[key] = step
+            last_use[key] = step
+            cache.put(key, step)
+    assert_eq(cache.length(), stored.length())
+    for key in 0..20
+        assert_eq(cache.peek(key), stored.get(key))
+        assert_eq(cache.uses_of(key), uses.get(key))

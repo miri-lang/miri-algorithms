@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.sorted_list
+
+fn sorted_list_of(items [int]) SortedList<int>
+    let sorted = SortedList<int>()
+    for item in items
+        sorted.insert(item)
+    sorted
+
+@test
+fn a_new_list_is_empty()
+    let sorted = SortedList<int>()
+    assert(sorted.is_empty())
+    assert_eq(sorted.length(), 0)
+    assert_eq(sorted.first(), None)
+    assert_eq(sorted.last(), None)
+    assert_eq(sorted.items(), List<int>())
+
+@test
+fn insertions_in_any_order_come_out_ascending()
+    let sorted = sorted_list_of(List([5, 2, 8, 1, 9, 3]))
+    assert_eq(sorted.items(), List([1, 2, 3, 5, 8, 9]))
+    assert_eq(sorted.first(), Some(1))
+    assert_eq(sorted.last(), Some(9))
+
+@test
+fn ascending_and_descending_insertions_give_the_same_list()
+    let ascending = sorted_list_of(List([1, 2, 3, 4, 5]))
+    let descending = sorted_list_of(List([5, 4, 3, 2, 1]))
+    assert_eq(ascending.items(), descending.items())
+
+@test
+fn duplicates_are_all_kept_and_found_at_their_first_position()
+    let sorted = sorted_list_of(List([4, 1, 4, 7, 4]))
+    assert_eq(sorted.items(), List([1, 4, 4, 4, 7]))
+    assert_eq(sorted.index_of(4), Some(1))
+
+@test
+fn contains_and_index_of_find_held_elements_only()
+    let sorted = sorted_list_of(List([-3, 0, 10, 20]))
+    assert(sorted.contains(-3))
+    assert(sorted.contains(20))
+    assert(not sorted.contains(5))
+    assert(not sorted.contains(-4))
+    assert(not sorted.contains(21))
+    assert_eq(sorted.index_of(10), Some(2))
+    assert_eq(sorted.index_of(11), None)
+
+@test
+fn get_reads_by_position_in_ascending_order()
+    let sorted = sorted_list_of(List([30, 10, 20]))
+    assert_eq(sorted.get(0), 10)
+    assert_eq(sorted.get(2), 30)
+
+@test
+fn remove_takes_out_one_equal_element()
+    let sorted = sorted_list_of(List([2, 5, 5, 9]))
+    assert(sorted.remove(5))
+    assert_eq(sorted.items(), List([2, 5, 9]))
+    assert(sorted.remove(9))
+    assert(sorted.remove(2))
+    assert_eq(sorted.items(), List([5]))
+
+@test
+fn removing_an_absent_element_changes_nothing()
+    let sorted = sorted_list_of(List([1, 3]))
+    assert(not sorted.remove(2))
+    assert_eq(sorted.items(), List([1, 3]))
+    let empty = SortedList<int>()
+    assert(not empty.remove(1))
+
+@test
+fn the_list_handed_out_is_a_copy()
+    let sorted = sorted_list_of(List([1, 2]))
+    var items = sorted.items()
+    items.push(0)
+    assert_eq(sorted.items(), List([1, 2]))
+
+@test
+fn strings_are_kept_in_alphabetical_order()
+    let sorted = SortedList<String>()
+    for word in ["pear", "apple", "fig", "banana"]
+        sorted.insert(word)
+    assert_eq(sorted.items(), List(["apple", "banana", "fig", "pear"]))
+    assert(sorted.contains("fig"))
+    assert(not sorted.contains("grape"))
+
+@test
+fn a_position_outside_the_list_stops_the_program()
+    let sorted = sorted_list_of(List([1, 2, 3]))
+    for index in List([-1, 3])
+        assert_panics(fn(): sorted.get(index))
+
+@test
+fn a_long_mix_of_inserts_and_removes_agrees_with_sorting()
+    let sorted = SortedList<int>()
+    var expected = List<int>()
+    var value = 23
+    for step in 0..1500
+        value = (value * 53 + 29) % 3001
+        let item = value % 200
+        if step % 4 == 3
+            assert_eq(sorted.remove(item), expected.remove(item))
+        else
+            sorted.insert(item)
+            expected.push(item)
+    expected.sort()
+    assert_eq(sorted.items(), expected)
+    for item in 0..200
+        assert_eq(sorted.index_of(item), expected.index_of(item))

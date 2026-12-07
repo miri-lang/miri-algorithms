@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+
+// Persistent list in Miri: a singly linked cons list built from a recursive
+// enum. A list is either empty or a cell holding a first element and the rest
+// of the list. Nothing is ever changed in place: adding an element in front
+// makes one new cell that points at the old list, so the old list is still
+// there, unchanged, and every list made from it shares its cells. Operations
+// that reach the end of a list rebuild only the cells in front of the part
+// they keep.
+//
+// Time: O(1) for prepend, head and tail; O(n) for length, get, contains,
+// reverse and the conversions; O(m) for concatenate, where m is the length of
+// the first list.
+// Space: O(1) per prepend; operations that rebuild cells make one per cell.
+
+use system.collections.list
+
+/// An immutable sequence: the empty list, or a first element followed by the
+/// rest of the list.
+enum PersistentList<T>
+    Empty
+    Cons(T, PersistentList<T>)
+
+/// Returns a list whose first element is `item`, followed by `list`, which is
+/// shared, not copied.
+fn prepend<T>(list PersistentList<T>, item T) PersistentList<T>
+    PersistentList.Cons(item, list)
+
+/// Returns the first element of `list`, or `None` when it is empty.
+fn head<T>(list PersistentList<T>) T?
+    match list
+        PersistentList.Empty: None
+        PersistentList.Cons(first, _): Some(first)
+
+/// Returns `list` without its first element, or `None` when it is empty.
+fn tail<T>(list PersistentList<T>) PersistentList<T>?
+    match list
+        PersistentList.Empty: None
+        PersistentList.Cons(_, rest): Some(rest)
+
+/// Returns the number of elements in `list`.
+fn length<T>(list PersistentList<T>) int
+    var count = 0
+    var rest = list
+    while let PersistentList.Cons(_, next) = rest
+        count += 1
+        rest = next
+    count
+
+/// Returns the element at position `index` from the front, or `None` when
+/// `index` is negative or not below the length.
+fn get<T>(list PersistentList<T>, index int) T?
+    if index < 0: return None
+    var steps = index
+    var rest = list
+    while let PersistentList.Cons(first, next) = rest
+        if steps == 0: return Some(first)
+        steps -= 1
+        rest = next
+    None
+
+/// Returns whether `list` holds an element equal to `item`.
+fn contains<T>(list PersistentList<T>, item T) bool
+    var rest = list
+    while let PersistentList.Cons(first, next) = rest
+        if first == item: return true
+        rest = next
+    false
+
+/// Returns the elements of `list` in the opposite order.
+fn reverse<T>(list PersistentList<T>) PersistentList<T>
+    var reversed = PersistentList<T>.Empty
+    var rest = list
+    while let PersistentList.Cons(first, next) = rest
+        reversed = PersistentList.Cons(first, reversed)
+        rest = next
+    reversed
+
+/// Returns the elements of `first` followed by those of `second`. The cells of
+/// `second` are shared; those of `first` are rebuilt.
+fn concatenate<T>(first PersistentList<T>, second PersistentList<T>) PersistentList<T>
+    var joined = second
+    var rest = reverse(first)
+    while let PersistentList.Cons(item, next) = rest
+        joined = PersistentList.Cons(item, joined)
+        rest = next
+    joined
+
+/// Returns a persistent list holding the elements of `items` in the same
+/// order.
+fn from_list<T>(items [T]) PersistentList<T>
+    var list = PersistentList<T>.Empty
+    for item in items.reversed()
+        list = PersistentList.Cons(item, list)
+    list
+
+/// Returns the elements of `list`, front first, as a list.
+fn to_list<T>(list PersistentList<T>) [T]
+    var items = List<T>()
+    var rest = list
+    while let PersistentList.Cons(first, next) = rest
+        items.push(first)
+        rest = next
+    items

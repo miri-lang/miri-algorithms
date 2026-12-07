@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-192 algorithms: 192 ready, 0 waiting on a compiler fix.
+196 algorithms: 192 ready, 4 waiting on a compiler fix.
 
 ## Arrays
 
@@ -54,14 +54,18 @@ Every algorithm and data structure in this library, written in the
 | [Hash map with open addressing](algorithms/data_structures/hash_map_open_addressing) | O(1) expected for set, get and remove while the load stays bounded; O(n) for a single operation that rebuilds the table, O(1) amortized. | O(n). | 11 | ready |
 | [Hash set](algorithms/data_structures/hash_set) | O(1) expected for add, remove and contains; O(n + m) for union, intersection and difference of sets of sizes n and m; O(n) for a subset test of a set of size n. | O(n). | 11 | ready |
 | [Indexed priority queue](algorithms/data_structures/indexed_priority_queue) | O(log n) for push, pop, decrease_key and remove; O(1) for peek, contains and key_of. | O(capacity). | 12 | ready |
+| [Lazy sequence](algorithms/data_structures/lazy_sequence) | O(1) plus one call of the rule per element handed out after the first. | O(1) for the sequence and each walk; O(n) for `take(n)`. | 12 | [blocked](algorithms/data_structures/lazy_sequence/BLOCKED.md) |
+| [LFU cache](algorithms/data_structures/lfu_cache) | O(1) expected for get, put, peek and contains. | O(c) for a capacity of c entries. | 10 | [blocked](algorithms/data_structures/lfu_cache/BLOCKED.md) |
 | [LRU cache](algorithms/data_structures/lru_cache) | O(1) expected for get, put, peek and contains. | O(c) for a capacity of c entries. | 10 | ready |
 | [Median of a stream](algorithms/data_structures/median_of_stream) | O(log n) per number added, O(1) for the median. | O(n). | 10 | ready |
 | [Min stack](algorithms/data_structures/min_stack) | O(1) amortized for push; O(1) for pop, peek and minimum. | O(n). | 9 | ready |
 | [Monotonic queue](algorithms/data_structures/monotonic_queue) | O(1) amortized for push and pop; O(1) for maximum. | O(n). | 10 | ready |
 | [Multiset](algorithms/data_structures/multiset) | O(1) expected for add, remove and count; O(d) to list the d distinct elements. | O(d), whatever the number of copies. | 8 | ready |
+| [Persistent list](algorithms/data_structures/persistent_list) | O(1) for prepend, head and tail; O(n) for length, get, contains, reverse and the conversions; O(m) for concatenate, where m is the length of the first list. | O(1) per prepend; operations that rebuild cells make one per cell. | 10 | [blocked](algorithms/data_structures/persistent_list/BLOCKED.md) |
 | [Priority queue](algorithms/data_structures/priority_queue) | O(log n) for push and pop, O(1) for peek, counting comparator calls. | O(n). | 9 | ready |
 | [Queue from two stacks](algorithms/data_structures/queue_from_two_stacks) | O(1) amortized for enqueue, dequeue and peek; a single dequeue or peek may take O(n) when it refills the outbox. | O(n). | 9 | ready |
 | [Ring buffer queue](algorithms/data_structures/ring_buffer_queue) | O(1) for every operation. | O(capacity), allocated when the queue is made. | 9 | ready |
+| [Sorted list](algorithms/data_structures/sorted_list) | O(log n) for contains and index_of; O(log n) comparisons and O(n) moves for insert and remove; O(1) for get, first and last. | O(n). | 12 | [blocked](algorithms/data_structures/sorted_list/BLOCKED.md) |
 | [Sparse set](algorithms/data_structures/sparse_set) | O(1) for add, remove, contains and clear; O(n) to list the n members. | O(u) for a universe of u values, set up once. | 10 | ready |
 | [Stack](algorithms/data_structures/stack) | O(1) amortized for push; O(1) for pop, peek and length. | O(n). | 10 | ready |
 

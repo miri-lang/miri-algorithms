@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+
+// Sorted list in Miri: a list that keeps its elements in ascending order as
+// they are inserted and removed. A binary search finds the first position
+// whose element is not smaller than the one sought; an insertion goes there,
+// and a lookup or removal checks the element found there. The search costs
+// O(log n) comparisons, and the elements after the position shift by one.
+//
+// Time: O(log n) for contains and index_of; O(log n) comparisons and O(n)
+// moves for insert and remove; O(1) for get, first and last.
+// Space: O(n).
+
+use system.collections.list
+
+/// A list over any ordered element type that keeps its elements in ascending
+/// order.
+class SortedList<T>
+    private var items [T]
+
+    fn init()
+        self.items = List<T>()
+
+    /// Returns the number of elements held.
+    public fn length() int
+        self.items.length()
+
+    /// Returns whether the list holds no element.
+    public fn is_empty() bool
+        self.items.is_empty()
+
+    /// Returns the element at `index` in ascending order. Stops the program
+    /// when `index` is not at least 0 and below the length.
+    public fn get(index int) T
+        if index < 0 or index >= self.items.length(): panic("get needs a position at least 0 and below the length")
+        self.items[index]
+
+    /// Returns the smallest element, or `None` when the list is empty.
+    public fn first() T?
+        self.items.first()
+
+    /// Returns the largest element, or `None` when the list is empty.
+    public fn last() T?
+        self.items.last()
+
+    /// Returns the elements in ascending order.
+    public fn items() [T]
+        self.items
+
+    /// Adds `item` in its place in the order. Equal elements are all kept.
+    public fn insert(item T)
+        self.items.insert(self.lower_bound(item), item)
+
+    /// Returns whether an element equal to `item` is held.
+    public fn contains(item T) bool
+        self.index_of(item) != None
+
+    /// Returns the position of the first element equal to `item`, or `None`
+    /// when no element is equal to it.
+    public fn index_of(item T) int?
+        let index = self.lower_bound(item)
+        if index < self.items.length() and self.items[index] == item: return Some(index)
+        None
+
+    /// Removes one element equal to `item` and returns whether there was one.
+    public fn remove(item T) bool
+        match self.index_of(item)
+            Some(index)
+                self.items.remove_at(index)
+                true
+            None: false
+
+    // The first position whose element is not smaller than `item`, or the
+    // length when every element is smaller.
+    private fn lower_bound(item T) int
+        var low = 0
+        var high = self.items.length()
+        while low < high
+            let middle = low + (high - low) / 2
+            if self.items[middle] < item
+                low = middle + 1
+            else
+                high = middle
+        low

@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.persistent_list
+
+// A recursive enum has no structural equality, so lists are compared by their
+// elements.
+fn elements_of(list PersistentList<int>?) [int]?
+    if let Some(present) = list: return Some(to_list(present))
+    None
+
+@test
+fn the_empty_list_has_no_elements()
+    let empty = PersistentList<int>.Empty
+    assert_eq(length(empty), 0)
+    assert_eq(head(empty), None)
+    assert_eq(elements_of(tail(empty)), None)
+    assert_eq(get(empty, 0), None)
+    assert_eq(to_list(empty), List<int>())
+
+@test
+fn prepend_puts_the_new_element_in_front()
+    let list = prepend(prepend(prepend(PersistentList<int>.Empty, 3), 2), 1)
+    assert_eq(to_list(list), List([1, 2, 3]))
+    assert_eq(head(list), Some(1))
+    assert_eq(length(list), 3)
+
+@test
+fn tail_drops_only_the_first_element()
+    let list = from_list(List([1, 2, 3]))
+    assert_eq(elements_of(tail(list)), Some(List([2, 3])))
+    assert_eq(elements_of(tail(from_list(List([7])))), Some(List<int>()))
+
+@test
+fn prepending_leaves_the_original_list_unchanged()
+    let common = from_list(List([2, 3]))
+    let first = prepend(common, 1)
+    let second = prepend(common, 9)
+    assert_eq(to_list(common), List([2, 3]))
+    assert_eq(to_list(first), List([1, 2, 3]))
+    assert_eq(to_list(second), List([9, 2, 3]))
+
+@test
+fn get_counts_positions_from_the_front()
+    let list = from_list(List([10, 20, 30]))
+    assert_eq(get(list, 0), Some(10))
+    assert_eq(get(list, 2), Some(30))
+    assert_eq(get(list, 3), None)
+    assert_eq(get(list, -1), None)
+
+@test
+fn contains_finds_held_elements_only()
+    let list = from_list(List([4, -2, 0, 4]))
+    assert(contains(list, -2))
+    assert(contains(list, 0))
+    assert(not contains(list, 5))
+    assert(not contains(PersistentList<int>.Empty, 0))
+
+@test
+fn reverse_gives_a_new_list_and_keeps_the_old_one()
+    let list = from_list(List([1, 2, 3, 4]))
+    assert_eq(to_list(reverse(list)), List([4, 3, 2, 1]))
+    assert_eq(to_list(list), List([1, 2, 3, 4]))
+    assert_eq(to_list(reverse(PersistentList<int>.Empty)), List<int>())
+
+@test
+fn concatenate_joins_two_lists_and_keeps_both()
+    let first = from_list(List([1, 2]))
+    let second = from_list(List([3, 4, 5]))
+    assert_eq(to_list(concatenate(first, second)), List([1, 2, 3, 4, 5]))
+    assert_eq(to_list(first), List([1, 2]))
+    assert_eq(to_list(second), List([3, 4, 5]))
+    assert_eq(to_list(concatenate(PersistentList<int>.Empty, second)), List([3, 4, 5]))
+    assert_eq(to_list(concatenate(first, PersistentList<int>.Empty)), List([1, 2]))
+
+@test
+fn strings_are_held_as_well_as_numbers()
+    let words = prepend(from_list(List(["b", "c"])), "a")
+    assert_eq(to_list(words), List(["a", "b", "c"]))
+    assert_eq(head(words), Some("a"))
+    assert(contains(words, "c"))
+
+@test
+fn a_long_list_round_trips_and_agrees_with_a_built_in_list()
+    var items = List<int>()
+    var value = 5
+    for _ in 0..5000
+        value = (value * 31 + 17) % 9973
+        items.push(value)
+    let list = from_list(items)
+    assert_eq(length(list), 5000)
+    assert_eq(to_list(list), items)
+    assert_eq(to_list(reverse(list)), items.reversed())
+    assert_eq(get(list, 4321), Some(items[4321]))
+    assert_eq(length(concatenate(list, list)), 10000)

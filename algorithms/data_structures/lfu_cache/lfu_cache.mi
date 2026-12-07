@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: MIT
+
+// Least frequently used (LFU) cache in Miri. A cache of fixed capacity that,
+// when full, evicts the entry used the fewest times, and among entries used
+// equally often, the one whose last use is the oldest. Every entry counts its
+// uses. The entries live in slots, parallel lists of keys, values and use
+// counts, and the slots with the same count are chained by index into one
+// doubly linked list per count, newest use first, whose two ends are kept in
+// maps keyed by count. A use moves an entry from the list of its count to the
+// newest end of the next one. The smallest count held is tracked as it
+// changes: it only rises when a use empties its list, and a new entry resets
+// it to one, so the entry to evict is always the oldest end of that list.
+//
+// Time: O(1) expected for get, put, peek and contains.
+// Space: O(c) for a capacity of c entries.
+
+use system.collections.list
+use system.collections.map
+use system.ops
+
+/// A cache holding at most `capacity` entries, evicting the least frequently
+/// used one, and the least recently used among equals, to make room.
+class LfuCache<K implements Hashable and Equatable, V>
+    private var slot_of {K: int}
+    private var keys [K]
+    private var values [V]
+    private var uses [int]
+    private var newer [int?]
+    private var older [int?]
+    private var newest_with {int: int}
+    private var oldest_with {int: int}
+    private var fewest_uses int
+    private var limit int
+
+    /// Creates an empty cache that holds at most `capacity` entries.
+    fn init(capacity int > 0)
+        self.slot_of = Map<K, int>()
+        self.keys = List<K>()
+        self.values = List<V>()
+        self.uses = List<int>()
+        self.newer = List<int?>()
+        self.older = List<int?>()
+        self.newest_with = Map<int, int>()
+        self.oldest_with = Map<int, int>()
+        self.fewest_uses = 0
+        self.limit = capacity
+
+    /// Returns the number of entries held.
+    public fn length() int
+        self.keys.length()
+
+    /// Returns the most entries the cache holds.
+    public fn capacity() int
+        self.limit
+
+    /// Returns whether `key` has an entry, without counting as a use.
+    public fn contains(key K) bool
+        self.slot_of.contains_key(key)
+
+    /// Returns how many times the entry under `key` has been used, counting
+    /// the `put` that stored it, or `None` when the key is absent.
+    public fn uses_of(key K) int?
+        match self.slot_of.get(key)
+            Some(slot): Some(self.uses[slot])
+            None: None
+
+    /// Returns the value under `key`, or `None` when it is absent, without
+    /// counting as a use.
+    public fn peek(key K) V?
+        match self.slot_of.get(key)
+            Some(slot): Some(self.values[slot])
+            None: None
+
+    /// Returns the value under `key`, or `None` when it is absent, and counts
+    /// a use of the entry.
+    public fn get(key K) V?
+        match self.slot_of.get(key)
+            Some(slot)
+                self.count_use(slot)
+                Some(self.values[slot])
+            None: None
+
+    /// Stores `value` under `key` and counts a use of the entry. A new key
+    /// starts at one use; when the cache is full, the least frequently used
+    /// entry, the least recently used among equals, is evicted to make room.
+    public fn put(key K, value V)
+        match self.slot_of.get(key)
+            Some(slot)
+                self.values[slot] = value
+                self.count_use(slot)
+            None: self.insert(key, value)
+
+    private fn insert(key K, value V)
+        let slot = match self.oldest_with.get(self.fewest_uses)
+            Some(evicted) if self.keys.length() == self.limit
+                self.unlink(evicted)
+                self.slot_of.remove(self.keys[evicted])
+                self.keys[evicted] = key
+                self.values[evicted] = value
+                self.uses[evicted] = 1
+                evicted
+            _
+                self.keys.push(key)
+                self.values.push(value)
+                self.uses.push(1)
+                self.newer.push(None)
+                self.older.push(None)
+                self.keys.length() - 1
+        self.slot_of[key] = slot
+        self.fewest_uses = 1
+        self.link_as_newest(slot)
+
+    private fn count_use(slot int)
+        let previous = self.uses[slot]
+        self.unlink(slot)
+        // The entry was the last one with the fewest uses, and it now has one
+        // more, so the fewest uses held rises with it.
+        if previous == self.fewest_uses and not self.newest_with.contains_key(previous)
+            self.fewest_uses += 1
+        self.uses[slot] = previous + 1
+        self.link_as_newest(slot)
+
+    // Takes `slot` out of the list of entries with its use count.
+    private fn unlink(slot int)
+        let count = self.uses[slot]
+        let newer = self.newer[slot]
+        let older = self.older[slot]
+        match newer
+            Some(neighbour): self.older[neighbour] = older
+            None
+                match older
+                    Some(neighbour): self.newest_with[count] = neighbour
+                    None: self.newest_with.remove(count)
+        match older
+            Some(neighbour): self.newer[neighbour] = newer
+            None
+                match newer
+                    Some(neighbour): self.oldest_with[count] = neighbour
+                    None: self.oldest_with.remove(count)
+
+    // Puts `slot` at the newest end of the list of entries with its use count.
+    private fn link_as_newest(slot int)
+        let count = self.uses[slot]
+        let previous = self.newest_with.get(count)
+        self.newer[slot] = None
+        self.older[slot] = previous
+        match previous
+            Some(neighbour): self.newer[neighbour] = Some(slot)
+            None: self.oldest_with[count] = slot
+        self.newest_with[count] = slot

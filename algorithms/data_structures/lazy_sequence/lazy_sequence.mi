@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: MIT
+
+// Lazy sequence in Miri: a sequence described by its first element and a rule
+// that gives each next element from the one before, computed only when it is
+// asked for. The rule returns `None` where the sequence ends, so one class
+// describes finite sequences and endless ones alike. The class implements
+// `Iterable<T>`, so a `for` loop walks it directly: every walk starts a fresh
+// iterator at the first element, and the iterator applies the rule only when
+// the element after the current one is asked for. Nothing past the last
+// element asked for is ever computed, which is what makes an endless sequence
+// safe to walk with a `break`.
+//
+// Time: O(1) plus one call of the rule per element handed out after the first.
+// Space: O(1) for the sequence and each walk; O(n) for `take(n)`.
+
+use system.collections.list
+
+/// A sequence that starts at `first` and continues while `next` gives another
+/// element.
+class LazySequence<T> implements Iterable<T>
+    private let first T
+    private let rule fn(T) T?
+
+    /// Creates the sequence `first`, `next(first)`, `next(next(first))`, and so
+    /// on, ending after the element for which `next` returns `None`, or never
+    /// ending if it always returns a value.
+    fn init(first T, next fn(T) T?)
+        self.first = first
+        self.rule = next
+
+    /// Returns a fresh iterator that starts at the first element.
+    public fn iterator() Iterator<T>
+        LazySequenceIterator<T>(self.first, self.rule)
+
+    /// Returns the first `count` elements, or all of them when the sequence is
+    /// shorter. Elements after those are not computed.
+    public fn take(count int >= 0) [T]
+        var taken = List<T>()
+        if count == 0: return taken
+        for item in self
+            taken.push(item)
+            if taken.length() == count: break
+        taken
+
+// Walks one sequence. The rule is applied only when the element after the
+// current one is asked for, never ahead of time.
+private class LazySequenceIterator<T> implements Iterator<T>
+    private let first T
+    private let rule fn(T) T?
+    private var started bool
+    private var current T?
+
+    fn init(first T, rule fn(T) T?)
+        self.first = first
+        self.rule = rule
+        self.started = false
+        self.current = None
+
+    public fn next() T?
+        if not self.started
+            self.started = true
+            self.current = Some(self.first)
+        else if let Some(item) = self.current
+            self.current = self.rule(item)
+        self.current
