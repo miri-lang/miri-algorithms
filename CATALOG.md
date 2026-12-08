@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-196 algorithms: 192 ready, 4 waiting on a compiler fix.
+196 algorithms: 193 ready, 3 waiting on a compiler fix.
 
 ## Arrays
 
@@ -61,7 +61,7 @@ Every algorithm and data structure in this library, written in the
 | [Min stack](algorithms/data_structures/min_stack) | O(1) amortized for push; O(1) for pop, peek and minimum. | O(n). | 9 | ready |
 | [Monotonic queue](algorithms/data_structures/monotonic_queue) | O(1) amortized for push and pop; O(1) for maximum. | O(n). | 10 | ready |
 | [Multiset](algorithms/data_structures/multiset) | O(1) expected for add, remove and count; O(d) to list the d distinct elements. | O(d), whatever the number of copies. | 8 | ready |
-| [Persistent list](algorithms/data_structures/persistent_list) | O(1) for prepend, head and tail; O(n) for length, get, contains, reverse and the conversions; O(m) for concatenate, where m is the length of the first list. | O(1) per prepend; operations that rebuild cells make one per cell. | 10 | [blocked](algorithms/data_structures/persistent_list/BLOCKED.md) |
+| [Persistent list](algorithms/data_structures/persistent_list) | O(1) for prepend, head and tail; O(n) for length, get, contains, reverse and the conversions; O(m) for concatenate, where m is the length of the first list. | O(1) per prepend; operations that rebuild cells make one per cell. | 10 | ready |
 | [Priority queue](algorithms/data_structures/priority_queue) | O(log n) for push and pop, O(1) for peek, counting comparator calls. | O(n). | 9 | ready |
 | [Queue from two stacks](algorithms/data_structures/queue_from_two_stacks) | O(1) amortized for enqueue, dequeue and peek; a single dequeue or peek may take O(n) when it refills the outbox. | O(n). | 9 | ready |
 | [Ring buffer queue](algorithms/data_structures/ring_buffer_queue) | O(1) for every operation. | O(capacity), allocated when the queue is made. | 9 | ready |
