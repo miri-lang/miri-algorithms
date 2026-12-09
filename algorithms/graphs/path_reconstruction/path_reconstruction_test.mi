@@ -64,7 +64,7 @@ fn an_unreached_vertex_has_no_path()
 @test
 fn an_isolated_source_reaches_nothing_else()
     let parents = breadth_first_parents(sample_graph(), 5)
-    assert_eq(parents, List<int?>([None, None, None, None, None, None]))
+    assert_eq(parents, List([None, None, None, None, None, None]))
     assert_eq(path_to(parents, 5, 5), Some(List([5])))
     assert_eq(path_to(parents, 5, 0), None)
 
