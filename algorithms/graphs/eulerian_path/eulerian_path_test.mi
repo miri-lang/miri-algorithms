@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.eulerian_path
+
+@test
+fn a_chain_is_walked_from_end_to_end()
+    assert_eq(eulerian_path(List([List([1]), List([2]), List<int>()])), Some(List([0, 1, 2])))
+
+@test
+fn a_cycle_returns_to_where_it_started()
+    assert_eq(eulerian_path(List([List([1]), List([2]), List([0])])), Some(List([0, 1, 2, 0])))
+
+@test
+fn a_detour_left_behind_is_spliced_into_the_path()
+    // The walk 0 -> 1 -> 0 is stuck at once; the loop 1 -> 2 -> 1 is spliced
+    // in at vertex 1.
+    let graph = List([List([1]), List([0, 2]), List([1])])
+    assert_eq(eulerian_path(graph), Some(List([0, 1, 2, 1, 0])))
+
+@test
+fn the_path_starts_where_more_edges_leave_than_enter()
+    let graph = List([List([1]), List<int>(), List([0])])
+    assert_eq(eulerian_path(graph), Some(List([2, 0, 1])))
+
+@test
+fn parallel_edges_and_self_loops_are_each_used_once()
+    assert_eq(eulerian_path(List([List([1, 1]), List([0])])), Some(List([0, 1, 0, 1])))
+    assert_eq(eulerian_path(List([List([0, 1]), List<int>()])), Some(List([0, 0, 1])))
+
+@test
+fn a_vertex_with_two_spare_edges_out_has_no_path()
+    assert_eq(eulerian_path(List([List([1, 2]), List<int>(), List<int>()])), None)
+
+@test
+fn two_vertices_where_a_path_must_start_have_no_path()
+    assert_eq(eulerian_path(List([List([1]), List<int>(), List([3]), List<int>()])), None)
+
+@test
+fn balanced_edges_in_two_separate_parts_have_no_path()
+    let graph = List([List([1]), List([0]), List([3]), List([2])])
+    assert_eq(eulerian_path(graph), None)
+
+@test
+fn isolated_vertices_do_not_stand_in_the_way()
+    let graph = List([List<int>(), List([2]), List([1]), List<int>()])
+    assert_eq(eulerian_path(graph), Some(List([1, 2, 1])))
+
+@test
+fn a_graph_without_edges_is_walked_by_standing_still()
+    assert_eq(eulerian_path(List([List<int>(), List<int>()])), Some(List([0])))
+    assert_eq(eulerian_path(List<[int]>()), Some(List<int>()))
+
+@test
+fn the_callers_graph_is_left_as_it_was()
+    let graph = List([List([1]), List([0])])
+    assert_eq(eulerian_path(graph), Some(List([0, 1, 0])))
+    assert_eq(graph, List([List([1]), List([0])]))
+
+@test
+fn every_edge_of_a_complete_graph_is_used_exactly_once()
+    let size = 20
+    var graph = List<[int]>()
+    for vertex in 0..size
+        var neighbours = List<int>()
+        for neighbour in 0..size
+            if neighbour != vertex: neighbours.push(neighbour)
+        graph.push(neighbours)
+    let path = eulerian_path(graph)
+    assert(uses_every_edge_once(graph, path ?? List<int>()))
+
+@test
+fn every_edge_of_a_shift_graph_is_used_exactly_once()
+    // Vertex v leads to 2v and 2v + 1, wrapped around: two edges in and two
+    // out at every vertex, the graph of binary sequences that shift left.
+    let size = 64
+    var graph = List<[int]>()
+    for vertex in 0..size
+        graph.push(List([2 * vertex % size, (2 * vertex + 1) % size]))
+    let path = eulerian_path(graph) ?? List<int>()
+    assert_eq(path.length(), 2 * size + 1)
+    assert(uses_every_edge_once(graph, path))
+
+// Checks that consecutive vertices of `path` are joined by edges of `graph`
+// and that every edge is used exactly as many times as it is listed.
+fn uses_every_edge_once(graph [[int]], path [int]) bool
+    var unused = List<[int]>()
+    for neighbours in graph
+        var counts = List<int>()
+        counts.resize(graph.length(), 0)
+        for neighbour in neighbours
+            counts[neighbour] += 1
+        unused.push(counts)
+    for i in 1..path.length()
+        let source = path[i - 1]
+        let target = path[i]
+        if unused[source][target] == 0: return false
+        unused[source][target] -= 1
+    unused.all(fn(counts [int]) bool: counts.all(fn(count int) bool: count == 0))

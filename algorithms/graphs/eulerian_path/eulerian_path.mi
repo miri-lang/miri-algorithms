@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+
+// Eulerian path in Miri, by Hierholzer's algorithm: a walk through a directed
+// graph that uses every edge exactly once. One exists only when the edges are
+// balanced: every vertex has as many edges in as out, except that one vertex
+// may have one more out, where the path must start, and one may have one more
+// in, where it ends.
+//
+// From the start, the walk follows unused edges until it is stuck. A balanced
+// graph can only leave it stuck at the end of the path, so the vertex it is
+// stuck at is the last one of the path still unplaced. The walk then backs up
+// along its trail to the nearest vertex with unused edges and walks on from
+// there; the detour it makes is spliced into the path at that vertex. Each
+// vertex is placed when it is backed out of, so the path comes out reversed.
+// A path that does not use every edge means some edges cannot be reached from
+// the start, and there is no Eulerian path.
+//
+// Time: O(V + E).
+// Space: O(V + E) for the trail and the path.
+
+use system.collections.list
+use system.collections.stack
+
+/// Returns a walk through the directed graph `graph` that uses every edge
+/// exactly once, as the list of vertices it passes, or `None` when there is
+/// none. `graph[v]` lists the vertex each edge leaving `v` leads to, and
+/// vertices are numbered from zero. The walk starts at the one vertex with
+/// more edges out than in when there is one, and otherwise returns to where
+/// it started, at the first vertex with an edge. Unused edges leaving a vertex
+/// are taken in the order they are listed. A graph without edges has the walk
+/// made of vertex 0 alone, and a graph without vertices the empty walk.
+fn eulerian_path(graph [[int]]) [int]?
+    if graph.is_empty(): return Some(List<int>())
+    // surplus[v] counts the edges leaving v less those entering it.
+    var surplus = List<int>()
+    surplus.resize(graph.length(), 0)
+    var edge_count = 0
+    for neighbours, vertex in graph
+        for neighbour in neighbours
+            surplus[vertex] += 1
+            surplus[neighbour] -= 1
+            edge_count += 1
+    var start int? = None
+    for balance, vertex in surplus
+        if balance > 1 or balance < -1: return None
+        if balance == 1
+            if start != None: return None
+            start = Some(vertex)
+    // The surpluses add up to zero, so with every one between -1 and 1 and at
+    // most one equal to 1, at most one equals -1 too.
+    let first = start ?? first_vertex_with_an_edge(graph)
+    // taken[v] is the number of v's edges, from the front of its list, that
+    // the walk has used.
+    var taken = List<int>()
+    taken.resize(graph.length(), 0)
+    var path = List<int>()
+    let trail = Stack<int>()
+    trail.push(first)
+    while let Some(vertex) = trail.peek()
+        if taken[vertex] < graph[vertex].length()
+            trail.push(graph[vertex][taken[vertex]])
+            taken[vertex] += 1
+        else
+            trail.pop()
+            path.push(vertex)
+    if path.length() != edge_count + 1: return None
+    path.reverse()
+    Some(path)
+
+/// Returns the first vertex of `graph` with an edge leaving it, or 0 when no
+/// vertex has one.
+fn first_vertex_with_an_edge(graph [[int]]) int
+    for neighbours, vertex in graph
+        if not neighbours.is_empty(): return vertex
+    0

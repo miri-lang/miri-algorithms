@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.flood_fill
+
+fn sample_image() [[int]]
+    List([List([1, 1, 1, 2]), List([1, 1, 0, 2]), List([1, 0, 1, 2])])
+
+@test
+fn the_region_of_the_starting_colour_is_painted()
+    let expected = List([List([3, 3, 3, 2]), List([3, 3, 0, 2]), List([3, 0, 1, 2])])
+    assert_eq(flood_fill(sample_image(), 1, 1, 3), expected)
+
+@test
+fn cells_touching_only_at_a_corner_are_not_joined()
+    // The 1 in the bottom-right corner of the region meets it only diagonally.
+    let filled = flood_fill(sample_image(), 0, 0, 3)
+    assert_eq(filled[2][2], 1)
+
+@test
+fn filling_another_region_leaves_the_rest_alone()
+    let expected = List([List([1, 1, 1, 5]), List([1, 1, 0, 5]), List([1, 0, 1, 5])])
+    assert_eq(flood_fill(sample_image(), 2, 3, 5), expected)
+
+@test
+fn a_region_of_one_cell_changes_only_that_cell()
+    let expected = List([List([1, 1, 1, 2]), List([1, 1, 0, 2]), List([1, 0, 7, 2])])
+    assert_eq(flood_fill(sample_image(), 2, 2, 7), expected)
+
+@test
+fn filling_with_the_same_colour_changes_nothing()
+    assert_eq(flood_fill(sample_image(), 0, 0, 1), sample_image())
+
+@test
+fn a_single_cell_image_is_painted()
+    assert_eq(flood_fill(List([List([0])]), 0, 0, 9), List([List([9])]))
+
+@test
+fn a_region_can_wind_around_a_wall()
+    // The 0s form a U around the wall of 1s.
+    let image = List([List([0, 1, 0]), List([0, 1, 0]), List([0, 0, 0])])
+    let expected = List([List([4, 1, 4]), List([4, 1, 4]), List([4, 4, 4])])
+    assert_eq(flood_fill(image, 0, 0, 4), expected)
+
+@test
+fn negative_colours_are_colours_like_any_other()
+    let image = List([List([-1, -1]), List([0, -1])])
+    assert_eq(flood_fill(image, 1, 1, -2), List([List([-2, -2]), List([0, -2])]))
+
+@test
+fn the_callers_image_is_left_as_it_was()
+    let image = sample_image()
+    let filled = flood_fill(image, 0, 0, 3)
+    assert_eq(filled[0][0], 3)
+    assert_eq(image, sample_image())
+
+@test
+fn a_large_maze_matches_repeated_spreading()
+    let image = maze(40)
+    assert_eq(flood_fill(image, 0, 0, 2), spread_until_settled(image, 0, 0, 2))
+
+// A square grid of 0s with walls of 1s: every third row is a wall with one
+// gap, at alternate ends, and a few scattered 1s lie between them.
+fn maze(size int) [[int]]
+    var image = List<[int]>()
+    for i in 0..size
+        var row = List<int>()
+        for j in 0..size
+            var colour = 0
+            if i % 3 == 2
+                let gap = size - 1 if i % 6 == 2 else 0
+                if j != gap: colour = 1
+            else if (i * 7 + j * 11) % 13 == 0
+                colour = 1
+            row.push(colour)
+        image.push(row)
+    image
+
+// Paints the starting cell, then sweeps the whole grid again and again,
+// painting every cell of the original colour beside a painted one, until a
+// sweep changes nothing.
+fn spread_until_settled(image [[int]], row int, column int, colour int) [[int]]
+    let original = image[row][column]
+    var painted = List<[bool]>()
+    for line in image
+        var marks = List<bool>()
+        marks.resize(line.length(), false)
+        painted.push(marks)
+    painted[row][column] = true
+    var changed = true
+    while changed
+        changed = false
+        for i in 0..image.length()
+            for j in 0..image[i].length()
+                if painted[i][j] or image[i][j] != original: continue
+                if has_painted_neighbour(painted, i, j)
+                    painted[i][j] = true
+                    changed = true
+    var filled = image
+    for i in 0..image.length()
+        for j in 0..image[i].length()
+            if painted[i][j]: filled[i][j] = colour
+    filled
+
+fn has_painted_neighbour(painted [[bool]], i int, j int) bool
+    if i > 0 and painted[i - 1][j]: return true
+    if i + 1 < painted.length() and painted[i + 1][j]: return true
+    if j > 0 and painted[i][j - 1]: return true
+    j + 1 < painted[i].length() and painted[i][j + 1]

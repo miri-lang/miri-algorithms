@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+
+// Number of islands in Miri: counting the connected regions of land on a map.
+// The map is a grid of land and water cells, and each land cell is joined to
+// the land directly above, below, left and right of it, so an island is a
+// connected component of that graph. The count walks the grid row by row;
+// every land cell not yet claimed by an island starts a new one, and a
+// depth-first search from it, kept on an explicit stack, claims the whole
+// island so that none of its cells starts another.
+//
+// Time: O(rows * columns).
+// Space: O(rows * columns) for the claimed marks and the stack.
+
+use system.collections.list
+use system.collections.stack
+
+/// A position in a grid: its row and its column, both counted from zero.
+struct Cell
+    row int
+    column int
+
+/// Returns the number of islands on `map`, where `map[r][c]` is true when the
+/// cell in row `r`, column `c` is land. An island is a largest group of land
+/// cells joined through cells that share a side; cells that touch only at a
+/// corner belong to different islands. Every row must have the same length.
+/// A map with no land, the empty map included, has no islands.
+fn number_of_islands(map [[bool]]) int
+    var claimed = List<[bool]>()
+    for row in map
+        var marks = List<bool>()
+        marks.resize(row.length(), false)
+        claimed.push(marks)
+    var islands = 0
+    for row, i in map
+        for land, j in row
+            if not land or claimed[i][j]: continue
+            islands += 1
+            claimed[i][j] = true
+            let pending = Stack<Cell>()
+            pending.push(Cell(i, j))
+            while let Some(cell) = pending.pop()
+                for neighbour in neighbours(cell, map.length(), row.length())
+                    if not map[neighbour.row][neighbour.column] or claimed[neighbour.row][neighbour.column]: continue
+                    claimed[neighbour.row][neighbour.column] = true
+                    pending.push(neighbour)
+    islands
+
+/// Returns the cells directly above, below, left and right of `cell` that
+/// lie inside a grid of `rows` rows and `columns` columns.
+fn neighbours(cell Cell, rows int, columns int) [Cell]
+    var beside = List<Cell>()
+    if cell.row > 0: beside.push(Cell(cell.row - 1, cell.column))
+    if cell.row + 1 < rows: beside.push(Cell(cell.row + 1, cell.column))
+    if cell.column > 0: beside.push(Cell(cell.row, cell.column - 1))
+    if cell.column + 1 < columns: beside.push(Cell(cell.row, cell.column + 1))
+    beside

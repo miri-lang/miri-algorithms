@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{abs}
+use system.testing.{assert_eq}
+use local.shortest_path_in_grid
+
+// Reads a grid written with . for an open cell and # for a wall, one string
+// per row.
+fn parse(rows [String]) [[bool]]
+    var grid = List<[bool]>()
+    for text in rows
+        var row = List<bool>()
+        for character in text
+            row.push(character == ".")
+        grid.push(row)
+    grid
+
+fn maze() [[bool]]
+    parse(List([".....", "####.", ".....", ".####", "....."]))
+
+@test
+fn the_route_follows_the_corridors_of_a_maze()
+    assert_eq(shortest_path_length(maze(), Cell(0, 0), Cell(4, 4)), Some(16))
+
+@test
+fn the_shorter_of_two_routes_is_taken()
+    let grid = parse(List(["...", ".#.", "..."]))
+    assert_eq(shortest_path_length(grid, Cell(0, 0), Cell(2, 2)), Some(4))
+    assert_eq(shortest_path_length(grid, Cell(0, 1), Cell(2, 1)), Some(4))
+
+@test
+fn the_start_is_zero_steps_from_itself()
+    assert_eq(shortest_path_length(maze(), Cell(2, 3), Cell(2, 3)), Some(0))
+
+@test
+fn a_walled_off_goal_cannot_be_reached()
+    let grid = parse(List(["..#..", "..#..", "..#.."]))
+    assert_eq(shortest_path_length(grid, Cell(0, 0), Cell(2, 4)), None)
+
+@test
+fn a_blocked_start_or_goal_has_no_route()
+    assert_eq(shortest_path_length(maze(), Cell(1, 0), Cell(0, 0)), None)
+    assert_eq(shortest_path_length(maze(), Cell(0, 0), Cell(1, 0)), None)
+
+@test
+fn steps_never_cut_a_corner_diagonally()
+    let grid = parse(List([".#", "#."]))
+    assert_eq(shortest_path_length(grid, Cell(0, 0), Cell(1, 1)), None)
+
+@test
+fn a_single_open_cell_is_its_own_goal()
+    assert_eq(shortest_path_length(parse(List(["."])), Cell(0, 0), Cell(0, 0)), Some(0))
+
+@test
+fn the_route_back_is_as_long_as_the_route_there()
+    assert_eq(shortest_path_length(maze(), Cell(4, 4), Cell(0, 0)), Some(16))
+
+@test
+fn in_an_open_grid_every_distance_is_the_manhattan_distance()
+    var row = List<bool>()
+    row.resize(12, true)
+    var grid = List<[bool]>()
+    for _ in 0..9
+        grid.push(row)
+    let start = Cell(4, 7)
+    for i in 0..9
+        for j in 0..12
+            assert_eq(shortest_path_length(grid, start, Cell(i, j)), Some(abs(i - 4) + abs(j - 7)))
+
+@test
+fn a_long_serpentine_route_is_measured_in_full()
+    // Open rows joined by walls with one gap, alternately at the right end and
+    // the left end, so the route sweeps every open row in turn.
+    let width = 30
+    let open_rows = 25
+    var grid = List<[bool]>()
+    for i in 0..2 * open_rows - 1
+        var row = List<bool>()
+        for j in 0..width
+            let gap = width - 1 if i % 4 == 1 else 0
+            row.push(i % 2 == 0 or j == gap)
+        grid.push(row)
+    let goal_column = width - 1 if open_rows % 2 == 1 else 0
+    let expected = open_rows * (width - 1) + (open_rows - 1) * 2
+    assert_eq(shortest_path_length(grid, Cell(0, 0), Cell(2 * open_rows - 2, goal_column)), Some(expected))

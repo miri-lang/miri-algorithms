@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.graph_representations
+
+// 0 -> 1, 0 -> 2, 1 -> 2, 2 -> 0, and vertex 3 with no edges.
+fn sample_edges() [Edge]
+    List([Edge(0, 2), Edge(2, 0), Edge(0, 1), Edge(1, 2)])
+
+fn sample_matrix() [[bool]]
+    List([List([false, true, true, false]), List([false, false, true, false]), List([true, false, false, false]), List([false, false, false, false])])
+
+@test
+fn edges_become_lists_in_the_order_they_are_given()
+    assert_eq(adjacency_list_from_edges(4, sample_edges()), List([List([2, 1]), List([2]), List([0]), List<int>()]))
+
+@test
+fn lists_become_edges_ordered_by_source()
+    let graph = List([List([2, 1]), List([2]), List([0]), List<int>()])
+    assert_eq(edges_from_adjacency_list(graph), List([Edge(0, 2), Edge(0, 1), Edge(1, 2), Edge(2, 0)]))
+
+@test
+fn lists_become_a_matrix()
+    let graph = List([List([2, 1]), List([2]), List([0]), List<int>()])
+    assert_eq(adjacency_matrix_from_list(graph), sample_matrix())
+
+@test
+fn a_matrix_becomes_lists_in_ascending_order()
+    assert_eq(adjacency_list_from_matrix(sample_matrix()), List([List([1, 2]), List([2]), List([0]), List<int>()]))
+
+@test
+fn edges_become_a_matrix()
+    assert_eq(adjacency_matrix_from_edges(4, sample_edges()), sample_matrix())
+
+@test
+fn a_matrix_becomes_edges_ordered_by_source_then_target()
+    assert_eq(edges_from_adjacency_matrix(sample_matrix()), List([Edge(0, 1), Edge(0, 2), Edge(1, 2), Edge(2, 0)]))
+
+@test
+fn a_graph_without_vertices_is_empty_in_every_form()
+    assert_eq(adjacency_list_from_edges(0, List<Edge>()), List<[int]>())
+    assert_eq(adjacency_matrix_from_edges(0, List<Edge>()), List<[bool]>())
+    assert_eq(edges_from_adjacency_list(List<[int]>()), List<Edge>())
+    assert_eq(edges_from_adjacency_matrix(List<[bool]>()), List<Edge>())
+
+@test
+fn vertices_without_edges_keep_their_place()
+    assert_eq(adjacency_list_from_edges(3, List<Edge>()), List([List<int>(), List<int>(), List<int>()]))
+    assert_eq(adjacency_list_from_matrix(adjacency_matrix_from_edges(2, List<Edge>())), List([List<int>(), List<int>()]))
+
+@test
+fn a_self_loop_sits_on_the_diagonal()
+    let matrix = adjacency_matrix_from_edges(2, List([Edge(1, 1)]))
+    assert_eq(matrix, List([List([false, false]), List([false, true])]))
+    assert_eq(edges_from_adjacency_matrix(matrix), List([Edge(1, 1)]))
+
+@test
+fn parallel_edges_survive_lists_and_become_one_in_a_matrix()
+    let edges = List([Edge(0, 1), Edge(0, 1)])
+    let graph = adjacency_list_from_edges(2, edges)
+    assert_eq(graph, List([List([1, 1]), List<int>()]))
+    assert_eq(edges_from_adjacency_list(graph), edges)
+    assert_eq(adjacency_list_from_matrix(adjacency_matrix_from_list(graph)), List([List([1]), List<int>()]))
+
+@test
+fn an_undirected_graph_has_a_symmetric_matrix()
+    // The path 0 - 1 - 2, each edge listed in both directions.
+    let graph = List([List([1]), List([0, 2]), List([1])])
+    let matrix = adjacency_matrix_from_list(graph)
+    for i in 0..3
+        for j in 0..3
+            assert_eq(matrix[i][j], matrix[j][i])
+    assert(matrix[0][1] and matrix[1][2] and not matrix[0][2])
+
+@test
+fn round_trips_through_every_form_preserve_a_large_graph()
+    let size = 50
+    // Edges in order of source and then target, with no parallel edges, so
+    // every form describes the graph exactly.
+    var edges = List<Edge>()
+    for source in 0..size
+        for target in 0..size
+            if (source * 7 + target * 3) % 5 == 0 or source * target % 11 == 1: edges.push(Edge(source, target))
+    let graph = adjacency_list_from_edges(size, edges)
+    let matrix = adjacency_matrix_from_edges(size, edges)
+    assert_eq(edges_from_adjacency_list(graph), edges)
+    assert_eq(edges_from_adjacency_matrix(matrix), edges)
+    assert_eq(adjacency_matrix_from_list(graph), matrix)
+    assert_eq(adjacency_list_from_matrix(matrix), graph)
+    for edge in edges
+        assert(matrix[edge.source][edge.target])
+
+@test
+fn the_callers_graph_is_left_as_it_was()
+    let graph = List([List([1]), List<int>()])
+    let matrix = adjacency_matrix_from_list(graph)
+    assert(matrix[0][1])
+    assert_eq(graph, List([List([1]), List<int>()]))

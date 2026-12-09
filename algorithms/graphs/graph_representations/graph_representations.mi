@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: MIT
+
+// Graph representations in Miri: the same directed graph written three ways,
+// and conversions between each pair. Vertices are numbered from zero.
+//
+// - An edge list holds one `Edge` per edge, in any order. It is the most
+//   compact form and the natural one to read a graph from.
+// - Adjacency lists give each vertex the list of vertices its edges lead to,
+//   so a search walks a vertex's neighbours in time proportional to their
+//   number.
+// - An adjacency matrix holds, for every pair of vertices, whether an edge
+//   leads from one to the other, so that question is answered in constant
+//   time, at the price of V^2 entries however few edges there are.
+//
+// An undirected graph is written as a directed one with each edge in both
+// directions. A matrix records only whether an edge exists, so parallel edges
+// become one when a graph passes through a matrix; the lists and edge lists
+// keep them.
+//
+// Time: O(V + E) between edge lists and adjacency lists; O(V^2 + E) to or
+// from an adjacency matrix.
+// Space: O(V + E) for an edge list or adjacency lists; O(V^2) for a matrix.
+
+use system.collections.list
+
+/// A directed edge from vertex `source` to vertex `target`.
+struct Edge
+    source int
+    target int
+
+/// Returns the adjacency lists of the graph on `vertex_count` vertices with
+/// the given `edges`: entry `v` lists the target of every edge leaving `v`,
+/// in the order the edges are given. Every endpoint must lie in
+/// `0..vertex_count`.
+fn adjacency_list_from_edges(vertex_count int, edges [Edge]) [[int]]
+    var graph = List<[int]>()
+    for _ in 0..vertex_count
+        graph.push(List<int>())
+    for edge in edges
+        graph[edge.source].push(edge.target)
+    graph
+
+/// Returns the edges of the graph given by the adjacency lists `graph`,
+/// ordered by source vertex and, for one source, in the order its list holds
+/// them.
+fn edges_from_adjacency_list(graph [[int]]) [Edge]
+    var edges = List<Edge>()
+    for neighbours, vertex in graph
+        for neighbour in neighbours
+            edges.push(Edge(vertex, neighbour))
+    edges
+
+/// Returns the adjacency matrix of the graph given by the adjacency lists
+/// `graph`: entry `[u][v]` is true when some edge leads from `u` to `v`.
+fn adjacency_matrix_from_list(graph [[int]]) [[bool]]
+    var matrix = empty_matrix(graph.length())
+    for neighbours, vertex in graph
+        for neighbour in neighbours
+            matrix[vertex][neighbour] = true
+    matrix
+
+/// Returns the adjacency lists of the graph given by the square adjacency
+/// matrix `matrix`, each list in ascending order of vertex.
+fn adjacency_list_from_matrix(matrix [[bool]]) [[int]]
+    var graph = List<[int]>()
+    for row in matrix
+        var neighbours = List<int>()
+        for connected, neighbour in row
+            if connected: neighbours.push(neighbour)
+        graph.push(neighbours)
+    graph
+
+/// Returns the adjacency matrix of the graph on `vertex_count` vertices with
+/// the given `edges`: entry `[u][v]` is true when some edge leads from `u` to
+/// `v`. Every endpoint must lie in `0..vertex_count`.
+fn adjacency_matrix_from_edges(vertex_count int, edges [Edge]) [[bool]]
+    var matrix = empty_matrix(vertex_count)
+    for edge in edges
+        matrix[edge.source][edge.target] = true
+    matrix
+
+/// Returns the edges of the graph given by the square adjacency matrix
+/// `matrix`, ordered by source vertex and then by target vertex.
+fn edges_from_adjacency_matrix(matrix [[bool]]) [Edge]
+    var edges = List<Edge>()
+    for row, vertex in matrix
+        for connected, neighbour in row
+            if connected: edges.push(Edge(vertex, neighbour))
+    edges
+
+/// Returns a `size` by `size` matrix with every entry false.
+fn empty_matrix(size int) [[bool]]
+    var row = List<bool>()
+    row.resize(size, false)
+    var matrix = List<[bool]>()
+    for _ in 0..size
+        matrix.push(row)
+    matrix

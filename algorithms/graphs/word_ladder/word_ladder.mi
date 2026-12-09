@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: MIT
+
+// Word ladder in Miri: turn one word into another by changing one letter at
+// a time, every word on the way taken from a dictionary, in as few steps as
+// possible. The words are the vertices of a graph, joined when they differ in
+// exactly one position, and a shortest ladder is a shortest path, found by a
+// breadth-first search that remembers the word each word was reached from.
+//
+// The graph is never built edge by edge. Each word is filed under its
+// patterns, the word with one position replaced by a wildcard, so "hot" is
+// filed under "*ot", "h*t" and "ho*". Two words share a pattern exactly when
+// they differ in that one position, so the words filed under a word's
+// patterns are its neighbours, found as the search reaches it.
+//
+// Time: O(n * L^2) for n dictionary words of length L: each word has L
+// patterns of L characters to build and look up.
+// Space: O(n * L^2) for the patterns, and O(n) for the search.
+
+use system.collections.list
+use system.collections.map
+use system.collections.queue
+use system.collections.set
+
+/// Returns a shortest ladder from `start` to `goal`: a list of words that
+/// begins with `start` and ends with `goal`, in which each word differs from
+/// the one before it in exactly one character position, and every word after
+/// `start` is in `dictionary`. Returns `None` when there is no ladder, which
+/// includes a `goal` that is not in the dictionary, and the one-word ladder
+/// when `start` is `goal`. Positions count characters, and words of another
+/// length than `start` cannot be on a ladder. Of several shortest ladders,
+/// any one may be returned.
+fn shortest_ladder(start String, goal String, dictionary [String]) [String]?
+    if start == goal: return Some(List([start]))
+    // words_by_pattern[p] lists the dictionary words that have pattern p.
+    var words_by_pattern = Map<String, [String]>()
+    for word in dictionary
+        if word.length() != start.length(): continue
+        for pattern in patterns(word)
+            if not words_by_pattern.contains_key(pattern): words_by_pattern[pattern] = List<String>()
+            words_by_pattern[pattern].push(word)
+    // previous[w] is the word that w was first reached from, so following it
+    // back from any reached word retraces a shortest ladder to `start`.
+    var previous = Map<String, String>()
+    var reached = Set<String>()
+    reached.add(start)
+    let frontier = Queue<String>()
+    frontier.enqueue(start)
+    while let Some(word) = frontier.dequeue()
+        for pattern in patterns(word)
+            for neighbour in words_by_pattern.get(pattern) ?? List<String>()
+                if not reached.add(neighbour): continue
+                previous[neighbour] = word
+                if neighbour == goal: return Some(ladder_back_from(goal, previous))
+                frontier.enqueue(neighbour)
+    None
+
+/// Returns `word` with each of its positions in turn replaced by `*`.
+fn patterns(word String) [String]
+    var wildcards = List<String>()
+    for i in 0..word.length()
+        wildcards.push(f"{word.substring(0, i)}*{word.substring(i + 1, word.length())}")
+    wildcards
+
+/// Returns the words from the start of the search to `last`, following the
+/// links in `previous` back from `last` until a word has none.
+fn ladder_back_from(last String, previous {String: String}) [String]
+    var ladder = List([last])
+    var word = last
+    while let Some(before) = previous.get(word)
+        ladder.push(before)
+        word = before
+    ladder.reverse()
+    ladder

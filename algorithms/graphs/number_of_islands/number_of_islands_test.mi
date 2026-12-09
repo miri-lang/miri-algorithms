@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.number_of_islands
+
+// Reads a map written with # for land and . for water, one string per row.
+fn parse(rows [String]) [[bool]]
+    var map = List<[bool]>()
+    for text in rows
+        var row = List<bool>()
+        for character in text
+            row.push(character == "#")
+        map.push(row)
+    map
+
+@test
+fn separate_groups_of_land_are_counted_once_each()
+    let map = parse(List(["##..#", "##...", "..#..", "...##"]))
+    assert_eq(number_of_islands(map), 4)
+
+@test
+fn land_touching_only_at_a_corner_is_two_islands()
+    assert_eq(number_of_islands(parse(List(["#.", ".#"]))), 2)
+
+@test
+fn an_island_can_wind_around_a_lake()
+    let map = parse(List(["#####", "#...#", "#.#.#", "#...#", "####."]))
+    assert_eq(number_of_islands(map), 2)
+
+@test
+fn a_map_of_water_has_no_islands()
+    assert_eq(number_of_islands(parse(List(["...", "..."]))), 0)
+
+@test
+fn an_empty_map_has_no_islands()
+    assert_eq(number_of_islands(List<[bool]>()), 0)
+
+@test
+fn a_map_of_land_is_one_island()
+    assert_eq(number_of_islands(parse(List(["###", "###", "###"]))), 1)
+
+@test
+fn a_single_cell_map_is_counted()
+    assert_eq(number_of_islands(parse(List(["#"]))), 1)
+    assert_eq(number_of_islands(parse(List(["."]))), 0)
+
+@test
+fn a_single_row_is_split_by_water()
+    assert_eq(number_of_islands(parse(List(["##.#..###.#"]))), 4)
+
+@test
+fn the_callers_map_is_left_as_it_was()
+    let map = parse(List(["#.#"]))
+    assert_eq(number_of_islands(map), 2)
+    assert_eq(map, parse(List(["#.#"])))
+
+@test
+fn a_checkerboard_is_one_island_per_land_cell()
+    let size = 41
+    var map = List<[bool]>()
+    for i in 0..size
+        var row = List<bool>()
+        for j in 0..size
+            row.push((i + j) % 2 == 0)
+        map.push(row)
+    assert_eq(number_of_islands(map), (size * size + 1) / 2)
+
+@test
+fn one_island_spanning_a_large_map_is_counted_once()
+    // A comb: a full top row with teeth hanging down from every other column.
+    let size = 60
+    var map = List<[bool]>()
+    for i in 0..size
+        var row = List<bool>()
+        for j in 0..size
+            row.push(i == 0 or j % 2 == 0)
+        map.push(row)
+    assert_eq(number_of_islands(map), 1)

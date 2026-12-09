@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+
+// Flood fill in Miri: the paint-bucket tool. A grid of colours is a graph
+// whose vertices are cells, each joined to the cells directly above, below,
+// left and right of it. Filling from a cell recolours the connected region of
+// cells that share its colour. The search keeps the cells still to be
+// visited on a stack and recolours a cell when it is pushed, so the new
+// colour itself marks a cell as reached and no cell is pushed twice.
+//
+// Time: O(rows * columns).
+// Space: O(rows * columns) for the stack and the recoloured copy.
+
+use system.collections.list
+use system.collections.stack
+
+/// A position in a grid: its row and its column, both counted from zero.
+struct Cell
+    row int
+    column int
+
+/// Returns a copy of `image` in which the cell at `row`, `column` and every
+/// cell joined to it through a chain of side-by-side cells of the same colour
+/// is painted `colour`. Cells that touch only at a corner are not joined.
+/// Every row must have the same length, and the starting cell must lie
+/// inside the image. When the starting cell already has `colour`, the image
+/// is returned unchanged.
+fn flood_fill(image [[int]], row int, column int, colour int) [[int]]
+    var filled = image
+    let original = image[row][column]
+    if original == colour: return filled
+    filled[row][column] = colour
+    let pending = Stack<Cell>()
+    pending.push(Cell(row, column))
+    while let Some(cell) = pending.pop()
+        for neighbour in neighbours(cell, filled.length(), filled[0].length())
+            if filled[neighbour.row][neighbour.column] != original: continue
+            filled[neighbour.row][neighbour.column] = colour
+            pending.push(neighbour)
+    filled
+
+/// Returns the cells directly above, below, left and right of `cell` that
+/// lie inside a grid of `rows` rows and `columns` columns.
+fn neighbours(cell Cell, rows int, columns int) [Cell]
+    var beside = List<Cell>()
+    if cell.row > 0: beside.push(Cell(cell.row - 1, cell.column))
+    if cell.row + 1 < rows: beside.push(Cell(cell.row + 1, cell.column))
+    if cell.column > 0: beside.push(Cell(cell.row, cell.column - 1))
+    if cell.column + 1 < columns: beside.push(Cell(cell.row, cell.column + 1))
+    beside

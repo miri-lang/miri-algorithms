@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.queue
+use system.testing.{assert, assert_eq}
+use local.word_ladder
+
+fn classic_dictionary() [String]
+    List(["hot", "dot", "dog", "lot", "log", "cog"])
+
+@test
+fn a_shortest_ladder_is_found_among_several()
+    // Both hit hot dot dog cog and hit hot lot log cog take four steps.
+    let ladder = shortest_ladder("hit", "cog", classic_dictionary()) ?? List<String>()
+    assert_eq(ladder.length(), 5)
+    assert(is_ladder(ladder, "hit", "cog", classic_dictionary()))
+
+@test
+fn a_single_route_is_returned_word_for_word()
+    let dictionary = List(["cold", "cord", "card", "ward", "warm", "worm"])
+    assert_eq(shortest_ladder("cold", "warm", dictionary), Some(List(["cold", "cord", "card", "ward", "warm"])))
+
+@test
+fn a_goal_missing_from_the_dictionary_has_no_ladder()
+    assert_eq(shortest_ladder("hit", "cog", List(["hot", "dot", "dog", "lot", "log"])), None)
+
+@test
+fn a_goal_out_of_reach_has_no_ladder()
+    assert_eq(shortest_ladder("hit", "cog", List(["hot", "dot", "cog"])), None)
+
+@test
+fn a_word_is_a_ladder_to_itself()
+    assert_eq(shortest_ladder("same", "same", List<String>()), Some(List(["same"])))
+
+@test
+fn the_start_need_not_be_in_the_dictionary()
+    assert_eq(shortest_ladder("cat", "cot", List(["cot"])), Some(List(["cat", "cot"])))
+
+@test
+fn words_of_another_length_are_never_used()
+    // "hat" to "hit" through "hait" would need words of four letters.
+    let dictionary = List(["hait", "hit", "ht"])
+    assert_eq(shortest_ladder("hat", "hit", dictionary), Some(List(["hat", "hit"])))
+    assert_eq(shortest_ladder("hat", "hait", dictionary), None)
+
+@test
+fn a_shortcut_is_taken_over_a_longer_route()
+    let dictionary = List(["bat", "bet", "bot", "but", "cut"])
+    assert_eq(shortest_ladder("bat", "but", dictionary), Some(List(["bat", "but"])))
+
+@test
+fn letters_beyond_ascii_are_single_positions()
+    let dictionary = List(["пир", "пар", "жар"])
+    assert_eq(shortest_ladder("мир", "жар", dictionary), Some(List(["мир", "пир", "пар", "жар"])))
+
+@test
+fn repeated_dictionary_words_change_nothing()
+    let dictionary = List(["cot", "cot", "cog", "cot"])
+    assert_eq(shortest_ladder("cat", "cog", dictionary), Some(List(["cat", "cot", "cog"])))
+
+@test
+fn ladders_through_a_large_dictionary_are_as_short_as_a_full_search_finds()
+    let letters = List(["a", "b", "c", "d", "e"])
+    var dictionary = List<String>()
+    for i in 0..5
+        for j in 0..5
+            for k in 0..5
+                if (i * 7 + j * 3 + k) % 4 != 0: dictionary.push(f"{letters[i]}{letters[j]}{letters[k]}")
+    var compared = 0
+    for start in List(["aab", "bcd", "eee", "dac"])
+        for goal in dictionary
+            let expected = steps_by_full_search(start, goal, dictionary)
+            match shortest_ladder(start, goal, dictionary)
+                Some(ladder)
+                    assert(is_ladder(ladder, start, goal, dictionary))
+                    assert_eq(Some(ladder.length() - 1), expected)
+                None: assert_eq(expected, None)
+            compared += 1
+    assert_eq(compared, 4 * dictionary.length())
+
+// Checks that `ladder` runs from `start` to `goal` through dictionary words,
+// each differing from the one before it in exactly one position.
+fn is_ladder(ladder [String], start String, goal String, dictionary [String]) bool
+    if ladder.first() != Some(start) or ladder.last() != Some(goal): return false
+    for i in 1..ladder.length()
+        if not dictionary.contains(ladder[i]): return false
+        if differing_positions(ladder[i - 1], ladder[i]) != 1: return false
+    true
+
+fn differing_positions(first String, second String) int
+    if first.length() != second.length(): return -1
+    var count = 0
+    for i in 0..first.length()
+        if first.element_at(i) != second.element_at(i): count += 1
+    count
+
+// The fewest steps from `start` to `goal`, by a breadth-first search that
+// compares every pair of words letter by letter.
+fn steps_by_full_search(start String, goal String, dictionary [String]) int?
+    if start == goal: return Some(0)
+    var steps = List<int?>()
+    steps.resize(dictionary.length(), None)
+    let frontier = Queue<int>()
+    for word, index in dictionary
+        if differing_positions(start, word) == 1
+            steps[index] = Some(1)
+            frontier.enqueue(index)
+    while let Some(index) = frontier.dequeue()
+        let reached = steps[index] ?? 0
+        if dictionary[index] == goal: return Some(reached)
+        for word, other in dictionary
+            if steps[other] != None or differing_positions(dictionary[index], word) != 1: continue
+            steps[other] = Some(reached + 1)
+            frontier.enqueue(other)
+    None

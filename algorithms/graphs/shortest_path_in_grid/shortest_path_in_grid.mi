@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+
+// Shortest path in a grid in Miri: the fewest steps through a maze. The grid
+// is a graph whose vertices are the open cells, each joined to the open cells
+// directly above, below, left and right of it, and every step costs the same.
+// A breadth-first search from the start therefore reaches each cell first
+// along a shortest route: it settles every cell one step away, then two
+// steps away, and so on, and stops when it reaches the goal.
+//
+// Time: O(rows * columns).
+// Space: O(rows * columns) for the distances and the queue.
+
+use system.collections.list
+use system.collections.queue
+
+/// A position in a grid: its row and its column, both counted from zero.
+struct Cell
+    row int
+    column int
+
+/// Returns the fewest steps from `start` to `goal` through `grid`, where
+/// `grid[r][c]` is true when the cell in row `r`, column `c` is open. A step
+/// moves to an open cell directly above, below, left or right; it never moves
+/// diagonally or onto a blocked cell. Returns `None` when no route exists,
+/// which includes a blocked start or goal, and 0 when the start is the goal.
+/// Every row must have the same length, and both cells must lie inside the
+/// grid.
+fn shortest_path_length(grid [[bool]], start Cell, goal Cell) int?
+    if not grid[start.row][start.column] or not grid[goal.row][goal.column]: return None
+    var distances = List<[int?]>()
+    for row in grid
+        var unknown = List<int?>()
+        unknown.resize(row.length(), None)
+        distances.push(unknown)
+    distances[start.row][start.column] = Some(0)
+    let frontier = Queue<Cell>()
+    frontier.enqueue(start)
+    while let Some(cell) = frontier.dequeue()
+        let steps = distances[cell.row][cell.column] ?? 0
+        if cell == goal: return Some(steps)
+        for neighbour in neighbours(cell, grid.length(), grid[0].length())
+            if not grid[neighbour.row][neighbour.column]: continue
+            if distances[neighbour.row][neighbour.column] != None: continue
+            distances[neighbour.row][neighbour.column] = Some(steps + 1)
+            frontier.enqueue(neighbour)
+    None
+
+/// Returns the cells directly above, below, left and right of `cell` that
+/// lie inside a grid of `rows` rows and `columns` columns.
+fn neighbours(cell Cell, rows int, columns int) [Cell]
+    var beside = List<Cell>()
+    if cell.row > 0: beside.push(Cell(cell.row - 1, cell.column))
+    if cell.row + 1 < rows: beside.push(Cell(cell.row + 1, cell.column))
+    if cell.column > 0: beside.push(Cell(cell.row, cell.column - 1))
+    if cell.column + 1 < columns: beside.push(Cell(cell.row, cell.column + 1))
+    beside
