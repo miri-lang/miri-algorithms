@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-221 algorithms: 220 ready, 1 waiting on a compiler fix.
+221 algorithms: 221 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -109,7 +109,7 @@ Every algorithm and data structure in this library, written in the
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
 | [Articulation points](algorithms/graphs/articulation_points) | O(V + E). | O(V) for the bookkeeping and the recursion. | 12 | ready |
-| [Bidirectional search](algorithms/graphs/bidirectional_search) | O(V + E) in the worst case; on a graph where every vertex has b neighbours and the path has d edges, O(b^(d/2)) instead of the O(b^d) of a single breadth-first search. | O(V) for the distances and the frontiers. | 9 | [blocked](algorithms/graphs/bidirectional_search/BLOCKED.md) |
+| [Bidirectional search](algorithms/graphs/bidirectional_search) | O(V + E) in the worst case; on a graph where every vertex has b neighbours and the path has d edges, O(b^(d/2)) instead of the O(b^d) of a single breadth-first search. | O(V) for the distances and the frontiers. | 9 | ready |
 | [Bipartite check](algorithms/graphs/bipartite_check) | O(V + E). | O(V) for the sides, the queue and the result. | 10 | ready |
 | [Breadth-first search](algorithms/graphs/breadth_first_search) | O(V + E). | O(V) for the queue and the per-vertex bookkeeping. | 10 | ready |
 | [Bridges](algorithms/graphs/bridges) | O(V + E). | O(V) for the bookkeeping and the recursion. | 10 | ready |

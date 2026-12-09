@@ -61,7 +61,10 @@ fn every_split_of_a_sorted_run_matches_the_merged_median()
         var run = List<int>()
         for i in 0..n
             run.push(i * 3 - 20)
-        let expected = run[n / 2] as float if n % 2 == 1 else (run[n / 2 - 1] as float + run[n / 2] as float) / 2.0
+        let expected = if n % 2 == 1
+            run[n / 2] as float
+        else
+            (run[n / 2 - 1] as float + run[n / 2] as float) / 2.0
         for cut in 0..=n
             assert_eq(median_of_two_sorted_lists(run.take(cut), run.skip(cut)), Some(expected))
         var even = List<int>()
@@ -91,5 +94,8 @@ fn generated_lists_match_the_median_of_their_sorted_concatenation()
                 merged.push(value)
             merged.sort()
             let total = m + n
-            let expected = merged[total / 2] as float if total % 2 == 1 else (merged[total / 2 - 1] as float + merged[total / 2] as float) / 2.0
+            let expected = if total % 2 == 1
+                merged[total / 2] as float
+            else
+                (merged[total / 2 - 1] as float + merged[total / 2] as float) / 2.0
             assert_eq(median_of_two_sorted_lists(first, second), Some(expected))
