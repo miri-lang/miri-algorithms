@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.queue
+use system.testing.{assert, assert_eq}
+use local.path_reconstruction
+
+// 0 - 1 - 3
+// |   |
+// 2 - 4   5 (isolated)
+fn sample_graph() [[int]]
+    List([List([1, 2]), List([0, 3, 4]), List([0, 4]), List([1]), List([1, 2]), List<int>()])
+
+// A directed graph of `n` vertices with an edge from each vertex to two
+// others, chosen by arithmetic so that it holds many cycles.
+fn tangled_graph(n int) [[int]]
+    var graph = List<[int]>()
+    for vertex in 0..n
+        graph.push(List([(vertex * 7 + 3) % n, (vertex * vertex + 2) % n]))
+    graph
+
+// The number of edges on a shortest path from `source` to each vertex.
+fn distances_by_breadth(graph [[int]], source int) [int?]
+    var distances = List<int?>()
+    distances.resize(graph.length(), None)
+    distances[source] = Some(0)
+    let frontier = Queue<int>()
+    frontier.enqueue(source)
+    while let Some(vertex) = frontier.dequeue()
+        for neighbour in graph[vertex]
+            if distances[neighbour] != None: continue
+            distances[neighbour] = Some((distances[vertex] ?? 0) + 1)
+            frontier.enqueue(neighbour)
+    distances
+
+// Whether `path` runs from `source` to `target` along edges of `graph`.
+fn is_path(graph [[int]], path [int], source int, target int) bool
+    if path.first() != Some(source) or path.last() != Some(target): return false
+    for i in 1..path.length()
+        if not graph[path[i - 1]].contains(path[i]): return false
+    true
+
+@test
+fn parents_record_where_each_vertex_was_reached_from()
+    assert_eq(breadth_first_parents(sample_graph(), 0), List([None, Some(0), Some(0), Some(1), Some(1), None]))
+
+@test
+fn a_path_is_read_back_from_the_target()
+    let parents = breadth_first_parents(sample_graph(), 0)
+    assert_eq(path_to(parents, 0, 3), Some(List([0, 1, 3])))
+    assert_eq(path_to(parents, 0, 4), Some(List([0, 1, 4])))
+    assert_eq(path_to(parents, 0, 2), Some(List([0, 2])))
+
+@test
+fn the_path_to_the_source_is_the_source_alone()
+    let parents = breadth_first_parents(sample_graph(), 3)
+    assert_eq(path_to(parents, 3, 3), Some(List([3])))
+
+@test
+fn an_unreached_vertex_has_no_path()
+    let parents = breadth_first_parents(sample_graph(), 0)
+    assert_eq(path_to(parents, 0, 5), None)
+
+@test
+fn an_isolated_source_reaches_nothing_else()
+    let parents = breadth_first_parents(sample_graph(), 5)
+    assert_eq(parents, List<int?>([None, None, None, None, None, None]))
+    assert_eq(path_to(parents, 5, 5), Some(List([5])))
+    assert_eq(path_to(parents, 5, 0), None)
+
+@test
+fn the_shortcut_is_taken_over_the_long_way_round()
+    // 0 -> 1 -> 2 -> 3 and the shortcut 0 -> 3.
+    let graph = List([List([1, 3]), List([2]), List([3]), List<int>()])
+    assert_eq(path_to(breadth_first_parents(graph, 0), 0, 3), Some(List([0, 3])))
+
+@test
+fn directed_edges_are_followed_one_way()
+    let chain = List([List([1]), List([2]), List<int>()])
+    assert_eq(path_to(breadth_first_parents(chain, 0), 0, 2), Some(List([0, 1, 2])))
+    assert_eq(path_to(breadth_first_parents(chain, 2), 2, 0), None)
+
+@test
+fn a_long_path_is_recovered_in_full()
+    var graph = List<[int]>()
+    for vertex in 0..999
+        graph.push(List([vertex + 1]))
+    graph.push(List<int>())
+    var expected = List<int>()
+    for vertex in 0..1000
+        expected.push(vertex)
+    assert_eq(path_to(breadth_first_parents(graph, 0), 0, 999), Some(expected))
+
+@test
+fn every_path_is_a_shortest_one_on_a_tangled_graph()
+    let graph = tangled_graph(150)
+    for source in List([0, 1, 42, 149])
+        let parents = breadth_first_parents(graph, source)
+        let distances = distances_by_breadth(graph, source)
+        for target in 0..150
+            match distances[target]
+                Some(distance)
+                    let path = path_to(parents, source, target) ?? List<int>()
+                    assert_eq(path.length(), distance + 1)
+                    assert(is_path(graph, path, source, target))
+                None: assert_eq(path_to(parents, source, target), None)
+
+@test
+fn the_graph_is_left_as_it_was()
+    let graph = sample_graph()
+    breadth_first_parents(graph, 0)
+    assert_eq(graph, sample_graph())

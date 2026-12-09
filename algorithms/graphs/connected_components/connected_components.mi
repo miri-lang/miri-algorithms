@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+
+// Connected components in Miri, of an undirected graph given as adjacency
+// lists: `graph[v]` holds the neighbours of vertex `v`, every edge is listed
+// at both of its ends, and vertices are numbered from zero. A component is a
+// largest set of vertices any two of which are joined by a path. The vertices
+// are scanned in order; each one not yet placed starts a new component, and
+// a breadth-first search from it collects everything it can reach, which is
+// exactly its component.
+//
+// Time: O(V + E), plus O(V log V) to list each component's vertices in
+// ascending order.
+// Space: O(V) for the bookkeeping, the queue and the components.
+
+use system.collections.list
+use system.collections.queue
+
+/// Returns the connected components of an undirected graph, each as the list
+/// of its vertices in ascending order, the components ordered by their
+/// smallest vertex. Every vertex is in exactly one component; an isolated
+/// vertex is a component of its own. An empty graph has no components.
+fn connected_components(graph [[int]]) [[int]]
+    var components = List<[int]>()
+    var placed = List<bool>()
+    placed.resize(graph.length(), false)
+    for origin in 0..graph.length()
+        if placed[origin]: continue
+        placed[origin] = true
+        var component = List([origin])
+        let frontier = Queue<int>()
+        frontier.enqueue(origin)
+        while let Some(vertex) = frontier.dequeue()
+            for neighbour in graph[vertex]
+                if placed[neighbour]: continue
+                placed[neighbour] = true
+                component.push(neighbour)
+                frontier.enqueue(neighbour)
+        component.sort()
+        components.push(component)
+    components
+
+/// Returns, for every vertex, the number of its component: the components
+/// are numbered from zero in the order `connected_components` lists them,
+/// so two vertices share a number exactly when a path joins them.
+fn component_labels(graph [[int]]) [int]
+    var labels = List<int>()
+    labels.resize(graph.length(), 0)
+    for component, label in connected_components(graph)
+        for vertex in component
+            labels[vertex] = label
+    labels

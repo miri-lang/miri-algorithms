@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+
+// Path reconstruction in Miri: recovering a shortest path, not only its
+// length, from a breadth-first search. When the search first reaches a
+// vertex it records the vertex it came from, its parent. The parents form a
+// tree rooted at the source, the shortest-path tree, in which the branch
+// leading to any vertex is a shortest path to it. Following parent links
+// from the target walks that branch backwards to the source; reversing the
+// walk gives the path.
+//
+// The graph is given as adjacency lists: `graph[v]` holds the neighbours of
+// vertex `v`, and vertices are numbered from zero.
+//
+// Time: O(V + E) for the search, and O(L) to recover a path of L vertices.
+// Space: O(V) for the parents and the queue.
+
+use system.collections.list
+use system.collections.queue
+
+/// Returns, for every vertex, the vertex a breadth-first search from
+/// `source` reached it from, following each vertex's edges in the order they
+/// are listed: its parent in the shortest-path tree. The source and every
+/// vertex the search does not reach have `None`.
+fn breadth_first_parents(graph [[int]], source int) [int?]
+    var parents = List<int?>()
+    parents.resize(graph.length(), None)
+    var reached = List<bool>()
+    reached.resize(graph.length(), false)
+    reached[source] = true
+    let frontier = Queue<int>()
+    frontier.enqueue(source)
+    while let Some(vertex) = frontier.dequeue()
+        for neighbour in graph[vertex]
+            if reached[neighbour]: continue
+            reached[neighbour] = true
+            parents[neighbour] = Some(vertex)
+            frontier.enqueue(neighbour)
+    parents
+
+/// Returns the path from `source` to `target` that `parents` records, as
+/// the list of its vertices from `source` to `target`, or `None` when the
+/// search did not reach `target`. `parents` must come from
+/// `breadth_first_parents` with the same `source`. The path from `source` to
+/// itself is that one vertex.
+fn path_to(parents [int?], source int, target int) [int]?
+    if target != source and parents[target] == None: return None
+    var path = List([target])
+    var vertex = target
+    // Only the source has no parent on a branch of the tree.
+    while let Some(parent) = parents[vertex]
+        path.push(parent)
+        vertex = parent
+    Some(path.reversed())

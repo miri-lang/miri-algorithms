@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.queue
+use system.math.{min}
+use system.testing.{assert_eq}
+use local.multi_source_breadth_first_search
+
+// An undirected path 0 - 1 - ... - (n - 1).
+fn path_graph(n int) [[int]]
+    var graph = List<[int]>()
+    for vertex in 0..n
+        var neighbours = List<int>()
+        if vertex > 0: neighbours.push(vertex - 1)
+        if vertex < n - 1: neighbours.push(vertex + 1)
+        graph.push(neighbours)
+    graph
+
+// A directed graph of `n` vertices with an edge from each vertex to two
+// others, chosen by arithmetic; some vertices are reached by none.
+fn tangled_graph(n int) [[int]]
+    var graph = List<[int]>()
+    for vertex in 0..n
+        graph.push(List([(vertex * 7 + 3) % n, (vertex * vertex + 2) % n]))
+    graph
+
+// The distances from a single source, by an ordinary breadth-first search.
+fn distances_from(graph [[int]], source int) [int?]
+    var distances = List<int?>()
+    distances.resize(graph.length(), None)
+    distances[source] = Some(0)
+    let frontier = Queue<int>()
+    frontier.enqueue(source)
+    while let Some(vertex) = frontier.dequeue()
+        for neighbour in graph[vertex]
+            if distances[neighbour] != None: continue
+            distances[neighbour] = Some((distances[vertex] ?? 0) + 1)
+            frontier.enqueue(neighbour)
+    distances
+
+// The nearest-source distances found one source at a time.
+fn distances_one_source_at_a_time(graph [[int]], sources [int]) [int?]
+    var nearest = List<int?>()
+    nearest.resize(graph.length(), None)
+    for source in sources
+        let distances = distances_from(graph, source)
+        for vertex in 0..graph.length()
+            if let Some(distance) = distances[vertex]
+                nearest[vertex] = Some(min(distance, nearest[vertex] ?? distance))
+    nearest
+
+@test
+fn each_vertex_measures_to_its_nearest_source()
+    assert_eq(nearest_source_distances(path_graph(7), List([1, 5])), List([Some(1), Some(0), Some(1), Some(2), Some(1), Some(0), Some(1)]))
+
+@test
+fn a_single_source_gives_plain_distances()
+    assert_eq(nearest_source_distances(path_graph(4), List([0])), List([Some(0), Some(1), Some(2), Some(3)]))
+
+@test
+fn no_sources_reach_nothing()
+    assert_eq(nearest_source_distances(path_graph(3), List<int>()), List<int?>([None, None, None]))
+
+@test
+fn a_source_listed_twice_counts_once()
+    assert_eq(nearest_source_distances(path_graph(3), List([2, 2])), List([Some(2), Some(1), Some(0)]))
+
+@test
+fn every_vertex_a_source_puts_all_at_zero()
+    assert_eq(nearest_source_distances(path_graph(3), List([0, 1, 2])), List([Some(0), Some(0), Some(0)]))
+
+@test
+fn a_vertex_no_source_reaches_has_no_distance()
+    // 0 - 1   2 - 3, with sources only in the first part.
+    let graph = List([List([1]), List([0]), List([3]), List([2])])
+    assert_eq(nearest_source_distances(graph, List([0])), List([Some(0), Some(1), None, None]))
+
+@test
+fn directed_edges_are_followed_one_way()
+    // 0 -> 1 -> 2 <- 3
+    let graph = List([List([1]), List([2]), List<int>(), List([2])])
+    assert_eq(nearest_source_distances(graph, List([0, 3])), List([Some(0), Some(1), Some(1), Some(0)]))
+
+@test
+fn the_order_of_the_sources_does_not_matter()
+    let graph = tangled_graph(100)
+    assert_eq(nearest_source_distances(graph, List([5, 60, 31])), nearest_source_distances(graph, List([31, 5, 60])))
+
+@test
+fn distances_match_one_search_per_source()
+    let graph = tangled_graph(300)
+    for sources in List([List([0]), List([3, 150]), List([1, 2, 99, 250, 299])])
+        assert_eq(nearest_source_distances(graph, sources), distances_one_source_at_a_time(graph, sources))
+
+@test
+fn the_inputs_are_left_as_they_were()
+    let graph = path_graph(5)
+    let sources = List([4, 0])
+    nearest_source_distances(graph, sources)
+    assert_eq(graph, path_graph(5))
+    assert_eq(sources, List([4, 0]))

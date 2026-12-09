@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+
+// 0-1 breadth-first search in Miri: shortest distances in a graph whose
+// every edge weighs 0 or 1, in linear time, where a general shortest-path
+// algorithm would need a priority queue. The graph is given as adjacency
+// lists: `graph[v]` holds the edges leaving vertex `v`, and vertices are
+// numbered from zero.
+//
+// Breadth-first search settles vertices in order of distance because every
+// edge adds the same amount. With weights of 0 and 1 the distances still
+// arrive in order if a vertex reached over a 0 edge is settled at the
+// distance being worked on, and one reached over a 1 edge at the next. So
+// the search keeps two queues: the vertices at the current distance, which
+// it drains, and those one further, which become the current ones when it is
+// done. A vertex may be queued again when a better route to it turns up; the
+// older entry is stale and is skipped when it comes out.
+//
+// Time: O(V + E). A vertex is first given a distance one more than the one
+// being worked on, or equal to it, and can be improved only from the first
+// to the second, so it is queued at most twice.
+// Space: O(V) for the distances and the queues.
+
+use system.collections.list
+use system.collections.queue
+
+/// An edge leaving a vertex: it ends at `target` and costs `weight`, which is
+/// 0 or 1.
+struct WeightedEdge
+    target int
+    weight int
+
+/// Returns, for every vertex, the least total weight of a path to it from
+/// `source`, or `None` when no path reaches it. Every edge must weigh 0 or 1.
+fn zero_one_distances(graph [[WeightedEdge]], source int) [int?]
+    var distances = List<int?>()
+    distances.resize(graph.length(), None)
+    distances[source] = Some(0)
+    var current = Queue<int>()
+    var next = Queue<int>()
+    current.enqueue(source)
+    var distance = 0
+    while not current.is_empty()
+        while let Some(vertex) = current.dequeue()
+            if distances[vertex] != Some(distance): continue
+            for edge in graph[vertex]
+                let reached = distance + edge.weight
+                if let Some(known) = distances[edge.target]
+                    if known <= reached: continue
+                distances[edge.target] = Some(reached)
+                if edge.weight == 0
+                    current.enqueue(edge.target)
+                else
+                    next.enqueue(edge.target)
+        current = next
+        next = Queue<int>()
+        distance += 1
+    distances

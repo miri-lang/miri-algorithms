@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.depth_first_search
+
+// 0 - 1 - 3
+// |   |
+// 2 - 4   5 (isolated)
+fn sample_graph() [[int]]
+    List([List([1, 2]), List([0, 3, 4]), List([0, 4]), List([1]), List([1, 2]), List<int>()])
+
+// A graph of `n` vertices with an edge from each vertex to three others,
+// chosen by arithmetic so that it holds many cycles and shared descendants.
+fn tangled_graph(n int) [[int]]
+    var graph = List<[int]>()
+    for vertex in 0..n
+        graph.push(List([(vertex * 7 + 3) % n, (vertex + 1) % n, (vertex * vertex + 5) % n]))
+    graph
+
+// Whether every vertex in `order` after the first is a neighbour of a vertex
+// visited before it: what any search order must satisfy.
+fn each_vertex_is_reached_from_an_earlier_one(graph [[int]], order [int]) bool
+    for vertex, index in order
+        if index == 0: continue
+        var reached = false
+        for earlier in order.take(index)
+            if graph[earlier].contains(vertex): reached = true
+        if not reached: return false
+    true
+
+@test
+fn goes_deep_before_it_goes_wide()
+    assert_eq(depth_first_order(sample_graph(), 0), List([0, 1, 3, 4, 2]))
+
+@test
+fn the_stack_form_visits_in_the_same_order()
+    assert_eq(depth_first_order_with_stack(sample_graph(), 0), List([0, 1, 3, 4, 2]))
+
+@test
+fn the_order_depends_on_the_start_vertex()
+    assert_eq(depth_first_order(sample_graph(), 3), List([3, 1, 0, 2, 4]))
+    assert_eq(depth_first_order_with_stack(sample_graph(), 3), List([3, 1, 0, 2, 4]))
+
+@test
+fn an_isolated_vertex_reaches_only_itself()
+    assert_eq(depth_first_order(sample_graph(), 5), List([5]))
+    assert_eq(depth_first_order_with_stack(sample_graph(), 5), List([5]))
+
+@test
+fn a_single_vertex_graph_is_visited()
+    assert_eq(depth_first_order(List([List<int>()]), 0), List([0]))
+    assert_eq(depth_first_order_with_stack(List([List<int>()]), 0), List([0]))
+
+@test
+fn directed_edges_are_followed_one_way()
+    let chain = List([List([1]), List([2]), List<int>()])
+    assert_eq(depth_first_order(chain, 1), List([1, 2]))
+    assert_eq(depth_first_order_with_stack(chain, 1), List([1, 2]))
+
+@test
+fn a_self_loop_and_parallel_edges_do_not_repeat_a_vertex()
+    let graph = List([List([0, 1, 1]), List([0, 0])])
+    assert_eq(depth_first_order(graph, 0), List([0, 1]))
+    assert_eq(depth_first_order_with_stack(graph, 0), List([0, 1]))
+
+@test
+fn a_branch_is_finished_before_the_next_one_starts()
+    // 0 has two branches: 1 -> 2 -> 3 and 4 -> 5.
+    let graph = List([List([1, 4]), List([2]), List([3]), List<int>(), List([5]), List<int>()])
+    assert_eq(depth_first_order(graph, 0), List([0, 1, 2, 3, 4, 5]))
+    assert_eq(depth_first_order_with_stack(graph, 0), List([0, 1, 2, 3, 4, 5]))
+
+@test
+fn a_vertex_reached_late_by_its_first_edge_keeps_its_place()
+    // Breadth-first search would visit 3 second; depth-first reaches it
+    // through 1 and 2 first.
+    let graph = List([List([1, 3]), List([2]), List([3]), List<int>()])
+    assert_eq(depth_first_order(graph, 0), List([0, 1, 2, 3]))
+    assert_eq(depth_first_order_with_stack(graph, 0), List([0, 1, 2, 3]))
+
+@test
+fn a_long_path_is_walked_to_its_end()
+    var path = List<[int]>()
+    for vertex in 0..1999
+        path.push(List([vertex + 1]))
+    path.push(List<int>())
+    var expected = List<int>()
+    for vertex in 0..2000
+        expected.push(vertex)
+    assert_eq(depth_first_order(path, 0), expected)
+    assert_eq(depth_first_order_with_stack(path, 0), expected)
+
+@test
+fn both_forms_agree_on_a_tangled_graph()
+    let graph = tangled_graph(300)
+    for start in List([0, 17, 150, 299])
+        let recursive = depth_first_order(graph, start)
+        assert_eq(depth_first_order_with_stack(graph, start), recursive)
+        assert_eq(recursive.first(), Some(start))
+        assert_eq(recursive.unique().length(), recursive.length())
+        assert(each_vertex_is_reached_from_an_earlier_one(graph, recursive))
+
+@test
+fn the_graph_is_left_as_it_was()
+    let graph = sample_graph()
+    depth_first_order(graph, 0)
+    depth_first_order_with_stack(graph, 0)
+    assert_eq(graph, sample_graph())

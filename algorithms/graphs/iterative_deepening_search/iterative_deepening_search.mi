@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+
+// Iterative deepening search in Miri, over a graph given as adjacency lists:
+// `graph[v]` holds the neighbours of vertex `v`, and vertices are numbered
+// from zero. A depth-first search is run with a limit on how many edges it
+// may follow, first 0, then 1, then 2, until it reaches the target. The first
+// limit that succeeds is the length of a shortest path, so the search finds
+// what a breadth-first search finds while remembering only the path it is
+// on, never a whole frontier.
+//
+// Each pass repeats the work of the passes before it, but a search tree
+// grows so fast with depth that the last pass dominates the total. The
+// limited search keeps no record of visited vertices, which is what keeps its
+// memory small; the limit is what stops it from walking a cycle forever.
+//
+// Time: O(b^d) for a branching factor b and a shortest path of d edges; up to
+// O(b^m) when the target is not within the depth limit m.
+// Space: O(d) for the recursion and the path.
+
+use system.collections.list
+
+/// Returns a shortest path from `start` to `target` that follows at most
+/// `max_depth` edges, as the list of its vertices from `start` to `target`,
+/// or `None` when every path between them is longer. Among paths of equal
+/// length it returns the first a depth-first search meets, following each
+/// vertex's edges in the order they are listed. A vertex is its own path of
+/// no edges.
+fn iterative_deepening_search(graph [[int]], start int, target int, max_depth int) [int]?
+    for depth in 0..=max_depth
+        if let Some(path) = path_backwards(graph, start, target, depth): return Some(path.reversed())
+    None
+
+/// Returns the first path from `vertex` to `target` of at most `depth` edges
+/// that a depth-first search meets, listed from `target` back to `vertex`.
+fn path_backwards(graph [[int]], vertex int, target int, depth int) [int]?
+    if vertex == target: return Some(List([vertex]))
+    if depth == 0: return None
+    for neighbour in graph[vertex]
+        if let Some(path) = path_backwards(graph, neighbour, target, depth - 1)
+            // Built back to front, so each level adds its vertex in O(1).
+            var extended = path
+            extended.push(vertex)
+            return Some(extended)
+    None

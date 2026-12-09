@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.connected_components
+
+// 0 - 1 - 3   5 (isolated)   6 - 7
+// |   |
+// 2 - 4
+fn sample_graph() [[int]]
+    List([List([1, 2]), List([0, 3, 4]), List([0, 4]), List([1]), List([1, 2]), List<int>(), List([7]), List([6])])
+
+// An undirected graph of `n` vertices whose edges, listed at both ends, are
+// chosen by arithmetic so that it falls into several components.
+fn scattered_graph(n int) [[int]]
+    var graph = List<[int]>()
+    for _ in 0..n
+        graph.push(List<int>())
+    for vertex in 0..n
+        let other = (vertex * vertex * 7 + 11) % n
+        if other == vertex: continue
+        graph[vertex].push(other)
+        graph[other].push(vertex)
+    graph
+
+// For every pair of vertices, whether a path joins them, by repeatedly
+// adding an edge's end to every set that holds its other end until nothing
+// changes: an answer that shares nothing with a search.
+fn joined_pairs(graph [[int]]) [[bool]]
+    let n = graph.length()
+    var joined = List<[bool]>()
+    for vertex in 0..n
+        var row = List<bool>()
+        row.resize(n, false)
+        row[vertex] = true
+        joined.push(row)
+    var changed = true
+    while changed
+        changed = false
+        for vertex in 0..n
+            for neighbour in graph[vertex]
+                for other in 0..n
+                    if joined[vertex][other] and not joined[neighbour][other]
+                        joined[neighbour][other] = true
+                        changed = true
+    joined
+
+@test
+fn each_component_lists_its_vertices_in_order()
+    assert_eq(connected_components(sample_graph()), List([List([0, 1, 2, 3, 4]), List([5]), List([6, 7])]))
+
+@test
+fn labels_number_the_components_in_order()
+    assert_eq(component_labels(sample_graph()), List([0, 0, 0, 0, 0, 1, 2, 2]))
+
+@test
+fn an_empty_graph_has_no_components()
+    assert_eq(connected_components(List<[int]>()), List<[int]>())
+    assert_eq(component_labels(List<[int]>()), List<int>())
+
+@test
+fn a_single_vertex_is_a_component_of_its_own()
+    assert_eq(connected_components(List([List<int>()])), List([List([0])]))
+
+@test
+fn vertices_with_no_edges_are_each_alone()
+    let graph = List([List<int>(), List<int>(), List<int>()])
+    assert_eq(connected_components(graph), List([List([0]), List([1]), List([2])]))
+    assert_eq(component_labels(graph), List([0, 1, 2]))
+
+@test
+fn a_component_is_ordered_by_its_smallest_vertex()
+    // 0 - 3 and 1 - 2: the component holding 0 comes first.
+    let graph = List([List([3]), List([2]), List([1]), List([0])])
+    assert_eq(connected_components(graph), List([List([0, 3]), List([1, 2])]))
+    assert_eq(component_labels(graph), List([0, 1, 1, 0]))
+
+@test
+fn self_loops_and_parallel_edges_change_nothing()
+    let graph = List([List([0, 1, 1]), List([0, 0]), List([2])])
+    assert_eq(connected_components(graph), List([List([0, 1]), List([2])]))
+
+@test
+fn a_long_path_is_one_component()
+    var graph = List<[int]>()
+    var expected = List<int>()
+    for vertex in 0..2000
+        var neighbours = List<int>()
+        if vertex > 0: neighbours.push(vertex - 1)
+        if vertex < 1999: neighbours.push(vertex + 1)
+        graph.push(neighbours)
+        expected.push(vertex)
+    assert_eq(connected_components(graph), List([expected]))
+
+@test
+fn labels_agree_with_which_pairs_are_joined()
+    let graph = scattered_graph(60)
+    let labels = component_labels(graph)
+    let joined = joined_pairs(graph)
+    for a in 0..60
+        for b in 0..60
+            assert_eq(labels[a] == labels[b], joined[a][b])
+
+@test
+fn the_components_cover_every_vertex_once()
+    let components = connected_components(scattered_graph(200))
+    var seen = List<int>()
+    for component in components
+        for vertex in component
+            seen.push(vertex)
+    seen.sort()
+    var expected = List<int>()
+    for vertex in 0..200
+        expected.push(vertex)
+    assert_eq(seen, expected)
+    assert(components.length() > 1)
+
+@test
+fn the_graph_is_left_as_it_was()
+    let graph = sample_graph()
+    connected_components(graph)
+    assert_eq(graph, sample_graph())

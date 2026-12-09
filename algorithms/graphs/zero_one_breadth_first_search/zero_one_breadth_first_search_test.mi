@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.zero_one_breadth_first_search
+
+// 0 -1-> 1 -1-> 3
+// 0 -0-> 2 -0-> 1
+//        2 -1-> 3
+fn sample_graph() [[WeightedEdge]]
+    List([List([WeightedEdge(1, 1), WeightedEdge(2, 0)]), List([WeightedEdge(3, 1)]), List([WeightedEdge(1, 0), WeightedEdge(3, 1)]), List<WeightedEdge>()])
+
+// A directed graph of `n` vertices with three edges leaving each vertex, the
+// targets and the weights chosen by arithmetic.
+fn tangled_graph(n int) [[WeightedEdge]]
+    var graph = List<[WeightedEdge]>()
+    for vertex in 0..n
+        var edges = List<WeightedEdge>()
+        edges.push(WeightedEdge((vertex * 7 + 3) % n, vertex % 2))
+        edges.push(WeightedEdge((vertex * vertex + 2) % n, vertex / 3 % 2))
+        edges.push(WeightedEdge((vertex + 1) % n, 1))
+        graph.push(edges)
+    graph
+
+// Least path weights by relaxing every edge until nothing improves: slow, but
+// right for any weights that are not negative.
+fn distances_by_relaxation(graph [[WeightedEdge]], source int) [int?]
+    var distances = List<int?>()
+    distances.resize(graph.length(), None)
+    distances[source] = Some(0)
+    var changed = true
+    while changed
+        changed = false
+        for vertex in 0..graph.length()
+            if let Some(distance) = distances[vertex]
+                for edge in graph[vertex]
+                    let reached = distance + edge.weight
+                    if let Some(known) = distances[edge.target]
+                        if known <= reached: continue
+                    distances[edge.target] = Some(reached)
+                    changed = true
+    distances
+
+@test
+fn zero_edges_cost_nothing()
+    assert_eq(zero_one_distances(sample_graph(), 0), List([Some(0), Some(0), Some(0), Some(1)]))
+
+@test
+fn a_vertex_reached_first_by_a_one_edge_is_improved_by_a_zero_edge()
+    // 1 is first reached from 0 over a 1 edge, then over 0 -0-> 2 -0-> 1.
+    assert_eq(zero_one_distances(sample_graph(), 0)[1], Some(0))
+
+@test
+fn the_source_alone_is_at_zero()
+    assert_eq(zero_one_distances(List([List<WeightedEdge>()]), 0), List([Some(0)]))
+
+@test
+fn an_unreachable_vertex_has_no_distance()
+    assert_eq(zero_one_distances(sample_graph(), 3), List([None, None, None, Some(0)]))
+
+@test
+fn with_every_weight_one_it_counts_edges()
+    // 0 -> 1 -> 2 -> 3 and the shortcut 0 -> 3.
+    let graph = List([List([WeightedEdge(1, 1), WeightedEdge(3, 1)]), List([WeightedEdge(2, 1)]), List([WeightedEdge(3, 1)]), List<WeightedEdge>()])
+    assert_eq(zero_one_distances(graph, 0), List([Some(0), Some(1), Some(2), Some(1)]))
+
+@test
+fn with_every_weight_zero_everything_reached_is_at_zero()
+    let graph = List([List([WeightedEdge(1, 0)]), List([WeightedEdge(2, 0)]), List<WeightedEdge>(), List([WeightedEdge(0, 0)])])
+    assert_eq(zero_one_distances(graph, 0), List([Some(0), Some(0), Some(0), None]))
+
+@test
+fn a_cycle_of_zero_edges_ends()
+    let graph = List([List([WeightedEdge(1, 0)]), List([WeightedEdge(0, 0), WeightedEdge(2, 1)]), List<WeightedEdge>()])
+    assert_eq(zero_one_distances(graph, 0), List([Some(0), Some(0), Some(1)]))
+
+@test
+fn many_zero_edges_beat_one_edge_of_weight_one()
+    // A chain of 50 zero edges from 0 to 50, and a direct 1 edge to 50.
+    var graph = List<[WeightedEdge]>()
+    graph.push(List([WeightedEdge(50, 1), WeightedEdge(1, 0)]))
+    for vertex in 1..50
+        graph.push(List([WeightedEdge(vertex + 1, 0)]))
+    graph.push(List<WeightedEdge>())
+    assert_eq(zero_one_distances(graph, 0)[50], Some(0))
+
+@test
+fn distances_match_relaxation_on_a_tangled_graph()
+    let graph = tangled_graph(200)
+    for source in List([0, 1, 77, 199])
+        assert_eq(zero_one_distances(graph, source), distances_by_relaxation(graph, source))
+
+@test
+fn the_graph_is_left_as_it_was()
+    let graph = sample_graph()
+    zero_one_distances(graph, 0)
+    assert_eq(graph, sample_graph())

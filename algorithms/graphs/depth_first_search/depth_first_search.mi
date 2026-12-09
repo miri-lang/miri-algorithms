@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+// Depth-first search in Miri, over a graph given as adjacency lists:
+// `graph[v]` holds the neighbours of vertex `v`, and vertices are numbered
+// from zero. The search goes as deep as it can before it backs up: from each
+// vertex it follows the first edge to a vertex not yet visited, explores
+// everything reachable from there, and only then tries the next edge.
+//
+// It is written twice. The recursive form lets the call stack remember where
+// to resume. The iterative form keeps that memory in an explicit stack of
+// vertices still to visit; it pushes a vertex's neighbours in reverse, so the
+// first neighbour is popped first, and it marks a vertex visited when it is
+// popped rather than when it is pushed, so both forms visit the vertices in
+// the same order. The iterative form never runs out of call stack, however
+// long a path the graph holds.
+//
+// Time: O(V + E).
+// Space: O(V) for the bookkeeping, plus O(V) of call stack for the recursive
+// form or O(E) of explicit stack for the iterative one.
+
+use system.collections.list
+use system.collections.stack
+
+/// The state of one recursive search: the graph, which vertices have been
+/// reached and the order they were reached in.
+class DepthFirstWalk
+    private let graph [[int]]
+    private var visited [bool]
+    var order [int]
+
+    fn init(graph [[int]])
+        self.graph = graph
+        self.visited = List<bool>()
+        self.visited.resize(graph.length(), false)
+        self.order = List<int>()
+
+    /// Visits `vertex` and, through it, everything reachable from it that has
+    /// not been visited yet.
+    fn visit(vertex int)
+        self.visited[vertex] = true
+        self.order.push(vertex)
+        for neighbour in self.graph[vertex]
+            if not self.visited[neighbour]: self.visit(neighbour)
+
+/// Returns the vertices reachable from `start` in the order a depth-first
+/// search visits them, the search following each vertex's edges in the order
+/// they are listed. Recursive: the depth of the recursion is the length of
+/// the longest path the search walks.
+fn depth_first_order(graph [[int]], start int) [int]
+    var walk = DepthFirstWalk(graph)
+    walk.visit(start)
+    walk.order
+
+/// Returns the same order as `depth_first_order`, computed with an explicit
+/// stack instead of recursion.
+fn depth_first_order_with_stack(graph [[int]], start int) [int]
+    var order = List<int>()
+    var visited = List<bool>()
+    visited.resize(graph.length(), false)
+    let pending = Stack<int>()
+    pending.push(start)
+    while let Some(vertex) = pending.pop()
+        // A vertex can be pushed once for every edge that reaches it before
+        // it is visited; only the first pop counts.
+        if visited[vertex]: continue
+        visited[vertex] = true
+        order.push(vertex)
+        for neighbour in graph[vertex].reversed()
+            if not visited[neighbour]: pending.push(neighbour)
+    order
