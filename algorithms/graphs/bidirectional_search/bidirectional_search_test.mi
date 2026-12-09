@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.queue
+use system.testing.{assert_eq}
+use local.bidirectional_search
+
+// 0 - 1 - 3
+// |   |
+// 2 - 4   5 (isolated)
+fn sample_graph() [[int]]
+    List([List([1, 2]), List([0, 3, 4]), List([0, 4]), List([1]), List([1, 2]), List<int>()])
+
+// An undirected path 0 - 1 - ... - (n - 1).
+fn path_graph(n int) [[int]]
+    var graph = List<[int]>()
+    for vertex in 0..n
+        var neighbours = List<int>()
+        if vertex > 0: neighbours.push(vertex - 1)
+        if vertex < n - 1: neighbours.push(vertex + 1)
+        graph.push(neighbours)
+    graph
+
+// An undirected graph of `n` vertices whose edges are chosen by arithmetic,
+// each listed at both ends: it falls into several components, some with
+// cycles and some with paths of several edges.
+fn scattered_graph(n int) [[int]]
+    var graph = List<[int]>()
+    for _ in 0..n
+        graph.push(List<int>())
+    for vertex in 0..n
+        var others = List([(vertex * vertex * 7 + 11) % n])
+        if vertex % 10 == 0: others.push((vertex * 5 + 2) % n)
+        for other in others
+            if other == vertex: continue
+            graph[vertex].push(other)
+            graph[other].push(vertex)
+    graph
+
+// The number of edges on a shortest path from `source` to each vertex, by
+// breadth-first search from one side only.
+fn distances_by_breadth(graph [[int]], source int) [int?]
+    var distances = List<int?>()
+    distances.resize(graph.length(), None)
+    distances[source] = Some(0)
+    let frontier = Queue<int>()
+    frontier.enqueue(source)
+    while let Some(vertex) = frontier.dequeue()
+        for neighbour in graph[vertex]
+            if distances[neighbour] != None: continue
+            distances[neighbour] = Some((distances[vertex] ?? 0) + 1)
+            frontier.enqueue(neighbour)
+    distances
+
+@test
+fn neighbours_are_one_edge_apart()
+    assert_eq(bidirectional_distance(sample_graph(), 0, 1), Some(1))
+
+@test
+fn the_searches_meet_in_the_middle()
+    assert_eq(bidirectional_distance(sample_graph(), 3, 2), Some(3))
+    assert_eq(bidirectional_distance(sample_graph(), 2, 3), Some(3))
+
+@test
+fn a_vertex_is_no_edges_from_itself()
+    assert_eq(bidirectional_distance(sample_graph(), 4, 4), Some(0))
+    assert_eq(bidirectional_distance(sample_graph(), 5, 5), Some(0))
+
+@test
+fn vertices_in_different_components_are_not_connected()
+    assert_eq(bidirectional_distance(sample_graph(), 0, 5), None)
+    assert_eq(bidirectional_distance(sample_graph(), 5, 0), None)
+
+@test
+fn the_shorter_of_two_routes_is_taken()
+    // A ring of six vertices with a chord between 0 and 3.
+    let graph = List([List([1, 5, 3]), List([0, 2]), List([1, 3]), List([2, 4, 0]), List([3, 5]), List([4, 0])])
+    assert_eq(bidirectional_distance(graph, 1, 4), Some(3))
+    assert_eq(bidirectional_distance(graph, 0, 3), Some(1))
+
+@test
+fn a_path_of_odd_and_even_length_is_measured_exactly()
+    let graph = path_graph(10)
+    assert_eq(bidirectional_distance(graph, 0, 9), Some(9))
+    assert_eq(bidirectional_distance(graph, 0, 8), Some(8))
+    assert_eq(bidirectional_distance(graph, 7, 2), Some(5))
+
+@test
+fn a_long_path_is_measured_from_both_ends()
+    assert_eq(bidirectional_distance(path_graph(3000), 0, 2999), Some(2999))
+
+@test
+fn distances_match_a_one_sided_search()
+    let graph = scattered_graph(120)
+    for source in List([0, 1, 7, 64, 119])
+        let expected = distances_by_breadth(graph, source)
+        for target in 0..120
+            assert_eq(bidirectional_distance(graph, source, target), expected[target])
+
+@test
+fn the_graph_is_left_as_it_was()
+    let graph = sample_graph()
+    bidirectional_distance(graph, 3, 2)
+    assert_eq(graph, sample_graph())
