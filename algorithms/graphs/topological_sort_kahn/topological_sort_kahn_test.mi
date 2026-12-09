@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.topological_sort_kahn
+
+// Returns whether `order` holds every vertex of `graph` once and puts the
+// source of every edge before its target.
+fn respects_every_edge(graph [[int]], order [int]) bool
+    if order.length() != graph.length(): return false
+    var position = List<int?>()
+    position.resize(graph.length(), None)
+    for vertex, index in order
+        if position[vertex] != None: return false
+        position[vertex] = Some(index)
+    for vertex in 0..graph.length()
+        for target in graph[vertex]
+            if (position[vertex] ?? 0) >= (position[target] ?? 0): return false
+    true
+
+@test
+fn a_chain_is_ordered_along_its_edges()
+    let chain = List([List<int>(), List([0]), List([1])])
+    assert_eq(topological_order(chain), Result.Ok(List([2, 1, 0])))
+
+@test
+fn vertices_free_at_the_start_go_in_increasing_order()
+    let graph = List([List<int>(), List<int>(), List<int>()])
+    assert_eq(topological_order(graph), Result.Ok(List([0, 1, 2])))
+
+@test
+fn an_empty_graph_has_an_empty_order()
+    assert_eq(topological_order(List<[int]>()), Result.Ok(List<int>()))
+
+@test
+fn freed_vertices_queue_behind_those_already_waiting()
+    // 0 -> 2 -> 4, 1 -> 3, 0 -> 3: 0 and 1 start free; 0 frees 2, then 1
+    // frees 3, and 2 frees 4.
+    let graph = List([List([2, 3]), List([3]), List([4]), List<int>(), List<int>()])
+    assert_eq(topological_order(graph), Result.Ok(List([0, 1, 2, 3, 4])))
+
+@test
+fn a_vertex_waits_until_its_last_incoming_edge_is_gone()
+    // A diamond: 3 needs both 1 and 2, which both need 0.
+    let diamond = List([List([2, 1]), List([3]), List([3]), List<int>()])
+    assert_eq(topological_order(diamond), Result.Ok(List([0, 2, 1, 3])))
+
+@test
+fn parallel_edges_are_each_counted()
+    let graph = List([List([1, 1]), List<int>()])
+    assert_eq(topological_order(graph), Result.Ok(List([0, 1])))
+
+@test
+fn a_cycle_reports_the_vertices_on_it_and_after_it()
+    // 0 -> 1 -> 2 -> 1 -> ..., and 2 -> 3; 4 stands apart.
+    let graph = List([List([1]), List([2]), List([1, 3]), List<int>(), List<int>()])
+    assert_eq(topological_order(graph), Result.Err(List([1, 2, 3])))
+
+@test
+fn a_self_loop_cannot_be_ordered()
+    let graph = List([List<int>(), List([1])])
+    assert_eq(topological_order(graph), Result.Err(List([1])))
+
+@test
+fn a_course_plan_puts_every_prerequisite_first()
+    // 0 algebra, 1 calculus, 2 statistics, 3 linear algebra, 4 machine
+    // learning, 5 programming; an edge points from a course to one that
+    // needs it.
+    let needed_by = List([List([1, 3]), List([2, 4]), List([4]), List([4]), List<int>(), List([4])])
+    assert_eq(topological_order(needed_by), Result.Ok(List([0, 5, 1, 3, 2, 4])))
+
+@test
+fn generated_graphs_are_ordered_unless_a_backward_edge_closes_a_cycle()
+    var refused = 0
+    for seed in 1..=40
+        let size = 30
+        var graph = List<[int]>()
+        for vertex in 0..size
+            var targets = List<int>()
+            for target in 0..size
+                let mixed = (vertex * 29 + target * 13 + seed * 5) % 31
+                if target > vertex and mixed < 4: targets.push(target)
+                // Now and then an edge back down, which may close a cycle.
+                if target < vertex and mixed == 0 and seed % 4 == 0: targets.push(target)
+            graph.push(targets)
+        match topological_order(graph)
+            Result.Ok(order): assert(respects_every_edge(graph, order), f"seed {seed}")
+            Result.Err(unplaced)
+                // Every left-over vertex has an edge into it from another one.
+                for vertex in unplaced
+                    let fed = unplaced.any(fn(source int) bool: graph[source].contains(vertex))
+                    assert(fed, f"seed {seed}: vertex {vertex}")
+                refused += 1
+    assert(refused > 0 and refused < 40)

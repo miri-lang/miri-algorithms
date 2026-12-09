@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.cycle_detection_undirected
+
+// Returns the undirected graph on `size` vertices with the given edges, each
+// listed at both of its ends.
+fn undirected(size int, edges [(int, int)]) [[int]]
+    var graph = List<[int]>()
+    for _ in 0..size
+        graph.push(List<int>())
+    for edge in edges
+        let (a, b) = edge
+        graph[a].push(b)
+        graph[b].push(a)
+    graph
+
+// Returns whether `cycle` is a cycle of `graph`: no vertex twice, and an edge
+// between each vertex and the next and between the last and the first. A
+// cycle of two needs two parallel edges.
+fn is_cycle_of(graph [[int]], cycle [int]) bool
+    if cycle.is_empty() or cycle.unique().length() != cycle.length(): return false
+    if cycle.length() == 2: return graph[cycle[0]].count_where(fn(next int) bool: next == cycle[1]) >= 2
+    for vertex, index in cycle
+        if not graph[vertex].contains(cycle[(index + 1) % cycle.length()]): return false
+    true
+
+// Returns the number of separate pieces of `graph`, by merging the two ends
+// of every edge in a union-find forest.
+fn component_count(graph [[int]]) int
+    var leaders = List<int>()
+    for vertex in 0..graph.length()
+        leaders.push(vertex)
+    var count = graph.length()
+    for vertex in 0..graph.length()
+        for neighbour in graph[vertex]
+            var a = vertex
+            while leaders[a] != a
+                a = leaders[a]
+            var b = neighbour
+            while leaders[b] != b
+                b = leaders[b]
+            if a != b
+                leaders[a] = b
+                count -= 1
+    count
+
+@test
+fn a_path_has_no_cycle()
+    assert_eq(find_cycle(undirected(4, List([(0, 1), (1, 2), (2, 3)]))), None)
+
+@test
+fn an_empty_graph_and_lone_vertices_have_no_cycle()
+    assert_eq(find_cycle(List<[int]>()), None)
+    assert_eq(find_cycle(undirected(3, List<(int, int)>())), None)
+
+@test
+fn a_triangle_is_a_cycle()
+    let triangle = undirected(3, List([(0, 1), (1, 2), (2, 0)]))
+    assert_eq(find_cycle(triangle), Some(List([0, 1, 2])))
+
+@test
+fn going_back_along_an_edge_is_not_a_cycle()
+    // A single edge is listed at both ends, so the search meets it twice.
+    assert_eq(find_cycle(undirected(2, List([(0, 1)]))), None)
+
+@test
+fn two_parallel_edges_are_a_cycle_of_two()
+    let graph = undirected(3, List([(0, 1), (1, 2), (1, 2)]))
+    assert_eq(find_cycle(graph), Some(List([1, 2])))
+
+@test
+fn a_self_loop_is_a_cycle_of_one_vertex()
+    var graph = undirected(2, List([(0, 1)]))
+    graph[1].push(1)
+    assert_eq(find_cycle(graph), Some(List([1])))
+
+@test
+fn a_tree_with_many_branches_has_no_cycle()
+    //       0
+    //     / | \
+    //    1  2  3
+    //   / \     \
+    //  4   5     6
+    let tree = undirected(7, List([(0, 1), (0, 2), (0, 3), (1, 4), (1, 5), (3, 6)]))
+    assert_eq(find_cycle(tree), None)
+
+@test
+fn the_cycle_leaves_out_the_path_that_leads_to_it()
+    // 0 - 1 - 2 - 3 - 4, and 4 - 2 closes the square 2 - 3 - 4.
+    let graph = undirected(5, List([(0, 1), (1, 2), (2, 3), (3, 4), (4, 2)]))
+    assert_eq(find_cycle(graph), Some(List([2, 3, 4])))
+
+@test
+fn a_cycle_in_a_later_piece_is_found()
+    let graph = undirected(6, List([(0, 1), (2, 3), (3, 4), (4, 5), (5, 3)]))
+    assert_eq(find_cycle(graph), Some(List([3, 4, 5])))
+
+@test
+fn a_long_path_is_searched_without_running_out_of_stack()
+    var edges = List<(int, int)>()
+    for vertex in 0..9_999
+        edges.push((vertex, vertex + 1))
+    assert_eq(find_cycle(undirected(10_000, edges)), None)
+    edges.push((9_999, 0))
+    let cycle = find_cycle(undirected(10_000, edges)) ?? List<int>()
+    assert_eq(cycle.length(), 10_000)
+
+@test
+fn the_answer_agrees_with_counting_edges_and_pieces_on_generated_graphs()
+    // A graph is a forest exactly when its edges number its vertices less its
+    // pieces.
+    var cyclic = 0
+    for seed in 1..=40
+        let size = 14
+        var edges = List<(int, int)>()
+        for a in 0..size
+            for b in a + 1..size
+                if (a * 37 + b * 11 + seed * 13) % 41 < 3: edges.push((a, b))
+        let graph = undirected(size, edges)
+        let is_forest = edges.length() == size - component_count(graph)
+        match find_cycle(graph)
+            Some(cycle)
+                assert(not is_forest, f"seed {seed}: a forest was given a cycle")
+                assert(is_cycle_of(graph, cycle), f"seed {seed}: not a cycle")
+                cyclic += 1
+            None: assert(is_forest, f"seed {seed}: a cycle was missed")
+    // Both outcomes must have been tried.
+    assert(cyclic > 0 and cyclic < 40)

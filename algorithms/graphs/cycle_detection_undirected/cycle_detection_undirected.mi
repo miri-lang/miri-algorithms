@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT
+
+// Cycle detection in an undirected graph in Miri, by depth-first search. The
+// search keeps the path from the current root down to the vertex it is
+// exploring. In an undirected graph every edge the search meets either leads
+// to a new vertex, which it then enters, or back to a vertex already on that
+// path: there are no edges across to a finished branch, because the search
+// would have followed such an edge from the other end while that branch was
+// being explored. So the first edge to an already visited vertex closes a
+// cycle, made of the path from that vertex down to the current one.
+//
+// The one exception is the edge the search came in by, which leads straight
+// back to the parent. It is skipped once; a second edge to the parent is a
+// parallel edge, and the two of them form a cycle.
+//
+// The path is an explicit stack, with each vertex remembering how many of its
+// edges it has followed, so a long path cannot exhaust the call stack.
+//
+// Time: O(V + E).
+// Space: O(V) for the bookkeeping and the path.
+
+use system.collections.list
+
+/// Returns the vertices of a cycle in the undirected `graph`, consecutive
+/// ones joined by an edge and the last joined back to the first, or `None`
+/// when the graph is a forest. `graph[v]` lists the neighbours of `v`, every
+/// edge is listed at both of its ends, and the vertices are numbered from
+/// zero. A self-loop is a cycle of one vertex, and two edges joining the same
+/// pair are a cycle of two. Roots are tried in increasing order and
+/// neighbours in the order they are listed; the cycle returned is the first
+/// one that search closes, starting at the vertex the closing edge leads to.
+fn find_cycle(graph [[int]]) [int]?
+    var visited = List<bool>()
+    visited.resize(graph.length(), false)
+    // followed[v] counts the neighbours of v the search has already looked at.
+    var followed = List<int>()
+    followed.resize(graph.length(), 0)
+    // Whether the search has already passed over the edge back to a vertex's
+    // parent, which it does once.
+    var skipped_parent = List<bool>()
+    skipped_parent.resize(graph.length(), false)
+    for root in 0..graph.length()
+        if visited[root]: continue
+        visited[root] = true
+        var path = List([root])
+        while let Some(vertex) = path.last()
+            if followed[vertex] == graph[vertex].length()
+                path.pop()
+                continue
+            let neighbour = graph[vertex][followed[vertex]]
+            followed[vertex] += 1
+            if not visited[neighbour]
+                visited[neighbour] = true
+                path.push(neighbour)
+                continue
+            let depth = path.length()
+            if depth >= 2 and neighbour == path[depth - 2] and not skipped_parent[vertex]
+                skipped_parent[vertex] = true
+                continue
+            return Some(path.skip(path.index_of(neighbour) ?? 0))
+    None

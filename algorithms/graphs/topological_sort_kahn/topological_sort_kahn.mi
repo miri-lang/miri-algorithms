@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+
+// Topological sort in Miri, by Kahn's algorithm. A vertex with no edge
+// coming into it can go first: nothing has to come before it. Taking it out
+// of the graph removes the edges leaving it, which may leave other vertices
+// with nothing coming in, and those can go next. The vertices ready to go
+// wait in a first-in, first-out queue, and each vertex counts the edges into
+// it that are still in the graph.
+//
+// When the queue runs dry with vertices left over, every one of them still
+// has an edge coming in from another left-over vertex. Following those edges
+// backwards never ends, so the left-over vertices hold a cycle and no order
+// exists.
+//
+// Time: O(V + E).
+// Space: O(V) for the counts, the queue and the order.
+
+use system.collections.list
+use system.collections.queue
+
+/// Returns the vertices of the directed `graph` in an order where every edge
+/// leads from an earlier vertex to a later one. `graph[v]` lists the targets
+/// of the edges leaving `v`, and the vertices are numbered from zero. Among
+/// the vertices free to go, the one that became free first goes first: the
+/// vertices with no incoming edge start out in increasing order, and the ones
+/// freed by a vertex follow in the order its edges are listed. When the graph
+/// has a cycle there is no such order, and the error holds, in increasing
+/// order, the vertices that could not be placed: those on a cycle and those
+/// reached from one.
+fn topological_order(graph [[int]]) Result<[int], [int]>
+    var incoming = List<int>()
+    incoming.resize(graph.length(), 0)
+    for targets in graph
+        for target in targets
+            incoming[target] += 1
+    let ready = Queue<int>()
+    for vertex in 0..graph.length()
+        if incoming[vertex] == 0: ready.enqueue(vertex)
+    var order = List<int>()
+    while let Some(vertex) = ready.dequeue()
+        order.push(vertex)
+        for target in graph[vertex]
+            incoming[target] -= 1
+            if incoming[target] == 0: ready.enqueue(target)
+    // A vertex was placed exactly when its count of incoming edges fell to 0.
+    var unplaced = List<int>()
+    for vertex in 0..graph.length()
+        if incoming[vertex] > 0: unplaced.push(vertex)
+    if unplaced.is_empty(): Result.Ok(order)
+    else: Result.Err(unplaced)

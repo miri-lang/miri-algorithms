@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+// Cycle detection in a directed graph in Miri, by depth-first search with
+// three colours. Every vertex starts white. A vertex turns grey when the
+// search enters it and black when every edge out of it has been followed, so
+// the grey vertices are exactly the path from the current root down to the
+// vertex being explored. An edge into a grey vertex leads back to an ancestor
+// on that path: the path from the ancestor onwards, closed by that edge, is a
+// cycle. An edge into a black vertex is harmless, since everything reachable
+// from a black vertex has already been searched without finding a way back.
+//
+// The search keeps the path in an explicit stack instead of recursing, with
+// each vertex remembering how many of its edges it has followed, so a long
+// path cannot exhaust the call stack.
+//
+// Time: O(V + E).
+// Space: O(V) for the colours, the positions and the path.
+
+use system.collections.list
+
+/// The state of a vertex during the search.
+enum Colour
+    // Not reached yet.
+    White
+    // Entered, and on the path from the current root.
+    Grey
+    // Finished: every vertex reachable from it has been searched.
+    Black
+
+/// Returns the vertices of a cycle in `graph`, each with an edge to the next
+/// and the last with an edge back to the first, or `None` when the graph has
+/// no cycle. `graph[v]` lists the targets of the edges leaving `v`, and the
+/// vertices are numbered from zero. Roots are tried in increasing order and
+/// edges in the order they are listed; the cycle returned is the first one
+/// that search closes, starting at the vertex the closing edge leads to. A
+/// self-loop is a cycle of one vertex.
+fn find_cycle(graph [[int]]) [int]?
+    var colours = List<Colour>()
+    colours.resize(graph.length(), Colour.White)
+    // followed[v] counts the edges out of v the search has already taken.
+    var followed = List<int>()
+    followed.resize(graph.length(), 0)
+    for root in 0..graph.length()
+        if colours[root] != Colour.White: continue
+        var path = List([root])
+        colours[root] = Colour.Grey
+        while let Some(vertex) = path.last()
+            if followed[vertex] == graph[vertex].length()
+                path.pop()
+                colours[vertex] = Colour.Black
+                continue
+            let target = graph[vertex][followed[vertex]]
+            followed[vertex] += 1
+            match colours[target]
+                Colour.White
+                    colours[target] = Colour.Grey
+                    path.push(target)
+                Colour.Grey: return Some(path.skip(path.index_of(target) ?? 0))
+                Colour.Black: continue
+    None

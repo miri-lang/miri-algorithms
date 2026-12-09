@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: MIT
+
+// Tree check in Miri. An undirected graph is a tree when it is connected and
+// has no cycle. With n vertices, any two of these three facts bring the third
+// along: the graph is connected, it has no cycle, it has exactly n - 1 edges.
+// So the check counts the edges, which costs nothing, and then confirms by a
+// breadth-first search from vertex 0 that every vertex is reached. A
+// self-loop or a parallel edge can never slip through: either one uses up an
+// edge that connecting all n vertices would need.
+//
+// Time: O(V + E).
+// Space: O(V) for the queue and the visited marks.
+
+use system.collections.list
+use system.collections.queue
+
+/// Returns whether the undirected `graph` is a tree: it has at least one
+/// vertex, every vertex can be reached from every other, and there is no
+/// cycle. `graph[v]` lists the neighbours of `v`, every edge is listed at
+/// both of its ends, and the vertices are numbered from zero. A single vertex
+/// with no edges is a tree; a graph with no vertices is not.
+fn is_tree(graph [[int]]) bool
+    if graph.is_empty(): return false
+    // Each edge is listed twice, once at each end.
+    var listed = 0
+    for neighbours in graph
+        listed += neighbours.length()
+    if listed != 2 * (graph.length() - 1): return false
+    var visited = List<bool>()
+    visited.resize(graph.length(), false)
+    visited[0] = true
+    var reached = 1
+    let frontier = Queue<int>()
+    frontier.enqueue(0)
+    while let Some(vertex) = frontier.dequeue()
+        for neighbour in graph[vertex]
+            if visited[neighbour]: continue
+            visited[neighbour] = true
+            reached += 1
+            frontier.enqueue(neighbour)
+    reached == graph.length()

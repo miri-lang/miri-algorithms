@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.topological_sort_depth_first
+
+// Returns whether `order` holds every vertex of `graph` once and puts the
+// source of every edge before its target.
+fn respects_every_edge(graph [[int]], order [int]) bool
+    if order.length() != graph.length(): return false
+    var position = List<int?>()
+    position.resize(graph.length(), None)
+    for vertex, index in order
+        if position[vertex] != None: return false
+        position[vertex] = Some(index)
+    for vertex in 0..graph.length()
+        for target in graph[vertex]
+            if (position[vertex] ?? 0) >= (position[target] ?? 0): return false
+    true
+
+// Returns whether `cycle` is a cycle of `graph`: no vertex twice, and an edge
+// from each vertex to the next and from the last back to the first.
+fn is_cycle_of(graph [[int]], cycle [int]) bool
+    if cycle.is_empty() or cycle.unique().length() != cycle.length(): return false
+    for vertex, index in cycle
+        if not graph[vertex].contains(cycle[(index + 1) % cycle.length()]): return false
+    true
+
+@test
+fn a_chain_is_ordered_along_its_edges()
+    let chain = List([List<int>(), List([0]), List([1])])
+    assert_eq(topological_order(chain), Result.Ok(List([2, 1, 0])))
+
+@test
+fn unconnected_vertices_come_out_in_decreasing_order()
+    // Each one finishes at once, and the finishing order is reversed.
+    let graph = List([List<int>(), List<int>(), List<int>()])
+    assert_eq(topological_order(graph), Result.Ok(List([2, 1, 0])))
+
+@test
+fn an_empty_graph_has_an_empty_order()
+    assert_eq(topological_order(List<[int]>()), Result.Ok(List<int>()))
+
+@test
+fn a_vertex_comes_after_everything_that_leads_to_it()
+    // A diamond: 0 -> 1 -> 3 and 0 -> 2 -> 3. The search finishes 3, 1, 2, 0.
+    let diamond = List([List([1, 2]), List([3]), List([3]), List<int>()])
+    assert_eq(topological_order(diamond), Result.Ok(List([0, 2, 1, 3])))
+
+@test
+fn a_later_root_goes_before_the_vertices_it_leads_to()
+    // 2 -> 0 is found only when the search starts again from 2.
+    let graph = List([List([1]), List<int>(), List([0])])
+    assert_eq(topological_order(graph), Result.Ok(List([2, 0, 1])))
+
+@test
+fn parallel_edges_change_nothing()
+    let graph = List([List([1, 1]), List<int>()])
+    assert_eq(topological_order(graph), Result.Ok(List([0, 1])))
+
+@test
+fn a_cycle_is_reported_from_where_it_closes()
+    // 0 -> 1 -> 2 -> 3 -> 1.
+    let graph = List([List([1]), List([2]), List([3]), List([1])])
+    assert_eq(topological_order(graph), Result.Err(List([1, 2, 3])))
+
+@test
+fn a_self_loop_cannot_be_ordered()
+    let graph = List([List<int>(), List([1])])
+    assert_eq(topological_order(graph), Result.Err(List([1])))
+
+@test
+fn an_edge_into_a_finished_branch_is_not_a_cycle()
+    let graph = List([List([1]), List([2]), List<int>(), List([1])])
+    assert_eq(topological_order(graph), Result.Ok(List([3, 0, 1, 2])))
+
+@test
+fn a_long_chain_is_ordered_without_running_out_of_stack()
+    var chain = List<[int]>()
+    for vertex in 0..9_999
+        chain.push(List([vertex + 1]))
+    chain.push(List<int>())
+    match topological_order(chain)
+        Result.Ok(order)
+            for vertex in 0..10_000
+                assert_eq(order[vertex], vertex)
+        Result.Err(_): assert(false, "a chain has no cycle")
+
+@test
+fn generated_graphs_are_ordered_or_shown_to_hold_a_cycle()
+    var refused = 0
+    for seed in 1..=40
+        let size = 30
+        var graph = List<[int]>()
+        for vertex in 0..size
+            var targets = List<int>()
+            for target in 0..size
+                let mixed = (vertex * 29 + target * 13 + seed * 5) % 31
+                if target > vertex and mixed < 4: targets.push(target)
+                // Now and then an edge back down, which may close a cycle.
+                if target < vertex and mixed == 0 and seed % 4 == 0: targets.push(target)
+            graph.push(targets)
+        match topological_order(graph)
+            Result.Ok(order): assert(respects_every_edge(graph, order), f"seed {seed}")
+            Result.Err(cycle)
+                assert(is_cycle_of(graph, cycle), f"seed {seed}")
+                refused += 1
+    assert(refused > 0 and refused < 40)

@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+
+// Topological sort by depth-first search in Miri. A depth-first search
+// finishes a vertex only after it has finished everything reachable from it,
+// so in a graph without cycles every edge leads from a vertex to one that
+// finishes earlier. Listing the vertices in the reverse of the order they
+// finish therefore puts every edge forwards.
+//
+// The search colours the vertices to notice a cycle at the same time: white
+// before it is reached, grey while it is on the path from the current root,
+// black once it is finished. An edge into a grey vertex leads back up the
+// path, and the path from there, closed by that edge, is a cycle that no
+// order can respect.
+//
+// The path is an explicit stack, with each vertex remembering how many of its
+// edges it has followed, so a long path cannot exhaust the call stack.
+//
+// Time: O(V + E).
+// Space: O(V) for the colours, the path and the order.
+
+use system.collections.list
+
+/// The state of a vertex during the search.
+enum Colour
+    // Not reached yet.
+    White
+    // Entered, and on the path from the current root.
+    Grey
+    // Finished, and placed in the order.
+    Black
+
+/// Returns the vertices of the directed `graph` in an order where every edge
+/// leads from an earlier vertex to a later one. `graph[v]` lists the targets
+/// of the edges leaving `v`, and the vertices are numbered from zero. The
+/// order is the reverse of the order in which a depth-first search finishes
+/// the vertices, starting from each unreached vertex in increasing order and
+/// following edges in the order they are listed. When the graph has a cycle
+/// there is no such order, and the error holds the first cycle the search
+/// closes: each vertex has an edge to the next, and the last one back to the
+/// first.
+fn topological_order(graph [[int]]) Result<[int], [int]>
+    var colours = List<Colour>()
+    colours.resize(graph.length(), Colour.White)
+    // followed[v] counts the edges out of v the search has already taken.
+    var followed = List<int>()
+    followed.resize(graph.length(), 0)
+    var finished = List<int>()
+    for root in 0..graph.length()
+        if colours[root] != Colour.White: continue
+        var path = List([root])
+        colours[root] = Colour.Grey
+        while let Some(vertex) = path.last()
+            if followed[vertex] == graph[vertex].length()
+                path.pop()
+                colours[vertex] = Colour.Black
+                finished.push(vertex)
+                continue
+            let target = graph[vertex][followed[vertex]]
+            followed[vertex] += 1
+            match colours[target]
+                Colour.White
+                    colours[target] = Colour.Grey
+                    path.push(target)
+                Colour.Grey: return Result.Err(path.skip(path.index_of(target) ?? 0))
+                Colour.Black: continue
+    Result.Ok(finished.reversed())

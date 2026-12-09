@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.cycle_detection_directed
+
+// Returns whether `cycle` is a cycle of `graph`: at least one vertex, no
+// vertex twice, and an edge from each vertex to the next and from the last
+// back to the first.
+fn is_cycle_of(graph [[int]], cycle [int]) bool
+    if cycle.is_empty() or cycle.unique().length() != cycle.length(): return false
+    for vertex, index in cycle
+        let next = cycle[(index + 1) % cycle.length()]
+        if not graph[vertex].contains(next): return false
+    true
+
+// Returns whether every vertex of `graph` can be given a position so that
+// every edge leads to a later one, found by repeatedly removing a vertex with
+// no edge left coming into it.
+fn is_acyclic(graph [[int]]) bool
+    var incoming = List<int>()
+    incoming.resize(graph.length(), 0)
+    for targets in graph
+        for target in targets
+            incoming[target] += 1
+    var removed = List<bool>()
+    removed.resize(graph.length(), false)
+    var progress = true
+    while progress
+        progress = false
+        for vertex in 0..graph.length()
+            if removed[vertex] or incoming[vertex] > 0: continue
+            removed[vertex] = true
+            progress = true
+            for target in graph[vertex]
+                incoming[target] -= 1
+    removed.all(fn(gone bool) bool: gone)
+
+@test
+fn a_graph_without_edges_has_no_cycle()
+    assert_eq(find_cycle(List([List<int>(), List<int>(), List<int>()])), None)
+
+@test
+fn an_empty_graph_has_no_cycle()
+    assert_eq(find_cycle(List<[int]>()), None)
+
+@test
+fn a_diamond_has_no_cycle_although_two_paths_meet()
+    // 0 -> 1 -> 3 and 0 -> 2 -> 3: vertex 3 is reached twice, but never from
+    // itself.
+    let diamond = List([List([1, 2]), List([3]), List([3]), List<int>()])
+    assert_eq(find_cycle(diamond), None)
+
+@test
+fn a_ring_is_found_from_where_the_closing_edge_lands()
+    let ring = List([List([1]), List([2]), List([0])])
+    assert_eq(find_cycle(ring), Some(List([0, 1, 2])))
+
+@test
+fn a_cycle_below_the_root_leaves_out_the_path_into_it()
+    // 0 -> 1 -> 2 -> 3 -> 1.
+    let graph = List([List([1]), List([2]), List([3]), List([1])])
+    assert_eq(find_cycle(graph), Some(List([1, 2, 3])))
+
+@test
+fn a_self_loop_is_a_cycle_of_one_vertex()
+    let graph = List([List([1]), List([1])])
+    assert_eq(find_cycle(graph), Some(List([1])))
+
+@test
+fn two_opposite_edges_are_a_cycle_of_two()
+    let graph = List([List<int>(), List([2]), List([1])])
+    assert_eq(find_cycle(graph), Some(List([1, 2])))
+
+@test
+fn an_edge_into_a_finished_branch_is_not_a_cycle()
+    // 0 -> 1 -> 2 is searched first; the edge 3 -> 1 then leads into it.
+    let graph = List([List([1]), List([2]), List<int>(), List([1])])
+    assert_eq(find_cycle(graph), None)
+
+@test
+fn a_cycle_reached_only_from_a_later_root_is_found()
+    let graph = List([List<int>(), List<int>(), List([3]), List([4]), List([2])])
+    assert_eq(find_cycle(graph), Some(List([2, 3, 4])))
+
+@test
+fn reversing_one_edge_of_a_ring_breaks_the_cycle()
+    // The ring 0 -> 1 -> 2 -> 0 with its last edge turned into 0 -> 2.
+    let graph = List([List([1, 2]), List([2]), List<int>()])
+    assert_eq(find_cycle(graph), None)
+
+@test
+fn a_long_chain_is_searched_without_running_out_of_stack()
+    var chain = List<[int]>()
+    for vertex in 0..9_999
+        chain.push(List([vertex + 1]))
+    chain.push(List<int>())
+    assert_eq(find_cycle(chain), None)
+    chain[9_999] = List([5_000])
+    let cycle = find_cycle(chain) ?? List<int>()
+    assert_eq(cycle.length(), 5_000)
+    assert_eq(cycle.first(), Some(5_000))
+
+@test
+fn the_answer_agrees_with_peeling_off_vertices_on_generated_graphs()
+    var cyclic = 0
+    for seed in 1..=40
+        let size = 12
+        var graph = List<[int]>()
+        for vertex in 0..size
+            var targets = List<int>()
+            for target in 0..size
+                // Mostly forward edges, which can never close a cycle, and
+                // now and then a backward one, which may.
+                let mixed = (vertex * 31 + target * 17 + seed * 7) % 23
+                if target > vertex and mixed < 5: targets.push(target)
+                if target <= vertex and mixed == 0 and seed % 3 == 0: targets.push(target)
+            graph.push(targets)
+        match find_cycle(graph)
+            Some(cycle)
+                assert(is_cycle_of(graph, cycle), f"seed {seed}: not a cycle")
+                cyclic += 1
+            None: assert(is_acyclic(graph), f"seed {seed}: a cycle was missed")
+    // Both outcomes must have been tried.
+    assert(cyclic > 0 and cyclic < 40)

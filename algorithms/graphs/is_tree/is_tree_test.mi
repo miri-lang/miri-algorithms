@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.is_tree
+
+// Returns the undirected graph on `size` vertices with the given edges, each
+// listed at both of its ends.
+fn undirected(size int, edges [(int, int)]) [[int]]
+    var graph = List<[int]>()
+    for _ in 0..size
+        graph.push(List<int>())
+    for edge in edges
+        let (a, b) = edge
+        graph[a].push(b)
+        graph[b].push(a)
+    graph
+
+// Returns whether the edges join `size` vertices into one piece without ever
+// joining two vertices that are already in the same piece, by merging pieces
+// in a union-find forest.
+fn joins_without_a_cycle(size int, edges [(int, int)]) bool
+    if size == 0: return false
+    var leaders = List<int>()
+    for vertex in 0..size
+        leaders.push(vertex)
+    var pieces = size
+    for edge in edges
+        var (a, b) = edge
+        while leaders[a] != a
+            a = leaders[a]
+        while leaders[b] != b
+            b = leaders[b]
+        if a == b: return false
+        leaders[a] = b
+        pieces -= 1
+    pieces == 1
+
+@test
+fn a_path_is_a_tree()
+    assert(is_tree(undirected(4, List([(0, 1), (1, 2), (2, 3)]))))
+
+@test
+fn a_star_is_a_tree()
+    assert(is_tree(undirected(5, List([(0, 1), (0, 2), (0, 3), (0, 4)]))))
+
+@test
+fn a_single_vertex_is_a_tree_but_no_vertex_is_not()
+    assert(is_tree(List([List<int>()])))
+    assert(not is_tree(List<[int]>()))
+
+@test
+fn a_cycle_is_not_a_tree()
+    assert(not is_tree(undirected(3, List([(0, 1), (1, 2), (2, 0)]))))
+
+@test
+fn two_pieces_are_not_a_tree()
+    assert(not is_tree(undirected(4, List([(0, 1), (2, 3)]))))
+
+@test
+fn the_right_number_of_edges_is_not_enough()
+    // Four vertices and three edges, but the edges close a triangle and leave
+    // vertex 3 out.
+    assert(not is_tree(undirected(4, List([(0, 1), (1, 2), (2, 0)]))))
+
+@test
+fn a_parallel_edge_is_not_a_tree()
+    assert(not is_tree(undirected(2, List([(0, 1), (0, 1)]))))
+
+@test
+fn a_self_loop_in_place_of_an_edge_is_not_a_tree()
+    // The loop on 0 is listed twice at its one end, as many listings as an
+    // edge to vertex 2 would have.
+    var graph = undirected(3, List([(0, 1)]))
+    graph[0].push(0)
+    graph[0].push(0)
+    assert(not is_tree(graph))
+
+@test
+fn a_large_tree_and_the_same_tree_with_one_edge_moved()
+    // Vertex v hangs from vertex v / 2, a complete binary tree.
+    var edges = List<(int, int)>()
+    for vertex in 1..5_000
+        edges.push((vertex / 2, vertex))
+    assert(is_tree(undirected(5_000, edges)))
+    // Hanging 4_999 from 1 instead of 2_499 keeps the count of edges.
+    edges[4_998] = (1, 4_999)
+    assert(is_tree(undirected(5_000, edges)))
+    // Hanging 2 from one of its own descendants cuts its subtree off.
+    edges[1] = (4, 2)
+    assert(not is_tree(undirected(5_000, edges)))
+
+@test
+fn the_answer_agrees_with_a_union_find_on_generated_graphs()
+    var trees = 0
+    for seed in 1..=60
+        let size = 8
+        var edges = List<(int, int)>()
+        for b in 1..size
+            // Most vertices hang from one earlier vertex, a few from two or
+            // from none.
+            let mixed = (b * 13 + seed * 7) % 17
+            if mixed > 0: edges.push(((seed * 37 + 11) % b, b))
+            if mixed == 1: edges.push(((seed * 53 + 3) % b, b))
+        let expected = joins_without_a_cycle(size, edges)
+        assert_eq(is_tree(undirected(size, edges)), expected, f"seed {seed}")
+        if expected: trees += 1
+    assert(trees > 0 and trees < 60)

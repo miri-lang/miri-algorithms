@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+
+// Transitive closure in Miri, by Warshall's algorithm. The closure of a
+// directed graph records, for every pair of vertices, whether some path
+// leads from the first to the second. Warshall's algorithm lets the paths
+// pass through more and more vertices on the way: after the round for vertex
+// k, `reachable[i][j]` says whether some path from i to j passes only through
+// vertices numbered k or lower. Allowing k adds exactly the paths that go from
+// i to k and on from k to j, and both halves pass only through lower vertices,
+// so the round only has to join what earlier rounds already know.
+//
+// When i cannot reach k, round k changes nothing in row i, so the row is
+// skipped; otherwise row i takes in all of row k.
+//
+// Time: O(V^3), and less when few vertices reach each other.
+// Space: O(V^2) for the matrix returned.
+
+use system.collections.list
+
+/// Returns the transitive closure of the directed graph whose adjacency
+/// matrix is `edges`: `edges[i][j]` is true when there is an edge from `i` to
+/// `j`. In the result, `[i][j]` is true when a path of one or more edges
+/// leads from `i` to `j`. A vertex reaches itself only along a cycle, or a
+/// self-loop. `edges` must be square; it is left as it was.
+fn transitive_closure(edges [[bool]]) [[bool]]
+    var reachable = edges
+    let n = edges.length()
+    for k in 0..n
+        for i in 0..n
+            if not reachable[i][k]: continue
+            for j in 0..n
+                if reachable[k][j]: reachable[i][j] = true
+    reachable

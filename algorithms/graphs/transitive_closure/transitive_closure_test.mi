@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.transitive_closure
+
+// Returns the adjacency matrix of the graph on `size` vertices with the given
+// directed edges.
+fn matrix(size int, edges [(int, int)]) [[bool]]
+    var rows = List<[bool]>()
+    for _ in 0..size
+        var row = List<bool>()
+        row.resize(size, false)
+        rows.push(row)
+    for edge in edges
+        let (source, target) = edge
+        rows[source][target] = true
+    rows
+
+// Returns, for every vertex, the vertices reachable from it along one or more
+// edges, found by a depth-first search from each vertex in turn.
+fn reachability_by_search(edges [[bool]]) [[bool]]
+    let size = edges.length()
+    var rows = List<[bool]>()
+    for start in 0..size
+        var reached = List<bool>()
+        reached.resize(size, false)
+        var pending = List([start])
+        while let Some(vertex) = pending.pop()
+            for target in 0..size
+                if edges[vertex][target] and not reached[target]
+                    reached[target] = true
+                    pending.push(target)
+        rows.push(reached)
+    rows
+
+@test
+fn a_chain_reaches_everything_after_each_vertex()
+    let closure = transitive_closure(matrix(3, List([(0, 1), (1, 2)])))
+    assert_eq(closure, matrix(3, List([(0, 1), (0, 2), (1, 2)])))
+
+@test
+fn a_graph_without_edges_reaches_nothing()
+    let empty = matrix(3, List<(int, int)>())
+    assert_eq(transitive_closure(empty), empty)
+
+@test
+fn an_empty_graph_has_an_empty_closure()
+    assert_eq(transitive_closure(List<[bool]>()), List<[bool]>())
+
+@test
+fn a_vertex_reaches_itself_only_around_a_cycle()
+    // 0 -> 1 -> 0 is a cycle; 2 is only pointed at.
+    let closure = transitive_closure(matrix(3, List([(0, 1), (1, 0), (1, 2)])))
+    assert_eq(closure, matrix(3, List([(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)])))
+
+@test
+fn a_self_loop_lets_a_vertex_reach_itself()
+    let closure = transitive_closure(matrix(2, List([(1, 1)])))
+    assert_eq(closure, matrix(2, List([(1, 1)])))
+
+@test
+fn a_ring_lets_every_vertex_reach_every_vertex()
+    var ring = List<(int, int)>()
+    var everything = List<(int, int)>()
+    for vertex in 0..6
+        ring.push((vertex, (vertex + 1) % 6))
+        for target in 0..6
+            everything.push((vertex, target))
+    assert_eq(transitive_closure(matrix(6, ring)), matrix(6, everything))
+
+@test
+fn the_direction_of_the_edges_is_kept()
+    // 2 -> 1 -> 0: nothing reaches 2.
+    let closure = transitive_closure(matrix(3, List([(2, 1), (1, 0)])))
+    assert_eq(closure, matrix(3, List([(1, 0), (2, 0), (2, 1)])))
+
+@test
+fn a_path_through_a_later_vertex_is_found()
+    // 0 -> 3 -> 1: the path to 1 passes through a higher-numbered vertex.
+    let closure = transitive_closure(matrix(4, List([(0, 3), (3, 1)])))
+    assert_eq(closure, matrix(4, List([(0, 1), (0, 3), (3, 1)])))
+
+@test
+fn the_caller_matrix_is_left_as_it_was()
+    let edges = matrix(3, List([(0, 1), (1, 2)]))
+    let closure = transitive_closure(edges)
+    assert(closure[0][2])
+    assert(not edges[0][2])
+
+@test
+fn the_closure_agrees_with_searching_from_every_vertex()
+    for seed in 1..=10
+        let size = 25
+        var edges = List<(int, int)>()
+        for source in 0..size
+            for target in 0..size
+                if (source * 41 + target * 7 + seed * 19) % 53 < 2: edges.push((source, target))
+        let graph = matrix(size, edges)
+        assert_eq(transitive_closure(graph), reachability_by_search(graph), f"seed {seed}")

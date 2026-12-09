@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+
+// Bipartite check in Miri, by two-colouring with breadth-first search. A graph
+// is bipartite when its vertices can be split into two sides with every edge
+// running from one side to the other. Within one connected piece the choice
+// is forced as soon as one vertex is placed: its neighbours must go on the
+// other side, theirs back on the first, and so on outwards. The search places
+// vertices in exactly that way and checks every edge it meets; an edge
+// between two vertices on the same side means the piece holds a cycle of odd
+// length, which no split can survive. Each piece is placed on its own,
+// starting from its lowest-numbered vertex on the left.
+//
+// Time: O(V + E).
+// Space: O(V) for the sides, the queue and the result.
+
+use system.collections.list
+use system.collections.queue
+
+/// One of the two sides of a bipartite graph.
+enum Side
+    Left
+    Right
+
+/// A split of the vertices of a graph into two sides, each listed in
+/// increasing order, with every edge joining a vertex of one side to a vertex
+/// of the other.
+struct Bipartition
+    left [int]
+    right [int]
+
+/// Returns a split of the undirected `graph` into two sides with no edge
+/// inside either side, or `None` when there is none. `graph[v]` lists the
+/// neighbours of `v`, every edge is listed at both of its ends, and the
+/// vertices are numbered from zero. In each connected piece the
+/// lowest-numbered vertex goes on the left, which fixes the side of every
+/// other vertex in that piece. A vertex with a self-loop has a neighbour on
+/// its own side, so a graph that has one is never bipartite.
+fn bipartition(graph [[int]]) Bipartition?
+    var sides = List<Side?>()
+    sides.resize(graph.length(), None)
+    for root in 0..graph.length()
+        if sides[root] != None: continue
+        sides[root] = Some(Side.Left)
+        let frontier = Queue<int>()
+        frontier.enqueue(root)
+        while let Some(vertex) = frontier.dequeue()
+            let opposite = Side.Right if sides[vertex] == Some(Side.Left) else Side.Left
+            for neighbour in graph[vertex]
+                if sides[neighbour] == sides[vertex]: return None
+                if sides[neighbour] != None: continue
+                sides[neighbour] = Some(opposite)
+                frontier.enqueue(neighbour)
+    var left = List<int>()
+    var right = List<int>()
+    for side, vertex in sides
+        if side == Some(Side.Left): left.push(vertex)
+        else: right.push(vertex)
+    Some(Bipartition(left, right))
