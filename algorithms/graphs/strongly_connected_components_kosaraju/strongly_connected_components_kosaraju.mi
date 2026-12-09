@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+
+// Kosaraju's strongly connected components in Miri. Two vertices of a
+// directed graph are strongly connected when each can reach the other; the
+// strongly connected components are the groups this relation splits the
+// vertices into. The algorithm makes two searches.
+//
+// The first is a depth-first search of the graph that lists the vertices in
+// the order they finish, a vertex finishing once everything reachable from it
+// has been reached. The vertex that finishes last lies in a component no
+// other component has an edge into. The second search runs over the graph
+// with every edge turned around, starting from the vertices in the reverse of
+// the finishing order: from the last vertex to finish it can reach only the
+// vertices that reach that vertex in the graph, which is exactly its
+// component. Each later start not yet claimed collects its own component the
+// same way, the components already claimed walling it in.
+//
+// The first search keeps its path on an explicit stack rather than in
+// recursion, so a long path of vertices costs memory, not call depth.
+//
+// Time: O(V + E).
+// Space: O(V + E) for the reversed graph, O(V) for the searches.
+
+use system.collections.list
+
+/// Returns the strongly connected components of the directed `graph`, given
+/// as adjacency lists: `graph[v]` holds the vertices that edges from `v` lead
+/// to. Every vertex belongs to exactly one component. Each component lists
+/// its vertices in ascending order, and the components are ordered by their
+/// smallest vertex. An empty graph has no components.
+fn strongly_connected_components(graph [[int]]) [[int]]
+    let reversed = reversed_edges(graph)
+    var claimed = List<bool>()
+    claimed.resize(graph.length(), false)
+    var components = List<[int]>()
+    for leader in finishing_order(graph).reversed()
+        if claimed[leader]: continue
+        claimed[leader] = true
+        var component = List([leader])
+        var pending = List([leader])
+        while let Some(vertex) = pending.pop()
+            for neighbour in reversed[vertex]
+                if claimed[neighbour]: continue
+                claimed[neighbour] = true
+                component.push(neighbour)
+                pending.push(neighbour)
+        components.push(component)
+    in_ascending_order(components, graph.length())
+
+// A vertex on the path of a depth-first search, and how many of its edges
+// the search has followed so far.
+struct PathEntry
+    vertex int
+    edges_followed int
+
+// Returns the vertices of `graph` in the order a depth-first search, started
+// from every vertex not yet reached in ascending order, finishes them.
+fn finishing_order(graph [[int]]) [int]
+    var order = List<int>()
+    var reached = List<bool>()
+    reached.resize(graph.length(), false)
+    for root in 0..graph.length()
+        if reached[root]: continue
+        reached[root] = true
+        var path = List([PathEntry(root, 0)])
+        while let Some(top) = path.last()
+            if top.edges_followed == graph[top.vertex].length()
+                path.pop()
+                order.push(top.vertex)
+            else
+                path[path.length() - 1] = PathEntry(top.vertex, top.edges_followed + 1)
+                let neighbour = graph[top.vertex][top.edges_followed]
+                if not reached[neighbour]
+                    reached[neighbour] = true
+                    path.push(PathEntry(neighbour, 0))
+    order
+
+// Returns `graph` with every edge turned around.
+fn reversed_edges(graph [[int]]) [[int]]
+    var reversed = List<[int]>()
+    reversed.resize(graph.length(), List<int>())
+    for targets, source in graph
+        for target in targets
+            reversed[target].push(source)
+    reversed
+
+// Returns `components`, which split the vertices `0` to `vertex_count - 1`
+// between them, with each one's vertices in ascending order and the
+// components ordered by their smallest vertex. Walking the vertices in
+// ascending order and dealing each to its component does both in O(V).
+fn in_ascending_order(components [[int]], vertex_count int) [[int]]
+    var component_of = List<int>()
+    component_of.resize(vertex_count, 0)
+    for members, number in components
+        for vertex in members
+            component_of[vertex] = number
+    var position_of_component = List<int?>()
+    position_of_component.resize(components.length(), None)
+    var ordered = List<[int]>()
+    for number, vertex in component_of
+        match position_of_component[number]
+            Some(position): ordered[position].push(vertex)
+            None
+                position_of_component[number] = Some(ordered.length())
+                ordered.push(List([vertex]))
+    ordered

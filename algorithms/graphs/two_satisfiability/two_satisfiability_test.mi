@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.two_satisfiability
+
+// The literal that holds when `variable` is true.
+fn yes(variable int) Literal
+    Literal(variable, false)
+
+// The literal that holds when `variable` is false.
+fn no(variable int) Literal
+    Literal(variable, true)
+
+// Returns whether `assignment` makes every clause true.
+fn satisfies(assignment [bool], clauses [Clause]) bool
+    clauses.all(fn(clause Clause) bool: holds(assignment, clause.first) or holds(assignment, clause.second))
+
+// Returns whether `literal` is true under `assignment`.
+fn holds(assignment [bool], literal Literal) bool
+    assignment[literal.variable] != literal.negated
+
+// Returns whether any of the 2^n assignments of `variable_count` variables
+// makes every clause true, by trying each one.
+fn satisfiable_by_trial(variable_count int, clauses [Clause]) bool
+    var assignment_count = 1
+    for _ in 0..variable_count
+        assignment_count *= 2
+    for code in 0..assignment_count
+        // Bit `v` of `code` is the value of variable `v`.
+        var assignment = List<bool>()
+        var remaining = code
+        for _ in 0..variable_count
+            assignment.push(remaining % 2 == 1)
+            remaining /= 2
+        if satisfies(assignment, clauses): return true
+    false
+
+// Checks that the result for the formula is a satisfying assignment of
+// `variable_count` values, and returns whether there was one.
+fn checked(variable_count int, clauses [Clause]) bool
+    match satisfying_assignment(variable_count, clauses)
+        Some(assignment)
+            assert_eq(assignment.length(), variable_count)
+            assert(satisfies(assignment, clauses))
+            true
+        None: false
+
+@test
+fn a_satisfiable_formula_gets_a_satisfying_assignment()
+    // (x0 or x1) and (not x0 or x2) and (not x1 or not x2) and (x0 or not x2)
+    let clauses = List([Clause(yes(0), yes(1)), Clause(no(0), yes(2)), Clause(no(1), no(2)), Clause(yes(0), no(2))])
+    assert(checked(3, clauses))
+
+@test
+fn every_combination_of_two_variables_excluded_is_unsatisfiable()
+    let clauses = List([Clause(yes(0), yes(1)), Clause(yes(0), no(1)), Clause(no(0), yes(1)), Clause(no(0), no(1))])
+    assert_eq(satisfying_assignment(2, clauses), None)
+
+@test
+fn a_variable_forced_both_ways_is_unsatisfiable()
+    let clauses = List([Clause(yes(0), yes(0)), Clause(no(0), no(0)), Clause(yes(1), no(2))])
+    assert_eq(satisfying_assignment(3, clauses), None)
+
+@test
+fn a_clause_of_one_literal_twice_forces_it()
+    assert_eq(satisfying_assignment(1, List([Clause(yes(0), yes(0))])), Some(List([true])))
+    assert_eq(satisfying_assignment(1, List([Clause(no(0), no(0))])), Some(List([false])))
+
+@test
+fn implications_carry_a_forced_value_along_a_chain()
+    // x0, and x0 implies x1 implies x2, and x2 implies not x3.
+    let clauses = List([Clause(yes(0), yes(0)), Clause(no(0), yes(1)), Clause(no(1), yes(2)), Clause(no(2), no(3))])
+    assert_eq(satisfying_assignment(4, clauses), Some(List([true, true, true, false])))
+
+@test
+fn a_formula_without_clauses_is_satisfied()
+    assert_eq(satisfying_assignment(0, List<Clause>()), Some(List<bool>()))
+    assert(checked(3, List<Clause>()))
+
+@test
+fn a_variable_and_its_negation_in_one_clause_constrain_nothing()
+    assert(checked(1, List([Clause(yes(0), no(0))])))
+
+@test
+fn a_long_chain_of_implications_is_followed_to_the_end()
+    var clauses = List([Clause(yes(0), yes(0))])
+    var everything_true = List([true])
+    for variable in 1..2000
+        clauses.push(Clause(no(variable - 1), yes(variable)))
+        everything_true.push(true)
+    assert_eq(satisfying_assignment(2000, clauses), Some(everything_true))
+
+@test
+fn agrees_with_trying_every_assignment()
+    let variable_count = 8
+    var satisfiable = 0
+    var unsatisfiable = 0
+    var state = 3
+    for clause_count in 1..40
+        var clauses = List<Clause>()
+        for _ in 0..clause_count
+            var ends = List<Literal>()
+            for _ in 0..2
+                // A linear congruential generator, read from its high bits.
+                state = (state * 1103515245 + 12345) % 2147483648
+                ends.push(Literal(state / 65536 % variable_count, state / 65536 / variable_count % 2 == 1))
+            clauses.push(Clause(ends[0], ends[1]))
+        let expected = satisfiable_by_trial(variable_count, clauses)
+        assert_eq(checked(variable_count, clauses), expected)
+        if expected: satisfiable += 1
+        else: unsatisfiable += 1
+    assert(satisfiable > 0)
+    assert(unsatisfiable > 0)

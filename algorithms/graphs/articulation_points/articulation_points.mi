@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: MIT
+
+// Articulation points in Miri, found by Tarjan's low-link depth-first search.
+// An articulation point is a vertex of an undirected graph whose removal
+// splits its component in two or more. The search numbers each vertex by the
+// time it is first reached, and gives it a low link: the earliest time
+// reachable from the subtree below it by going down tree edges and then
+// across one more edge.
+//
+// A vertex that is not the root of its search tree is an articulation point
+// when one of its children has a low link no earlier than the vertex's own
+// time: nothing in that child's subtree can get around it. The root has no
+// vertex above it to get around to, so it is an articulation point exactly
+// when it has two or more children in the tree.
+//
+// The edge back to the parent may lower a child's low link to the parent's
+// own time, never below it, so the test against the parent's time is not
+// disturbed and no edge needs to be passed over.
+//
+// Time: O(V + E).
+// Space: O(V) for the bookkeeping and the recursion.
+
+use system.collections.list
+use system.math.{min}
+
+/// Returns the articulation points of the undirected `graph`, given as
+/// adjacency lists that list every edge at both of its ends, in ascending
+/// order. A graph with none, an empty one included, gives an empty list.
+fn articulation_points(graph [[int]]) [int]
+    var search = ArticulationSearch(graph)
+    for root in 0..graph.length()
+        search.search_from(root)
+    search.found()
+
+// The state of one depth-first search over the whole graph.
+class ArticulationSearch
+    private let graph [[int]]
+    // `discovery[v]` is the time `v` was first reached, `None` until then.
+    private var discovery [int?]
+    // `low[v]` is the earliest time reachable from the subtree of `v`.
+    private var low [int]
+    private var clock int
+    private var is_articulation [bool]
+
+    fn init(graph [[int]])
+        self.graph = graph
+        self.discovery = List<int?>()
+        self.discovery.resize(graph.length(), None)
+        self.low = List<int>()
+        self.low.resize(graph.length(), 0)
+        self.clock = 0
+        self.is_articulation = List<bool>()
+        self.is_articulation.resize(graph.length(), false)
+
+    /// Searches the component of `root` with `root` at the top, unless an
+    /// earlier search has already reached it.
+    public fn search_from(root int)
+        if self.discovery[root] != None: return
+        // The rule for the other vertices marks the root as soon as it has
+        // one child; the root's own rule replaces that verdict.
+        self.is_articulation[root] = self.visit(root) >= 2
+
+    /// Returns the articulation points found so far, in ascending order.
+    public fn found() [int]
+        var points = List<int>()
+        for vertex in 0..self.graph.length()
+            if self.is_articulation[vertex]: points.push(vertex)
+        points
+
+    // Searches below `vertex` and returns how many children it has in the
+    // search tree.
+    private fn visit(vertex int) int
+        let time = self.clock
+        self.clock += 1
+        self.discovery[vertex] = Some(time)
+        self.low[vertex] = time
+        var children = 0
+        for neighbour in self.graph[vertex]
+            match self.discovery[neighbour]
+                Some(reached): self.low[vertex] = min(self.low[vertex], reached)
+                None
+                    children += 1
+                    self.visit(neighbour)
+                    self.low[vertex] = min(self.low[vertex], self.low[neighbour])
+                    if self.low[neighbour] >= time: self.is_articulation[vertex] = true
+        children

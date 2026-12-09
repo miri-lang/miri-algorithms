@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-196 algorithms: 196 ready, 0 waiting on a compiler fix.
+221 algorithms: 220 ready, 1 waiting on a compiler fix.
 
 ## Arrays
 
@@ -108,7 +108,32 @@ Every algorithm and data structure in this library, written in the
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
+| [Articulation points](algorithms/graphs/articulation_points) | O(V + E). | O(V) for the bookkeeping and the recursion. | 12 | ready |
+| [Bidirectional search](algorithms/graphs/bidirectional_search) | O(V + E) in the worst case; on a graph where every vertex has b neighbours and the path has d edges, O(b^(d/2)) instead of the O(b^d) of a single breadth-first search. | O(V) for the distances and the frontiers. | 9 | [blocked](algorithms/graphs/bidirectional_search/BLOCKED.md) |
+| [Bipartite check](algorithms/graphs/bipartite_check) | O(V + E). | O(V) for the sides, the queue and the result. | 10 | ready |
 | [Breadth-first search](algorithms/graphs/breadth_first_search) | O(V + E). | O(V) for the queue and the per-vertex bookkeeping. | 10 | ready |
+| [Bridges](algorithms/graphs/bridges) | O(V + E). | O(V) for the bookkeeping and the recursion. | 10 | ready |
+| [Connected components](algorithms/graphs/connected_components) | O(V + E), plus O(V log V) to list each component's vertices in ascending order. | O(V) for the bookkeeping, the queue and the components. | 11 | ready |
+| [Cycle detection in a directed graph](algorithms/graphs/cycle_detection_directed) | O(V + E). | O(V) for the colours, the positions and the path. | 12 | ready |
+| [Cycle detection in an undirected graph](algorithms/graphs/cycle_detection_undirected) | O(V + E). | O(V) for the bookkeeping and the path. | 11 | ready |
+| [Depth-first search](algorithms/graphs/depth_first_search) | O(V + E). | O(V) for the bookkeeping, plus O(V) of call stack for the recursive form or O(E) of explicit stack for the iterative one. | 12 | ready |
+| [Eulerian path](algorithms/graphs/eulerian_path) | O(V + E). | O(V + E) for the trail and the path. | 13 | ready |
+| [Flood fill](algorithms/graphs/flood_fill) | O(rows * columns). | O(rows * columns) for the stack and the recoloured copy. | 10 | ready |
+| [Graph representations](algorithms/graphs/graph_representations) | O(V + E) between edge lists and adjacency lists; O(V^2 + E) to or from an adjacency matrix. | O(V + E) for an edge list or adjacency lists; O(V^2) for a matrix. | 13 | ready |
+| [Tree check](algorithms/graphs/is_tree) | O(V + E). | O(V) for the queue and the visited marks. | 10 | ready |
+| [Iterative deepening search](algorithms/graphs/iterative_deepening_search) | O(b^d) for a branching factor b and a shortest path of d edges; up to O(b^m) when the target is not within the depth limit m. | O(d) for the recursion and the path. | 10 | ready |
+| [Multi-source breadth-first search](algorithms/graphs/multi_source_breadth_first_search) | O(V + E), however many sources there are. | O(V) for the queue and the distances. | 10 | ready |
+| [Number of islands](algorithms/graphs/number_of_islands) | O(rows * columns). | O(rows * columns) for the claimed marks and the stack. | 11 | ready |
+| [Shortest path reconstruction](algorithms/graphs/path_reconstruction) | O(V + E) for the search, and O(L) to recover a path of L vertices. | O(V) for the parents and the queue. | 10 | ready |
+| [Shortest path in a grid](algorithms/graphs/shortest_path_in_grid) | O(rows * columns). | O(rows * columns) for the distances and the queue. | 10 | ready |
+| [Kosaraju's strongly connected components](algorithms/graphs/strongly_connected_components_kosaraju) | O(V + E). | O(V + E) for the reversed graph, O(V) for the searches. | 11 | ready |
+| [Tarjan's strongly connected components](algorithms/graphs/strongly_connected_components_tarjan) | O(V + E). | O(V) for the stack, the bookkeeping and the recursion. | 11 | ready |
+| [Topological sort by depth-first search](algorithms/graphs/topological_sort_depth_first) | O(V + E). | O(V) for the colours, the path and the order. | 11 | ready |
+| [Topological sort (Kahn's algorithm)](algorithms/graphs/topological_sort_kahn) | O(V + E). | O(V) for the counts, the queue and the order. | 10 | ready |
+| [Transitive closure (Warshall's algorithm)](algorithms/graphs/transitive_closure) | O(V^3), and less when few vertices reach each other. | O(V^2) for the matrix returned. | 10 | ready |
+| [2-satisfiability](algorithms/graphs/two_satisfiability) | O(n + m) for n variables and m clauses. | O(n + m) for the implication graph and the search. | 9 | ready |
+| [Word ladder](algorithms/graphs/word_ladder) | O(n * L^2) for n dictionary words of length L: each word has L patterns of L characters to build and look up. | O(n * L^2) for the patterns, and O(n) for the search. | 11 | ready |
+| [0-1 BFS](algorithms/graphs/zero_one_breadth_first_search) | O(V + E). A vertex is first given a distance one more than the one being worked on, or equal to it, and can be improved only from the first to the second, so it is queued at most twice. | O(V) for the distances and the queues. | 10 | ready |
 
 ## Greedy
 

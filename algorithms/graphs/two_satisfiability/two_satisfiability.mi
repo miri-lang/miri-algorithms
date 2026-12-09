@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+
+// 2-satisfiability in Miri, by strongly connected components of the
+// implication graph. A formula in 2-CNF is a conjunction of clauses, each
+// the disjunction of two literals, a literal being a variable or its
+// negation. The clause `a or b` is false only when both are, so it says
+// "not a implies b" and "not b implies a". The implication graph has a
+// vertex for every literal and these two edges for every clause.
+//
+// Literals in one strongly connected component imply one another, so they
+// must all be equal. The formula is unsatisfiable exactly when a variable and
+// its negation share a component. Otherwise an assignment is read off the
+// components in topological order: of each pair, the literal whose component
+// comes later is made true, and nothing true can then imply something false.
+// Tarjan's search, used here, finishes a component only after every
+// component it reaches, so it numbers the components in reverse topological
+// order and the later one is the one with the smaller number.
+//
+// Time: O(n + m) for n variables and m clauses.
+// Space: O(n + m) for the implication graph and the search.
+
+use system.collections.list
+use system.math.{min}
+
+/// A variable, numbered from zero, or its negation when `negated` is true.
+struct Literal
+    variable int
+    negated bool
+
+/// The clause `first or second`.
+struct Clause
+    first Literal
+    second Literal
+
+/// Returns a value for each of the variables `0` to `variable_count - 1`
+/// that makes every clause true, or `None` when no assignment does. Every
+/// literal must name a variable below `variable_count`. A variable no clause
+/// constrains may be given either value; with no clauses at all every
+/// assignment satisfies the formula.
+fn satisfying_assignment(variable_count int >= 0, clauses [Clause]) [bool]?
+    var implications = List<[int]>()
+    implications.resize(2 * variable_count, List<int>())
+    for clause in clauses
+        let first = vertex_of(clause.first)
+        let second = vertex_of(clause.second)
+        // The vertex of a negation differs from its literal's in the last
+        // bit only.
+        implications[first ^ 1].push(second)
+        implications[second ^ 1].push(first)
+    var search = ComponentSearch(implications)
+    for root in 0..implications.length()
+        search.search_from(root)
+    let component_of = search.components()
+    var assignment = List<bool>()
+    for variable in 0..variable_count
+        let positive = component_of[2 * variable]
+        let negative = component_of[2 * variable + 1]
+        if positive == negative: return None
+        assignment.push(positive < negative)
+    Some(assignment)
+
+// Returns the vertex of `literal` in the implication graph: `2 * v` for the
+// variable `v`, and `2 * v + 1` for its negation.
+fn vertex_of(literal Literal) int
+    2 * literal.variable + (1 if literal.negated else 0)
+
+// The state of Tarjan's depth-first search for strongly connected components
+// over a whole graph.
+class ComponentSearch
+    private let graph [[int]]
+    // `discovery[v]` is the time `v` was first reached, `None` until then.
+    private var discovery [int?]
+    // `low[v]` is the earliest time of a vertex still on the stack that the
+    // subtree of `v` reaches.
+    private var low [int]
+    private var clock int
+    // The vertices reached whose component is not finished yet.
+    private var open [int]
+    private var is_open [bool]
+    // `component_of[v]` numbers the component of `v` once it is finished.
+    private var component_of [int]
+    private var component_count int
+
+    fn init(graph [[int]])
+        self.graph = graph
+        self.discovery = List<int?>()
+        self.discovery.resize(graph.length(), None)
+        self.low = List<int>()
+        self.low.resize(graph.length(), 0)
+        self.clock = 0
+        self.open = List<int>()
+        self.is_open = List<bool>()
+        self.is_open.resize(graph.length(), false)
+        self.component_of = List<int>()
+        self.component_of.resize(graph.length(), 0)
+        self.component_count = 0
+
+    /// Searches everything reachable from `root`, unless an earlier search
+    /// has already reached it.
+    public fn search_from(root int)
+        if self.discovery[root] == None: self.visit(root)
+
+    /// Returns, for every vertex, the number of its component, the
+    /// components numbered in reverse topological order. Valid once every
+    /// vertex has been searched.
+    public fn components() [int]
+        self.component_of
+
+    private fn visit(vertex int)
+        let time = self.clock
+        self.clock += 1
+        self.discovery[vertex] = Some(time)
+        self.low[vertex] = time
+        self.open.push(vertex)
+        self.is_open[vertex] = true
+        for neighbour in self.graph[vertex]
+            match self.discovery[neighbour]
+                None
+                    self.visit(neighbour)
+                    self.low[vertex] = min(self.low[vertex], self.low[neighbour])
+                Some(reached)
+                    if self.is_open[neighbour]: self.low[vertex] = min(self.low[vertex], reached)
+        // Only the first vertex of a component to be reached keeps its own
+        // time as its low link; the component is it and everything above it.
+        if self.low[vertex] == time
+            while let Some(member) = self.open.pop()
+                self.is_open[member] = false
+                self.component_of[member] = self.component_count
+                if member == vertex: break
+            self.component_count += 1

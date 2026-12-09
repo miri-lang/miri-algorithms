@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+
+// Tarjan's strongly connected components in Miri. Two vertices of a directed
+// graph are strongly connected when each can reach the other; the strongly
+// connected components are the groups this relation splits the vertices
+// into. One depth-first search finds them all. Each vertex is numbered by the
+// time it is first reached and pushed on a stack, and gets a low link: the
+// earliest time, among vertices still on the stack, reachable from the
+// subtree below it by going down tree edges and then across one more edge.
+//
+// A vertex whose low link is its own time cannot reach anything older that
+// is still open, so it is the first vertex of its component to be reached:
+// the component is that vertex and everything pushed above it on the stack,
+// and it is popped off whole. A vertex already popped belongs to a finished
+// component that cannot reach back, so an edge to it lowers nothing.
+//
+// Time: O(V + E).
+// Space: O(V) for the stack, the bookkeeping and the recursion.
+
+use system.collections.list
+use system.math.{min}
+
+/// Returns the strongly connected components of the directed `graph`, given
+/// as adjacency lists: `graph[v]` holds the vertices that edges from `v` lead
+/// to. Every vertex belongs to exactly one component. Each component lists
+/// its vertices in ascending order, and the components are ordered by their
+/// smallest vertex. An empty graph has no components.
+fn strongly_connected_components(graph [[int]]) [[int]]
+    var search = ComponentSearch(graph)
+    for root in 0..graph.length()
+        search.search_from(root)
+    grouped(search.components())
+
+// Returns the vertices grouped by the component number `component_of` gives
+// each, the groups ordered by their smallest vertex. Walking the vertices in
+// ascending order fills every group in ascending order as well.
+fn grouped(component_of [int]) [[int]]
+    var position_of_component = List<int?>()
+    position_of_component.resize(component_of.length(), None)
+    var groups = List<[int]>()
+    for component, vertex in component_of
+        match position_of_component[component]
+            Some(position): groups[position].push(vertex)
+            None
+                position_of_component[component] = Some(groups.length())
+                groups.push(List([vertex]))
+    groups
+
+// The state of one depth-first search over the whole graph.
+class ComponentSearch
+    private let graph [[int]]
+    // `discovery[v]` is the time `v` was first reached, `None` until then.
+    private var discovery [int?]
+    // `low[v]` is the earliest time of a vertex still on the stack that the
+    // subtree of `v` reaches.
+    private var low [int]
+    private var clock int
+    // The vertices reached whose component is not finished yet.
+    private var open [int]
+    private var is_open [bool]
+    // `component_of[v]` numbers the component of `v` once it is finished.
+    private var component_of [int]
+    private var component_count int
+
+    fn init(graph [[int]])
+        self.graph = graph
+        self.discovery = List<int?>()
+        self.discovery.resize(graph.length(), None)
+        self.low = List<int>()
+        self.low.resize(graph.length(), 0)
+        self.clock = 0
+        self.open = List<int>()
+        self.is_open = List<bool>()
+        self.is_open.resize(graph.length(), false)
+        self.component_of = List<int>()
+        self.component_of.resize(graph.length(), 0)
+        self.component_count = 0
+
+    /// Searches everything reachable from `root`, unless an earlier search
+    /// has already reached it.
+    public fn search_from(root int)
+        if self.discovery[root] == None: self.visit(root)
+
+    /// Returns, for every vertex, the number of its component. Valid once
+    /// every vertex has been searched.
+    public fn components() [int]
+        self.component_of
+
+    private fn visit(vertex int)
+        let time = self.clock
+        self.clock += 1
+        self.discovery[vertex] = Some(time)
+        self.low[vertex] = time
+        self.open.push(vertex)
+        self.is_open[vertex] = true
+        for neighbour in self.graph[vertex]
+            match self.discovery[neighbour]
+                None
+                    self.visit(neighbour)
+                    self.low[vertex] = min(self.low[vertex], self.low[neighbour])
+                Some(reached)
+                    if self.is_open[neighbour]: self.low[vertex] = min(self.low[vertex], reached)
+        // Only the first vertex of a component to be reached keeps its own
+        // time as its low link; the component is it and everything above it.
+        if self.low[vertex] == time
+            while let Some(member) = self.open.pop()
+                self.is_open[member] = false
+                self.component_of[member] = self.component_count
+                if member == vertex: break
+            self.component_count += 1

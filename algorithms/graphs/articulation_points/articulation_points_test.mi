@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.articulation_points
+
+// Returns the undirected graph on `vertex_count` vertices whose edges join
+// `ends[2 * i]` and `ends[2 * i + 1]`, each listed at both of its ends.
+fn graph_of(vertex_count int, ends [int]) [[int]]
+    var graph = List<[int]>()
+    graph.resize(vertex_count, List<int>())
+    for i in 0..ends.length() / 2
+        graph[ends[2 * i]].push(ends[2 * i + 1])
+        graph[ends[2 * i + 1]].push(ends[2 * i])
+    graph
+
+// Returns how many connected components `graph` has once `removed` and its
+// edges are taken out, or `graph` as it is when `removed` is `None`.
+fn components_without(graph [[int]], removed int?) int
+    var seen = List<bool>()
+    seen.resize(graph.length(), false)
+    if let Some(vertex) = removed: seen[vertex] = true
+    var count = 0
+    for start in 0..graph.length()
+        if seen[start]: continue
+        count += 1
+        seen[start] = true
+        var pending = List([start])
+        while let Some(vertex) = pending.pop()
+            for neighbour in graph[vertex]
+                if seen[neighbour]: continue
+                seen[neighbour] = true
+                pending.push(neighbour)
+    count
+
+// Returns the articulation points by definition: the vertices whose removal
+// leaves more components than the graph had.
+fn articulation_points_by_removal(graph [[int]]) [int]
+    let components = components_without(graph, None)
+    var points = List<int>()
+    for vertex in 0..graph.length()
+        if components_without(graph, Some(vertex)) > components: points.push(vertex)
+    points
+
+@test
+fn the_vertices_joining_blocks_are_articulation_points()
+    // Triangles 0-1-2 and 2-3-4 share vertex 2; 5 hangs off 4.
+    let graph = graph_of(6, List([0, 1, 1, 2, 2, 0, 2, 3, 3, 4, 4, 2, 4, 5]))
+    assert_eq(articulation_points(graph), List([2, 4]))
+
+@test
+fn the_inner_vertices_of_a_path_are_articulation_points()
+    let graph = graph_of(4, List([0, 1, 1, 2, 2, 3]))
+    assert_eq(articulation_points(graph), List([1, 2]))
+
+@test
+fn the_centre_of_a_star_is_the_only_articulation_point()
+    let graph = graph_of(5, List([0, 1, 0, 2, 0, 3, 0, 4]))
+    assert_eq(articulation_points(graph), List([0]))
+
+@test
+fn a_root_with_one_child_is_not_an_articulation_point()
+    // The search starts at 0, an end of the path 0-1-2.
+    let graph = graph_of(3, List([0, 1, 1, 2]))
+    assert_eq(articulation_points(graph), List([1]))
+
+@test
+fn a_root_with_two_children_is_an_articulation_point()
+    // The search starts at 0, the middle of the path 1-0-2.
+    let graph = graph_of(3, List([0, 1, 0, 2]))
+    assert_eq(articulation_points(graph), List([0]))
+
+@test
+fn a_cycle_has_no_articulation_points()
+    let graph = graph_of(5, List([0, 1, 1, 2, 2, 3, 3, 4, 4, 0]))
+    assert(articulation_points(graph).is_empty())
+
+@test
+fn tiny_and_empty_graphs_have_no_articulation_points()
+    assert(articulation_points(List<[int]>()).is_empty())
+    assert(articulation_points(graph_of(1, List<int>())).is_empty())
+    assert(articulation_points(graph_of(2, List([0, 1]))).is_empty())
+
+@test
+fn self_loops_and_parallel_edges_change_nothing()
+    let graph = graph_of(3, List([0, 0, 0, 1, 0, 1, 1, 2, 2, 2]))
+    assert_eq(articulation_points(graph), List([1]))
+
+@test
+fn every_component_is_searched()
+    // The path 0-1-2 and the path 3-4-5, each with its middle a cut.
+    let graph = graph_of(6, List([0, 1, 1, 2, 4, 3, 4, 5]))
+    assert_eq(articulation_points(graph), List([1, 4]))
+
+@test
+fn the_callers_graph_is_left_as_it_was()
+    let graph = graph_of(3, List([0, 1, 1, 2]))
+    let before = graph
+    articulation_points(graph)
+    assert_eq(graph, before)
+
+@test
+fn a_long_path_is_cut_at_every_inner_vertex()
+    var ends = List<int>()
+    var inner = List<int>()
+    for vertex in 0..2999
+        ends.push(vertex)
+        ends.push(vertex + 1)
+        if vertex > 0: inner.push(vertex)
+    assert_eq(articulation_points(graph_of(3000, ends)), inner)
+
+@test
+fn agrees_with_removing_each_vertex_in_turn()
+    let vertex_count = 40
+    var ends = List<int>()
+    var state = 11
+    // A linear congruential generator; its low bits repeat too soon, so the
+    // vertices are drawn from its high bits.
+    for _ in 0..96
+        state = (state * 1103515245 + 12345) % 2147483648
+        ends.push(state / 65536 % vertex_count)
+    let graph = graph_of(vertex_count, ends)
+    let expected = articulation_points_by_removal(graph)
+    assert(not expected.is_empty())
+    assert(expected.length() < vertex_count)
+    assert_eq(articulation_points(graph), expected)

@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+
+// Bridges in Miri, found by Tarjan's low-link depth-first search. A bridge is
+// an edge of an undirected graph whose removal leaves its two ends in
+// different components. The search numbers each vertex by the time it is
+// first reached, and gives it a low link: the earliest time reachable from
+// the subtree below it by going down tree edges and then across one edge that
+// is not the one it came in by. A tree edge from `parent` to `child` is a
+// bridge exactly when the low link of `child` is later than the time of
+// `parent`: nothing below `child` has another way back up.
+//
+// Only one edge back to the parent is passed over, so a second, parallel
+// edge between the same two vertices counts as a way back, and a doubled edge
+// is never a bridge.
+//
+// Time: O(V + E).
+// Space: O(V) for the bookkeeping and the recursion.
+
+use system.collections.list
+use system.math.{min, max}
+
+/// An undirected edge between the vertices `source` and `target`.
+struct Edge
+    source int
+    target int
+
+/// Returns the bridges of the undirected `graph`, given as adjacency lists
+/// that list every edge at both of its ends. Each bridge is written with the
+/// smaller end as `source`, and the bridges are sorted by `source`, then by
+/// `target`. A graph with no bridge, an empty one included, gives an empty
+/// list.
+fn bridges(graph [[int]]) [Edge]
+    var search = BridgeSearch(graph)
+    for root in 0..graph.length()
+        search.search_from(root)
+    search.found().sorted_by(fn(a Edge, b Edge) int: a.source - b.source if a.source != b.source else a.target - b.target)
+
+// The state of one depth-first search over the whole graph.
+class BridgeSearch
+    private let graph [[int]]
+    // `discovery[v]` is the time `v` was first reached, `None` until then.
+    private var discovery [int?]
+    // `low[v]` is the earliest time reachable from the subtree of `v`.
+    private var low [int]
+    private var clock int
+    private var bridges [Edge]
+
+    fn init(graph [[int]])
+        self.graph = graph
+        self.discovery = List<int?>()
+        self.discovery.resize(graph.length(), None)
+        self.low = List<int>()
+        self.low.resize(graph.length(), 0)
+        self.clock = 0
+        self.bridges = List<Edge>()
+
+    /// Searches the component of `root` with `root` at the top, unless an
+    /// earlier search has already reached it.
+    public fn search_from(root int)
+        if self.discovery[root] == None: self.visit(root, None)
+
+    /// Returns the bridges found so far, in the order they were found.
+    public fn found() [Edge]
+        self.bridges
+
+    private fn visit(vertex int, parent int?)
+        let time = self.clock
+        self.clock += 1
+        self.discovery[vertex] = Some(time)
+        self.low[vertex] = time
+        var passed_over_parent = false
+        for neighbour in self.graph[vertex]
+            if Some(neighbour) == parent and not passed_over_parent
+                passed_over_parent = true
+                continue
+            match self.discovery[neighbour]
+                Some(reached): self.low[vertex] = min(self.low[vertex], reached)
+                None
+                    self.visit(neighbour, Some(vertex))
+                    self.low[vertex] = min(self.low[vertex], self.low[neighbour])
+                    if self.low[neighbour] > time: self.bridges.push(Edge(min(vertex, neighbour), max(vertex, neighbour)))

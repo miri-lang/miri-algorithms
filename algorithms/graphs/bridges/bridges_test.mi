@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{min, max}
+use system.testing.{assert, assert_eq}
+use local.bridges
+
+// Returns the undirected graph on `vertex_count` vertices with `edges`, each
+// listed at both of its ends.
+fn graph_of(vertex_count int, edges [Edge]) [[int]]
+    var graph = List<[int]>()
+    graph.resize(vertex_count, List<int>())
+    for edge in edges
+        graph[edge.source].push(edge.target)
+        graph[edge.target].push(edge.source)
+    graph
+
+// Returns whether `goal` can be reached from `start` in `graph`.
+fn reaches(graph [[int]], start int, goal int) bool
+    var seen = List<bool>()
+    seen.resize(graph.length(), false)
+    seen[start] = true
+    var pending = List([start])
+    while let Some(vertex) = pending.pop()
+        if vertex == goal: return true
+        for neighbour in graph[vertex]
+            if seen[neighbour]: continue
+            seen[neighbour] = true
+            pending.push(neighbour)
+    false
+
+// Returns the bridges by definition: the edges whose removal separates their
+// two ends, in the order `bridges` promises.
+fn bridges_by_removal(vertex_count int, edges [Edge]) [Edge]
+    var found = List<Edge>()
+    for edge, index in edges
+        var others = edges
+        others.remove_at(index)
+        if not reaches(graph_of(vertex_count, others), edge.source, edge.target)
+            found.push(Edge(min(edge.source, edge.target), max(edge.source, edge.target)))
+    found.sorted_by(fn(a Edge, b Edge) int: a.source - b.source if a.source != b.source else a.target - b.target)
+
+@test
+fn the_edges_between_cycles_are_the_bridges()
+    // Triangles 0-1-2 and 3-4-5 joined by 2-3, with 6 hanging off 5.
+    let edges = List([Edge(0, 1), Edge(1, 2), Edge(2, 0), Edge(2, 3), Edge(3, 4), Edge(4, 5), Edge(5, 3), Edge(5, 6)])
+    assert_eq(bridges(graph_of(7, edges)), List([Edge(2, 3), Edge(5, 6)]))
+
+@test
+fn every_edge_of_a_tree_is_a_bridge()
+    let edges = List([Edge(3, 1), Edge(1, 0), Edge(1, 2), Edge(3, 4)])
+    assert_eq(bridges(graph_of(5, edges)), List([Edge(0, 1), Edge(1, 2), Edge(1, 3), Edge(3, 4)]))
+
+@test
+fn a_cycle_has_no_bridges()
+    let edges = List([Edge(0, 1), Edge(1, 2), Edge(2, 3), Edge(3, 0)])
+    assert(bridges(graph_of(4, edges)).is_empty())
+
+@test
+fn an_empty_graph_and_a_lone_vertex_have_no_bridges()
+    assert(bridges(List<[int]>()).is_empty())
+    assert(bridges(graph_of(1, List<Edge>())).is_empty())
+
+@test
+fn a_doubled_edge_is_not_a_bridge()
+    let edges = List([Edge(0, 1), Edge(0, 1), Edge(1, 2)])
+    assert_eq(bridges(graph_of(3, edges)), List([Edge(1, 2)]))
+
+@test
+fn a_self_loop_is_not_a_bridge()
+    let edges = List([Edge(0, 0), Edge(0, 1)])
+    assert_eq(bridges(graph_of(2, edges)), List([Edge(0, 1)]))
+
+@test
+fn every_component_is_searched()
+    // A triangle 0-1-2, an edge 3-4, and the lone vertex 5.
+    let edges = List([Edge(0, 1), Edge(1, 2), Edge(2, 0), Edge(4, 3)])
+    assert_eq(bridges(graph_of(6, edges)), List([Edge(3, 4)]))
+
+@test
+fn the_callers_graph_is_left_as_it_was()
+    let graph = graph_of(3, List([Edge(0, 1), Edge(1, 2)]))
+    let before = graph
+    bridges(graph)
+    assert_eq(graph, before)
+
+@test
+fn a_long_path_is_all_bridges()
+    var edges = List<Edge>()
+    for vertex in 0..2999
+        edges.push(Edge(vertex, vertex + 1))
+    assert_eq(bridges(graph_of(3000, edges)), edges)
+
+@test
+fn agrees_with_removing_each_edge_in_turn()
+    let vertex_count = 40
+    var edges = List<Edge>()
+    var state = 7
+    // A linear congruential generator; its low bits repeat too soon, so the
+    // vertices are drawn from its high bits.
+    for _ in 0..48
+        state = (state * 1103515245 + 12345) % 2147483648
+        let source = state / 65536 % vertex_count
+        state = (state * 1103515245 + 12345) % 2147483648
+        edges.push(Edge(source, state / 65536 % vertex_count))
+    let expected = bridges_by_removal(vertex_count, edges)
+    assert(not expected.is_empty())
+    assert(expected.length() < edges.length())
+    assert_eq(bridges(graph_of(vertex_count, edges)), expected)
