@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.a_star
+
+// The Manhattan distance: the steps between two cells when nothing is in the
+// way, which never overestimates the steps of a route on a grid.
+fn manhattan(here Cell, goal Cell) int
+    gap(here.row, goal.row) + gap(here.column, goal.column)
+
+fn gap(first int, second int) int
+    if first > second: first - second
+    else: second - first
+
+// An open grid of `rows` rows and `columns` columns, with the walls given by
+// `wall`, a function of row and column.
+fn grid_with_walls(rows int, columns int, wall fn(int, int) bool) [[bool]]
+    var grid = List<[bool]>()
+    for row in 0..rows
+        var line = List<bool>()
+        for column in 0..columns
+            line.push(not wall(row, column))
+        grid.push(line)
+    grid
+
+// A 40 by 40 maze whose walls are chosen by arithmetic: a cell is a wall when
+// its row and column sum to a multiple of five, except along a diagonal band.
+fn maze() [[bool]]
+    grid_with_walls(40, 40, fn(row int, column int) bool: (row * 7 + column * 11) % 5 == 0 and (row + column) % 3 != 0)
+
+// Fewest steps to every cell, found by relaxing every step from every reached
+// cell until nothing improves: slow, and independent of the search.
+fn steps_by_relaxation(grid [[bool]], start Cell) [[int?]]
+    let rows = grid.length()
+    let columns = grid[0].length()
+    var steps = List<[int?]>()
+    for _ in 0..rows
+        var line = List<int?>()
+        line.resize(columns, None)
+        steps.push(line)
+    steps[start.row][start.column] = Some(0)
+    var changed = true
+    while changed
+        changed = false
+        for row in 0..rows
+            for column in 0..columns
+                if let Some(known) = steps[row][column]
+                    for move in List([Cell(-1, 0), Cell(1, 0), Cell(0, -1), Cell(0, 1)])
+                        let next_row = row + move.row
+                        let next_column = column + move.column
+                        if next_row < 0 or next_row >= rows or next_column < 0 or next_column >= columns: continue
+                        if not grid[next_row][next_column]: continue
+                        if let Some(reached) = steps[next_row][next_column]
+                            if reached <= known + 1: continue
+                        steps[next_row][next_column] = Some(known + 1)
+                        changed = true
+    steps
+
+// The number of steps of a route, or `None` when there is no route.
+fn length_of(route Route?) int?
+    if let Some(found) = route: return Some(found.steps)
+    None
+
+// Whether `route` starts at `start`, ends at `goal`, and takes one step at a
+// time between cells that are open and next to each other.
+fn is_valid_route(grid [[bool]], start Cell, goal Cell, route Route) bool
+    if route.cells[0] != start or route.cells[route.cells.length() - 1] != goal: return false
+    if route.cells.length() != route.steps + 1: return false
+    for index in 0..route.steps
+        let here = route.cells[index]
+        let next = route.cells[index + 1]
+        if gap(here.row, next.row) + gap(here.column, next.column) != 1: return false
+        if not grid[next.row][next.column]: return false
+    true
+
+@test
+fn an_open_grid_is_crossed_in_the_manhattan_distance()
+    let grid = grid_with_walls(3, 4, fn(row int, column int) bool: false)
+    let route = a_star(grid, Cell(0, 0), Cell(2, 3), manhattan)
+    assert_eq(length_of(route), Some(5))
+
+@test
+fn a_zero_heuristic_finds_the_same_length_as_breadth_first_search()
+    let grid = maze()
+    let start = Cell(0, 0)
+    let goal = Cell(39, 39)
+    let zero = fn(here Cell, target Cell) int: 0
+    assert_eq(length_of(a_star(grid, start, goal, zero)), steps_by_relaxation(grid, start)[goal.row][goal.column])
+
+@test
+fn a_manhattan_heuristic_finds_the_same_length_as_the_relaxation_on_a_maze()
+    let grid = maze()
+    let start = Cell(0, 0)
+    let goal = Cell(39, 39)
+    assert_eq(length_of(a_star(grid, start, goal, manhattan)), steps_by_relaxation(grid, start)[goal.row][goal.column])
+
+@test
+fn an_underestimating_heuristic_still_finds_the_shortest_route()
+    let halved = fn(here Cell, target Cell) int: manhattan(here, target) / 2
+    let grid = maze()
+    let start = Cell(0, 0)
+    let goal = Cell(39, 39)
+    assert_eq(length_of(a_star(grid, start, goal, halved)), steps_by_relaxation(grid, start)[goal.row][goal.column])
+
+@test
+fn the_route_steps_between_open_neighbours_from_start_to_goal()
+    let grid = maze()
+    let start = Cell(0, 0)
+    let goal = Cell(39, 39)
+    match a_star(grid, start, goal, manhattan)
+        Some(route): assert(is_valid_route(grid, start, goal, route))
+        None: assert(false, "the maze has a route")
+
+@test
+fn a_route_goes_around_a_wall_that_blocks_the_direct_way()
+    // The wall at column 1 of rows 0 and 1 forces a detour through row 2.
+    let grid = grid_with_walls(3, 3, fn(row int, column int) bool: column == 1 and row < 2)
+    assert_eq(length_of(a_star(grid, Cell(0, 0), Cell(0, 2), manhattan)), Some(6))
+
+@test
+fn a_wall_across_the_grid_leaves_no_route()
+    let grid = grid_with_walls(4, 4, fn(row int, column int) bool: column == 2)
+    assert_eq(length_of(a_star(grid, Cell(0, 0), Cell(3, 3), manhattan)), None)
+
+@test
+fn a_blocked_start_or_goal_has_no_route()
+    let grid = grid_with_walls(3, 3, fn(row int, column int) bool: row == 0 and column == 0 or row == 2 and column == 2)
+    assert_eq(length_of(a_star(grid, Cell(0, 0), Cell(2, 0), manhattan)), None)
+    assert_eq(length_of(a_star(grid, Cell(2, 0), Cell(2, 2), manhattan)), None)
+
+@test
+fn a_start_equal_to_the_goal_is_zero_steps_away()
+    let grid = grid_with_walls(2, 2, fn(row int, column int) bool: false)
+    assert_eq(a_star(grid, Cell(1, 1), Cell(1, 1), manhattan), Some(Route(0, List([Cell(1, 1)]))))
+
+@test
+fn diagonal_neighbours_are_not_steps()
+    // Only the two diagonal cells are open, so the goal is not one step away.
+    let grid = grid_with_walls(2, 2, fn(row int, column int) bool: row != column)
+    assert_eq(length_of(a_star(grid, Cell(0, 0), Cell(1, 1), manhattan)), None)
+
+@test
+fn the_grid_is_left_as_it_was()
+    let grid = maze()
+    let before = maze()
+    a_star(grid, Cell(0, 0), Cell(39, 39), manhattan)
+    assert_eq(grid, before)

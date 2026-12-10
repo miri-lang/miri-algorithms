@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+
+// Widest path in Miri: the maximum-bottleneck route from a source. Each edge
+// has a capacity, and the bottleneck of a route is the smallest capacity along
+// it, the most that the whole route can carry. The widest path to a vertex is
+// the route whose bottleneck is largest. This is shortest path with the sum
+// replaced by a minimum and the order reversed: Dijkstra's algorithm adapts
+// directly, settling the vertex with the widest route found so far first.
+//
+// Once a vertex is taken from the heap with its widest width, no route through
+// an unsettled vertex can do better, because extending a route never widens it.
+// A vertex may be pushed again when a wider route to it turns up; the older
+// entry is stale and is skipped when it comes out.
+//
+// Time: O(E log V) with a binary heap, for V vertices and E edges.
+// Space: O(V + E) for the widths, the heap and the graph's edges.
+
+use system.collections.list
+use system.math
+
+/// An edge leaving a vertex: it ends at `target` and has the capacity `weight`.
+struct WeightedEdge
+    target int
+    weight int
+
+/// A vertex in the heap: the widest route found to it so far.
+struct Reach
+    width int
+    vertex int
+
+/// Returns, for every vertex, the largest bottleneck of a route from `source`
+/// to it, or `None` when no route reaches it. `graph[v]` lists the edges leaving
+/// vertex `v`, and vertices are numbered from zero. The source has no edge to
+/// cross, so its entry is the largest `int`, which every route from it can
+/// carry. `source` must be a vertex of the graph.
+fn widest_capacities(graph [[WeightedEdge]], source int) [int?]
+    let unbounded = 9223372036854775807
+    var widths = List<int?>()
+    widths.resize(graph.length(), None)
+    widths[source] = Some(unbounded)
+    var frontier = WidthHeap()
+    frontier.push(Reach(unbounded, source))
+    while let Some(reach) = frontier.pop()
+        // A wider route to this vertex was found after this entry was pushed.
+        if let Some(best) = widths[reach.vertex]
+            if best > reach.width: continue
+        for edge in graph[reach.vertex]
+            let width = min(reach.width, edge.weight)
+            if let Some(known) = widths[edge.target]
+                if known >= width: continue
+            widths[edge.target] = Some(width)
+            frontier.push(Reach(width, edge.target))
+    widths
+
+/// A binary max-heap of reaches, ordered by width: `pop` hands out the widest.
+/// The reaches form a complete binary tree stored level by level in a list, so
+/// the children of the reach at index i sit at 2i + 1 and 2i + 2, and no child is
+/// wider than its parent.
+class WidthHeap
+    private var reaches [Reach]
+
+    fn init()
+        self.reaches = List<Reach>()
+
+    /// Adds `reach` to the heap.
+    public fn push(reach Reach)
+        self.reaches.push(reach)
+        self.sift_up(self.reaches.length() - 1)
+
+    /// Removes and returns the widest reach, or `None` when the heap is empty.
+    public fn pop() Reach?
+        if self.reaches.is_empty(): return None
+        self.swap(0, self.reaches.length() - 1)
+        let widest = self.reaches.pop()
+        self.sift_down(0)
+        widest
+
+    private fn sift_up(start int)
+        var child = start
+        while child > 0
+            let parent = (child - 1) / 2
+            if self.reaches[parent].width >= self.reaches[child].width: break
+            self.swap(parent, child)
+            child = parent
+
+    private fn sift_down(start int)
+        var parent = start
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var widest = parent
+            if left < self.reaches.length() and self.reaches[left].width > self.reaches[widest].width: widest = left
+            if right < self.reaches.length() and self.reaches[right].width > self.reaches[widest].width: widest = right
+            if widest == parent: break
+            self.swap(parent, widest)
+            parent = widest
+
+    private fn swap(first int, second int)
+        let held = self.reaches[first]
+        self.reaches[first] = self.reaches[second]
+        self.reaches[second] = held

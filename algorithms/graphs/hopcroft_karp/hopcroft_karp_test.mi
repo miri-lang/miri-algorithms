@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.queue
+use system.math
+use system.testing.{assert, assert_eq}
+use local.hopcroft_karp
+
+// Left vertices 0, 1, 2 and right vertices 0, 1, 2. Left 1 can only use right 0,
+// so left 0 must give up right 0 for the matching to reach size 3.
+fn sample_neighbours() [[int]]
+    List([List([0, 1]), List([0]), List([1, 2])])
+
+// `left_count` left vertices and `right_count` right ones. Every third left
+// vertex can reach only right vertex 0 or 1, so the matching is often smaller
+// than either side; the others reach a few right vertices chosen by arithmetic.
+fn generated_neighbours(left_count int, right_count int) [[int]]
+    var neighbours = List<[int]>()
+    for left in 0..left_count
+        var row = List<int>()
+        if left % 3 == 0
+            row.push(left % 2)
+        else
+            for right in 0..right_count
+                if (left * 7 + right * 5) % 11 == 0 or (left + right * 3) % 13 == 0
+                    row.push(right)
+        neighbours.push(row)
+    neighbours
+
+// Every edge of the graph, as a pair.
+fn edges_of(neighbours [[int]]) [MatchedPair]
+    var edges = List<MatchedPair>()
+    for left in 0..neighbours.length()
+        for right in neighbours[left]
+            edges.push(MatchedPair(left, right))
+    edges
+
+// The largest matching among the edges from `index` on, given the `chosen`
+// edges already taken: each edge is either skipped or taken if it shares no
+// vertex with those. Exponential, so only for a few edges.
+fn largest_matching_from(edges [MatchedPair], index int, chosen [MatchedPair]) int
+    if index == edges.length()
+        return chosen.length()
+    let edge = edges[index]
+    let skipped = largest_matching_from(edges, index + 1, chosen)
+    if chosen.any(fn(pair MatchedPair) bool: pair.left == edge.left or pair.right == edge.right)
+        return skipped
+    var taken = chosen
+    taken.push(edge)
+    max(skipped, largest_matching_from(edges, index + 1, taken))
+
+// Whether `pairs` is a matching: each pair is an edge, and no vertex appears in
+// two pairs.
+fn assert_matching(neighbours [[int]], right_count int, pairs [MatchedPair])
+    var left_used = List<bool>()
+    left_used.resize(neighbours.length(), false)
+    var right_used = List<bool>()
+    right_used.resize(right_count, false)
+    for pair in pairs
+        assert(neighbours[pair.left].contains(pair.right))
+        assert(not left_used[pair.left])
+        assert(not right_used[pair.right])
+        left_used[pair.left] = true
+        right_used[pair.right] = true
+
+// Berge's theorem: a matching is maximum when no augmenting path remains, that
+// is, no alternating path runs from an unmatched left vertex to an unmatched
+// right one. This searches for such a path, independently of the solution.
+fn has_augmenting_path(neighbours [[int]], right_count int, pairs [MatchedPair]) bool
+    var partner_of_left = List<int?>()
+    partner_of_left.resize(neighbours.length(), None)
+    var partner_of_right = List<int?>()
+    partner_of_right.resize(right_count, None)
+    for pair in pairs
+        partner_of_left[pair.left] = Some(pair.right)
+        partner_of_right[pair.right] = Some(pair.left)
+    var reached = List<bool>()
+    reached.resize(neighbours.length(), false)
+    var seen = List<bool>()
+    seen.resize(right_count, false)
+    let frontier = Queue<int>()
+    for left in 0..neighbours.length()
+        if partner_of_left[left] == None
+            reached[left] = true
+            frontier.enqueue(left)
+    while let Some(left) = frontier.dequeue()
+        for right in neighbours[left]
+            if seen[right]: continue
+            seen[right] = true
+            if partner_of_right[right] == None: return true
+            if let Some(next) = partner_of_right[right]
+                if not reached[next]
+                    reached[next] = true
+                    frontier.enqueue(next)
+    false
+
+@test
+fn a_maximum_matching_reassigns_a_taken_vertex()
+    assert_eq(maximum_matching(sample_neighbours(), 3), List([MatchedPair(0, 1), MatchedPair(1, 0), MatchedPair(2, 2)]))
+
+@test
+fn no_left_vertices_give_no_pairs()
+    assert_eq(maximum_matching(List<[int]>(), 3), List<MatchedPair>())
+
+@test
+fn no_edges_give_no_pairs()
+    assert_eq(maximum_matching(List([List<int>(), List<int>()]), 2), List<MatchedPair>())
+
+@test
+fn a_left_vertex_without_neighbours_stays_unmatched()
+    assert_eq(maximum_matching(List([List<int>(), List([0])]), 1), List([MatchedPair(1, 0)]))
+
+@test
+fn surplus_left_vertices_leave_some_unmatched()
+    // Three left vertices all want right 0; only one of them can have it.
+    assert_eq(maximum_matching(List([List([0]), List([0]), List([0])]), 1), List([MatchedPair(0, 0)]))
+
+@test
+fn parallel_edges_count_once()
+    assert_eq(maximum_matching(List([List([0, 0, 0])]), 1), List([MatchedPair(0, 0)]))
+
+@test
+fn pairs_come_in_ascending_order_of_their_left_vertex()
+    let pairs = maximum_matching(generated_neighbours(30, 25), 25)
+    for index in 1..pairs.length()
+        assert(pairs[index - 1].left < pairs[index].left)
+
+@test
+fn small_graphs_match_the_brute_force_size()
+    for left_count in List([3, 4, 5])
+        for right_count in List([2, 3, 4])
+            let neighbours = generated_neighbours(left_count, right_count)
+            let pairs = maximum_matching(neighbours, right_count)
+            assert_matching(neighbours, right_count, pairs)
+            assert_eq(pairs.length(), largest_matching_from(edges_of(neighbours), 0, List<MatchedPair>()))
+
+@test
+fn a_larger_graph_gets_a_matching_with_no_augmenting_path_left()
+    for shape in List([List([30, 25]), List([25, 30]), List([40, 40])])
+        let neighbours = generated_neighbours(shape[0], shape[1])
+        let pairs = maximum_matching(neighbours, shape[1])
+        assert_matching(neighbours, shape[1], pairs)
+        assert(not has_augmenting_path(neighbours, shape[1], pairs))
+
+@test
+fn the_neighbours_are_left_as_they_were()
+    let neighbours = sample_neighbours()
+    maximum_matching(neighbours, 3)
+    assert_eq(neighbours, sample_neighbours())

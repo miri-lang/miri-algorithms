@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+
+// Shortest path faster algorithm in Miri (SPFA): the least total weight from
+// one source to every vertex of a directed graph whose edges may weigh less than
+// zero, found by a queue-based Bellman-Ford. A vertex waits in a first-in,
+// first-out queue whenever its distance has just improved, and when it comes
+// out its outgoing edges are relaxed. A vertex already waiting is not queued
+// again: it will be relaxed with its newest distance when its turn comes.
+//
+// Each pass through the queue settles the routes that are one edge longer than
+// the last pass, so a vertex is queued at most V - 1 times when no cycle of
+// negative weight is reachable. A vertex queued V times is therefore reached
+// from such a cycle. The predecessors then hold that cycle, which is returned as
+// the error. The method is often fast on ordinary graphs, but its worst case is
+// that of Bellman-Ford.
+//
+// Time: O(V E) in the worst case.
+// Space: O(V) for the distances, the predecessors and the queue.
+
+use system.collections.list
+use system.collections.queue
+
+/// An edge leaving a vertex: it ends at `target` and costs `weight`, which may
+/// be negative.
+struct WeightedEdge
+    target int
+    weight int
+
+/// Returns, for every vertex, the least total weight of a path from `source`
+/// to it, or `None` when no path reaches it. `graph[v]` lists the edges leaving
+/// vertex `v`, and the vertices are numbered from zero. When a cycle of negative
+/// total weight can be reached from `source`, there is no least weight, and the
+/// error holds the vertices of one such cycle in the order its edges are
+/// followed, the last one leading back to the first.
+fn shortest_distances(graph [[WeightedEdge]], source int) Result<[int?], [int]>
+    let vertex_count = graph.length()
+    var distances = List<int?>()
+    distances.resize(vertex_count, None)
+    var previous = List<int?>()
+    previous.resize(vertex_count, None)
+    var waiting = List<bool>()
+    waiting.resize(vertex_count, false)
+    var times_queued = List<int>()
+    times_queued.resize(vertex_count, 0)
+    let queue = Queue<int>()
+    distances[source] = Some(0)
+    queue.enqueue(source)
+    waiting[source] = true
+    times_queued[source] = 1
+    while let Some(vertex) = queue.dequeue()
+        waiting[vertex] = false
+        if let Some(distance) = distances[vertex]
+            for edge in graph[vertex]
+                let reached = distance + edge.weight
+                if let Some(known) = distances[edge.target]
+                    if known <= reached: continue
+                distances[edge.target] = Some(reached)
+                previous[edge.target] = Some(vertex)
+                if waiting[edge.target]: continue
+                times_queued[edge.target] += 1
+                if times_queued[edge.target] >= vertex_count
+                    return Result.Err(negative_cycle(previous, edge.target, vertex_count))
+                waiting[edge.target] = true
+                queue.enqueue(edge.target)
+    Result.Ok(distances)
+
+// Walks back along the predecessors from `start`. Every step is taken along an
+// edge that improved a distance, so after as many steps as there are vertices
+// the walk is on a cycle; from there the cycle is traced once round.
+fn negative_cycle(previous [int?], start int, vertex_count int) [int]
+    var inside = start
+    for _ in 0..vertex_count
+        if let Some(before) = previous[inside]: inside = before
+    var cycle = List<int>()
+    var vertex = inside
+    cycle.push(vertex)
+    while let Some(before) = previous[vertex]
+        if before == inside: break
+        cycle.push(before)
+        vertex = before
+    cycle.reverse()
+    cycle

@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert_eq, assert_panics}
+use local.edmonds_karp
+
+// The textbook network: vertex 0 is the source, vertex 5 the sink.
+fn textbook_network() [[int]]
+    List([List([0, 16, 13, 0, 0, 0]), List([0, 0, 10, 12, 0, 0]), List([0, 4, 0, 0, 14, 0]), List([0, 0, 9, 0, 0, 20]), List([0, 0, 0, 7, 0, 4]), List([0, 0, 0, 0, 0, 0])])
+
+// A network of `n` vertices where about two pairs in five have a pipe, with
+// capacities chosen by arithmetic.
+fn generated_network(n int) [[int]]
+    var capacity = List<[int]>()
+    for upstream in 0..n
+        var row = List<int>()
+        for downstream in 0..n
+            if upstream == downstream or (upstream * 7 + downstream * 3) % 5 > 1
+                row.push(0)
+            else
+                row.push((upstream * 11 + downstream * 5) % 9 + 1)
+        capacity.push(row)
+    capacity
+
+// Ford-Fulkerson with depth-first search, the method the solution replaces with
+// breadth-first search. Its paths differ, so agreement is a real check.
+fn ford_fulkerson_value(capacity [[int]], source int, sink int) int
+    var residual = capacity
+    var total = 0
+    var parents = depth_first_parents(residual, source)
+    while parents[sink] != None
+        var bottleneck = 1000000000
+        var vertex = sink
+        while let Some(previous) = parents[vertex]
+            bottleneck = min(bottleneck, residual[previous][vertex])
+            vertex = previous
+        vertex = sink
+        while let Some(previous) = parents[vertex]
+            residual[previous][vertex] -= bottleneck
+            residual[vertex][previous] += bottleneck
+            vertex = previous
+        total += bottleneck
+        parents = depth_first_parents(residual, source)
+    total
+
+// The parent of each vertex on a depth-first walk from `source` over the pipes
+// that have room left.
+fn depth_first_parents(residual [[int]], source int) [int?]
+    var parents = List<int?>()
+    parents.resize(residual.length(), None)
+    var visited = List<bool>()
+    visited.resize(residual.length(), false)
+    visited[source] = true
+    var stack = List<int>()
+    stack.push(source)
+    while let Some(vertex) = stack.pop()
+        for next in 0..residual.length()
+            if visited[next] or residual[vertex][next] == 0: continue
+            visited[next] = true
+            parents[next] = Some(vertex)
+            stack.push(next)
+    parents
+
+@test
+fn the_textbook_network_carries_23()
+    assert_eq(max_flow(textbook_network(), 0, 5), 23)
+
+@test
+fn a_single_pipe_carries_its_capacity()
+    assert_eq(max_flow(List([List([0, 5]), List([0, 0])]), 0, 1), 5)
+
+@test
+fn a_network_without_a_path_carries_nothing()
+    // The pipe 0 -> 1 leads nowhere near the sink 2.
+    assert_eq(max_flow(List([List([0, 7, 0]), List([0, 0, 0]), List([0, 0, 0])]), 0, 2), 0)
+
+@test
+fn the_narrowest_pipe_limits_a_chain()
+    // 0 -7-> 1 -3-> 2 -9-> 3
+    let chain = List([List([0, 7, 0, 0]), List([0, 0, 3, 0]), List([0, 0, 0, 9]), List([0, 0, 0, 0])])
+    assert_eq(max_flow(chain, 0, 3), 3)
+
+@test
+fn pipes_in_both_directions_do_not_interfere()
+    // 0 -3-> 1 and 1 -2-> 0: flow only goes from source to sink.
+    let network = List([List([0, 3]), List([2, 0])])
+    assert_eq(max_flow(network, 0, 1), 3)
+    assert_eq(max_flow(network, 1, 0), 2)
+
+@test
+fn a_pipe_of_capacity_zero_blocks_the_path()
+    // 0 -0-> 1 -4-> 2: the first pipe has no room at all.
+    assert_eq(max_flow(List([List([0, 0, 0]), List([0, 0, 4]), List([0, 0, 0])]), 0, 2), 0)
+
+@test
+fn the_source_and_sink_must_differ()
+    assert_panics(fn(): max_flow(textbook_network(), 2, 2))
+
+@test
+fn the_network_is_left_as_it_was()
+    let network = textbook_network()
+    max_flow(network, 0, 5)
+    assert_eq(network, textbook_network())
+
+@test
+fn matches_ford_fulkerson_on_a_larger_network()
+    let network = generated_network(40)
+    for sink in List([1, 13, 27, 39])
+        assert_eq(max_flow(network, 0, sink), ford_fulkerson_value(network, 0, sink))
+
+@test
+fn matches_ford_fulkerson_between_other_vertices()
+    let network = generated_network(40)
+    assert_eq(max_flow(network, 5, 33), ford_fulkerson_value(network, 5, 33))

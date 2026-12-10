@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.bellman_ford
+
+// The directed graph of the classic example with vertices s, t, x, y, z as
+// 0..4: s -> t 6, s -> y 7, t -> x 5, t -> y 8, t -> z -4, x -> t -2, y -> x -3,
+// y -> z 9, z -> x 7 and z -> s 2.
+fn classic_graph() [[WeightedEdge]]
+    List([List([WeightedEdge(1, 6), WeightedEdge(3, 7)]), List([WeightedEdge(2, 5), WeightedEdge(3, 8), WeightedEdge(4, -4)]), List([WeightedEdge(1, -2)]), List([WeightedEdge(2, -3), WeightedEdge(4, 9)]), List([WeightedEdge(2, 7), WeightedEdge(0, 2)])])
+
+// A directed graph of `n` vertices. Each vertex has forward edges of up to
+// three steps, weighing from -3 to 5, and one edge back a step weighing 50, so
+// no cycle weighs less than zero.
+fn layered_graph(n int) [[WeightedEdge]]
+    var graph = List<[WeightedEdge]>()
+    for vertex in 0..n
+        var edges = List<WeightedEdge>()
+        for step in 1..4
+            if vertex + step < n: edges.push(WeightedEdge(vertex + step, (vertex * 5 + step * 7) % 9 - 3))
+        if vertex > 0: edges.push(WeightedEdge(vertex - 1, 50))
+        graph.push(edges)
+    graph
+
+// Least path weights by relaxing every edge until nothing improves: slow, but
+// right when no cycle reachable from the source weighs less than zero.
+fn distances_by_relaxation(graph [[WeightedEdge]], source int) [int?]
+    var distances = List<int?>()
+    distances.resize(graph.length(), None)
+    distances[source] = Some(0)
+    var changed = true
+    while changed
+        changed = false
+        for vertex in 0..graph.length()
+            if let Some(distance) = distances[vertex]
+                for edge in graph[vertex]
+                    let reached = distance + edge.weight
+                    if let Some(known) = distances[edge.target]
+                        if known <= reached: continue
+                    distances[edge.target] = Some(reached)
+                    changed = true
+    distances
+
+// Whether `cycle` is a closed walk through `graph` whose weights total less than
+// zero, taking the cheapest edge at each step.
+fn is_negative_cycle(graph [[WeightedEdge]], cycle [int]) bool
+    var total = 0
+    for index in 0..cycle.length()
+        let leaving = cycle[index]
+        let to = cycle[(index + 1) % cycle.length()]
+        var step int? = None
+        for edge in graph[leaving]
+            if edge.target != to: continue
+            if let Some(known) = step
+                if known <= edge.weight: continue
+            step = Some(edge.weight)
+        if let Some(weight) = step
+            total += weight
+        else
+            return false
+    total < 0
+
+// The cycle that `graph` gives when the search starts at `source`; stops the
+// program when there is none.
+fn negative_cycle_of(graph [[WeightedEdge]], source int) [int]
+    match shortest_distances(graph, source)
+        Result.Err(cycle): cycle
+        Result.Ok(_): panic("expected a negative cycle")
+
+@test
+fn the_classic_example_gives_the_known_distances()
+    assert_eq(shortest_distances(classic_graph(), 0), Result.Ok(List([Some(0), Some(2), Some(4), Some(7), Some(-2)])))
+
+@test
+fn a_negative_edge_gives_a_shorter_route()
+    // 0 -> 2 -> 1 weighs 5 - 3 = 2, less than the direct 4.
+    let graph = List([List([WeightedEdge(1, 4), WeightedEdge(2, 5)]), List<WeightedEdge>(), List([WeightedEdge(1, -3)])])
+    assert_eq(shortest_distances(graph, 0), Result.Ok(List([Some(0), Some(2), Some(5)])))
+
+@test
+fn a_vertex_with_no_route_has_no_distance()
+    let graph = List([List([WeightedEdge(1, -2)]), List<WeightedEdge>(), List([WeightedEdge(3, -1)]), List<WeightedEdge>()])
+    assert_eq(shortest_distances(graph, 0), Result.Ok(List([Some(0), Some(-2), None, None])))
+
+@test
+fn a_graph_of_one_vertex_is_at_zero()
+    assert_eq(shortest_distances(List([List<WeightedEdge>()]), 0), Result.Ok(List([Some(0)])))
+
+@test
+fn a_zero_cycle_is_not_a_negative_cycle()
+    let graph = List([List([WeightedEdge(1, 0)]), List([WeightedEdge(0, 0), WeightedEdge(2, 3)]), List<WeightedEdge>()])
+    assert_eq(shortest_distances(graph, 0), Result.Ok(List([Some(0), Some(0), Some(3)])))
+
+@test
+fn a_negative_cycle_reached_from_the_source_is_an_error()
+    // 1 -> 2 -> 1 weighs -2.
+    let graph = List([List([WeightedEdge(1, 1)]), List([WeightedEdge(2, -1)]), List([WeightedEdge(1, -1)])])
+    let cycle = negative_cycle_of(graph, 0)
+    assert_eq(cycle.length(), 2)
+    assert(is_negative_cycle(graph, cycle))
+
+@test
+fn a_cycle_the_source_is_on_is_an_error()
+    let graph = List([List([WeightedEdge(1, 2)]), List([WeightedEdge(0, -3)])])
+    assert(is_negative_cycle(graph, negative_cycle_of(graph, 0)))
+
+@test
+fn a_negative_cycle_behind_a_tail_of_edges_is_found()
+    // 0 -> 1 -> 2 leads into the cycle 2 -> 3 -> 4 -> 2 weighing -3.
+    let graph = List([List([WeightedEdge(1, 1)]), List([WeightedEdge(2, 1)]), List([WeightedEdge(3, 1)]), List([WeightedEdge(4, 1)]), List([WeightedEdge(2, -5)])])
+    let cycle = negative_cycle_of(graph, 0)
+    assert_eq(cycle.length(), 3)
+    assert(is_negative_cycle(graph, cycle))
+
+@test
+fn a_negative_self_loop_is_a_cycle_of_one_vertex()
+    let graph = List([List([WeightedEdge(0, -1)])])
+    assert_eq(negative_cycle_of(graph, 0), List([0]))
+
+@test
+fn a_negative_cycle_the_source_cannot_reach_is_not_an_error()
+    // Vertices 2 and 3 form a cycle of -2, but nothing from 0 reaches them.
+    let graph = List([List([WeightedEdge(1, 2)]), List<WeightedEdge>(), List([WeightedEdge(3, -1)]), List([WeightedEdge(2, -1)])])
+    assert_eq(shortest_distances(graph, 0), Result.Ok(List([Some(0), Some(2), None, None])))
+
+@test
+fn a_chain_as_long_as_the_vertex_count_allows_is_not_a_cycle()
+    // Edges run 5 -> 4 -> 3 -> 2 -> 1 -> 0, each weighing -1: the route from 5 to 0
+    // has V - 1 edges and is the last one to settle.
+    var graph = List<[WeightedEdge]>()
+    for vertex in 0..6
+        graph.push(List<WeightedEdge>())
+    for vertex in 1..6
+        graph[vertex] = List([WeightedEdge(vertex - 1, -1)])
+    assert_eq(shortest_distances(graph, 5), Result.Ok(List([Some(-5), Some(-4), Some(-3), Some(-2), Some(-1), Some(0)])))
+
+@test
+fn a_layered_graph_matches_relaxation_from_several_sources()
+    let graph = layered_graph(120)
+    for source in List([0, 5, 60, 119])
+        assert_eq(shortest_distances(graph, source), Result.Ok(distances_by_relaxation(graph, source)))
+
+@test
+fn a_negative_cycle_in_a_larger_graph_is_found()
+    // The edge back from 119 to 0 closes a cycle through the whole graph that
+    // weighs far less than zero.
+    var graph = layered_graph(120)
+    graph[119].push(WeightedEdge(0, -1000))
+    let cycle = negative_cycle_of(graph, 0)
+    assert(is_negative_cycle(graph, cycle))
+
+@test
+fn the_graph_is_left_as_it_was()
+    let graph = classic_graph()
+    assert_eq(shortest_distances(graph, 0), Result.Ok(List([Some(0), Some(2), Some(4), Some(7), Some(-2)])))
+    assert_eq(graph, classic_graph())

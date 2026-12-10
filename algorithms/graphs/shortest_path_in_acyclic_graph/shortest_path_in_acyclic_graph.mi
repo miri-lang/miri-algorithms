@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+
+// Shortest paths in a directed acyclic graph in Miri. A graph with no cycle
+// can be listed so that every edge leads from an earlier vertex to a later one,
+// a topological order. Then the distances come out of one pass: by the time a
+// vertex is reached in the order, every edge into it has been relaxed from the
+// vertices before it, so its distance is final. Nothing later can lead back to
+// it, which is why an edge of negative weight is harmless here, where it would
+// break Dijkstra's algorithm.
+//
+// The order comes from Kahn's algorithm. A vertex with no edge into it waits in
+// a queue; taking it out removes the edges leaving it, which may free others.
+// If vertices are left over when the queue runs dry, each of them still has an
+// edge into it from another leftover vertex, so they hold a cycle.
+//
+// Time: O(V + E).
+// Space: O(V) for the counts, the order and the distances.
+
+use system.collections.list
+use system.collections.queue
+
+/// An edge leaving a vertex: it ends at `target` and weighs `weight`, which may
+/// be negative.
+struct WeightedEdge
+    target int
+    weight int
+
+/// Returns, for every vertex, the least total weight of a path to it from
+/// `source`, or `None` when no path reaches it; the source itself is at 0. The
+/// vertices of `graph` are numbered from zero and `graph[v]` lists the edges
+/// leaving `v`. When the graph has a cycle no such path is settled, and the
+/// error holds, in increasing order, the vertices that could not be placed in
+/// an order: those on a cycle and those reached from one. `source` must be a
+/// vertex of the graph.
+fn dag_distances(graph [[WeightedEdge]], source int) Result<[int?], [int]>
+    match topological_order(graph)
+        Result.Ok(order): Result.Ok(distances_in_order(graph, source, order))
+        Result.Err(unplaced): Result.Err(unplaced)
+
+/// Returns the vertices in an order where every edge leads from an earlier
+/// vertex to a later one, or the vertices left over when the graph has a cycle.
+fn topological_order(graph [[WeightedEdge]]) Result<[int], [int]>
+    var incoming = List<int>()
+    incoming.resize(graph.length(), 0)
+    for edges in graph
+        for edge in edges
+            incoming[edge.target] += 1
+    let ready = Queue<int>()
+    for vertex in 0..graph.length()
+        if incoming[vertex] == 0: ready.enqueue(vertex)
+    var order = List<int>()
+    while let Some(vertex) = ready.dequeue()
+        order.push(vertex)
+        for edge in graph[vertex]
+            incoming[edge.target] -= 1
+            if incoming[edge.target] == 0: ready.enqueue(edge.target)
+    // A vertex was placed exactly when its count of incoming edges fell to 0.
+    var unplaced = List<int>()
+    for vertex in 0..graph.length()
+        if incoming[vertex] > 0: unplaced.push(vertex)
+    if unplaced.is_empty(): Result.Ok(order)
+    else: Result.Err(unplaced)
+
+/// Relaxes the edges of every vertex in `order`, which must be a topological
+/// order of `graph`, and returns the distances from `source`.
+fn distances_in_order(graph [[WeightedEdge]], source int, order [int]) [int?]
+    var distances = List<int?>()
+    distances.resize(graph.length(), None)
+    distances[source] = Some(0)
+    for vertex in order
+        if let Some(distance) = distances[vertex]
+            for edge in graph[vertex]
+                let reached = distance + edge.weight
+                if let Some(known) = distances[edge.target]
+                    if known <= reached: continue
+                distances[edge.target] = Some(reached)
+    distances

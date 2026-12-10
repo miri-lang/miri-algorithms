@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+
+// Minimum s-t cut in Miri: the cheapest set of pipes whose removal separates a
+// source vertex from a sink vertex, where the cost of a pipe is its capacity.
+// The network is a square matrix: `capacity[u][v]` is the capacity of the pipe
+// from `u` to `v`, and zero where there is no pipe. Vertices are numbered from
+// zero.
+//
+// The max-flow min-cut theorem says the cheapest cut costs exactly as much as
+// the largest flow. So the method first finds a maximum flow and keeps its
+// residual network, the pipes with room left plus the reverse of each pipe
+// that carries flow. The vertices still reachable from the source in that
+// network form the source side. Every pipe leaving the source side is full, so
+// the pipes that leave it cost exactly the flow, and no cut can be cheaper.
+//
+// Time: O(V^3 E), where E is the number of pipes: the cost of the maximum flow
+// found by Edmonds-Karp, plus O(V^2) to read the cut.
+// Space: O(V^2) for the residual matrix.
+
+use system.collections.list
+use system.collections.queue
+use system.math
+
+/// A pipe crossing a cut, from `upstream` on the source side to `downstream` on
+/// the other side.
+struct Pipe
+    upstream int
+    downstream int
+
+/// A minimum cut: `source_side` lists the vertices on the source side in
+/// ascending order, and `pipes` the pipes that leave that side.
+struct MinimumCut
+    source_side [int]
+    pipes [Pipe]
+
+/// Returns a minimum cut separating `sink` from `source` in the network with
+/// pipe capacities `capacity`. The sum of the capacities of `pipes` equals the
+/// largest flow from `source` to `sink`. The matrix must be square with
+/// non-negative entries, and `source` and `sink` must be different vertices.
+/// When no path leads to the sink, the cut has no pipes and the source side is
+/// everything the source can reach. The caller's matrix is left as it was.
+fn minimum_cut(capacity [[int]], source int, sink int) MinimumCut
+    if source == sink
+        panic("the source and the sink must be different vertices")
+    let reached = reachable_from(residual_of_maximum_flow(capacity, source, sink), source)
+    var source_side = List<int>()
+    for vertex in 0..reached.length()
+        if reached[vertex]: source_side.push(vertex)
+    var pipes = List<Pipe>()
+    for upstream in source_side
+        for downstream in 0..capacity.length()
+            if capacity[upstream][downstream] > 0 and not reached[downstream]
+                pipes.push(Pipe(upstream, downstream))
+    MinimumCut(source_side, pipes)
+
+/// Returns the residual matrix left by a maximum flow from `source` to `sink`,
+/// found by Edmonds-Karp: a pipe's entry is its room left, and the reverse
+/// entry is the flow it already carries.
+fn residual_of_maximum_flow(capacity [[int]], source int, sink int) [[int]]
+    var residual = capacity
+    var path = augmenting_path(residual, source, sink)
+    while not path.is_empty()
+        let last = path.length() - 1
+        var bottleneck = residual[path[0]][path[1]]
+        for index in 1..last
+            bottleneck = min(bottleneck, residual[path[index]][path[index + 1]])
+        for index in 0..last
+            let upstream = path[index]
+            let downstream = path[index + 1]
+            residual[upstream][downstream] -= bottleneck
+            residual[downstream][upstream] += bottleneck
+        path = augmenting_path(residual, source, sink)
+    residual
+
+/// Returns the vertices of a shortest path from `source` to `sink` along pipes
+/// with room left in `residual`, or an empty list when there is none.
+fn augmenting_path(residual [[int]], source int, sink int) [int]
+    var parents = List<int?>()
+    parents.resize(residual.length(), None)
+    let frontier = Queue<int>()
+    frontier.enqueue(source)
+    while let Some(vertex) = frontier.dequeue()
+        for next in 0..residual.length()
+            if next == source or parents[next] != None or residual[vertex][next] == 0: continue
+            parents[next] = Some(vertex)
+            frontier.enqueue(next)
+    var path = List<int>()
+    if parents[sink] == None
+        return path
+    path.push(sink)
+    var vertex = sink
+    while let Some(previous) = parents[vertex]
+        path.push(previous)
+        vertex = previous
+    path.reverse()
+    path
+
+/// Returns, for every vertex, whether it can be reached from `source` along
+/// pipes with room left in `residual`.
+fn reachable_from(residual [[int]], source int) [bool]
+    var reached = List<bool>()
+    reached.resize(residual.length(), false)
+    reached[source] = true
+    let frontier = Queue<int>()
+    frontier.enqueue(source)
+    while let Some(vertex) = frontier.dequeue()
+        for next in 0..residual.length()
+            if reached[next] or residual[vertex][next] == 0: continue
+            reached[next] = true
+            frontier.enqueue(next)
+    reached

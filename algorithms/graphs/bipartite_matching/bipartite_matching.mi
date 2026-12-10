@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+
+// Bipartite matching in Miri, by augmenting paths (Kuhn's algorithm). A
+// bipartite graph has two sides, left and right, and every edge joins a left
+// vertex to a right one. A matching is a set of edges that share no vertex;
+// a maximum matching is one with as many edges as possible. The graph is given
+// as `neighbours`: `neighbours[u]` lists the right vertices adjacent to left
+// vertex `u`, and vertices on each side are numbered from zero.
+//
+// The method matches the left vertices one at a time. A left vertex that finds
+// every neighbour taken asks the holder of one of them to move to another
+// right vertex, and that holder asks in turn, so the search follows a path that
+// alternates between unmatched and matched edges. Flipping such a path adds one
+// edge to the matching. When no path can be found from a left vertex, no later
+// step can match it, so it stays unmatched.
+//
+// Time: O(V E), since each of the V searches visits every edge at most once.
+// Space: O(V + E) for the matching and the search.
+
+use system.collections.list
+
+/// One edge of a matching: the left vertex `left` matched to the right vertex
+/// `right`.
+struct MatchedPair
+    left int
+    right int
+
+/// Returns a maximum matching of the bipartite graph, as pairs in ascending
+/// order of their left vertex. `neighbours[u]` lists the right vertices
+/// adjacent to left vertex `u`, each below `right_count`; repeated entries are
+/// the same edge.
+fn maximum_matching(neighbours [[int]], right_count int) [MatchedPair]
+    var matching = Matching(neighbours, right_count)
+    for left in 0..neighbours.length()
+        matching.try_match(left)
+    matching.pairs()
+
+/// The state of the search: who is matched to whom, and which right vertices
+/// the current search has already tried.
+class Matching
+    private let neighbours [[int]]
+    private var partner_of_left [int?]
+    private var partner_of_right [int?]
+    private var visited [bool]
+
+    fn init(neighbours [[int]], right_count int)
+        self.neighbours = neighbours
+        self.partner_of_left = List<int?>()
+        self.partner_of_left.resize(neighbours.length(), None)
+        self.partner_of_right = List<int?>()
+        self.partner_of_right.resize(right_count, None)
+        self.visited = List<bool>()
+        self.visited.resize(right_count, false)
+
+    /// Tries to match `left` to a neighbour, rearranging the matching along an
+    /// augmenting path if every neighbour is taken. Returns whether it matched.
+    fn try_match(left int) bool
+        // Each search starts with no right vertex tried, so a failed search
+        // leaves nothing marked for the next one.
+        for right in 0..self.visited.length()
+            self.visited[right] = false
+        self.augment(left)
+
+    /// Returns the pairs of the current matching, in ascending order of the left
+    /// vertex.
+    fn pairs() [MatchedPair]
+        var pairs = List<MatchedPair>()
+        for left in 0..self.partner_of_left.length()
+            if let Some(right) = self.partner_of_left[left]
+                pairs.push(MatchedPair(left, right))
+        pairs
+
+    // Tries each neighbour of `left` in turn. A free neighbour takes `left`;
+    // a taken one is given up if its holder can move to another right vertex.
+    fn augment(left int) bool
+        for right in self.neighbours[left]
+            if self.visited[right]: continue
+            self.visited[right] = true
+            if let Some(holder) = self.partner_of_right[right]
+                if not self.augment(holder): continue
+            self.partner_of_left[left] = Some(right)
+            self.partner_of_right[right] = Some(left)
+            return true
+        false

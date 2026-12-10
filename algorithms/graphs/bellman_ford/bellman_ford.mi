@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+// Bellman-Ford shortest paths in Miri: the least total weight from one source
+// to every vertex of a directed graph whose edges may weigh less than zero. The
+// method relaxes every edge in turn: if the route to an edge's start plus its
+// weight beats the best known route to its end, that route is recorded. A
+// shortest route visits each vertex at most once, so it has at most V - 1
+// edges, and after V - 1 rounds of relaxing every edge all distances are final.
+// If a round still improves a distance, the route behind that improvement has
+// more edges than a shortest route can have, which is possible only through a
+// cycle of negative weight that the source can reach. The recorded predecessors
+// then hold such a cycle, which is returned as the error.
+//
+// Time: O(V E).
+// Space: O(V) for the distances and the predecessors.
+
+use system.collections.list
+
+/// An edge leaving a vertex: it ends at `target` and costs `weight`, which may
+/// be negative.
+struct WeightedEdge
+    target int
+    weight int
+
+/// Returns, for every vertex, the least total weight of a path from `source`
+/// to it, or `None` when no path reaches it. `graph[v]` lists the edges leaving
+/// vertex `v`, and the vertices are numbered from zero. When a cycle of negative
+/// total weight can be reached from `source`, there is no least weight, and the
+/// error holds the vertices of one such cycle in the order its edges are
+/// followed, the last one leading back to the first.
+fn shortest_distances(graph [[WeightedEdge]], source int) Result<[int?], [int]>
+    let vertex_count = graph.length()
+    var distances = List<int?>()
+    distances.resize(vertex_count, None)
+    var previous = List<int?>()
+    previous.resize(vertex_count, None)
+    distances[source] = Some(0)
+    // V rounds: V - 1 are enough for shortest routes, and the last one is the
+    // check for a negative cycle.
+    var improved int? = None
+    for _ in 0..vertex_count
+        improved = None
+        for vertex in 0..vertex_count
+            if let Some(distance) = distances[vertex]
+                for edge in graph[vertex]
+                    let reached = distance + edge.weight
+                    if let Some(known) = distances[edge.target]
+                        if known <= reached: continue
+                    distances[edge.target] = Some(reached)
+                    previous[edge.target] = Some(vertex)
+                    improved = Some(edge.target)
+        if improved == None: break
+    match improved
+        Some(vertex): Result.Err(negative_cycle(previous, vertex, vertex_count))
+        None: Result.Ok(distances)
+
+// Walks back along the predecessors from `start`. Every step is taken along an
+// edge that improved a distance, so after as many steps as there are vertices
+// the walk is on a cycle; from there the cycle is traced once round.
+fn negative_cycle(previous [int?], start int, vertex_count int) [int]
+    var inside = start
+    for _ in 0..vertex_count
+        if let Some(before) = previous[inside]: inside = before
+    var cycle = List<int>()
+    var vertex = inside
+    cycle.push(vertex)
+    while let Some(before) = previous[vertex]
+        if before == inside: break
+        cycle.push(before)
+        vertex = before
+    cycle.reverse()
+    cycle

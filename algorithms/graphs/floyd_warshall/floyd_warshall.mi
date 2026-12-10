@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+
+// Floyd-Warshall all-pairs shortest paths in Miri: the least total weight from
+// every vertex to every other in a directed graph whose edges may weigh less
+// than zero, with the table needed to rebuild a route. The table starts with
+// the direct edges and the zero distance from each vertex to itself. Then each
+// vertex in turn is allowed as an intermediate stop: the route from `origin` to
+// `destination` through it replaces the best known one when it is shorter.
+// After the last vertex has been allowed, every distance is the least one over
+// all routes.
+//
+// The next-hop table records, for each pair, the vertex that follows the start
+// on the best route. Rebuilding a route follows those hops from the start to the
+// end. With a negative cycle the distances of the affected pairs keep falling, so
+// the table is checked after each stage: a vertex with a negative distance to
+// itself lies on a closed walk of negative weight, and the search stops there.
+//
+// Time: O(V^3).
+// Space: O(V^2) for the distance and next-hop tables.
+
+use system.collections.list
+
+/// An edge leaving a vertex: it ends at `target` and costs `weight`, which may
+/// be negative.
+struct WeightedEdge
+    target int
+    weight int
+
+/// The all-pairs result. `distances[origin][destination]` is the least total
+/// weight of a route from `origin` to `destination`, or `None` when there is
+/// none. `next_hop[origin][destination]` is the vertex after `origin` on such a
+/// route, or `None` when there is none.
+struct ShortestPaths
+    distances [[int?]]
+    next_hop [[int?]]
+
+/// Returns the least total weight between every pair of vertices of `graph`,
+/// where `graph[v]` lists the edges leaving vertex `v` and the vertices are
+/// numbered from zero. When a negative cycle exists there is no least weight for
+/// the pairs it affects, and the error holds, in increasing order, the vertices
+/// whose distance to themselves is negative when the search stopped. Each of
+/// them lies on a closed walk of negative weight, and at least one lies on a
+/// negative cycle.
+fn floyd_warshall(graph [[WeightedEdge]]) Result<ShortestPaths, [int]>
+    let vertex_count = graph.length()
+    var distances = List<[int?]>()
+    var next_hop = List<[int?]>()
+    for origin in 0..vertex_count
+        var distance_row = List<int?>()
+        distance_row.resize(vertex_count, None)
+        distance_row[origin] = Some(0)
+        var hop_row = List<int?>()
+        hop_row.resize(vertex_count, None)
+        hop_row[origin] = Some(origin)
+        distances.push(distance_row)
+        next_hop.push(hop_row)
+    for origin in 0..vertex_count
+        for edge in graph[origin]
+            if let Some(known) = distances[origin][edge.target]
+                if known <= edge.weight: continue
+            distances[origin][edge.target] = Some(edge.weight)
+            next_hop[origin][edge.target] = Some(edge.target)
+    var on_negative_closed_walk = List<int>()
+    for middle in 0..vertex_count
+        for origin in 0..vertex_count
+            for destination in 0..vertex_count
+                if let Some(first) = distances[origin][middle]
+                    if let Some(second) = distances[middle][destination]
+                        let through = first + second
+                        if let Some(known) = distances[origin][destination]
+                            if known <= through: continue
+                        distances[origin][destination] = Some(through)
+                        next_hop[origin][destination] = next_hop[origin][middle]
+        // Once a distance to itself is negative the distances can keep falling
+        // without bound, so the search stops at the stage that first shows it.
+        on_negative_closed_walk = negative_diagonal(distances)
+        if not on_negative_closed_walk.is_empty(): break
+    if on_negative_closed_walk.is_empty(): Result.Ok(ShortestPaths(distances, next_hop))
+    else: Result.Err(on_negative_closed_walk)
+
+/// The vertices whose distance to themselves is negative, in increasing order.
+fn negative_diagonal(distances [[int?]]) [int]
+    var vertices = List<int>()
+    for vertex in 0..distances.length()
+        if let Some(loop_weight) = distances[vertex][vertex]
+            if loop_weight < 0: vertices.push(vertex)
+    vertices
+
+/// Returns the vertices of one least-weight route from `source` to `target`,
+/// `source` first and `target` last, or `None` when `target` cannot be reached.
+/// `source` and `target` must be vertices of the graph the paths were found in.
+fn shortest_path(paths ShortestPaths, source int, target int) [int]?
+    if paths.distances[source][target] == None: return None
+    var route = List<int>()
+    var vertex int? = Some(source)
+    while let Some(current) = vertex
+        route.push(current)
+        if current == target: break
+        vertex = paths.next_hop[current][target]
+    route

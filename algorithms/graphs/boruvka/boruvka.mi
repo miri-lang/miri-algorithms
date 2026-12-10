@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+
+// Borůvka's minimum spanning tree in Miri. The forest starts with every vertex
+// in a component of its own. Each round, every component chooses the lightest
+// edge that leads out of it, and all the chosen edges are added at once; the
+// components they join become one. Each round at least halves the number of
+// components, so there are few rounds.
+//
+// Ties would let two components choose a cycle of equal edges, so the edges
+// are ranked by weight and then by their position in the list, a total order
+// with no ties. Every component then chooses the edge that ranks first, and no
+// cycle can form. An edge chosen by both of its components is added once.
+//
+// Time: O(E log V): each of the O(log V) rounds scans the edges once.
+// Space: O(V + E).
+
+use system.collections.list
+
+/// An undirected edge between the vertices `first` and `second`, weighing
+/// `weight`.
+struct Edge
+    first int
+    second int
+    weight int
+
+/// A minimum spanning forest: the edges kept, in the order they were chosen,
+/// and their total weight.
+struct SpanningForest
+    edges [Edge]
+    total_weight int
+
+/// The disjoint sets of the vertices `0` to `count - 1`, each vertex starting
+/// in a set of its own.
+class DisjointSets
+    private var parents [int]
+    private var sizes [int]
+
+    fn init(count int)
+        self.parents = List<int>()
+        self.sizes = List<int>()
+        for vertex in 0..count
+            self.parents.push(vertex)
+            self.sizes.push(1)
+
+    /// Returns the root of the set that holds `vertex`.
+    public fn find(vertex int) int
+        var root = vertex
+        while self.parents[root] != root
+            root = self.parents[root]
+        var current = vertex
+        while current != root
+            let next = self.parents[current]
+            self.parents[current] = root
+            current = next
+        root
+
+    /// Joins the sets of `first` and `second`, and returns `false` when they
+    /// were already in the same set.
+    public fn join(first int, second int) bool
+        let first_root = self.find(first)
+        let second_root = self.find(second)
+        if first_root == second_root: return false
+        if self.sizes[first_root] < self.sizes[second_root]
+            self.parents[first_root] = second_root
+            self.sizes[second_root] += self.sizes[first_root]
+        else
+            self.parents[second_root] = first_root
+            self.sizes[first_root] += self.sizes[second_root]
+        true
+
+// The position of the lighter of the edge at `current` and the edge at
+// `candidate`. The scan visits positions in increasing order, so `current` is
+// always the earlier one, and on a tie it is kept.
+fn lighter_of(edges [Edge], current int?, candidate int) int?
+    if let Some(known) = current
+        if edges[known].weight <= edges[candidate].weight: return Some(known)
+    Some(candidate)
+
+/// Returns a minimum spanning forest of the undirected graph on the vertices
+/// `0` to `vertex_count - 1` with the given `edges`: a set of edges that joins
+/// each connected component into a tree and has the least total weight of any
+/// such set. Each edge is listed once; a self-loop can never be kept, and
+/// parallel edges are allowed. Weights may be zero or negative. Every endpoint
+/// must be below `vertex_count`, or the program stops. The kept edges are
+/// returned in the order the rounds chose them, and `edges` is not changed.
+fn minimum_spanning_forest(vertex_count int, edges [Edge]) SpanningForest
+    let sets = DisjointSets(vertex_count)
+    var kept = List<Edge>()
+    var total_weight = 0
+    var joined_any = true
+    while joined_any
+        joined_any = false
+        // Indexed by a component's root: the position of its lightest outgoing edge.
+        var cheapest = List<int?>()
+        cheapest.resize(vertex_count, None)
+        for index in 0..edges.length()
+            let edge = edges[index]
+            let first_root = sets.find(edge.first)
+            let second_root = sets.find(edge.second)
+            if first_root == second_root: continue
+            cheapest[first_root] = lighter_of(edges, cheapest[first_root], index)
+            cheapest[second_root] = lighter_of(edges, cheapest[second_root], index)
+        // Joining can make two components pick the same edge; the second time
+        // the join finds the two ends already together and adds nothing.
+        for root in 0..vertex_count
+            if let Some(index) = cheapest[root]
+                let edge = edges[index]
+                if sets.join(edge.first, edge.second)
+                    kept.push(edge)
+                    total_weight += edge.weight
+                    joined_any = true
+    SpanningForest(kept, total_weight)

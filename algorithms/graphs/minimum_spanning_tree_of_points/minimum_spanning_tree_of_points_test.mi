@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.minimum_spanning_tree_of_points
+
+// Labels every point with a label shared by all points of its component,
+// merging one edge at a time by relabelling: slow, but obviously right.
+fn component_labels(point_count int, edges [TreeEdge]) [int]
+    var labels = List<int>()
+    for index in 0..point_count
+        labels.push(index)
+    for edge in edges
+        let absorbed = labels[edge.child]
+        let kept = labels[edge.parent]
+        for index in 0..point_count
+            if labels[index] == absorbed: labels[index] = kept
+    labels
+
+// The number of connected components: each label is counted once, at the
+// first point that carries it.
+fn component_count(point_count int, edges [TreeEdge]) int
+    let labels = component_labels(point_count, edges)
+    var count = 0
+    for index in 0..point_count
+        if labels.index_of(labels[index]) == Some(index): count += 1
+    count
+
+fn total_weight(edges [TreeEdge]) int
+    var sum = 0
+    for edge in edges
+        sum += edge.weight
+    sum
+
+// Every pair of points joined by an edge weighing its squared distance, each
+// pair listed once with the lower index first.
+fn complete_graph(points [Point]) [TreeEdge]
+    var edges = List<TreeEdge>()
+    for first in 0..points.length()
+        for second in first + 1..points.length()
+            edges.push(TreeEdge(first, second, squared_distance(points[first], points[second])))
+    edges
+
+// The weight of a minimum spanning tree by Kruskal's method on the complete
+// graph: pairs sorted by weight, each joined unless its ends are already
+// connected. An independent oracle for the code under test.
+fn kruskal_weight(points [Point]) int
+    let by_weight = complete_graph(points).sorted_by(fn(lighter TreeEdge, heavier TreeEdge) int: lighter.weight - heavier.weight)
+    var labels = List<int>()
+    for index in 0..points.length()
+        labels.push(index)
+    var total = 0
+    for edge in by_weight
+        let absorbed = labels[edge.child]
+        let kept = labels[edge.parent]
+        if absorbed != kept
+            total += edge.weight
+            for index in 0..points.length()
+                if labels[index] == absorbed: labels[index] = kept
+    total
+
+// The edges picked by the bits of `mask`: bit i selects edges[i].
+fn subset(edges [TreeEdge], mask int) [TreeEdge]
+    var chosen = List<TreeEdge>()
+    var remaining = mask
+    for edge in edges
+        if remaining % 2 == 1: chosen.push(edge)
+        remaining /= 2
+    chosen
+
+// The least total weight of a spanning tree, found by trying every subset of
+// the edges with one edge fewer than the points that connects them all.
+// Exponential in the number of edges, so only for a few points.
+fn brute_force_tree_weight(points [Point]) int
+    let edges = complete_graph(points)
+    var subsets = 1
+    for _ in 0..edges.length()
+        subsets *= 2
+    var best int? = None
+    for mask in 0..subsets
+        let chosen = subset(edges, mask)
+        if chosen.length() != points.length() - 1: continue
+        if component_count(points.length(), chosen) != 1: continue
+        let weight = total_weight(chosen)
+        if let Some(least) = best
+            if least <= weight: continue
+        best = Some(weight)
+    best ?? 0
+
+// Points chosen by arithmetic: x and y are spread over a small range, so that
+// distances tie often.
+fn scattered_points(count int) [Point]
+    var points = List<Point>()
+    for index in 0..count
+        points.push(Point(index * 37 % 101 - 50, (index * index * 13 + 7) % 97))
+    points
+
+@test
+fn the_corners_of_a_unit_square_join_at_weight_three()
+    let points = List([Point(0, 0), Point(0, 1), Point(1, 1), Point(1, 0)])
+    let tree = minimum_spanning_tree(points)
+    assert_eq(tree.edges.length(), 3)
+    assert_eq(tree.total_weight, 3)
+    assert(component_count(4, tree.edges) == 1)
+
+@test
+fn a_known_set_gives_its_known_tree()
+    // Squared distances: 9 from the first point to the second, 16 from the
+    // second to the third, 49 from the second to the fourth; the rest are longer.
+    let points = List([Point(0, 0), Point(3, 0), Point(3, 4), Point(10, 0)])
+    let tree = minimum_spanning_tree(points)
+    assert_eq(tree.edges, List([TreeEdge(0, 1, 9), TreeEdge(1, 2, 16), TreeEdge(1, 3, 49)]))
+    assert_eq(tree.total_weight, 74)
+
+@test
+fn collinear_points_join_their_neighbours()
+    // Spacing 1, 2 and 3: squared, 1, 4 and 9, and the path beats any chord.
+    let tree = minimum_spanning_tree(List([Point(0, 0), Point(1, 0), Point(3, 0), Point(6, 0)]))
+    assert_eq(tree.edges, List([TreeEdge(0, 1, 1), TreeEdge(1, 2, 4), TreeEdge(2, 3, 9)]))
+    assert_eq(tree.total_weight, 14)
+
+@test
+fn an_empty_or_single_point_set_has_no_edges()
+    let none = minimum_spanning_tree(List<Point>())
+    assert_eq(none.edges, List<TreeEdge>())
+    assert_eq(none.total_weight, 0)
+    let one = minimum_spanning_tree(List([Point(7, -3)]))
+    assert_eq(one.edges, List<TreeEdge>())
+    assert_eq(one.total_weight, 0)
+
+@test
+fn repeated_points_join_at_weight_zero()
+    let tree = minimum_spanning_tree(List([Point(5, 5), Point(5, 5), Point(0, 0)]))
+    assert_eq(tree.edges, List([TreeEdge(0, 1, 0), TreeEdge(0, 2, 50)]))
+    assert_eq(tree.total_weight, 50)
+
+@test
+fn negative_coordinates_are_measured_the_same_way()
+    // Squared distances: 32 from the first point to the second, 16 to the third
+    // and 16 from the third to the second, so the tree is the two 16s.
+    let tree = minimum_spanning_tree(List([Point(-2, -2), Point(2, 2), Point(-2, 2)]))
+    assert_eq(tree.edges, List([TreeEdge(0, 2, 16), TreeEdge(2, 1, 16)]))
+    assert_eq(tree.total_weight, 32)
+
+@test
+fn every_edge_weighs_the_squared_distance_of_its_ends()
+    let points = scattered_points(40)
+    let tree = minimum_spanning_tree(points)
+    for edge in tree.edges
+        assert_eq(edge.weight, squared_distance(points[edge.parent], points[edge.child]))
+    assert_eq(tree.edges.length(), 39)
+    assert(component_count(40, tree.edges) == 1)
+
+@test
+fn a_larger_set_matches_kruskal_on_all_pairs()
+    let points = scattered_points(80)
+    assert_eq(minimum_spanning_tree(points).total_weight, kruskal_weight(points))
+
+@test
+fn small_sets_match_brute_force()
+    for seed in 0..12
+        var points = List<Point>()
+        for index in 0..5
+            points.push(Point((seed * 17 + index * 31) % 23, (seed * 5 + index * index * 7) % 19))
+        assert_eq(minimum_spanning_tree(points).total_weight, brute_force_tree_weight(points))
+
+@test
+fn the_points_are_left_as_they_were()
+    let points = List([Point(0, 0), Point(3, 4), Point(6, 8)])
+    minimum_spanning_tree(points)
+    assert_eq(points, List([Point(0, 0), Point(3, 4), Point(6, 8)]))

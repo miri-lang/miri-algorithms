@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.cheapest_path_with_stop_limit
+
+// The least price of a journey of at most `flights_left` flights from `city`
+// to `destination`, by trying every sequence of flights: exponential, but
+// independent of the rounds the search uses.
+fn cheapest_by_journeys(flights [[Flight]], city int, destination int, flights_left int) int?
+    var best int? = None
+    if city == destination: best = Some(0)
+    if flights_left > 0
+        for flight in flights[city]
+            if let Some(rest) = cheapest_by_journeys(flights, flight.arrival, destination, flights_left - 1)
+                let total = rest + flight.price
+                if let Some(known) = best
+                    if known <= total: continue
+                best = Some(total)
+    best
+
+// A network of `n` cities with three flights leaving each, the arrivals and
+// prices chosen by arithmetic. Prices are never negative.
+fn tangled_flights(n int) [[Flight]]
+    var flights = List<[Flight]>()
+    for city in 0..n
+        var leaving = List<Flight>()
+        leaving.push(Flight((city * 5 + 1) % n, (city * 37 + 11) % 90 + 1))
+        leaving.push(Flight((city * city + 2) % n, (city * 53 + 7) % 90 + 1))
+        leaving.push(Flight((city + 3) % n, (city * 29 + 13) % 90 + 1))
+        flights.push(leaving)
+    flights
+
+@test
+fn a_cheaper_journey_with_more_stops_needs_the_larger_limit()
+    // 0 -> 1 -> 2 -> 0 is a cycle of 100 each; 1 -> 3 costs 600 directly and
+    // 2 -> 3 costs 200. The cheapest to 3 is 0 -> 1 -> 2 -> 3, at 400, which
+    // makes two stops.
+    let flights = List([List([Flight(1, 100)]), List([Flight(2, 100), Flight(3, 600)]), List([Flight(0, 100), Flight(3, 200)]), List<Flight>()])
+    assert_eq(cheapest_price(flights, 0, 3, 0), None)
+    assert_eq(cheapest_price(flights, 0, 3, 1), Some(700))
+    assert_eq(cheapest_price(flights, 0, 3, 2), Some(400))
+
+@test
+fn zero_stops_allows_only_direct_flights()
+    // The direct flight costs 80; the two-flight journey costs 20 but has a stop.
+    let flights = List([List([Flight(1, 10), Flight(2, 80)]), List([Flight(2, 10)]), List<Flight>()])
+    assert_eq(cheapest_price(flights, 0, 2, 0), Some(80))
+    assert_eq(cheapest_price(flights, 0, 2, 1), Some(20))
+
+@test
+fn a_journey_is_not_extended_past_the_limit_within_one_round()
+    // The chain 0 -> 1 -> 2 -> 3 costs 3 in three flights. With one stop only two
+    // flights are allowed, so the direct flight of 100 is the answer.
+    let flights = List([List([Flight(1, 1), Flight(3, 100)]), List([Flight(2, 1)]), List([Flight(3, 1)]), List<Flight>()])
+    assert_eq(cheapest_price(flights, 0, 3, 0), Some(100))
+    assert_eq(cheapest_price(flights, 0, 3, 1), Some(100))
+    assert_eq(cheapest_price(flights, 0, 3, 2), Some(3))
+
+@test
+fn a_journey_from_a_city_to_itself_costs_nothing()
+    let flights = List([List([Flight(1, 5)]), List<Flight>()])
+    assert_eq(cheapest_price(flights, 0, 0, 0), Some(0))
+    assert_eq(cheapest_price(flights, 1, 1, 3), Some(0))
+
+@test
+fn an_unreachable_destination_has_no_journey()
+    let flights = List([List([Flight(1, 5)]), List<Flight>(), List([Flight(0, 1)])])
+    assert_eq(cheapest_price(flights, 0, 2, 5), None)
+
+@test
+fn a_city_with_no_flights_out_has_no_journey_from_it()
+    let flights = List([List([Flight(1, 5)]), List<Flight>()])
+    assert_eq(cheapest_price(flights, 1, 0, 3), None)
+
+@test
+fn a_negative_number_of_stops_stops_the_program()
+    let flights = List([List([Flight(1, 5)]), List<Flight>()])
+    assert_panics(fn()
+        let _ = cheapest_price(flights, 0, 1, -1)
+    )
+
+@test
+fn a_larger_network_matches_the_enumeration_of_journeys()
+    let flights = tangled_flights(12)
+    for stops in 0..4
+        for source in List([0, 5, 11])
+            assert_eq(cheapest_price(flights, source, 7, stops), cheapest_by_journeys(flights, source, 7, stops + 1))
+
+@test
+fn the_flights_are_left_as_they_were()
+    let flights = tangled_flights(12)
+    let before = tangled_flights(12)
+    cheapest_price(flights, 0, 7, 3)
+    assert_eq(flights, before)

@@ -60,7 +60,7 @@ memory use and its tests. The library is organised by topic:
 |---|---|
 | [Sorting](algorithms/sorting) | insertion sort, merge sort |
 | [Searching](algorithms/searching) | binary search, lower bound |
-| [Graphs](algorithms/graphs) | breadth-first search, shortest distances |
+| [Graphs](algorithms/graphs) | breadth-first search, Dijkstra's shortest paths, maximum flow |
 | [Dynamic programming](algorithms/dynamic_programming) | edit distance |
 | [Trees](algorithms/trees) | binary search tree, AVL and red-black trees, trie |
 | [Data structures](algorithms/data_structures) | binary heap, priority queue |

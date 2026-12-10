@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: MIT
+
+// Minimum-cost maximum flow in Miri: the most that can be sent from a source
+// vertex to a sink vertex through a network of pipes, each with a capacity and
+// a cost per unit of flow, and among all the ways of sending that much, the
+// one whose total cost is least. Vertices are numbered from zero.
+//
+// The method is successive shortest paths. Every pipe gets a reverse arc of
+// zero capacity and negated cost, so that flow sent on a pipe can later be
+// cancelled. Each round finds the cheapest path from source to sink through
+// arcs that still have room, using the queue-based Bellman-Ford method, which
+// copes with the negative costs of the reverse arcs, and sends as much along it
+// as its narrowest arc allows. No cheaper flow of the same size exists once no
+// path is left, so the flow found at the end is both maximum and cheapest.
+//
+// The network must not hold a cycle whose total cost is negative: a cycle of
+// pipes that makes flow cheaper with every turn would have no cheapest flow.
+//
+// Time: O(F V E) in the worst case, where F is the largest flow, V the
+// vertices and E the pipes; the queue-based search is usually far faster.
+// Space: O(V + E).
+
+use system.collections.list
+use system.collections.queue
+use system.math
+
+/// A pipe from `upstream` to `downstream` that carries at most `capacity`
+/// units of flow, at `cost` per unit.
+struct Pipe
+    upstream int
+    downstream int
+    capacity int
+    cost int
+
+/// A flow: the amount sent from the source to the sink, and what it costs.
+struct Flow
+    value int
+    cost int
+
+/// Returns the largest flow from `source` to `sink` through `pipes`, among
+/// the largest flows the one with the least total cost. Vertices are numbered
+/// from zero and must be below `vertex_count`; the pipes need non-negative
+/// capacities, and `source` and `sink` must be different vertices. A network
+/// with no path from source to sink gives a flow of zero.
+fn min_cost_max_flow(pipes [Pipe], source int, sink int, vertex_count int) Flow
+    if source == sink
+        panic("the source and the sink must be different vertices")
+    var network = ResidualNetwork(vertex_count)
+    for pipe in pipes
+        network.add_pipe(pipe)
+    var total = Flow(0, 0)
+    var path = network.cheapest_path(source, sink)
+    while not path.is_empty()
+        let sent = network.send(path)
+        total = Flow(total.value + sent.value, total.cost + sent.cost)
+        path = network.cheapest_path(source, sink)
+    total
+
+/// The residual network of a flow problem: every pipe is paired with a reverse
+/// arc, and the arcs with room left are the ones a flow may still use.
+class ResidualNetwork
+    // Arc `2i` is the pipe `i` and arc `2i + 1` its reverse, so the reverse of
+    // arc `a` is `a ^ 1`.
+    private var targets [int]
+    private var capacities [int]
+    private var costs [int]
+    // The arcs leaving each vertex, as indices into the three lists above.
+    private var outgoing [[int]]
+
+    fn init(vertex_count int)
+        self.targets = List<int>()
+        self.capacities = List<int>()
+        self.costs = List<int>()
+        self.outgoing = List<[int]>()
+        for vertex in 0..vertex_count
+            self.outgoing.push(List<int>())
+
+    /// Adds `pipe` and its reverse arc.
+    fn add_pipe(pipe Pipe)
+        let forward = self.targets.length()
+        self.targets.push(pipe.downstream)
+        self.capacities.push(pipe.capacity)
+        self.costs.push(pipe.cost)
+        self.targets.push(pipe.upstream)
+        self.capacities.push(0)
+        self.costs.push(-pipe.cost)
+        self.outgoing[pipe.upstream].push(forward)
+        self.outgoing[pipe.downstream].push(forward + 1)
+
+    /// Returns the arcs of a cheapest path from `source` to `sink` through arcs
+    /// with room left, in any order, or an empty list when there is none.
+    fn cheapest_path(source int, sink int) [int]
+        var distances = List<int?>()
+        distances.resize(self.outgoing.length(), None)
+        var previous = List<int?>()
+        previous.resize(self.outgoing.length(), None)
+        distances[source] = Some(0)
+        // A vertex is queued at most once at a time; it is queued again only
+        // when its distance has improved since it was last settled.
+        var queued = List<bool>()
+        queued.resize(self.outgoing.length(), false)
+        let frontier = Queue<int>()
+        frontier.enqueue(source)
+        queued[source] = true
+        while let Some(vertex) = frontier.dequeue()
+            queued[vertex] = false
+            if let Some(distance) = distances[vertex]
+                for arc in self.outgoing[vertex]
+                    if self.capacities[arc] == 0: continue
+                    let target = self.targets[arc]
+                    let reached = distance + self.costs[arc]
+                    if let Some(known) = distances[target]
+                        if known <= reached: continue
+                    distances[target] = Some(reached)
+                    previous[target] = Some(arc)
+                    if not queued[target]
+                        queued[target] = true
+                        frontier.enqueue(target)
+        var path = List<int>()
+        if distances[sink] == None
+            return path
+        var vertex = sink
+        while let Some(arc) = previous[vertex]
+            path.push(arc)
+            vertex = self.targets[arc ^ 1]
+        path
+
+    /// Pushes as much flow along `path` as its narrowest arc allows, updates
+    /// the reverse arcs to match, and returns the amount sent and its cost.
+    fn send(path [int]) Flow
+        var amount = self.capacities[path[0]]
+        var unit_cost = 0
+        for arc in path
+            amount = min(amount, self.capacities[arc])
+            unit_cost += self.costs[arc]
+        for arc in path
+            self.capacities[arc] -= amount
+            self.capacities[arc ^ 1] += amount
+        Flow(amount, amount * unit_cost)

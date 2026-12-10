@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+
+// Kruskal's minimum spanning tree in Miri. The edges are taken lightest first,
+// and an edge is kept when it joins two components that are not yet joined;
+// an edge whose ends are already connected would close a cycle, so it is
+// skipped. Which components are joined is tracked by a disjoint-set forest:
+// each set is a tree of vertices whose root names the set, and finding the
+// root of a vertex follows the parents up to it. Path compression points every
+// vertex on the way straight at the root, and union by size hangs the smaller
+// tree under the larger, which keeps the trees shallow.
+//
+// A graph in several pieces gives one tree per connected component, so the
+// result is a minimum spanning forest.
+//
+// Time: O(E log E) to sort the edges, then O(E alpha(V)) to scan them, where
+// alpha is the inverse Ackermann function and grows too slowly to matter.
+// Space: O(V + E).
+
+use system.collections.list
+
+/// An undirected edge between the vertices `first` and `second`, weighing
+/// `weight`.
+struct Edge
+    first int
+    second int
+    weight int
+
+/// A minimum spanning forest: the edges kept, in the order they were taken,
+/// and their total weight.
+struct SpanningForest
+    edges [Edge]
+    total_weight int
+
+/// The disjoint sets of the vertices `0` to `count - 1`, each vertex starting
+/// in a set of its own.
+class DisjointSets
+    private var parents [int]
+    private var sizes [int]
+
+    fn init(count int)
+        self.parents = List<int>()
+        self.sizes = List<int>()
+        for vertex in 0..count
+            self.parents.push(vertex)
+            self.sizes.push(1)
+
+    /// Returns the root of the set that holds `vertex`.
+    public fn find(vertex int) int
+        var root = vertex
+        while self.parents[root] != root
+            root = self.parents[root]
+        var current = vertex
+        while current != root
+            let next = self.parents[current]
+            self.parents[current] = root
+            current = next
+        root
+
+    /// Joins the sets of `first` and `second`, and returns `false` when they
+    /// were already in the same set.
+    public fn join(first int, second int) bool
+        let first_root = self.find(first)
+        let second_root = self.find(second)
+        if first_root == second_root: return false
+        if self.sizes[first_root] < self.sizes[second_root]
+            self.parents[first_root] = second_root
+            self.sizes[second_root] += self.sizes[first_root]
+        else
+            self.parents[second_root] = first_root
+            self.sizes[first_root] += self.sizes[second_root]
+        true
+
+fn lighter_first(first Edge, second Edge) int
+    if first.weight < second.weight: return -1
+    if first.weight > second.weight: return 1
+    0
+
+/// Returns a minimum spanning forest of the undirected graph on the vertices
+/// `0` to `vertex_count - 1` with the given `edges`: a set of edges that joins
+/// each connected component into a tree and has the least total weight of any
+/// such set. Each edge is listed once; a self-loop can never be kept, and
+/// parallel edges are allowed. Weights may be zero or negative. Every endpoint
+/// must be below `vertex_count`, or the program stops. The forest's edges are
+/// the input's edges, in ascending weight; `edges` itself is not changed.
+fn minimum_spanning_forest(vertex_count int, edges [Edge]) SpanningForest
+    let by_weight = edges.sorted_by(lighter_first)
+    let sets = DisjointSets(vertex_count)
+    var kept = List<Edge>()
+    var total_weight = 0
+    for edge in by_weight
+        if sets.join(edge.first, edge.second)
+            kept.push(edge)
+            total_weight += edge.weight
+    SpanningForest(kept, total_weight)

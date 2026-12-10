@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+
+// Greedy graph coloring in Miri. The vertices are visited in a chosen order,
+// and each takes the smallest color, counting from zero, that none of its
+// neighbours already holds. Two adjacent vertices never share a color (a
+// self-loop aside, which no coloring can satisfy), so the result is a proper
+// coloring; how many colors it uses depends on the order. Visiting the vertices by decreasing degree, the Welsh–Powell order,
+// often keeps the count low.
+//
+// Why no order needs more than the largest degree plus one colors: a vertex
+// has at most `degree` neighbours, so at most `degree` colors are blocked for
+// it, and one of the colors 0 to `degree` is free.
+//
+// Time: O(V + E) to color in a given order; the Welsh–Powell order adds an
+// O(V log V) sort.
+// Space: O(V + E) for the colors and the order.
+
+use system.collections.list
+
+/// Returns whether `order` lists each of the vertices `0` to `vertex_count - 1`
+/// exactly once.
+fn is_permutation(order [int], vertex_count int) bool
+    if order.length() != vertex_count: return false
+    var seen = List<bool>()
+    seen.resize(vertex_count, false)
+    for vertex in order
+        if vertex < 0 or vertex >= vertex_count: return false
+        if seen[vertex]: return false
+        seen[vertex] = true
+    true
+
+/// Colors the vertices in the order given, each taking the smallest color that
+/// no already-colored neighbour holds. `order` must list each vertex once.
+fn color_in_order(graph [[int]], order [int]) [int]
+    var colors = List<int>()
+    colors.resize(graph.length(), 0)
+    var colored = List<bool>()
+    colored.resize(graph.length(), false)
+    for vertex in order
+        // The neighbours block at most as many colors as there are of them, so
+        // one of the first degree + 1 colors is always free.
+        var blocked = List<bool>()
+        blocked.resize(graph[vertex].length() + 1, false)
+        for neighbour in graph[vertex]
+            // A neighbour not yet colored has no color to block; a color above
+            // this vertex's range cannot be the one it is choosing.
+            if colored[neighbour] and colors[neighbour] < blocked.length()
+                blocked[colors[neighbour]] = true
+        var color = 0
+        while blocked[color]
+            color += 1
+        colors[vertex] = color
+        colored[vertex] = true
+    colors
+
+/// Orders the vertices by decreasing degree: the more neighbours a vertex has,
+/// the earlier it comes. Vertices of equal degree come in increasing order of
+/// number.
+fn higher_degree_first(graph [[int]], first int, second int) int
+    let first_degree = graph[first].length()
+    let second_degree = graph[second].length()
+    if first_degree != second_degree: return second_degree - first_degree
+    first - second
+
+/// Returns the vertices of the undirected `graph` in Welsh–Powell order, by
+/// decreasing degree; vertices of equal degree are in increasing order of
+/// number.
+fn welsh_powell_order(graph [[int]]) [int]
+    var vertices = List<int>()
+    for vertex in 0..graph.length()
+        vertices.push(vertex)
+    vertices.sorted_by(fn(first int, second int) int: higher_degree_first(graph, first, second))
+
+/// Returns the color of every vertex of the undirected `graph`, colored
+/// greedily in the order given, or an error when `order` does not list each
+/// vertex `0` to `vertex_count - 1` exactly once. `graph[v]` lists the neighbours
+/// of `v`, and each edge is listed at both ends. Colors count from zero, and the
+/// result gives the color of vertex `v` at index `v`. A self-loop can never be
+/// properly colored and is ignored, so it does not affect the other vertices.
+fn greedy_coloring(graph [[int]], order [int]) Result<[int], String>
+    if not is_permutation(order, graph.length())
+        return Result.Err("order must list each vertex exactly once")
+    Result.Ok(color_in_order(graph, order))
+
+/// Returns a greedy coloring of the undirected `graph` in Welsh–Powell order,
+/// by decreasing degree. It never uses more colors than one more than the
+/// largest degree. The graph is not changed.
+fn welsh_powell_coloring(graph [[int]]) [int]
+    color_in_order(graph, welsh_powell_order(graph))

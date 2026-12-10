@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+
+// Edmonds-Karp maximum flow in Miri: the most that can be sent from a source
+// vertex to a sink vertex through a network of pipes, each of which carries at
+// most its capacity. The network is a square matrix: `capacity[u][v]` is the
+// capacity of the pipe from `u` to `v`, and zero where there is no pipe.
+// Vertices are numbered from zero.
+//
+// The method pushes flow along a path from source to sink that still has room,
+// as much as its narrowest pipe allows, and repeats until no such path is left.
+// Each push is recorded in a residual matrix: the pipes it used have less room
+// left, and the reverse of each one has more, so a later path may send flow
+// back the way an earlier push came. The search takes the path with the fewest
+// pipes, which bounds the number of pushes.
+//
+// Time: O(V^3 E), where E is the number of pipes: at most O(V E) pushes, each
+// found by a search that reads the matrix in O(V^2).
+// Space: O(V^2) for the residual matrix.
+
+use system.collections.list
+use system.collections.queue
+use system.math
+
+/// Returns the largest flow from `source` to `sink` through the network with
+/// pipe capacities `capacity`. The matrix must be square with non-negative
+/// entries, and `source` and `sink` must be different vertices; the caller's
+/// matrix is left as it was.
+fn max_flow(capacity [[int]], source int, sink int) int
+    if source == sink
+        panic("the source and the sink must be different vertices")
+    // The residual matrix starts as a share of the capacities; the first write
+    // copies it, so the caller's network is never changed.
+    var residual = capacity
+    var total = 0
+    var path = augmenting_path(residual, source, sink)
+    while not path.is_empty()
+        let last = path.length() - 1
+        var bottleneck = residual[path[0]][path[1]]
+        for index in 1..last
+            bottleneck = min(bottleneck, residual[path[index]][path[index + 1]])
+        for index in 0..last
+            let upstream = path[index]
+            let downstream = path[index + 1]
+            residual[upstream][downstream] -= bottleneck
+            residual[downstream][upstream] += bottleneck
+        total += bottleneck
+        path = augmenting_path(residual, source, sink)
+    total
+
+/// Returns the vertices of a shortest path from `source` to `sink` along pipes
+/// with room left in `residual`, or an empty list when there is none.
+fn augmenting_path(residual [[int]], source int, sink int) [int]
+    var parents = List<int?>()
+    parents.resize(residual.length(), None)
+    let frontier = Queue<int>()
+    frontier.enqueue(source)
+    while let Some(vertex) = frontier.dequeue()
+        for next in 0..residual.length()
+            if next == source or parents[next] != None or residual[vertex][next] == 0: continue
+            parents[next] = Some(vertex)
+            frontier.enqueue(next)
+    var path = List<int>()
+    if parents[sink] == None
+        return path
+    path.push(sink)
+    var vertex = sink
+    while let Some(previous) = parents[vertex]
+        path.push(previous)
+        vertex = previous
+    path.reverse()
+    path

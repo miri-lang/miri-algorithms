@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MIT
+
+// Dijkstra's shortest paths in Miri: the least total weight from one source to
+// every vertex of a directed graph whose edges weigh no less than zero, and one
+// shortest route to a chosen vertex. Vertices settle in order of distance: the
+// closest unsettled vertex leaves a binary min-heap, its edges are relaxed, and
+// each vertex it reaches more cheaply is pushed again with the new distance. A
+// vertex may sit in the heap several times; the copies that leave after the
+// vertex has settled are stale and skipped.
+//
+// Non-negative weights are what make the order safe: no later route can be
+// shorter than the distance of the vertex being settled, so a vertex's distance
+// is final the moment it leaves the heap.
+//
+// Time: O((V + E) log V) with a binary heap.
+// Space: O(V + E) for the distances, the predecessors and the heap.
+
+use system.collections.list
+
+/// An edge leaving a vertex: it ends at `target` and costs `weight`.
+struct WeightedEdge
+    target int
+    weight int
+
+/// A binary min-heap of `(distance, vertex)` pairs, ordered by distance.
+class DistanceHeap
+    private var entries [(int, int)]
+
+    fn init()
+        self.entries = List<(int, int)>()
+
+    /// Returns whether the heap holds no entry.
+    public fn is_empty() bool
+        self.entries.is_empty()
+
+    /// Adds an entry for `vertex` at `distance`.
+    public fn push(distance int, vertex int)
+        self.entries.push((distance, vertex))
+        var child = self.entries.length() - 1
+        while child > 0
+            let parent = (child - 1) / 2
+            if self.entries[parent].0 <= self.entries[child].0: break
+            self.swap(parent, child)
+            child = parent
+
+    /// Removes and returns the entry with the least distance, as
+    /// `(distance, vertex)`, or `None` when the heap is empty.
+    public fn pop() (int, int)?
+        if self.entries.is_empty(): return None
+        self.swap(0, self.entries.length() - 1)
+        let nearest = self.entries.pop()
+        var parent = 0
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var smallest = parent
+            if left < self.entries.length() and self.entries[left].0 < self.entries[smallest].0: smallest = left
+            if right < self.entries.length() and self.entries[right].0 < self.entries[smallest].0: smallest = right
+            if smallest == parent: break
+            self.swap(parent, smallest)
+            parent = smallest
+        nearest
+
+    private fn swap(first int, second int)
+        let held = self.entries[first]
+        self.entries[first] = self.entries[second]
+        self.entries[second] = held
+
+/// The outcome of one search: the least distance to each vertex, or `None`,
+/// and the vertex before each one on a shortest route to it.
+struct SearchTree
+    distances [int?]
+    previous [int?]
+
+/// Returns, for every vertex, the least total weight of a path from `source`
+/// to it, or `None` when no path reaches it. `graph[v]` lists the edges leaving
+/// vertex `v`, and the vertices are numbered from zero. Stops the program when
+/// an edge weighs less than zero.
+fn shortest_distances(graph [[WeightedEdge]], source int) [int?]
+    search(graph, source).distances
+
+/// Returns the vertices of one least-weight path from `source` to `target`,
+/// `source` first and `target` last, or `None` when `target` cannot be reached.
+/// Among equally short paths, the one found first is returned. Stops the program
+/// when an edge weighs less than zero.
+fn shortest_path(graph [[WeightedEdge]], source int, target int) [int]?
+    let tree = search(graph, source)
+    if tree.distances[target] == None: return None
+    var route = List<int>()
+    var vertex int? = Some(target)
+    while let Some(current) = vertex
+        route.push(current)
+        vertex = tree.previous[current]
+    route.reverse()
+    route
+
+fn search(graph [[WeightedEdge]], source int) SearchTree
+    for edges in graph
+        for edge in edges
+            if edge.weight < 0: panic("Dijkstra's shortest paths need weights of zero or more")
+    var distances = List<int?>()
+    distances.resize(graph.length(), None)
+    var previous = List<int?>()
+    previous.resize(graph.length(), None)
+    var settled = List<bool>()
+    settled.resize(graph.length(), false)
+    distances[source] = Some(0)
+    let frontier = DistanceHeap()
+    frontier.push(0, source)
+    while let Some((distance, vertex)) = frontier.pop()
+        if settled[vertex]: continue
+        settled[vertex] = true
+        for edge in graph[vertex]
+            let reached = distance + edge.weight
+            if let Some(known) = distances[edge.target]
+                if known <= reached: continue
+            distances[edge.target] = Some(reached)
+            previous[edge.target] = Some(vertex)
+            frontier.push(reached, edge.target)
+    SearchTree(distances, previous)

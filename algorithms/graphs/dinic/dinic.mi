@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: MIT
+
+// Dinic maximum flow in Miri: the most that can be sent from a source vertex
+// to a sink vertex through a network of pipes, each of which carries at most
+// its capacity. The network is a square matrix: `capacity[u][v]` is the
+// capacity of the pipe from `u` to `v`, and zero where there is no pipe.
+// Vertices are numbered from zero.
+//
+// The method works in phases. Each phase labels every vertex with its distance
+// from the source in the residual network, the pipes that still have room
+// after the flow so far, and then sends a blocking flow: as much as possible
+// along paths that climb one level at each step. No such path survives the
+// phase, so the distance to the sink grows from one phase to the next, and
+// there are at most V phases. Within a phase every vertex keeps a pointer to
+// the next pipe to try, so a pipe is passed over once and never again; a
+// vertex that has no pipe left to try is taken out of the level graph.
+//
+// Time: O(V^2 E) in general, where E is the number of pipes. The matrix form
+// scans O(V^2) per phase.
+// Space: O(V^2) for the residual matrix.
+
+use system.collections.list
+use system.collections.queue
+use system.math
+
+/// Returns the largest flow from `source` to `sink` through the network with
+/// pipe capacities `capacity`. The matrix must be square with non-negative
+/// entries, and `source` and `sink` must be different vertices; the caller's
+/// matrix is left as it was.
+fn max_flow(capacity [[int]], source int, sink int) int
+    if source == sink
+        panic("the source and the sink must be different vertices")
+    // The first write copies the shared matrix, so the caller's network is
+    // never changed.
+    var residual = capacity
+    let size = residual.length()
+    var total = 0
+    var levels = levels_from(residual, source)
+    while levels[sink] != None
+        // Within a phase, `next_pipe[v]` is the first column of `v` not yet
+        // known to be useless; it only moves forward.
+        var next_pipe = List<int>()
+        next_pipe.resize(size, 0)
+        var path = List<int>()
+        path.push(source)
+        while not path.is_empty()
+            let vertex = path[path.length() - 1]
+            if vertex == sink
+                var bottleneck = residual[path[0]][path[1]]
+                for index in 1..path.length() - 1
+                    bottleneck = min(bottleneck, residual[path[index]][path[index + 1]])
+                for index in 0..path.length() - 1
+                    let upstream = path[index]
+                    let downstream = path[index + 1]
+                    residual[upstream][downstream] -= bottleneck
+                    residual[downstream][upstream] += bottleneck
+                total += bottleneck
+                // Resume from the vertex before the first pipe this push filled,
+                // since the pipes before it still have room.
+                var kept = 0
+                while residual[path[kept]][path[kept + 1]] > 0
+                    kept += 1
+                while path.length() > kept + 1
+                    path.pop()
+                continue
+            // A pipe is admissible when it has room and leads one level deeper.
+            // The path climbs one level per step, so that level is `path.length()`.
+            let depth = path.length()
+            var column = next_pipe[vertex]
+            while column < size and (residual[vertex][column] == 0 or levels[column] != Some(depth))
+                column += 1
+            next_pipe[vertex] = column
+            if column < size
+                path.push(column)
+            else
+                levels[vertex] = None
+                path.pop()
+        levels = levels_from(residual, source)
+    total
+
+/// Returns the distance of every vertex from `source` over the pipes with room
+/// left in `residual`, or `None` for a vertex that cannot be reached.
+fn levels_from(residual [[int]], source int) [int?]
+    var levels = List<int?>()
+    levels.resize(residual.length(), None)
+    levels[source] = Some(0)
+    let frontier = Queue<int>()
+    frontier.enqueue(source)
+    while let Some(vertex) = frontier.dequeue()
+        if let Some(depth) = levels[vertex]
+            for next in 0..residual.length()
+                if levels[next] != None or residual[vertex][next] == 0: continue
+                levels[next] = Some(depth + 1)
+                frontier.enqueue(next)
+    levels

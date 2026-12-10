@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+
+// PageRank in Miri: the importance of every page in a network of links, found
+// by power iteration. Picture a reader who follows a random link from the page
+// they are on, and with probability 1 - damping jumps to a page chosen at
+// random instead. A page's rank is the share of time the reader spends on it.
+// Each page passes its rank along its links, split evenly among them, and every
+// page receives the same random-jump share. A page with no links out would
+// keep its rank forever, so its rank is shared out evenly over all pages, as
+// though it linked to every page. The ranks always sum to 1.
+//
+// Starting from equal ranks, each round applies that update to the ranks of the
+// round before. The ranks settle toward the fixed point where one more round
+// changes nothing, and the iteration stops when no rank moves by more than the
+// tolerance.
+//
+// Time: O(I * (V + E)) for I rounds, which grows as the tolerance shrinks.
+// Space: O(V) for two rank tables.
+
+use system.collections.list
+use system.math
+
+/// Returns the PageRank of every page of a network: `links[p]` lists the pages
+/// that page `p` links to, numbered from zero, with a page listed once for each
+/// link to it. The ranks are non-negative and sum to 1 (up to rounding). The
+/// `damping` factor, the probability of following a link rather than jumping,
+/// must be at least 0 and below 1, and the iteration stops once every rank
+/// changes by less than `tolerance`, which must be positive. An empty network
+/// has no ranks. Stops the program on an invalid damping factor or tolerance.
+fn page_rank(links [[int]], damping float, tolerance float) [float]
+    if damping < 0.0 or damping >= 1.0: panic("the damping factor must be at least 0 and below 1")
+    if tolerance <= 0.0: panic("the tolerance must be positive")
+    let count = links.length()
+    if count == 0: return List<float>()
+    var ranks = List<float>()
+    ranks.resize(count, 1.0 / count as float)
+    forever
+        let next = page_rank_step(links, ranks, damping)
+        if largest_change(ranks, next) < tolerance: return next
+        ranks = next
+
+/// Returns the ranks after one round of the update: each page gets the random
+/// jump share and the share of the dangling pages, then the shares passed along
+/// the links from `ranks`.
+fn page_rank_step(links [[int]], ranks [float], damping float) [float]
+    let count = ranks.length()
+    var dangling = 0.0
+    for page in 0..count
+        if links[page].is_empty(): dangling += ranks[page]
+    let base = (1.0 - damping) / count as float + damping * dangling / count as float
+    var next = List<float>()
+    next.resize(count, base)
+    for page in 0..count
+        if links[page].is_empty(): continue
+        let share = damping * ranks[page] / links[page].length() as float
+        for target in links[page]
+            next[target] += share
+    next
+
+/// Returns the largest difference between the ranks at the same page in
+/// `before` and `after`.
+fn largest_change(before [float], after [float]) float
+    var largest = 0.0
+    for page in 0..before.length()
+        largest = max(largest, abs(after[page] - before[page]))
+    largest

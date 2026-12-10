@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: MIT
+
+// Johnson's all-pairs shortest paths in Miri: the least total weight between
+// every pair of vertices of a directed graph whose edges may weigh less than
+// zero, found by running Dijkstra's algorithm from every vertex on a reweighted
+// copy of the graph. The reweighting is what makes Dijkstra's algorithm safe:
+// Bellman-Ford gives each vertex a potential h, the least weight of a route to
+// it from a virtual vertex joined to every vertex by an edge of weight 0, so
+// h[v] <= h[u] + w for every edge u -> v. Then each edge may be given the weight
+// w + h[u] - h[v], which is never negative, and a route's weight changes by
+// h[start] - h[end] in total. Undoing that change after the search gives the
+// true distances. A negative cycle makes the Bellman-Ford step fail, and that
+// failure is the error.
+//
+// The search from each vertex is the binary-heap Dijkstra of its own file, with
+// the heap written in this file.
+//
+// Time: O(V E) for the potentials and O(V (V + E) log V) for the searches.
+// Space: O(V^2) for the table of distances.
+
+use system.collections.list
+
+/// An edge leaving a vertex: it ends at `target` and costs `weight`, which may
+/// be negative.
+struct WeightedEdge
+    target int
+    weight int
+
+/// A binary min-heap of `(distance, vertex)` pairs, ordered by distance.
+class DistanceHeap
+    private var entries [(int, int)]
+
+    fn init()
+        self.entries = List<(int, int)>()
+
+    /// Returns whether the heap holds no entry.
+    public fn is_empty() bool
+        self.entries.is_empty()
+
+    /// Adds an entry for `vertex` at `distance`.
+    public fn push(distance int, vertex int)
+        self.entries.push((distance, vertex))
+        var child = self.entries.length() - 1
+        while child > 0
+            let parent = (child - 1) / 2
+            if self.entries[parent].0 <= self.entries[child].0: break
+            self.swap(parent, child)
+            child = parent
+
+    /// Removes and returns the entry with the least distance, as
+    /// `(distance, vertex)`, or `None` when the heap is empty.
+    public fn pop() (int, int)?
+        if self.entries.is_empty(): return None
+        self.swap(0, self.entries.length() - 1)
+        let nearest = self.entries.pop()
+        var parent = 0
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var smallest = parent
+            if left < self.entries.length() and self.entries[left].0 < self.entries[smallest].0: smallest = left
+            if right < self.entries.length() and self.entries[right].0 < self.entries[smallest].0: smallest = right
+            if smallest == parent: break
+            self.swap(parent, smallest)
+            parent = smallest
+        nearest
+
+    private fn swap(first int, second int)
+        let held = self.entries[first]
+        self.entries[first] = self.entries[second]
+        self.entries[second] = held
+
+/// Returns the least total weight between every pair of vertices of `graph`,
+/// where `graph[v]` lists the edges leaving vertex `v` and the vertices are
+/// numbered from zero. The entry `[origin][destination]` is that weight, or
+/// `None` when no route reaches `destination` from `origin`; the distance from a
+/// vertex to itself is `0`. When a cycle of negative total weight exists there
+/// is no least weight, and the error holds the vertices of one such cycle in the
+/// order its edges are followed, the last one leading back to the first.
+fn all_pairs_distances(graph [[WeightedEdge]]) Result<[[int?]], [int]>
+    match vertex_potentials(graph)
+        Result.Err(cycle): Result.Err(cycle)
+        Result.Ok(potential)
+            let reweighted = reweight(graph, potential)
+            var table = List<[int?]>()
+            for origin in 0..graph.length()
+                let distances = distances_from(reweighted, origin)
+                var row = List<int?>()
+                for destination in 0..graph.length()
+                    if let Some(reweighted_distance) = distances[destination]
+                        row.push(Some(reweighted_distance - potential[origin] + potential[destination]))
+                    else
+                        row.push(None)
+                table.push(row)
+            Result.Ok(table)
+
+// Bellman-Ford from a virtual vertex with an edge of weight 0 to every vertex.
+// Starting every potential at 0 stands for having taken those edges already.
+fn vertex_potentials(graph [[WeightedEdge]]) Result<[int], [int]>
+    let vertex_count = graph.length()
+    var potential = List<int>()
+    potential.resize(vertex_count, 0)
+    var previous = List<int?>()
+    previous.resize(vertex_count, None)
+    // V rounds: V - 1 are enough for the shortest routes from the virtual
+    // vertex, and the last one is the check for a negative cycle.
+    var improved int? = None
+    for _ in 0..vertex_count
+        improved = None
+        for vertex in 0..vertex_count
+            for edge in graph[vertex]
+                let reached = potential[vertex] + edge.weight
+                if reached >= potential[edge.target]: continue
+                potential[edge.target] = reached
+                previous[edge.target] = Some(vertex)
+                improved = Some(edge.target)
+        if improved == None: break
+    match improved
+        Some(vertex): Result.Err(negative_cycle(previous, vertex, vertex_count))
+        None: Result.Ok(potential)
+
+// Each edge u -> v takes the weight w + potential[u] - potential[v], which is
+// never negative because the potential of v is at most that of u plus w.
+fn reweight(graph [[WeightedEdge]], potential [int]) [[WeightedEdge]]
+    var reweighted = List<[WeightedEdge]>()
+    for vertex in 0..graph.length()
+        var edges = List<WeightedEdge>()
+        for edge in graph[vertex]
+            edges.push(WeightedEdge(edge.target, edge.weight + potential[vertex] - potential[edge.target]))
+        reweighted.push(edges)
+    reweighted
+
+// Dijkstra's algorithm over weights that are all zero or more: the least
+// distance to each vertex from `source`, or `None` when it is not reached.
+fn distances_from(graph [[WeightedEdge]], source int) [int?]
+    var distances = List<int?>()
+    distances.resize(graph.length(), None)
+    var settled = List<bool>()
+    settled.resize(graph.length(), false)
+    distances[source] = Some(0)
+    let frontier = DistanceHeap()
+    frontier.push(0, source)
+    while let Some((distance, vertex)) = frontier.pop()
+        if settled[vertex]: continue
+        settled[vertex] = true
+        for edge in graph[vertex]
+            let reached = distance + edge.weight
+            if let Some(known) = distances[edge.target]
+                if known <= reached: continue
+            distances[edge.target] = Some(reached)
+            frontier.push(reached, edge.target)
+    distances
+
+// Walks back along the predecessors from `start`. Every step is taken along an
+// edge that improved a potential, so after as many steps as there are vertices
+// the walk is on a cycle; from there the cycle is traced once round.
+fn negative_cycle(previous [int?], start int, vertex_count int) [int]
+    var inside = start
+    for _ in 0..vertex_count
+        if let Some(before) = previous[inside]: inside = before
+    var cycle = List<int>()
+    var vertex = inside
+    cycle.push(vertex)
+    while let Some(before) = previous[vertex]
+        if before == inside: break
+        cycle.push(before)
+        vertex = before
+    cycle.reverse()
+    cycle

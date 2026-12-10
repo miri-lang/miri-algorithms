@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert_eq}
+use local.widest_path
+
+// The largest bottleneck of a route to every vertex, found by raising each
+// width along every edge until nothing widens: slow, and independent of the
+// heap-ordered search.
+fn widths_by_relaxation(graph [[WeightedEdge]], source int) [int?]
+    var widths = List<int?>()
+    widths.resize(graph.length(), None)
+    widths[source] = Some(9223372036854775807)
+    var changed = true
+    while changed
+        changed = false
+        for vertex in 0..graph.length()
+            if let Some(width) = widths[vertex]
+                for edge in graph[vertex]
+                    let reached = min(width, edge.weight)
+                    if let Some(known) = widths[edge.target]
+                        if known >= reached: continue
+                    widths[edge.target] = Some(reached)
+                    changed = true
+    widths
+
+// A directed graph of `n` vertices with three edges leaving each vertex, the
+// targets and the capacities chosen by arithmetic.
+fn tangled_graph(n int) [[WeightedEdge]]
+    var graph = List<[WeightedEdge]>()
+    for vertex in 0..n
+        var edges = List<WeightedEdge>()
+        edges.push(WeightedEdge((vertex * 7 + 3) % n, (vertex * 37 + 11) % 100))
+        edges.push(WeightedEdge((vertex * vertex + 2) % n, (vertex * 53 + 5) % 100))
+        edges.push(WeightedEdge((vertex + 1) % n, (vertex * 29 + 17) % 100))
+        graph.push(edges)
+    graph
+
+@test
+fn the_widest_route_can_be_longer_than_the_direct_edge()
+    // The direct edge 0 -> 3 carries 1; the route 0 -> 1 -> 2 -> 3 carries 7.
+    let graph = List([List([WeightedEdge(1, 9), WeightedEdge(3, 1)]), List([WeightedEdge(2, 8)]), List([WeightedEdge(3, 7)]), List<WeightedEdge>()])
+    assert_eq(widest_capacities(graph, 0), List([Some(9223372036854775807), Some(9), Some(8), Some(7)]))
+
+@test
+fn a_bottleneck_is_the_narrowest_edge_of_the_route_not_the_sum()
+    // 0 -> 1 -> 2 carries min(3, 2) = 2, not 3 + 2.
+    let graph = List([List([WeightedEdge(1, 3)]), List([WeightedEdge(2, 2)]), List<WeightedEdge>()])
+    assert_eq(widest_capacities(graph, 0), List([Some(9223372036854775807), Some(3), Some(2)]))
+
+@test
+fn a_single_vertex_is_bounded_only_by_the_source()
+    assert_eq(widest_capacities(List([List<WeightedEdge>()]), 0), List([Some(9223372036854775807)]))
+
+@test
+fn vertices_no_route_reaches_have_no_width()
+    let graph = List([List([WeightedEdge(1, 4)]), List<WeightedEdge>(), List([WeightedEdge(3, 2)]), List<WeightedEdge>()])
+    assert_eq(widest_capacities(graph, 0), List([Some(9223372036854775807), Some(4), None, None]))
+
+@test
+fn a_zero_capacity_edge_still_reaches_its_target_with_width_zero()
+    let graph = List([List([WeightedEdge(1, 0)]), List([WeightedEdge(2, 5)]), List<WeightedEdge>()])
+    assert_eq(widest_capacities(graph, 0), List([Some(9223372036854775807), Some(0), Some(0)]))
+
+@test
+fn parallel_edges_keep_the_wider_one()
+    let graph = List([List([WeightedEdge(1, 2), WeightedEdge(1, 7), WeightedEdge(1, 4)]), List<WeightedEdge>()])
+    assert_eq(widest_capacities(graph, 0), List([Some(9223372036854775807), Some(7)]))
+
+@test
+fn a_self_loop_does_not_widen_the_source()
+    let graph = List([List([WeightedEdge(0, 5), WeightedEdge(1, 2)]), List<WeightedEdge>()])
+    assert_eq(widest_capacities(graph, 0), List([Some(9223372036854775807), Some(2)]))
+
+@test
+fn negative_capacities_are_compared_as_they_are()
+    let graph = List([List([WeightedEdge(1, -3)]), List([WeightedEdge(2, 4)]), List<WeightedEdge>()])
+    assert_eq(widest_capacities(graph, 0), List([Some(9223372036854775807), Some(-3), Some(-3)]))
+
+@test
+fn a_larger_tangled_graph_matches_relaxation()
+    let graph = tangled_graph(200)
+    for source in List([0, 1, 77, 199])
+        assert_eq(widest_capacities(graph, source), widths_by_relaxation(graph, source))
+
+@test
+fn the_graph_is_left_as_it_was()
+    let graph = tangled_graph(40)
+    let before = tangled_graph(40)
+    widest_capacities(graph, 0)
+    assert_eq(graph, before)

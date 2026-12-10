@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.dijkstra
+
+// The undirected graph of the classic example: a 7, a-c 9, a-f 14, b-c 10,
+// b-d 15, c-d 11, c-f 2, d-e 6 and e-f 9, with a..f numbered 0..5.
+fn classic_graph() [[WeightedEdge]]
+    undirected(6, List([(0, 1, 7), (0, 2, 9), (0, 5, 14), (1, 2, 10), (1, 3, 15), (2, 3, 11), (2, 5, 2), (3, 4, 6), (4, 5, 9)]))
+
+// Both directions of each `(from, to, weight)` link.
+fn undirected(vertex_count int, links [(int, int, int)]) [[WeightedEdge]]
+    var graph = List<[WeightedEdge]>()
+    for _ in 0..vertex_count
+        graph.push(List<WeightedEdge>())
+    for link in links
+        graph[link.0].push(WeightedEdge(link.1, link.2))
+        graph[link.1].push(WeightedEdge(link.0, link.2))
+    graph
+
+// A directed graph of `n` vertices with three edges leaving each vertex, the
+// targets and the weights chosen by arithmetic.
+fn tangled_graph(n int) [[WeightedEdge]]
+    var graph = List<[WeightedEdge]>()
+    for vertex in 0..n
+        var edges = List<WeightedEdge>()
+        edges.push(WeightedEdge((vertex * 7 + 3) % n, vertex % 5 + 1))
+        edges.push(WeightedEdge((vertex * vertex + 2) % n, vertex / 3 % 9 + 1))
+        edges.push(WeightedEdge((vertex + 1) % n, 4))
+        graph.push(edges)
+    graph
+
+// Least path weights by relaxing every edge until nothing improves: slow, but
+// right for any weights that are not negative.
+fn distances_by_relaxation(graph [[WeightedEdge]], source int) [int?]
+    var distances = List<int?>()
+    distances.resize(graph.length(), None)
+    distances[source] = Some(0)
+    var changed = true
+    while changed
+        changed = false
+        for vertex in 0..graph.length()
+            if let Some(distance) = distances[vertex]
+                for edge in graph[vertex]
+                    let reached = distance + edge.weight
+                    if let Some(known) = distances[edge.target]
+                        if known <= reached: continue
+                    distances[edge.target] = Some(reached)
+                    changed = true
+    distances
+
+// The total weight of `route`, taking the cheapest edge at each step.
+fn route_weight(graph [[WeightedEdge]], route [int]) int
+    var total = 0
+    for index in 0..route.length() - 1
+        var step int? = None
+        for edge in graph[route[index]]
+            if edge.target != route[index + 1]: continue
+            if let Some(known) = step
+                if known <= edge.weight: continue
+            step = Some(edge.weight)
+        total += step ?? 0
+    total
+
+@test
+fn the_classic_example_gives_the_known_distances()
+    assert_eq(shortest_distances(classic_graph(), 0), List([Some(0), Some(7), Some(9), Some(20), Some(20), Some(11)]))
+
+@test
+fn the_shortest_route_goes_around_the_heavy_edge()
+    assert_eq(shortest_path(classic_graph(), 0, 4), Some(List([0, 2, 5, 4])))
+
+@test
+fn a_vertex_with_no_route_has_no_distance_and_no_path()
+    // Vertex 2 has no edge in or out.
+    let graph = undirected(3, List([(0, 1, 4)]))
+    assert_eq(shortest_distances(graph, 0), List([Some(0), Some(4), None]))
+    assert_eq(shortest_path(graph, 0, 2), None)
+
+@test
+fn the_source_is_at_distance_zero_and_its_own_route()
+    assert_eq(shortest_path(classic_graph(), 2, 2), Some(List([2])))
+    assert_eq(shortest_distances(classic_graph(), 2)[2], Some(0))
+
+@test
+fn a_graph_of_one_vertex_is_at_zero()
+    assert_eq(shortest_distances(List([List<WeightedEdge>()]), 0), List([Some(0)]))
+
+@test
+fn zero_weight_edges_keep_every_distance_at_zero()
+    let graph = List([List([WeightedEdge(1, 0)]), List([WeightedEdge(2, 0)]), List<WeightedEdge>()])
+    assert_eq(shortest_distances(graph, 0), List([Some(0), Some(0), Some(0)]))
+
+@test
+fn a_cheaper_route_found_later_replaces_the_first()
+    // 0 -10-> 1 is found first; 0 -1-> 2 -2-> 1 is cheaper.
+    let graph = List([List([WeightedEdge(1, 10), WeightedEdge(2, 1)]), List<WeightedEdge>(), List([WeightedEdge(1, 2)])])
+    assert_eq(shortest_distances(graph, 0)[1], Some(3))
+    assert_eq(shortest_path(graph, 0, 1), Some(List([0, 2, 1])))
+
+@test
+fn parallel_edges_keep_the_cheaper_one()
+    let graph = List([List([WeightedEdge(1, 5), WeightedEdge(1, 3)]), List<WeightedEdge>()])
+    assert_eq(shortest_distances(graph, 0)[1], Some(3))
+
+@test
+fn a_self_loop_does_not_move_the_source()
+    let graph = List([List([WeightedEdge(0, 4), WeightedEdge(1, 2)]), List<WeightedEdge>()])
+    assert_eq(shortest_distances(graph, 0), List([Some(0), Some(2)]))
+
+@test
+fn edges_are_followed_only_in_their_direction()
+    // Only 1 -> 0 exists, so nothing is reached from 0.
+    let graph = List([List<WeightedEdge>(), List([WeightedEdge(0, 3)])])
+    assert_eq(shortest_distances(graph, 0), List([Some(0), None]))
+
+@test
+fn an_equally_short_route_is_one_of_the_two_routes()
+    // 0 -> 1 -> 3 and 0 -> 2 -> 3 both weigh 2.
+    let graph = List([List([WeightedEdge(1, 1), WeightedEdge(2, 1)]), List([WeightedEdge(3, 1)]), List([WeightedEdge(3, 1)]), List<WeightedEdge>()])
+    let route = shortest_path(graph, 0, 3) ?? List<int>()
+    assert(route == List([0, 1, 3]) or route == List([0, 2, 3]))
+
+@test
+fn a_negative_weight_stops_the_program()
+    let graph = List([List([WeightedEdge(1, -1)]), List<WeightedEdge>()])
+    assert_panics(fn(): shortest_distances(graph, 0))
+
+@test
+fn the_graph_is_left_as_it_was()
+    let graph = classic_graph()
+    shortest_path(graph, 0, 4)
+    assert_eq(graph, classic_graph())
+
+@test
+fn a_tangled_graph_matches_relaxation_from_several_sources()
+    let graph = tangled_graph(200)
+    for source in List([0, 1, 77, 199])
+        assert_eq(shortest_distances(graph, source), distances_by_relaxation(graph, source))
+
+@test
+fn every_route_adds_up_to_its_distance()
+    let graph = tangled_graph(200)
+    let distances = shortest_distances(graph, 0)
+    for target in 0..200
+        match shortest_path(graph, 0, target)
+            Some(route): assert_eq(route_weight(graph, route), distances[target] ?? -1)
+            None: assert_eq(distances[target], None)

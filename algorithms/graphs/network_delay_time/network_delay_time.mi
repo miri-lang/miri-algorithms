@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+// Network delay time in Miri: how long a signal sent from one node takes to
+// reach every node of a network whose links each carry it in a fixed time. Each
+// node passes the signal on at once along its outgoing links, so the time a node
+// receives it is its shortest distance from the source over those links. The
+// answer is the latest of those arrivals, and there is none when some node is
+// never reached. The distances come from Dijkstra's algorithm with a binary
+// min-heap, written in this file.
+//
+// Time: O(E log V) with a binary heap.
+// Space: O(V + E).
+
+use system.collections.list
+use system.math.{max}
+
+/// An edge leaving a node: it ends at `target` and takes `weight` to cross.
+struct WeightedEdge
+    target int
+    weight int
+
+/// A binary min-heap of `(distance, node)` pairs, ordered by distance.
+class DistanceHeap
+    private var entries [(int, int)]
+
+    fn init()
+        self.entries = List<(int, int)>()
+
+    /// Returns whether the heap holds no entry.
+    public fn is_empty() bool
+        self.entries.is_empty()
+
+    /// Adds an entry for `node` at `distance`.
+    public fn push(distance int, node int)
+        self.entries.push((distance, node))
+        var child = self.entries.length() - 1
+        while child > 0
+            let parent = (child - 1) / 2
+            if self.entries[parent].0 <= self.entries[child].0: break
+            self.swap(parent, child)
+            child = parent
+
+    /// Removes and returns the entry with the least distance, as
+    /// `(distance, node)`, or `None` when the heap is empty.
+    public fn pop() (int, int)?
+        if self.entries.is_empty(): return None
+        self.swap(0, self.entries.length() - 1)
+        let nearest = self.entries.pop()
+        var parent = 0
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var smallest = parent
+            if left < self.entries.length() and self.entries[left].0 < self.entries[smallest].0: smallest = left
+            if right < self.entries.length() and self.entries[right].0 < self.entries[smallest].0: smallest = right
+            if smallest == parent: break
+            self.swap(parent, smallest)
+            parent = smallest
+        nearest
+
+    private fn swap(first int, second int)
+        let held = self.entries[first]
+        self.entries[first] = self.entries[second]
+        self.entries[second] = held
+
+/// Returns the time for a signal sent from `source` to reach every one of the
+/// `node_count` nodes, numbered from zero. Each `(from, to, time)` in `times` is
+/// a link that carries the signal from `from` to `to` in `time`, and a node
+/// passes the signal on at once along its links. The result is the latest
+/// arrival, which is `0` when there is one node, or `None` when some node is
+/// never reached. Stops the program when a time is negative, or when a node
+/// named in `times` or the source is not below `node_count`.
+fn network_delay_time(times [(int, int, int)], node_count int, source int) int?
+    var links = List<[WeightedEdge]>()
+    for _ in 0..node_count
+        links.push(List<WeightedEdge>())
+    for time in times
+        if time.2 < 0: panic("network delay time needs links of zero time or more")
+        links[time.0].push(WeightedEdge(time.1, time.2))
+    var latest = 0
+    for arrival in distances_from(links, source)
+        if let Some(reached) = arrival
+            latest = max(latest, reached)
+        else
+            return None
+    Some(latest)
+
+// Dijkstra's algorithm over links that all take zero time or more: the earliest
+// arrival at each node from `source`, or `None` when it is never reached.
+fn distances_from(links [[WeightedEdge]], source int) [int?]
+    var distances = List<int?>()
+    distances.resize(links.length(), None)
+    var settled = List<bool>()
+    settled.resize(links.length(), false)
+    distances[source] = Some(0)
+    let frontier = DistanceHeap()
+    frontier.push(0, source)
+    while let Some((distance, node)) = frontier.pop()
+        if settled[node]: continue
+        settled[node] = true
+        for link in links[node]
+            let reached = distance + link.weight
+            if let Some(known) = distances[link.target]
+                if known <= reached: continue
+            distances[link.target] = Some(reached)
+            frontier.push(reached, link.target)
+    distances

@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MIT
+
+// Hopcroft-Karp maximum bipartite matching in Miri. A bipartite graph has two
+// sides, left and right, and every edge joins a left vertex to a right one. A
+// matching is a set of edges that share no vertex; a maximum matching has as
+// many edges as possible. The graph is given as `neighbours`: `neighbours[u]`
+// lists the right vertices adjacent to left vertex `u`, and vertices on each
+// side are numbered from zero.
+//
+// The matching grows in phases. Each phase first runs a breadth-first search
+// from every unmatched left vertex, alternating unmatched and matched edges, to
+// label the left vertices with their distance from the unmatched ones. It then
+// looks for a set of augmenting paths of the shortest length found, each one
+// following the labels one step deeper at a time, and flips them all. The
+// shortest augmenting path is longer after every phase. Once it is longer than
+// sqrt V, the few augmentations that remain are at most sqrt V, so there are
+// O(sqrt V) phases in all.
+//
+// Time: O(E sqrt V).
+// Space: O(V + E) for the matching, the labels and the search.
+
+use system.collections.list
+use system.collections.queue
+
+/// One edge of a matching: the left vertex `left` matched to the right vertex
+/// `right`.
+struct MatchedPair
+    left int
+    right int
+
+/// Returns a maximum matching of the bipartite graph, as pairs in ascending
+/// order of their left vertex. `neighbours[u]` lists the right vertices
+/// adjacent to left vertex `u`, each below `right_count`; repeated entries are
+/// the same edge.
+fn maximum_matching(neighbours [[int]], right_count int) [MatchedPair]
+    var matching = Matching(neighbours, right_count)
+    var grew = true
+    while grew
+        grew = matching.augment_in_phase()
+    matching.pairs()
+
+/// The state of the search: who is matched to whom, and the layer each left
+/// vertex lies on in the current phase.
+class Matching
+    private let neighbours [[int]]
+    private var partner_of_left [int?]
+    private var partner_of_right [int?]
+    // The layer of each left vertex in this phase, or None when it is not on a
+    // shortest augmenting path any more.
+    private var layers [int?]
+    // The number of left vertices an augmenting path of this phase has
+    // crossed before reaching a free right vertex.
+    private var depth_limit int
+
+    fn init(neighbours [[int]], right_count int)
+        self.neighbours = neighbours
+        self.partner_of_left = List<int?>()
+        self.partner_of_left.resize(neighbours.length(), None)
+        self.partner_of_right = List<int?>()
+        self.partner_of_right.resize(right_count, None)
+        self.layers = List<int?>()
+        self.layers.resize(neighbours.length(), None)
+        self.depth_limit = 0
+
+    /// Runs one phase and returns whether it added any pair to the matching.
+    /// The matching is maximum once a phase adds nothing.
+    fn augment_in_phase() bool
+        if not self.label_layers()
+            return false
+        var added = false
+        for left in 0..self.neighbours.length()
+            if self.partner_of_left[left] == None and self.augment(left, 0)
+                added = true
+        added
+
+    /// Returns the pairs of the current matching, in ascending order of the left
+    /// vertex.
+    fn pairs() [MatchedPair]
+        var pairs = List<MatchedPair>()
+        for left in 0..self.partner_of_left.length()
+            if let Some(right) = self.partner_of_left[left]
+                pairs.push(MatchedPair(left, right))
+        pairs
+
+    // Labels each left vertex with its distance, in matched edges, from an
+    // unmatched left vertex. Returns false when no augmenting path exists.
+    fn label_layers() bool
+        self.layers = List<int?>()
+        self.layers.resize(self.neighbours.length(), None)
+        let frontier = Queue<int>()
+        for left in 0..self.neighbours.length()
+            if self.partner_of_left[left] == None
+                self.layers[left] = Some(0)
+                frontier.enqueue(left)
+        var found = false
+        while let Some(left) = frontier.dequeue()
+            if let Some(depth) = self.layers[left]
+                // Stop once the layer of the first free right vertex is complete:
+                // a longer path is not a shortest one.
+                if found and depth > self.depth_limit: break
+                for right in self.neighbours[left]
+                    if self.partner_of_right[right] == None
+                        found = true
+                        self.depth_limit = depth
+                    else if let Some(holder) = self.partner_of_right[right]
+                        if self.layers[holder] == None
+                            self.layers[holder] = Some(depth + 1)
+                            frontier.enqueue(holder)
+        found
+
+    // Tries to extend a shortest augmenting path from `left`, which lies on
+    // layer `depth`. A failed left vertex is dropped from the layers, so no
+    // other search tries it again in this phase.
+    fn augment(left int, depth int) bool
+        for right in self.neighbours[left]
+            match self.partner_of_right[right]
+                None: if depth != self.depth_limit: continue
+                Some(holder): if depth == self.depth_limit or self.layers[holder] != Some(depth + 1) or not self.augment(holder, depth + 1): continue
+            self.partner_of_left[left] = Some(right)
+            self.partner_of_right[right] = Some(left)
+            return true
+        self.layers[left] = None
+        false

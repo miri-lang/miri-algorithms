@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+
+// Prim's minimum spanning tree in Miri. A tree grows from one vertex. At each
+// step it takes the lightest edge that leads from the tree to a vertex outside
+// it, and adds that vertex. The edges leaving the tree wait in a binary
+// min-heap, so the lightest is the first to come out. An entry whose vertex
+// has joined the tree meanwhile is stale and is skipped. When the tree has
+// reached every vertex it can, the next vertex not yet in a tree starts a new
+// one, so a disconnected graph gives one tree per connected component.
+//
+// Time: O(E log E) for E edges, which is O(E log V): each edge is pushed at
+// most twice, and E is at most V squared.
+// Space: O(V + E).
+
+use system.collections.list
+
+/// An edge leaving a vertex: it ends at `target` and weighs `weight`.
+struct WeightedEdge
+    target int
+    weight int
+
+/// An edge of a spanning forest: it joins `parent`, the vertex the tree
+/// reached first, to `child`, and weighs `weight`.
+struct SpanningEdge
+    parent int
+    child int
+    weight int
+
+/// The edges of a minimum spanning forest, in the order they were chosen, and
+/// their total weight.
+struct SpanningForest
+    edges [SpanningEdge]
+    total_weight int
+
+/// An edge on the frontier of a tree: it joins `parent`, a vertex already in
+/// the tree, to `child`, which is not. `parent` is `None` for the vertex a
+/// tree starts from, which has no edge into it.
+struct FrontierEdge
+    weight int
+    parent int?
+    child int
+
+/// A binary min-heap of frontier edges, ordered by weight.
+class FrontierHeap
+    private var items [FrontierEdge]
+
+    fn init()
+        self.items = List<FrontierEdge>()
+
+    /// Adds `edge` to the heap.
+    public fn push(edge FrontierEdge)
+        self.items.push(edge)
+        var child = self.items.length() - 1
+        while child > 0
+            let parent = (child - 1) / 2
+            if self.items[parent].weight <= self.items[child].weight: break
+            self.swap(parent, child)
+            child = parent
+
+    /// Removes and returns the lightest edge, or `None` when the heap is empty.
+    public fn pop() FrontierEdge?
+        if self.items.is_empty(): return None
+        self.swap(0, self.items.length() - 1)
+        let lightest = self.items.pop()
+        self.sift_down()
+        lightest
+
+    private fn sift_down()
+        var parent = 0
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var lightest = parent
+            if left < self.items.length() and self.items[left].weight < self.items[lightest].weight: lightest = left
+            if right < self.items.length() and self.items[right].weight < self.items[lightest].weight: lightest = right
+            if lightest == parent: break
+            self.swap(parent, lightest)
+            parent = lightest
+
+    private fn swap(first int, second int)
+        let held = self.items[first]
+        self.items[first] = self.items[second]
+        self.items[second] = held
+
+/// Returns a minimum spanning forest of the undirected weighted `graph`: the
+/// edges that join each connected component's vertices into a tree, with the
+/// least total weight of any such set of edges. `graph[v]` lists the edges at
+/// vertex `v`. An edge between `u` and `v` is listed in both `graph[u]` and
+/// `graph[v]` with the same weight; a self-loop is listed once. Weights may be
+/// zero or negative, and parallel edges are allowed. A connected graph gives a
+/// tree of one edge fewer than its vertices, a disconnected one a tree per
+/// component, and a graph with no vertices gives the empty forest.
+fn minimum_spanning_forest(graph [[WeightedEdge]]) SpanningForest
+    var in_tree = List<bool>()
+    in_tree.resize(graph.length(), false)
+    var edges = List<SpanningEdge>()
+    var total_weight = 0
+    let frontier = FrontierHeap()
+    for root in 0..graph.length()
+        if in_tree[root]: continue
+        // The root's edge has weight 0 and is the only one on the heap, so it
+        // is taken first; it has no parent, so it adds no edge.
+        frontier.push(FrontierEdge(0, None, root))
+        while let Some(entry) = frontier.pop()
+            if in_tree[entry.child]: continue
+            in_tree[entry.child] = true
+            if let Some(parent) = entry.parent
+                edges.push(SpanningEdge(parent, entry.child, entry.weight))
+                total_weight += entry.weight
+            for edge in graph[entry.child]
+                if not in_tree[edge.target]
+                    frontier.push(FrontierEdge(edge.weight, Some(entry.child), edge.target))
+    SpanningForest(edges, total_weight)

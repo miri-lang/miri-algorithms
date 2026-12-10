@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.kruskal
+
+// Labels every vertex with a label shared by all vertices of its component,
+// merging one edge at a time by relabelling: slow, but obviously right.
+fn component_labels(vertex_count int, edges [Edge]) [int]
+    var labels = List<int>()
+    for vertex in 0..vertex_count
+        labels.push(vertex)
+    for edge in edges
+        let absorbed = labels[edge.second]
+        let kept = labels[edge.first]
+        for vertex in 0..vertex_count
+            if labels[vertex] == absorbed: labels[vertex] = kept
+    labels
+
+// The number of connected components: each label is counted once, at the
+// first vertex that carries it.
+fn component_count(vertex_count int, edges [Edge]) int
+    let labels = component_labels(vertex_count, edges)
+    var count = 0
+    for vertex in 0..vertex_count
+        if labels.index_of(labels[vertex]) == Some(vertex): count += 1
+    count
+
+fn total_weight(edges [Edge]) int
+    var sum = 0
+    for edge in edges
+        sum += edge.weight
+    sum
+
+// Whether `edges` holds `chosen`, in either direction and with its weight.
+fn contains_edge(edges [Edge], chosen Edge) bool
+    var found = false
+    for edge in edges
+        let same_direction = edge.first == chosen.first and edge.second == chosen.second
+        let reversed = edge.first == chosen.second and edge.second == chosen.first
+        if (same_direction or reversed) and edge.weight == chosen.weight: found = true
+    found
+
+// A spanning forest of the graph takes one edge fewer than the vertices for
+// each component, and every edge it takes must be one of the graph's. Such a
+// set is acyclic: each of its edges joins two components, and fewer components
+// would need a cycle.
+fn is_spanning_forest(vertex_count int, edges [Edge], forest [Edge]) bool
+    let components = component_count(vertex_count, edges)
+    var every_edge_exists = true
+    for chosen in forest
+        if not contains_edge(edges, chosen): every_edge_exists = false
+    let right_size = forest.length() == vertex_count - components
+    every_edge_exists and right_size and component_count(vertex_count, forest) == components
+
+// The edges picked by the bits of `mask`: bit i selects edges[i].
+fn subset(edges [Edge], mask int) [Edge]
+    var chosen = List<Edge>()
+    var remaining = mask
+    for edge in edges
+        if remaining % 2 == 1: chosen.push(edge)
+        remaining /= 2
+    chosen
+
+// The least total weight of a spanning forest, found by trying every subset of
+// the edges. Exponential in the number of edges, so only for small graphs.
+fn brute_force_forest_weight(vertex_count int, edges [Edge]) int
+    let components = component_count(vertex_count, edges)
+    let needed = vertex_count - components
+    var subsets = 1
+    for _ in 0..edges.length()
+        subsets *= 2
+    var best int? = None
+    for mask in 0..subsets
+        let chosen = subset(edges, mask)
+        if chosen.length() != needed: continue
+        if component_count(vertex_count, chosen) != components: continue
+        let weight = total_weight(chosen)
+        if let Some(least) = best
+            if least <= weight: continue
+        best = Some(weight)
+    best ?? 0
+
+// Weight of the edge between `u` and `v`, the same whichever way it is read.
+fn lattice_weight(u int, v int) int
+    (u * v + u + v) % 1000 + 1
+
+// Prim's algorithm on the complete graph on `vertex_count` vertices, with a
+// plain scan for the nearest vertex in place of a heap: O(V^2), and
+// independent of the code under test.
+fn dense_prim_weight(vertex_count int) int
+    var in_tree = List<bool>()
+    in_tree.resize(vertex_count, false)
+    var cheapest = List<int>()
+    cheapest.resize(vertex_count, 1000000)
+    cheapest[0] = 0
+    var total = 0
+    for _ in 0..vertex_count
+        var chosen = -1
+        for vertex in 0..vertex_count
+            if in_tree[vertex]: continue
+            if chosen < 0 or cheapest[vertex] < cheapest[chosen]: chosen = vertex
+        in_tree[chosen] = true
+        total += cheapest[chosen]
+        for vertex in 0..vertex_count
+            if not in_tree[vertex]
+                let weight = lattice_weight(chosen, vertex)
+                if weight < cheapest[vertex]: cheapest[vertex] = weight
+    total
+
+// Edges of a small graph on `vertex_count` vertices, chosen by arithmetic: a
+// pair is joined unless the seed says otherwise, and weights run from -4 to 4.
+fn small_graph_edges(vertex_count int, seed int) [Edge]
+    var edges = List<Edge>()
+    for first in 0..vertex_count
+        for second in first + 1..vertex_count
+            if (first * 7 + second * 3 + seed) % 4 != 0
+                edges.push(Edge(first, second, (first * 5 + second * 11 + seed * 3) % 9 - 4))
+    edges
+
+@test
+fn a_known_graph_gives_its_known_forest()
+    let edges = List([Edge(0, 1, 2), Edge(0, 3, 6), Edge(1, 2, 3), Edge(1, 3, 8), Edge(1, 4, 5), Edge(2, 4, 7), Edge(3, 4, 9)])
+    let forest = minimum_spanning_forest(5, edges)
+    assert_eq(forest.edges, List([Edge(0, 1, 2), Edge(1, 2, 3), Edge(1, 4, 5), Edge(0, 3, 6)]))
+    assert_eq(forest.total_weight, 16)
+
+@test
+fn an_empty_graph_has_the_empty_forest()
+    let forest = minimum_spanning_forest(0, List<Edge>())
+    assert_eq(forest.edges, List<Edge>())
+    assert_eq(forest.total_weight, 0)
+
+@test
+fn vertices_without_edges_are_trees_of_their_own()
+    let forest = minimum_spanning_forest(4, List<Edge>())
+    assert_eq(forest.edges, List<Edge>())
+    assert_eq(forest.total_weight, 0)
+
+@test
+fn a_disconnected_graph_gives_a_tree_for_each_component()
+    // Vertices 0 and 1 form one component, 2, 3 and 4 another, and 5 is alone.
+    let edges = List([Edge(0, 1, 4), Edge(2, 3, 1), Edge(3, 4, 2)])
+    let forest = minimum_spanning_forest(6, edges)
+    assert_eq(forest.edges, List([Edge(2, 3, 1), Edge(3, 4, 2), Edge(0, 1, 4)]))
+    assert_eq(forest.total_weight, 7)
+    assert(is_spanning_forest(6, edges, forest.edges))
+
+@test
+fn a_cycle_is_broken_at_its_heaviest_edge()
+    let forest = minimum_spanning_forest(3, List([Edge(0, 1, 1), Edge(1, 2, 2), Edge(0, 2, 3)]))
+    assert_eq(forest.edges, List([Edge(0, 1, 1), Edge(1, 2, 2)]))
+    assert_eq(forest.total_weight, 3)
+
+@test
+fn a_cycle_of_equal_edges_keeps_all_but_one()
+    let forest = minimum_spanning_forest(3, List([Edge(0, 1, 2), Edge(1, 2, 2), Edge(0, 2, 2)]))
+    assert_eq(forest.edges.length(), 2)
+    assert_eq(forest.total_weight, 4)
+
+@test
+fn parallel_edges_and_self_loops_do_not_change_the_forest()
+    // The self-loop is the lightest edge but can never join anything.
+    let edges = List([Edge(0, 1, 5), Edge(0, 1, 2), Edge(1, 1, 0), Edge(1, 2, 3)])
+    let forest = minimum_spanning_forest(3, edges)
+    assert_eq(forest.edges, List([Edge(0, 1, 2), Edge(1, 2, 3)]))
+    assert_eq(forest.total_weight, 5)
+
+@test
+fn negative_and_zero_weights_are_summed_as_they_are()
+    let forest = minimum_spanning_forest(3, List([Edge(0, 1, -3), Edge(1, 2, 4), Edge(0, 2, 1)]))
+    assert_eq(forest.edges, List([Edge(0, 1, -3), Edge(0, 2, 1)]))
+    assert_eq(forest.total_weight, -2)
+
+@test
+fn a_long_path_is_kept_whole()
+    // A path of 3000 vertices with weights that repeat every seven edges: no
+    // edge is skipped, so every join extends one long chain of sets.
+    var edges = List<Edge>()
+    for vertex in 0..2999
+        edges.push(Edge(vertex, vertex + 1, vertex % 7 + 1))
+    let forest = minimum_spanning_forest(3000, edges)
+    assert_eq(forest.edges.length(), 2999)
+    assert_eq(forest.total_weight, total_weight(edges))
+
+@test
+fn the_edges_given_are_left_as_they_were()
+    let edges = List([Edge(0, 1, 2), Edge(1, 2, 1), Edge(0, 2, 3)])
+    minimum_spanning_forest(3, edges)
+    assert_eq(edges, List([Edge(0, 1, 2), Edge(1, 2, 1), Edge(0, 2, 3)]))
+
+@test
+fn matches_brute_force_on_small_graphs()
+    for seed in 0..20
+        let edges = small_graph_edges(5, seed)
+        let forest = minimum_spanning_forest(5, edges)
+        assert(is_spanning_forest(5, edges, forest.edges))
+        assert_eq(forest.total_weight, brute_force_forest_weight(5, edges))
+
+@test
+fn a_larger_complete_graph_matches_dense_prim()
+    let vertex_count = 60
+    var edges = List<Edge>()
+    for first in 0..vertex_count
+        for second in first + 1..vertex_count
+            edges.push(Edge(first, second, lattice_weight(first, second)))
+    let forest = minimum_spanning_forest(vertex_count, edges)
+    assert(is_spanning_forest(vertex_count, edges, forest.edges))
+    assert_eq(forest.total_weight, dense_prim_weight(vertex_count))

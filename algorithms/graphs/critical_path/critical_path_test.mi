@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.critical_path
+
+// The earliest finish of every task, found by raising each finish until no
+// task can be finished any later: slow, and independent of the schedule.
+fn finish_by_relaxation(tasks [Task]) [int]
+    var finish = List<int>()
+    for task in tasks
+        finish.push(task.duration)
+    var changed = true
+    while changed
+        changed = false
+        for task, index in tasks
+            for prerequisite in task.prerequisites
+                let reached = finish[prerequisite] + task.duration
+                if reached > finish[index]
+                    finish[index] = reached
+                    changed = true
+    finish
+
+// Whether each task of `path` is a prerequisite of the one after it.
+fn is_chain(tasks [Task], path [int]) bool
+    for index in 1..path.length()
+        if not tasks[path[index]].prerequisites.contains(path[index - 1]): return false
+    true
+
+// A project of `n` tasks, each depending on the one before and on the one
+// seven before, with durations chosen by arithmetic. Every prerequisite comes
+// earlier in the numbering, so there is no cycle.
+fn layered_project(n int) [Task]
+    var tasks = List<Task>()
+    for index in 0..n
+        var prerequisites = List<int>()
+        if index >= 1: prerequisites.push(index - 1)
+        if index >= 7 and index % 3 != 0: prerequisites.push(index - 7)
+        tasks.push(Task(index * 13 % 17 + 1, prerequisites))
+    tasks
+
+@test
+fn the_longest_chain_sets_the_finish_time()
+    // A takes 3 and comes first. B takes 2 and C takes 4, both after A. D takes
+    // 2 and waits for both B and C: the chain A, C, D takes 9.
+    let tasks = List([Task(3, List<int>()), Task(2, List([0])), Task(4, List([0])), Task(2, List([1, 2]))])
+    assert_eq(critical_path(tasks), Result.Ok(Schedule(9, List([0, 2, 3]))))
+
+@test
+fn an_empty_project_finishes_at_zero()
+    assert_eq(critical_path(List<Task>()), Result.Ok(Schedule(0, List<int>())))
+
+@test
+fn a_single_task_is_its_own_critical_path()
+    assert_eq(critical_path(List([Task(5, List<int>())])), Result.Ok(Schedule(5, List([0]))))
+
+@test
+fn independent_tasks_finish_with_the_longest_of_them()
+    let tasks = List([Task(2, List<int>()), Task(7, List<int>()), Task(4, List<int>())])
+    assert_eq(critical_path(tasks), Result.Ok(Schedule(7, List([1]))))
+
+@test
+fn a_zero_duration_task_adds_nothing_to_the_finish_time()
+    // The chain 0 -> 1 -> 2 takes 3 whichever way the zero-length task is counted.
+    let tasks = List([Task(0, List<int>()), Task(3, List([0])), Task(0, List([1]))])
+    assert_eq(critical_path(tasks), Result.Ok(Schedule(3, List([0, 1]))))
+
+@test
+fn a_task_waits_for_its_slowest_prerequisite()
+    // Task 2 needs 0 (1 day) and 1 (6 days): it starts after 1, at day 6.
+    let tasks = List([Task(1, List<int>()), Task(6, List<int>()), Task(2, List([0, 1]))])
+    assert_eq(critical_path(tasks), Result.Ok(Schedule(8, List([1, 2]))))
+
+@test
+fn a_cycle_is_an_error_with_the_tasks_it_holds_up()
+    // 0 and 1 need each other; 2 needs 0 and is held up with them.
+    let tasks = List([Task(1, List([1])), Task(1, List([0])), Task(1, List([0]))])
+    assert_eq(critical_path(tasks), Result.Err(List([0, 1, 2])))
+
+@test
+fn a_task_that_needs_itself_is_a_cycle()
+    assert_eq(critical_path(List([Task(1, List([0]))])), Result.Err(List([0])))
+
+@test
+fn a_cycle_after_a_free_task_is_an_error_without_that_task()
+    // 0 is free and 1 waits for 2, which waits for 1.
+    let tasks = List([Task(1, List<int>()), Task(2, List([0, 2])), Task(1, List([1]))])
+    assert_eq(critical_path(tasks), Result.Err(List([1, 2])))
+
+@test
+fn a_negative_duration_stops_the_program()
+    let tasks = List([Task(-1, List<int>())])
+    assert_panics(fn()
+        let _ = critical_path(tasks)
+    )
+
+@test
+fn a_larger_project_finishes_when_the_relaxation_says()
+    let tasks = layered_project(300)
+    let latest = finish_by_relaxation(tasks).max() ?? 0
+    match critical_path(tasks)
+        Result.Ok(schedule): assert_eq(schedule.finish_time, latest)
+        Result.Err: assert(false, "the project has no cycle")
+
+@test
+fn the_critical_path_is_a_chain_of_prerequisites_whose_durations_sum_to_the_finish_time()
+    let tasks = layered_project(300)
+    let finish = finish_by_relaxation(tasks)
+    match critical_path(tasks)
+        Result.Ok(schedule): check_critical_path(tasks, finish, schedule)
+        Result.Err: assert(false, "the project has no cycle")
+
+@test
+fn the_tasks_are_left_as_they_were()
+    let tasks = layered_project(50)
+    let before = layered_project(50)
+    let outcome = critical_path(tasks)
+    assert_eq(tasks, before)
+    assert_eq(outcome, critical_path(before))
+
+// Checks that `schedule` names a chain of prerequisites that starts with a
+// free task, ends where the finish times say, and takes the finish time.
+fn check_critical_path(tasks [Task], finish [int], schedule Schedule)
+    var total = 0
+    for task in schedule.path
+        total += tasks[task].duration
+    assert_eq(total, schedule.finish_time)
+    assert(is_chain(tasks, schedule.path))
+    assert_eq(finish[schedule.path[schedule.path.length() - 1]], schedule.finish_time)
+    assert_eq(tasks[schedule.path[0]].prerequisites.length(), 0)

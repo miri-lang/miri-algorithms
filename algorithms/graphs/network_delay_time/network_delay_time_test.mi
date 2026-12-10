@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{max}
+use system.testing.{assert_eq, assert_panics}
+use local.network_delay_time
+
+// A network of `n` nodes with three links leaving each node, the targets and
+// the times chosen by arithmetic.
+fn tangled_times(n int) [(int, int, int)]
+    var times = List<(int, int, int)>()
+    for node in 0..n
+        times.push((node, (node * 7 + 3) % n, node % 5 + 1))
+        times.push((node, (node * node + 2) % n, node / 3 % 9 + 1))
+        times.push((node, (node + 1) % n, 4))
+    times
+
+// The latest arrival at every node by relaxing every link until nothing
+// improves: slow, but right when no time is negative.
+fn latest_by_relaxation(times [(int, int, int)], node_count int, source int) int?
+    var distances = List<int?>()
+    distances.resize(node_count, None)
+    distances[source] = Some(0)
+    var changed = true
+    while changed
+        changed = false
+        for time in times
+            if let Some(distance) = distances[time.0]
+                let reached = distance + time.2
+                if let Some(known) = distances[time.1]
+                    if known <= reached: continue
+                distances[time.1] = Some(reached)
+                changed = true
+    var latest = 0
+    for arrival in distances
+        if let Some(reached) = arrival
+            latest = max(latest, reached)
+        else
+            return None
+    Some(latest)
+
+@test
+fn the_signal_reaches_the_last_node_after_two_links()
+    // Node 1 sends to 0 and 2 at once; node 2 sends on to 3, so 3 hears it at 2.
+    assert_eq(network_delay_time(List([(1, 0, 1), (1, 2, 1), (2, 3, 1)]), 4, 1), Some(2))
+
+@test
+fn a_node_no_link_reaches_means_there_is_no_delay_time()
+    assert_eq(network_delay_time(List([(0, 1, 1)]), 2, 1), None)
+
+@test
+fn a_single_node_hears_the_signal_at_once()
+    assert_eq(network_delay_time(List<(int, int, int)>(), 1, 0), Some(0))
+
+@test
+fn the_slowest_direct_link_sets_the_time()
+    assert_eq(network_delay_time(List([(0, 1, 5), (0, 2, 2)]), 3, 0), Some(5))
+
+@test
+fn a_quicker_indirect_route_beats_a_slow_direct_link()
+    // The direct 0 -> 1 link takes 4, but 0 -> 2 -> 1 takes 1 + 1.
+    assert_eq(network_delay_time(List([(0, 1, 4), (0, 2, 1), (2, 1, 1)]), 3, 0), Some(2))
+
+@test
+fn parallel_links_keep_the_quickest()
+    assert_eq(network_delay_time(List([(0, 1, 9), (0, 1, 3)]), 2, 0), Some(3))
+
+@test
+fn a_link_from_a_node_to_itself_does_not_delay_anything()
+    assert_eq(network_delay_time(List([(0, 0, 5), (0, 1, 2)]), 2, 0), Some(2))
+
+@test
+fn links_of_zero_time_give_a_delay_of_zero()
+    assert_eq(network_delay_time(List([(0, 1, 0), (1, 2, 0)]), 3, 0), Some(0))
+
+@test
+fn a_link_only_runs_one_way()
+    // The link 1 -> 0 does not carry the signal from 0.
+    assert_eq(network_delay_time(List([(1, 0, 1)]), 2, 0), None)
+
+@test
+fn a_negative_time_stops_the_program()
+    assert_panics(fn(): network_delay_time(List([(0, 1, -1)]), 2, 0))
+
+@test
+fn the_times_are_left_as_they_were()
+    let times = List([(0, 1, 5), (1, 2, 3)])
+    assert_eq(network_delay_time(times, 3, 0), Some(8))
+    assert_eq(times, List([(0, 1, 5), (1, 2, 3)]))
+
+@test
+fn a_tangled_network_matches_relaxation_from_several_sources()
+    let times = tangled_times(150)
+    for source in List([0, 1, 60, 149])
+        assert_eq(network_delay_time(times, 150, source), latest_by_relaxation(times, 150, source))
+
+@test
+fn a_node_nothing_links_to_leaves_the_network_unreached()
+    // A chain 0 -> 1 -> ... -> 148 with times 1, 2, 3, 1, 2, 3, ... reaches
+    // node 148 after 295 in all. Node 149 has no link into it.
+    var times = List<(int, int, int)>()
+    for node in 0..148
+        times.push((node, node + 1, node % 3 + 1))
+    assert_eq(network_delay_time(times, 149, 0), Some(295))
+    assert_eq(network_delay_time(times, 150, 0), None)

@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+
+// Critical path in Miri: the longest chain of dependent tasks in a project,
+// which sets the earliest finish of the whole project. Each task takes a
+// duration and may start only once all of its prerequisites have finished.
+// The earliest a task can finish is its own duration plus the latest finish
+// among its prerequisites. The project finishes when its latest task does, and
+// the chain of prerequisites that leads back from that task is a critical path:
+// delaying any task on it delays the project.
+//
+// The tasks are taken in an order where every prerequisite comes before the
+// tasks that need it, which Kahn's algorithm provides: a task with no
+// unfinished prerequisite is ready, and taking it out may ready others. If
+// tasks are left when none is ready, the leftovers depend on one another in a
+// cycle and no schedule exists.
+//
+// Time: O(V + E) for V tasks and E prerequisite links.
+// Space: O(V + E) for the dependents, the order and the finish times.
+
+use system.collections.list
+use system.collections.queue
+
+/// A task: how long it takes, and the tasks that must finish before it starts.
+/// A duration is not negative.
+struct Task
+    duration int
+    prerequisites [int]
+
+/// The outcome of scheduling a project: the earliest time at which every task
+/// can have finished, and one critical path, the tasks in the order they run,
+/// whose durations add up to that time.
+struct Schedule
+    finish_time int
+    path [int]
+
+/// Schedules the tasks, numbered from zero, which may start as soon as their
+/// prerequisites have finished. Returns the earliest finish of the project and
+/// one critical path through it. An empty project finishes at 0 with an empty
+/// path. When the prerequisites form a cycle, no schedule exists, and the error
+/// holds, in increasing order, the tasks that could not be placed: those on a
+/// cycle and those that wait on one. Stops the program when a duration is
+/// negative or a prerequisite is not a task.
+fn critical_path(tasks [Task]) Result<Schedule, [int]>
+    for task in tasks
+        if task.duration < 0: panic("a task cannot take a negative time")
+        for prerequisite in task.prerequisites
+            if prerequisite < 0 or prerequisite >= tasks.length(): panic("a prerequisite must be a task")
+    match prerequisite_order(tasks)
+        Result.Err(unplaced): Result.Err(unplaced)
+        Result.Ok(order): Result.Ok(earliest_schedule(tasks, order))
+
+/// Returns the tasks in an order where every prerequisite comes first, or the
+/// tasks left over when the prerequisites form a cycle.
+fn prerequisite_order(tasks [Task]) Result<[int], [int]>
+    var waiting = List<int>()
+    var dependents = List<[int]>()
+    for task in tasks
+        waiting.push(task.prerequisites.length())
+        dependents.push(List<int>())
+    for task, later in tasks
+        for prerequisite in task.prerequisites
+            dependents[prerequisite].push(later)
+    let ready = Queue<int>()
+    for task in 0..tasks.length()
+        if waiting[task] == 0: ready.enqueue(task)
+    var order = List<int>()
+    while let Some(task) = ready.dequeue()
+        order.push(task)
+        for dependent in dependents[task]
+            waiting[dependent] -= 1
+            if waiting[dependent] == 0: ready.enqueue(dependent)
+    // A task was placed exactly when its count of unfinished prerequisites fell to 0.
+    var unplaced = List<int>()
+    for task in 0..tasks.length()
+        if waiting[task] > 0: unplaced.push(task)
+    if unplaced.is_empty(): Result.Ok(order)
+    else: Result.Err(unplaced)
+
+/// Schedules the tasks in `order`, a prerequisite order of `tasks`, and returns
+/// the project's finish time and a critical path.
+fn earliest_schedule(tasks [Task], order [int]) Schedule
+    if tasks.is_empty(): return Schedule(0, List<int>())
+    var finish = List<int>()
+    finish.resize(tasks.length(), 0)
+    // The prerequisite that finishes last is the one that holds each task up.
+    var held_up_by = List<int?>()
+    held_up_by.resize(tasks.length(), None)
+    for task in order
+        var start = 0
+        for prerequisite in tasks[task].prerequisites
+            if held_up_by[task] == None or finish[prerequisite] > start
+                start = finish[prerequisite]
+                held_up_by[task] = Some(prerequisite)
+        finish[task] = start + tasks[task].duration
+    var last = 0
+    for task in 1..tasks.length()
+        if finish[task] > finish[last]: last = task
+    var path = List<int>()
+    var walking = Some(last)
+    while let Some(task) = walking
+        path.push(task)
+        walking = held_up_by[task]
+    path.reverse()
+    Schedule(finish[last], path)

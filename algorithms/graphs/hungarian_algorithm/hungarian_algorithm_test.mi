@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.hungarian_algorithm
+
+// Every arrangement of the numbers 0 to `size - 1`, one arrangement per list.
+fn permutations(size int) [[int]]
+    var partial = List<[int]>()
+    partial.push(List<int>())
+    for _ in 0..size
+        var longer = List<[int]>()
+        for prefix in partial
+            for value in 0..size
+                if not prefix.contains(value)
+                    var extended = List<int>()
+                    for item in prefix
+                        extended.push(item)
+                    extended.push(value)
+                    longer.push(extended)
+        partial = longer
+    partial
+
+// Whether `columns` gives each of the columns 0 to `size - 1` to exactly one row.
+fn is_assignment(columns [int], size int) bool
+    if columns.length() != size: return false
+    var taken = List<bool>()
+    taken.resize(size, false)
+    for column in columns
+        if column < 0 or column >= size: return false
+        if taken[column]: return false
+        taken[column] = true
+    true
+
+// The total cost of giving each row the column `columns[row]`.
+fn cost_of(costs [[int]], columns [int]) int
+    var total = 0
+    for row in 0..costs.length()
+        total += costs[row][columns[row]]
+    total
+
+// The least total cost over every arrangement, found by trying all of them.
+// Factorial in the size, so only for small matrices.
+fn brute_force_cost(costs [[int]]) int
+    var best int? = None
+    for columns in permutations(costs.length())
+        let total = cost_of(costs, columns)
+        if let Some(least) = best
+            if least <= total: continue
+        best = Some(total)
+    best ?? 0
+
+// The assignment of an `Ok` result; an `Err` stops the test.
+fn assignment_of(result Result<Assignment, String>) Assignment
+    match result
+        Result.Ok(assignment): assignment
+        Result.Err(message): panic(message)
+
+fn is_refused(result Result<Assignment, String>) bool
+    match result
+        Result.Ok(_): false
+        Result.Err(_): true
+
+// A square matrix chosen by arithmetic, with costs from -10 to 39.
+fn small_costs(size int, seed int) [[int]]
+    var costs = List<[int]>()
+    for row in 0..size
+        var line = List<int>()
+        for column in 0..size
+            line.push((row * 31 + column * 17 + seed * 7 + row * column * 5) % 50 - 10)
+        costs.push(line)
+    costs
+
+@test
+fn the_classic_three_by_three_matrix_has_its_cheapest_assignment()
+    let costs = List([List([4, 1, 3]), List([2, 0, 5]), List([3, 2, 2])])
+    let assignment = assignment_of(minimum_cost_assignment(costs))
+    assert_eq(assignment.columns, List([1, 0, 2]))
+    assert_eq(assignment.total_cost, 5)
+
+@test
+fn a_four_by_four_matrix_has_its_cheapest_assignment()
+    let costs = List([List([9, 2, 7, 8]), List([6, 4, 3, 7]), List([5, 8, 1, 8]), List([7, 6, 9, 4])])
+    let assignment = assignment_of(minimum_cost_assignment(costs))
+    assert_eq(assignment.columns, List([1, 0, 2, 3]))
+    assert_eq(assignment.total_cost, 13)
+
+@test
+fn a_matrix_with_cheap_diagonal_is_assigned_to_the_diagonal()
+    var costs = List<[int]>()
+    for row in 0..4
+        var line = List<int>()
+        for column in 0..4
+            if row == column: line.push(0)
+            else: line.push(5)
+        costs.push(line)
+    let assignment = assignment_of(minimum_cost_assignment(costs))
+    assert_eq(assignment.columns, List([0, 1, 2, 3]))
+    assert_eq(assignment.total_cost, 0)
+
+@test
+fn an_empty_or_single_cell_matrix_is_assigned_directly()
+    let none = assignment_of(minimum_cost_assignment(List<[int]>()))
+    assert_eq(none.columns, List<int>())
+    assert_eq(none.total_cost, 0)
+    let one = assignment_of(minimum_cost_assignment(List([List([7])])))
+    assert_eq(one.columns, List([0]))
+    assert_eq(one.total_cost, 7)
+
+@test
+fn a_matrix_that_is_not_square_is_refused()
+    assert(is_refused(minimum_cost_assignment(List([List([1, 2]), List([3, 4]), List([5, 6])]))))
+    assert(is_refused(minimum_cost_assignment(List([List([1, 2, 3]), List([4, 5, 6])]))))
+    assert(is_refused(minimum_cost_assignment(List([List([1, 2]), List([3])]))))
+
+@test
+fn negative_costs_are_summed_as_they_are()
+    let assignment = assignment_of(minimum_cost_assignment(List([List([-5, 0]), List([0, -7])])))
+    assert_eq(assignment.columns, List([0, 1]))
+    assert_eq(assignment.total_cost, -12)
+
+@test
+fn equal_costs_give_a_full_assignment_at_their_sum()
+    var costs = List<[int]>()
+    for _ in 0..4
+        costs.push(List([3, 3, 3, 3]))
+    let assignment = assignment_of(minimum_cost_assignment(costs))
+    assert(is_assignment(assignment.columns, 4))
+    assert_eq(assignment.total_cost, 12)
+
+@test
+fn small_matrices_match_brute_force()
+    for seed in 0..30
+        let costs = small_costs(5, seed)
+        let assignment = assignment_of(minimum_cost_assignment(costs))
+        assert(is_assignment(assignment.columns, 5))
+        assert_eq(assignment.total_cost, cost_of(costs, assignment.columns))
+        assert_eq(assignment.total_cost, brute_force_cost(costs))
+
+@test
+fn a_seven_by_seven_matrix_matches_brute_force()
+    let costs = small_costs(7, 3)
+    let assignment = assignment_of(minimum_cost_assignment(costs))
+    assert_eq(assignment.total_cost, brute_force_cost(costs))
+
+@test
+fn a_planted_cheapest_assignment_is_found_in_a_larger_matrix()
+    // Each row's planted column costs 0 and every other cell at least 1, so
+    // the planted assignment is the only one of cost 0.
+    let size = 60
+    var costs = List<[int]>()
+    for row in 0..size
+        var line = List<int>()
+        for column in 0..size
+            if column == row * 17 % size: line.push(0)
+            else: line.push(1 + (row * 31 + column * 7) % 50)
+        costs.push(line)
+    var planted = List<int>()
+    for row in 0..size
+        planted.push(row * 17 % size)
+    let assignment = assignment_of(minimum_cost_assignment(costs))
+    assert_eq(assignment.columns, planted)
+    assert_eq(assignment.total_cost, 0)
+
+@test
+fn the_matrix_is_left_as_it_was()
+    let costs = List([List([4, 1, 3]), List([2, 0, 5]), List([3, 2, 2])])
+    assert_eq(assignment_of(minimum_cost_assignment(costs)).total_cost, 5)
+    assert_eq(costs, List([List([4, 1, 3]), List([2, 0, 5]), List([3, 2, 2])]))

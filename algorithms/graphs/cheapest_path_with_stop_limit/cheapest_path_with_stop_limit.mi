@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+
+// Cheapest flights within K stops in Miri: the least total price of a journey
+// that makes at most `k` stops, which is a journey of at most `k + 1` flights.
+// The cheapest journey may use more flights than a cheaper one with fewer
+// stops would, so plain shortest path does not answer it.
+//
+// Bellman-Ford runs in rounds. After round r, the table holds the cheapest
+// journey to each city among those of at most r flights, so `k + 1` rounds
+// answer the question. A round extends the journeys of the round before by one
+// more flight, reading prices only from that earlier table. Reading the
+// current round's prices would let a single round chain several flights, and a
+// journey could then slip past the limit.
+//
+// Time: O((k + 1) * F) for F flights.
+// Space: O(V) for the cities' prices, which are copied once per round.
+
+use system.collections.list
+
+/// A flight leaving a city: it arrives at `arrival` and costs `price`.
+struct Flight
+    arrival int
+    price int
+
+/// Returns the least total price of a journey from `source` to `destination`
+/// that makes at most `max_stops` stops, where a journey with `k` stops is one
+/// of at most `k + 1` flights. `flights[c]` lists the flights leaving city `c`,
+/// with cities numbered from zero. A journey from a city to itself costs 0.
+/// Returns `None` when no journey within the limit exists. Stops the program
+/// when `max_stops` is negative. Both cities must be cities of `flights`.
+fn cheapest_price(flights [[Flight]], source int, destination int, max_stops int) int?
+    if max_stops < 0: panic("a journey cannot have a negative number of stops")
+    var cheapest = List<int?>()
+    cheapest.resize(flights.length(), None)
+    cheapest[source] = Some(0)
+    let rounds = max_stops + 1
+    for _ in 0..rounds
+        // Journeys found in earlier rounds stay in the table, so a journey with
+        // fewer flights is never lost.
+        var extended = cheapest
+        for city in 0..flights.length()
+            if let Some(price) = cheapest[city]
+                for flight in flights[city]
+                    let offer = price + flight.price
+                    if let Some(known) = extended[flight.arrival]
+                        if known <= offer: continue
+                    extended[flight.arrival] = Some(offer)
+        cheapest = extended
+    cheapest[destination]

@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.greedy_graph_coloring
+
+// Whether no edge joins two vertices of the same color. A self-loop is
+// skipped, since it can never be properly colored.
+fn is_proper(graph [[int]], colors [int]) bool
+    var proper = true
+    for vertex in 0..graph.length()
+        for neighbour in graph[vertex]
+            if neighbour != vertex and colors[neighbour] == colors[vertex]: proper = false
+    proper
+
+fn max_degree(graph [[int]]) int
+    var largest = 0
+    for neighbours in graph
+        if neighbours.length() > largest: largest = neighbours.length()
+    largest
+
+// The number of colors used: one more than the largest color, or none.
+fn color_count(colors [int]) int
+    var count = 0
+    for color in colors
+        if color + 1 > count: count = color + 1
+    count
+
+// The colors of an `Ok` result; an `Err` stops the test.
+fn colors_of(result Result<[int], String>) [int]
+    match result
+        Result.Ok(colors): colors
+        Result.Err(message): panic(message)
+
+fn is_refused(result Result<[int], String>) bool
+    match result
+        Result.Ok(_): false
+        Result.Err(_): true
+
+// Adjacency lists of the graph on `vertex_count` vertices in which each vertex
+// is joined to the vertices 1, 7 and 19 places further on, wrapping around.
+fn arithmetic_graph(vertex_count int) [[int]]
+    var graph = List<[int]>()
+    for _ in 0..vertex_count
+        graph.push(List<int>())
+    for vertex in 0..vertex_count
+        for step in [1, 7, 19]
+            let other = (vertex + step) % vertex_count
+            graph[vertex].push(other)
+            graph[other].push(vertex)
+    graph
+
+@test
+fn a_triangle_needs_three_colors()
+    let graph = List([List([1, 2]), List([0, 2]), List([0, 1])])
+    assert_eq(colors_of(greedy_coloring(graph, List([0, 1, 2]))), List([0, 1, 2]))
+
+@test
+fn a_path_takes_two_colors_in_its_natural_order()
+    let graph = List([List([1]), List([0, 2]), List([1, 3]), List([2])])
+    assert_eq(colors_of(greedy_coloring(graph, List([0, 1, 2, 3]))), List([0, 1, 0, 1]))
+
+@test
+fn the_order_decides_how_many_colors_a_bipartite_graph_takes()
+    // Vertices 0, 1, 2 and 3, 4, 5 on each side; each vertex is joined to all
+    // of the other side except its partner 3 places away: K(3,3) minus a
+    // perfect matching. In the order 0, 3, 1, 4, 2, 5 it takes three colors.
+    let graph = List([List([4, 5]), List([3, 5]), List([3, 4]), List([1, 2]), List([0, 2]), List([0, 1])])
+    assert_eq(colors_of(greedy_coloring(graph, List([0, 3, 1, 4, 2, 5]))), List([0, 1, 2, 0, 1, 2]))
+    assert_eq(colors_of(greedy_coloring(graph, List([0, 1, 2, 3, 4, 5]))), List([0, 0, 0, 1, 1, 1]))
+
+@test
+fn a_complete_graph_needs_one_color_per_vertex()
+    let graph = List([List([1, 2, 3]), List([0, 2, 3]), List([0, 1, 3]), List([0, 1, 2])])
+    assert_eq(colors_of(greedy_coloring(graph, List([0, 1, 2, 3]))), List([0, 1, 2, 3]))
+
+@test
+fn isolated_vertices_all_take_the_first_color()
+    let graph = List([List<int>(), List<int>(), List<int>()])
+    assert_eq(colors_of(greedy_coloring(graph, List([2, 0, 1]))), List([0, 0, 0]))
+
+@test
+fn a_self_loop_does_not_block_its_own_vertex()
+    let graph = List([List([0, 1]), List([0])])
+    assert_eq(colors_of(greedy_coloring(graph, List([0, 1]))), List([0, 1]))
+
+@test
+fn an_order_that_repeats_or_misses_a_vertex_is_refused()
+    let graph = List([List([1]), List([0, 2]), List([1])])
+    assert(is_refused(greedy_coloring(graph, List([0, 1]))))
+    assert(is_refused(greedy_coloring(graph, List([0, 0, 1]))))
+    assert(is_refused(greedy_coloring(graph, List([0, 1, 3]))))
+    assert(not is_refused(greedy_coloring(graph, List([2, 1, 0]))))
+
+@test
+fn welsh_powell_puts_the_highest_degree_vertex_first()
+    // Vertex 4 is the hub of a star: it has four neighbours and the leaves one each.
+    let graph = List([List([4]), List([4]), List([4]), List([4]), List([0, 1, 2, 3])])
+    assert_eq(welsh_powell_order(graph), List([4, 0, 1, 2, 3]))
+
+@test
+fn welsh_powell_colors_the_hub_of_a_star_first()
+    // The hub takes color 0 and all the leaves take color 1; in natural order
+    // the leaves would take 0 and the hub 1, which is also two colors but a
+    // different coloring.
+    let graph = List([List([4]), List([4]), List([4]), List([4]), List([0, 1, 2, 3])])
+    assert_eq(welsh_powell_coloring(graph), List([1, 1, 1, 1, 0]))
+
+@test
+fn an_empty_graph_has_no_colors()
+    assert_eq(colors_of(greedy_coloring(List<[int]>(), List<int>())), List<int>())
+    assert_eq(welsh_powell_coloring(List<[int]>()), List<int>())
+
+@test
+fn a_larger_graph_is_properly_colored_within_its_degree_bound()
+    let graph = arithmetic_graph(300)
+    let bound = max_degree(graph) + 1
+    var natural = List<int>()
+    for vertex in 0..300
+        natural.push(vertex)
+    let by_number = colors_of(greedy_coloring(graph, natural))
+    let by_degree = welsh_powell_coloring(graph)
+    assert(is_proper(graph, by_number))
+    assert(is_proper(graph, by_degree))
+    assert(color_count(by_number) <= bound)
+    assert(color_count(by_degree) <= bound)
+
+@test
+fn the_graph_is_left_as_it_was()
+    let graph = List([List([1, 2]), List([0, 2]), List([0, 1])])
+    welsh_powell_coloring(graph)
+    assert(is_proper(graph, colors_of(greedy_coloring(graph, List([2, 1, 0])))))
+    assert_eq(graph, List([List([1, 2]), List([0, 2]), List([0, 1])]))

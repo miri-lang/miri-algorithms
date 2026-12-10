@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.shortest_path_in_acyclic_graph
+
+// Least path weights by relaxing every edge until nothing improves: slow, but
+// right with negative weights as long as there is no cycle.
+fn distances_by_relaxation(graph [[WeightedEdge]], source int) [int?]
+    var distances = List<int?>()
+    distances.resize(graph.length(), None)
+    distances[source] = Some(0)
+    var changed = true
+    while changed
+        changed = false
+        for vertex in 0..graph.length()
+            if let Some(distance) = distances[vertex]
+                for edge in graph[vertex]
+                    let reached = distance + edge.weight
+                    if let Some(known) = distances[edge.target]
+                        if known <= reached: continue
+                    distances[edge.target] = Some(reached)
+                    changed = true
+    distances
+
+// A directed acyclic graph of `n` vertices whose labels are shuffled by
+// multiplying by 37, which is coprime to `n` here, so the topological order is
+// not the labels in order. Each vertex has an edge to the next four in the
+// original numbering, weighing between -10 and 10 by arithmetic.
+fn labelled_dag(n int) [[WeightedEdge]]
+    let label = fn(position int) int: position * 37 % n
+    var graph = List<[WeightedEdge]>()
+    for _ in 0..n
+        graph.push(List<WeightedEdge>())
+    for position in 0..n
+        for step in 1..5
+            let later = position + step
+            if later >= n: break
+            let weight = (position * 31 + later * 17) % 21 - 10
+            graph[label(position)].push(WeightedEdge(label(later), weight))
+    graph
+
+@test
+fn negative_edges_are_followed_to_the_least_total()
+    // 0 -> 2 -> 1 costs 1, cheaper than the direct 0 -> 1 of 5, and 1 -> 3 of -4
+    // makes the route through 2 cheapest of all for vertex 3.
+    let graph = List([List([WeightedEdge(1, 5), WeightedEdge(2, 2)]), List([WeightedEdge(3, -4)]), List([WeightedEdge(1, -1), WeightedEdge(3, 7)]), List([WeightedEdge(4, 3)]), List<WeightedEdge>()])
+    assert_eq(dag_distances(graph, 0), Result.Ok(List([Some(0), Some(1), Some(2), Some(-3), Some(0)])))
+
+@test
+fn a_single_vertex_is_at_zero()
+    assert_eq(dag_distances(List([List<WeightedEdge>()]), 0), Result.Ok(List([Some(0)])))
+
+@test
+fn vertices_no_path_reaches_have_no_distance()
+    let graph = List([List([WeightedEdge(1, 4)]), List<WeightedEdge>(), List([WeightedEdge(3, 1)]), List<WeightedEdge>()])
+    assert_eq(dag_distances(graph, 0), Result.Ok(List([Some(0), Some(4), None, None])))
+
+@test
+fn parallel_edges_keep_the_lighter_one()
+    let graph = List([List([WeightedEdge(1, 4), WeightedEdge(1, 2), WeightedEdge(1, 3)]), List<WeightedEdge>()])
+    assert_eq(dag_distances(graph, 0), Result.Ok(List([Some(0), Some(2)])))
+
+@test
+fn zero_weight_edges_cost_nothing()
+    let graph = List([List([WeightedEdge(1, 0)]), List([WeightedEdge(2, 0)]), List<WeightedEdge>()])
+    assert_eq(dag_distances(graph, 0), Result.Ok(List([Some(0), Some(0), Some(0)])))
+
+@test
+fn a_self_loop_is_a_cycle()
+    let graph = List([List([WeightedEdge(0, 1)])])
+    assert_eq(dag_distances(graph, 0), Result.Err(List([0])))
+
+@test
+fn a_cycle_is_an_error_with_the_vertices_it_blocks()
+    // 1 and 2 form a cycle; 3 is placed after 0, so it is not in the error.
+    let graph = List([List([WeightedEdge(1, 1), WeightedEdge(3, 1)]), List([WeightedEdge(2, 1)]), List([WeightedEdge(1, 1)]), List<WeightedEdge>()])
+    assert_eq(dag_distances(graph, 0), Result.Err(List([1, 2])))
+
+@test
+fn a_cycle_away_from_the_source_is_still_an_error()
+    let graph = List([List([WeightedEdge(1, 1)]), List<WeightedEdge>(), List([WeightedEdge(3, 1)]), List([WeightedEdge(2, 1)])])
+    assert_eq(dag_distances(graph, 0), Result.Err(List([2, 3])))
+
+@test
+fn a_larger_shuffled_graph_matches_relaxation()
+    let graph = labelled_dag(200)
+    for source in List([0, 1, 57, 199])
+        assert_eq(dag_distances(graph, source), Result.Ok(distances_by_relaxation(graph, source)))
+
+@test
+fn the_graph_is_left_as_it_was()
+    let graph = labelled_dag(50)
+    let before = labelled_dag(50)
+    let distances = dag_distances(graph, 0)
+    assert_eq(graph, before)
+    assert_eq(distances, Result.Ok(distances_by_relaxation(before, 0)))
