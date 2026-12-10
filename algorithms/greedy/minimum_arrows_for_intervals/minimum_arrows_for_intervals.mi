@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: MIT
+
+// Minimum number of arrows to burst balloons in Miri. Balloons span closed
+// intervals of a line, and an arrow shot at a point bursts every balloon whose
+// interval holds that point. The fewest arrows that burst them all are found
+// by taking the balloons in order of where they end: an arrow is shot at the
+// end of the first balloon still whole, and bursts with it every balloon that
+// starts by then.
+//
+// The choice is safe because the balloon that ends first must be hit by some
+// arrow at or before its end. Moving that arrow right to the end itself
+// misses none of the balloons it hit, since each of them starts no later
+// than the arrow and ends no earlier than the first balloon does, and it can
+// only burst more. The arrows chosen also stand on balloons that pairwise do
+// not overlap, so no fewer arrows could do.
+//
+// Time: O(n log n) for the sort, O(n) for the sweep.
+// Space: O(n) for the sorted copy and the arrows.
+
+use system.collections.list
+
+/// A balloon spanning the closed interval from `start` to `end`, both
+/// included.
+struct Balloon
+    start int
+    end int
+
+/// Returns the points at which to shoot as few arrows as possible so that
+/// every balloon in `balloons` is burst, in increasing order. An arrow at a
+/// balloon's start or end bursts it. No balloons need no arrows. Stops the
+/// program when a balloon ends before it starts.
+fn arrows_to_burst(balloons [Balloon]) [int]
+    for balloon in balloons
+        if balloon.end < balloon.start: panic("a balloon cannot end before it starts")
+    var arrows = List<int>()
+    for balloon in balloons.sorted_by(fn(a Balloon, b Balloon) int: a.end - b.end)
+        if let Some(last) = arrows.last()
+            if balloon.start <= last: continue
+        arrows.push(balloon.end)
+    arrows

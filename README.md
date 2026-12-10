@@ -64,7 +64,7 @@ memory use and its tests. The library is organised by topic:
 | [Dynamic programming](algorithms/dynamic_programming) | edit distance |
 | [Trees](algorithms/trees) | binary search tree as a persistent value |
 | [Data structures](algorithms/data_structures) | binary heap, priority queue |
-| [Greedy algorithms](algorithms/greedy) | activity selection |
+| [Greedy algorithms](algorithms/greedy) | activity selection, fractional knapsack, task scheduler |
 | [Backtracking](algorithms/backtracking) | permutations, N-queens, sudoku solver |
 | [Hashing](algorithms/hashing) | FNV-1a, UTF-8 encoding |
 | [Mathematics](algorithms/math) | greatest common divisor, sieve of Eratosthenes |

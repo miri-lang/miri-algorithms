@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.minimum_platforms
+
+// The most trains present at once is reached at some train's arrival, so
+// counting the stays that cover each arrival finds it.
+fn most_present_by_brute_force(trains [Train]) int
+    var most = 0
+    for train in trains
+        let present = trains.count_where(fn(other Train) bool: other.arrival <= train.arrival and train.arrival <= other.departure)
+        if present > most: most = present
+    most
+
+@test
+fn the_classic_timetable_needs_three_platforms()
+    let trains = List([Train(900, 910), Train(940, 1200), Train(950, 1120), Train(1100, 1130), Train(1500, 1900), Train(1800, 2000)])
+    assert_eq(minimum_platforms(trains), 3)
+
+@test
+fn no_trains_need_no_platforms()
+    assert_eq(minimum_platforms(List<Train>()), 0)
+
+@test
+fn a_single_train_needs_one_platform()
+    assert_eq(minimum_platforms(List([Train(5, 5)])), 1)
+
+@test
+fn trains_one_after_another_share_a_platform()
+    let trains = List([Train(1, 2), Train(3, 4), Train(5, 6)])
+    assert_eq(minimum_platforms(trains), 1)
+
+@test
+fn a_train_arriving_as_another_leaves_needs_its_own_platform()
+    let trains = List([Train(1, 3), Train(3, 5)])
+    assert_eq(minimum_platforms(trains), 2)
+
+@test
+fn trains_all_at_the_station_together_need_one_platform_each()
+    let trains = List([Train(1, 10), Train(2, 9), Train(3, 8), Train(4, 7)])
+    assert_eq(minimum_platforms(trains), 4)
+
+@test
+fn the_order_of_the_timetable_does_not_matter()
+    let forward = List([Train(1, 4), Train(2, 5), Train(6, 7), Train(6, 8)])
+    let backward = List([Train(6, 8), Train(6, 7), Train(2, 5), Train(1, 4)])
+    assert_eq(minimum_platforms(forward), 2)
+    assert_eq(minimum_platforms(backward), 2)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let trains = List([Train(4, 6), Train(1, 2)])
+    minimum_platforms(trains)
+    assert_eq(trains, List([Train(4, 6), Train(1, 2)]))
+
+@test
+fn a_train_departing_before_it_arrives_stops_the_program()
+    assert_panics(fn(): minimum_platforms(List([Train(1, 2), Train(5, 4)])))
+
+@test
+fn matches_a_brute_force_count_on_generated_timetables()
+    var seed = 19
+    for round in 0..50
+        var trains = List<Train>()
+        for _ in 0..round
+            seed = (seed * 75 + 74) % 65537
+            let arrival = seed % 100
+            seed = (seed * 75 + 74) % 65537
+            trains.push(Train(arrival, arrival + seed % 20))
+        assert_eq(minimum_platforms(trains), most_present_by_brute_force(trains), f"round {round}")

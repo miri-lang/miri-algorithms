@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.lemonade_change
+
+/// Returns whether the customers from `index` on can all be served from a till
+/// holding `fives` and `tens`, trying every way of making change for a 20.
+fn can_serve_by_search(bills [int], index int, fives int, tens int) bool
+    if index == bills.length(): return true
+    let bill = bills[index]
+    if bill == 5: return can_serve_by_search(bills, index + 1, fives + 1, tens)
+    if bill == 10: return fives > 0 and can_serve_by_search(bills, index + 1, fives - 1, tens + 1)
+    let with_a_ten = tens > 0 and fives > 0 and can_serve_by_search(bills, index + 1, fives - 1, tens - 1)
+    with_a_ten or fives >= 3 and can_serve_by_search(bills, index + 1, fives - 3, tens)
+
+@test
+fn a_queue_that_builds_up_change_is_served()
+    assert(can_give_change(List([5, 5, 5, 10, 20])))
+
+@test
+fn a_twenty_cannot_be_changed_with_tens_alone()
+    assert(not can_give_change(List([5, 5, 10, 10, 20])))
+
+@test
+fn an_empty_queue_is_served()
+    assert(can_give_change(List<int>()))
+
+@test
+fn a_first_customer_with_a_ten_cannot_be_served()
+    assert(not can_give_change(List([10])))
+
+@test
+fn a_first_customer_with_a_twenty_cannot_be_served()
+    assert(not can_give_change(List([20, 5, 5, 5])))
+
+@test
+fn a_twenty_can_be_changed_with_three_fives()
+    assert(can_give_change(List([5, 5, 5, 20])))
+
+@test
+fn a_twenty_is_changed_with_a_ten_to_keep_the_fives()
+    // Changing the 20 with three fives would leave one five, too few for the
+    // two tens that follow.
+    assert(can_give_change(List([5, 5, 5, 5, 10, 20, 10, 10])))
+
+@test
+fn a_queue_of_fives_is_always_served()
+    assert(can_give_change(List([5, 5, 5, 5, 5, 5])))
+
+@test
+fn a_bill_that_is_not_accepted_stops_the_program()
+    assert_panics(fn(): can_give_change(List([5, 50])))
+
+@test
+fn agrees_with_an_exhaustive_search_on_every_queue_of_up_to_seven()
+    let bill_kinds = List([5, 10, 20])
+    var served = 0
+    var combinations = 1
+    for length in 0..=7
+        for code in 0..combinations
+            var bills = List<int>()
+            var rest = code
+            for _ in 0..length
+                bills.push(bill_kinds[rest % 3])
+                rest /= 3
+            let expected = can_serve_by_search(bills, 0, 0, 0)
+            assert_eq(can_give_change(bills), expected)
+            if expected: served += 1
+        combinations *= 3
+    assert(served > 100)

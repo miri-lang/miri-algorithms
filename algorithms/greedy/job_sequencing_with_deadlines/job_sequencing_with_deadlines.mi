@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+
+// Job sequencing with deadlines in Miri. Every job takes one unit of time,
+// earns its profit if it finishes by its deadline, and earns nothing
+// otherwise; one job runs at a time. The schedule chosen earns as much as
+// possible. The greedy choice takes the jobs from the most profitable down,
+// and gives each one the latest free time slot no later than its deadline,
+// or leaves it out when there is none.
+//
+// The choice is safe because a set of jobs can all meet their deadlines
+// exactly when, for every t, at most t of them are due by time t; such sets
+// form a matroid, and on a matroid adding the heaviest element that keeps the
+// set feasible always reaches a heaviest feasible set. Placing a job as late
+// as it may go keeps the earlier slots open for jobs due sooner, so a job is
+// left out only when no schedule could run it beside the jobs already chosen.
+//
+// Time: O(n log n) for the sort and O(n^2) for the slot search.
+// Space: O(n) for the slots.
+
+use system.collections.list
+use system.math
+
+/// A job that takes one unit of time and earns `profit` when it runs in one
+/// of the time slots 1 to `deadline`.
+struct Job
+    name String
+    deadline int
+    profit int
+
+/// Returns a schedule of jobs from `jobs` with the largest total profit, in
+/// the order they run, each meeting its deadline. A job whose deadline is
+/// below one can never run and is left out. When several schedules earn the
+/// most, which one is returned is not promised. Stops the program when a
+/// profit is negative.
+fn sequence_jobs(jobs [Job]) [Job]
+    for job in jobs
+        if job.profit < 0: panic("every job needs a profit that is not negative")
+    // n jobs never fill more than n slots, so a later deadline counts as n.
+    var slots = List<Job?>()
+    slots.resize(jobs.length(), None)
+    for job in jobs.sorted_by(fn(a Job, b Job) int: b.profit - a.profit)
+        var slot = min(job.deadline, jobs.length()) - 1
+        while slot >= 0 and slots[slot].is_some()
+            slot -= 1
+        if slot >= 0: slots[slot] = Some(job)
+    var schedule = List<Job>()
+    for slot in slots
+        if let Some(job) = slot: schedule.push(job)
+    schedule

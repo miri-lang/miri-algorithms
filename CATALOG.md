@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-243 algorithms: 243 ready, 0 waiting on a compiler fix.
+260 algorithms: 259 ready, 1 waiting on a compiler fix.
 
 ## Arrays
 
@@ -167,6 +167,23 @@ Every algorithm and data structure in this library, written in the
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
 | [Activity selection](algorithms/greedy/activity_selection) | O(n log n) for the sort, O(n) for the scan. | O(n) for the sorted copy and the selection. | 10 | ready |
+| [Assign cookies](algorithms/greedy/assign_cookies) | O(n log n + m log m) for n children and m cookies. | O(n + m) for the sorted copies. | 10 | ready |
+| [Candy distribution](algorithms/greedy/candy_distribution) | O(n). | O(n) for the returned counts. | 12 | ready |
+| [Greedy coin change](algorithms/greedy/coin_change_greedy) | O(k log k + m) for `greedy_change`, with k denominations and m coins paid; O(k log k + k * b) for `is_canonical`, with b the sum of the two largest coins. | O(k + m) for `greedy_change`; O(k + b) for `is_canonical`. | 13 | ready |
+| [Egyptian fractions](algorithms/greedy/egyptian_fraction) | O(n log d) for n/d: at most n steps, each with a greatest common divisor. | O(n) for the denominators. | 9 | ready |
+| [Fractional knapsack](algorithms/greedy/fractional_knapsack) | O(n log n) for the sort, O(n) for the fill. | O(n) for the sorted copy. | 11 | ready |
+| [Gas station](algorithms/greedy/gas_station) | O(n). | O(1). | 9 | ready |
+| [Huffman coding](algorithms/greedy/huffman_coding) | O(n log n) to build the tree for n symbols; encoding and decoding are linear in the length of the text and of the bits. | O(n) for the tree and the codes. | 13 | [blocked](algorithms/greedy/huffman_coding/BLOCKED.md) |
+| [Interval partitioning](algorithms/greedy/interval_partitioning) | O(n log n) for the sort and the heap. | O(n) for the order, the heap and the assignment. | 9 | ready |
+| [Job sequencing with deadlines](algorithms/greedy/job_sequencing_with_deadlines) | O(n log n) for the sort and O(n^2) for the slot search. | O(n) for the slots. | 10 | ready |
+| [Jump game](algorithms/greedy/jump_game) | O(n) for each function. | O(1). | 10 | ready |
+| [Lemonade change](algorithms/greedy/lemonade_change) | O(n). | O(1). | 10 | ready |
+| [Minimum number of arrows to burst balloons](algorithms/greedy/minimum_arrows_for_intervals) | O(n log n) for the sort, O(n) for the sweep. | O(n) for the sorted copy and the arrows. | 10 | ready |
+| [Minimum number of platforms](algorithms/greedy/minimum_platforms) | O(n log n) for the two sorts, O(n) for the sweep. | O(n) for the sorted times. | 10 | ready |
+| [Optimal merge pattern](algorithms/greedy/optimal_merge_pattern) | O(n log n) for n files. | O(n) for the heap. | 11 | ready |
+| [Partition labels](algorithms/greedy/partition_labels) | O(n). | O(k) for the last occurrences, where k is the number of distinct characters, plus the returned parts. | 10 | ready |
+| [Remove k digits](algorithms/greedy/remove_k_digits) | O(n): every digit is pushed once and popped at most once. | O(n) for the stack. | 13 | ready |
+| [Task scheduler with a cooldown](algorithms/greedy/task_scheduler) | O(L * k), where L is the length of the schedule and k the number of distinct tasks. | O(k) beyond the returned schedule. | 10 | ready |
 
 ## Hashing
 

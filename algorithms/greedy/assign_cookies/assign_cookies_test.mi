@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.assign_cookies
+
+/// Returns the most children from `child` on that can be contented with the
+/// cookies not yet `given`, by trying every cookie for every child.
+fn most_contented_by_search(greed [int], sizes [int], child int, given [bool]) int
+    if child == greed.length(): return 0
+    // The child may go without.
+    var best = most_contented_by_search(greed, sizes, child + 1, given)
+    for cookie, index in sizes
+        if given[index] or cookie < greed[child]: continue
+        var taken = given
+        taken[index] = true
+        best = max(best, 1 + most_contented_by_search(greed, sizes, child + 1, taken))
+    best
+
+/// Returns a list of `length` falses.
+fn none_given(length int) [bool]
+    var given = List<bool>()
+    for _ in 0..length
+        given.push(false)
+    given
+
+@test
+fn one_cookie_big_enough_contents_one_child()
+    assert_eq(content_children(List([1, 2, 3]), List([1, 1])), 1)
+
+@test
+fn two_cookies_content_both_children()
+    assert_eq(content_children(List([1, 2]), List([1, 2, 3])), 2)
+
+@test
+fn no_children_or_no_cookies_content_nobody()
+    assert_eq(content_children(List<int>(), List([1, 2])), 0)
+    assert_eq(content_children(List([1, 2]), List<int>()), 0)
+
+@test
+fn cookies_too_small_for_everyone_content_nobody()
+    assert_eq(content_children(List([5, 6, 7]), List([1, 2, 3, 4])), 0)
+
+@test
+fn a_cookie_exactly_the_greed_is_enough()
+    assert_eq(content_children(List([3]), List([3])), 1)
+
+@test
+fn the_order_of_the_lists_does_not_matter()
+    assert_eq(content_children(List([7, 2, 9, 4]), List([8, 3, 1, 5])), 3)
+
+@test
+fn equal_greeds_and_sizes_pair_up()
+    assert_eq(content_children(List([2, 2, 2]), List([2, 2])), 2)
+
+@test
+fn a_big_cookie_is_kept_for_a_greedy_child()
+    // Giving the 5 to the child with greed 1 would leave the 5-child without.
+    assert_eq(content_children(List([1, 5]), List([5, 1])), 2)
+
+@test
+fn the_count_matches_trying_every_assignment()
+    var value = 3
+    var several_contented = 0
+    for trial in 0..200
+        var greed = List<int>()
+        var sizes = List<int>()
+        for _ in 0..trial % 6
+            value = (value * 29 + 11) % 89
+            greed.push(1 + value % 7)
+        for _ in 0..trial / 6 % 6
+            value = (value * 29 + 11) % 89
+            sizes.push(1 + value % 7)
+        let expected = most_contented_by_search(greed, sizes, 0, none_given(sizes.length()))
+        assert_eq(content_children(greed, sizes), expected)
+        if expected > 1: several_contented += 1
+    assert(several_contented > 0)
+
+@test
+fn the_lists_are_left_as_they_were()
+    let greed = List([3, 1, 2])
+    let sizes = List([2, 3, 1])
+    content_children(greed, sizes)
+    assert_eq(greed, List([3, 1, 2]))
+    assert_eq(sizes, List([2, 3, 1]))

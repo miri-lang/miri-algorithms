@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+
+// Lemonade change in Miri. A stand sells lemonade for 5 and opens with an
+// empty till. Customers come one at a time and pay with a 5, a 10 or a 20,
+// and each must be given exact change at once. Only fives and tens are ever
+// handed back, so the till is just two counts. A 10 is changed with a five. A
+// 20 is changed with a ten and a five when the till holds both, and with three
+// fives otherwise. Spending the ten first is safe: anywhere a ten can be given
+// as change, two fives can be given instead, so keeping fives never leaves the
+// till worse off for the customers still waiting.
+//
+// Time: O(n).
+// Space: O(1).
+
+use system.collections.list
+
+/// Returns whether every customer, served in the order of `bills`, can be
+/// given exact change for a lemonade costing 5, starting from an empty till.
+/// An empty queue is served. Each bill must be 5, 10 or 20; any other value
+/// stops the program.
+fn can_give_change(bills [int]) bool
+    var fives = 0
+    var tens = 0
+    for bill in bills
+        match bill
+            5: fives += 1
+            10
+                if fives == 0: return false
+                fives -= 1
+                tens += 1
+            20
+                if tens > 0 and fives > 0
+                    tens -= 1
+                    fives -= 1
+                else if fives >= 3: fives -= 3
+                else: return false
+            _: panic(f"a bill of {bill} is not accepted")
+    true

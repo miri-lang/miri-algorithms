@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq, assert_ne, assert_panics}
+use local.huffman_coding
+
+fn tree_for(counts {String: int}) Tree
+    huffman_tree(counts) ?? Tree.Leaf("", 1)
+
+fn counts_in(text String) {String: int}
+    var counts = Map<String, int>()
+    for character in text
+        counts[character] = (counts.get(character) ?? 0) + 1
+    counts
+
+fn encoded_length(counts {String: int}, codes {String: String}) int
+    var bits = 0
+    for symbol in counts
+        bits += counts[symbol] * (codes.get(symbol) ?? "").length()
+    bits
+
+// Joining any two trees, in every order, until one is left reaches every
+// full binary tree over the symbols; a join adds the joined weight once for
+// each code it lengthens, so the least sum of joined weights is the optimum.
+fn optimal_length_by_brute_force(weights [int]) int
+    if weights.length() < 2: return 0
+    var best = -1
+    for i in 0..weights.length()
+        for j in i + 1..weights.length()
+            var rest = List([weights[i] + weights[j]])
+            for k in 0..weights.length()
+                if k != i and k != j: rest.push(weights[k])
+            let cost = weights[i] + weights[j] + optimal_length_by_brute_force(rest)
+            if best < 0 or cost < best: best = cost
+    best
+
+@test
+fn the_textbook_counts_give_the_textbook_code_lengths()
+    let counts = {"a": 45, "b": 13, "c": 12, "d": 16, "e": 9, "f": 5}
+    let codes = huffman_codes(tree_for(counts))
+    var lengths = Map<String, int>()
+    for symbol in codes
+        lengths[symbol] = codes[symbol].length()
+    assert_eq(lengths, {"a": 1, "b": 3, "c": 3, "d": 3, "e": 4, "f": 4})
+    assert_eq(encoded_length(counts, codes), 224)
+
+@test
+fn no_symbols_give_no_tree()
+    assert(huffman_tree(Map<String, int>()).is_none())
+
+@test
+fn a_single_symbol_is_written_as_one_bit_each()
+    let tree = tree_for({"z": 3})
+    let codes = huffman_codes(tree)
+    assert_eq(codes, {"z": "0"})
+    assert_eq(encode("zzz", codes), Some("000"))
+    assert_eq(decode("000", tree), Some("zzz"))
+    assert_eq(decode("01", tree), None)
+
+@test
+fn two_symbols_get_one_bit_each()
+    let codes = huffman_codes(tree_for({"x": 1, "y": 7}))
+    assert_eq(codes["x"].length(), 1)
+    assert_eq(codes["y"].length(), 1)
+    assert_ne(codes["x"], codes["y"])
+
+@test
+fn no_code_is_the_beginning_of_another()
+    let codes = huffman_codes(tree_for(counts_in("mississippi river banks")))
+    for first in codes
+        for second in codes
+            if first != second: assert(not codes[second].starts_with(codes[first]), f"{first} is a prefix of {second}")
+
+@test
+fn a_text_comes_back_after_encoding_and_decoding()
+    let text = "she sells sea shells by the sea shore"
+    let tree = tree_for(counts_in(text))
+    let bits = encode(text, huffman_codes(tree)) ?? ""
+    assert_eq(decode(bits, tree), Some(text))
+
+@test
+fn the_classic_sentence_takes_135_bits()
+    let text = "this is an example of a huffman tree"
+    let bits = encode(text, huffman_codes(tree_for(counts_in(text)))) ?? ""
+    assert_eq(bits.length(), 135)
+
+@test
+fn the_empty_text_encodes_and_decodes_to_nothing()
+    let tree = tree_for({"a": 1, "b": 2})
+    assert_eq(encode("", huffman_codes(tree)), Some(""))
+    assert_eq(decode("", tree), Some(""))
+
+@test
+fn a_character_without_a_code_cannot_be_encoded()
+    let codes = huffman_codes(tree_for({"a": 1, "b": 2}))
+    assert_eq(encode("abc", codes), None)
+
+@test
+fn bits_that_spell_no_text_cannot_be_decoded()
+    let tree = tree_for({"a": 1, "b": 2, "c": 4})
+    let codes = huffman_codes(tree)
+    assert_eq(decode("2", tree), None)
+    assert_eq(decode(codes["a"].substring(0, 1), tree), None)
+
+@test
+fn a_count_below_one_stops_the_program()
+    assert_panics(fn(): huffman_tree({"a": 0}))
+    assert_panics(fn(): huffman_tree({"a": 2, "b": -1}))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let counts = {"a": 5, "b": 1}
+    huffman_tree(counts)
+    assert_eq(counts, {"a": 5, "b": 1})
+
+@test
+fn matches_a_brute_force_optimum_on_small_inputs()
+    let symbols = List(["a", "b", "c", "d", "e", "f"])
+    var seed = 5
+    for round in 0..40
+        var counts = Map<String, int>()
+        var weights = List<int>()
+        for symbol in symbols.take(2 + round % 5)
+            seed = (seed * 75 + 74) % 65537
+            let count = 1 + seed % 30
+            counts[symbol] = count
+            weights.push(count)
+        let codes = huffman_codes(tree_for(counts))
+        assert_eq(encoded_length(counts, codes), optimal_length_by_brute_force(weights), f"round {round}")

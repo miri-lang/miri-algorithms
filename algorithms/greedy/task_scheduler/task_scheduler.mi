@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+
+// Task scheduler with a cooldown in Miri. One processor runs tasks that each
+// take one time unit, and two runs of the same task must have at least
+// `cooldown` other time units between them, idle or busy. In every time unit
+// the greedy rule runs, of the tasks allowed to run, the one with the most
+// runs left; when none is allowed, the processor idles for that unit.
+//
+// Why the rule is safe: let m be the largest number of runs of one task and t
+// the number of tasks that have m runs. Those t tasks alone need
+// (m - 1) * (cooldown + 1) + t time units, and every run needs one, so no
+// schedule is shorter than the larger of that and the number of runs. Always
+// running the task with the most runs left keeps the most frequent tasks
+// spread from the start, so they are never left at the end with only idle
+// units to separate them, and the schedule meets that bound.
+//
+// Time: O(L * k), where L is the length of the schedule and k the number of
+// distinct tasks.
+// Space: O(k) beyond the returned schedule.
+
+use system.collections.list
+use system.collections.map
+
+/// Returns a shortest schedule that runs every task in `tasks` once per
+/// occurrence. Each element is one time unit: the task run in it, or `None`
+/// when the processor idles. Two runs of the same task have at least
+/// `cooldown` time units between them. When several tasks could run, the one
+/// with the most runs left goes first, and of those the one whose name sorts
+/// first. No tasks give an empty schedule; a negative `cooldown` stops the
+/// program.
+fn schedule_tasks(tasks [String], cooldown int) [String?]
+    if cooldown < 0: panic(f"the cooldown {cooldown} is negative")
+    var runs_left = Map<String, int>()
+    var names = List<String>()
+    for task in tasks
+        let count = runs_left.get(task) ?? 0
+        if count == 0: names.push(task)
+        runs_left[task] = count + 1
+    names.sort()
+    // The first time unit in which each task may run again.
+    var free_from = Map<String, int>()
+    var schedule = List<String?>()
+    var unscheduled = tasks.length()
+    while unscheduled > 0
+        let time = schedule.length()
+        var chosen String? = None
+        var most = 0
+        for name in names
+            let count = runs_left[name]
+            if count > most and (free_from.get(name) ?? 0) <= time
+                chosen = Some(name)
+                most = count
+        if let Some(name) = chosen
+            runs_left[name] = most - 1
+            free_from[name] = time + cooldown + 1
+            unscheduled -= 1
+        schedule.push(chosen)
+    schedule

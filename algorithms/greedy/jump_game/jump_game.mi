@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+
+// Jump game in Miri. Each position of a list holds the longest jump that
+// may be made from it; starting at the first position, can the last be
+// reached, and in how few jumps?
+//
+// Whether it can be reached needs only the farthest position reachable so
+// far. Every position up to it is reachable too, since a jump may be shorter
+// than its longest; a position beyond it can never be reached, and neither
+// can anything after it.
+//
+// The fewest jumps come from the same scan, read a jump at a time, the way
+// a breadth-first search reads a level at a time. The positions up to
+// `reach` are those `taken` jumps can reach, and the farthest any of them
+// can jump to ends what one more jump can reach. Tracking only how far each
+// number of jumps gets loses nothing: since a jump may be shorter than its
+// longest, the positions a number of jumps can reach always run unbroken
+// from the start.
+//
+// Time: O(n) for each function.
+// Space: O(1).
+
+use system.collections.list
+use system.math
+
+/// Returns whether the last position of `jumps` can be reached from the
+/// first, where `jumps[i]` is the longest jump forward from position i; any
+/// shorter jump is allowed too. Every length must be zero or more. A single
+/// position is already at the end; an empty list has no end to reach.
+fn can_reach_end(jumps [int]) bool
+    if jumps.is_empty(): return false
+    var farthest = 0
+    for length, index in jumps
+        if index > farthest: return false
+        farthest = max(farthest, index + length)
+    true
+
+/// Returns the fewest jumps that lead from the first position of `jumps` to
+/// its last, where `jumps[i]` is the longest jump forward from position i,
+/// or `None` when the last position cannot be reached. Every length must be
+/// zero or more. A single position takes no jumps; an empty list has no end
+/// to reach.
+fn fewest_jumps(jumps [int]) int?
+    if jumps.is_empty(): return None
+    let last = jumps.length() - 1
+    var taken = 0
+    var reach = 0
+    var farthest = 0
+    for index in 0..last
+        farthest = max(farthest, index + jumps[index])
+        if index == reach
+            // Every position `taken` jumps can reach has been looked at, and
+            // none of them leads further on.
+            if farthest == reach: return None
+            taken += 1
+            reach = farthest
+    Some(taken)

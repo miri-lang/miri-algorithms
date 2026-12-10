@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+
+// Interval partitioning in Miri. Lectures each occupy a span of time and
+// must be given rooms so that no two lectures in one room overlap, using as
+// few rooms as possible. The greedy choice takes the lectures in order of
+// start time and puts each one in the room that became free earliest, if it
+// is free by then, and in a new room otherwise.
+//
+// The choice is safe because a new room is opened only when every open room
+// is busy at the start of the lecture: all of them hold a lecture that began
+// earlier and has not finished, so with the new one that many lectures
+// overlap at one moment, and no assignment can use fewer rooms than that.
+// The rooms wait in a binary min-heap ordered by the time they become free.
+//
+// Time: O(n log n) for the sort and the heap.
+// Space: O(n) for the order, the heap and the assignment.
+
+use system.collections.list
+
+/// A lecture occupying the half-open span from `start` up to, not including,
+/// `finish`. One may start at the moment another finishes.
+struct Lecture
+    start int
+    finish int
+
+/// Returns the room of every lecture in `lectures`, in the order given, using
+/// as few rooms as possible; the rooms are numbered from 0 up with none
+/// skipped, and no two lectures in one room overlap. Stops the program when a
+/// lecture does not finish after it starts.
+fn assign_rooms(lectures [Lecture]) [int]
+    var order = List<int>()
+    for lecture, index in lectures
+        if lecture.finish <= lecture.start: panic("every lecture must finish after it starts")
+        order.push(index)
+    var rooms = List<int>()
+    rooms.resize(lectures.length(), 0)
+    let busy = RoomHeap()
+    var opened = 0
+    for index in order.sorted_by(fn(a int, b int) int: lectures[a].start - lectures[b].start)
+        let lecture = lectures[index]
+        var room = opened
+        if let Some(earliest) = busy.peek()
+            if earliest.free_from <= lecture.start
+                busy.pop()
+                room = earliest.number
+        if room == opened: opened += 1
+        busy.push(Room(room, lecture.finish))
+        rooms[index] = room
+    rooms
+
+/// A room in use and the time from which it is free again.
+struct Room
+    number int
+    free_from int
+
+/// A binary min-heap of rooms ordered by the time they become free, stored
+/// level by level in a list: the children of index i sit at 2i + 1 and
+/// 2i + 2, and no child is free before its parent.
+class RoomHeap
+    private var rooms [Room]
+
+    fn init()
+        self.rooms = List<Room>()
+
+    /// Returns the room that is free earliest without removing it, or `None`
+    /// when the heap is empty.
+    public fn peek() Room?
+        self.rooms.first()
+
+    /// Adds `room` to the heap.
+    public fn push(room Room)
+        self.rooms.push(room)
+        var child = self.rooms.length() - 1
+        while child > 0
+            let parent = (child - 1) / 2
+            if self.rooms[parent].free_from <= self.rooms[child].free_from: break
+            self.swap(parent, child)
+            child = parent
+
+    /// Removes and returns the room that is free earliest, or `None` when the
+    /// heap is empty.
+    public fn pop() Room?
+        if self.rooms.is_empty(): return None
+        self.swap(0, self.rooms.length() - 1)
+        let earliest = self.rooms.pop()
+        var parent = 0
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var lowest = parent
+            if left < self.rooms.length() and self.rooms[left].free_from < self.rooms[lowest].free_from: lowest = left
+            if right < self.rooms.length() and self.rooms[right].free_from < self.rooms[lowest].free_from: lowest = right
+            if lowest == parent: break
+            self.swap(parent, lowest)
+            parent = lowest
+        earliest
+
+    private fn swap(first int, second int)
+        let held = self.rooms[first]
+        self.rooms[first] = self.rooms[second]
+        self.rooms[second] = held

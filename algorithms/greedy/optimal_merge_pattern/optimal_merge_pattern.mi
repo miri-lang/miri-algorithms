@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+
+// Optimal merge pattern in Miri. Sorted files are merged two at a time until
+// one is left, and merging two files costs the sum of their sizes. Which
+// order of merges costs least?
+//
+// The greedy rule merges the two smallest files every time, keeping the
+// files in a min-heap so the two smallest are always at hand. The merges
+// form a binary tree with the files at its leaves, and each file's size is
+// paid once for every merge above it, so the cost is the sum of size times
+// depth. The two smallest files can always sit deepest, side by side, in a
+// cheapest tree: swapping a smaller file deeper never costs more. Merging
+// them first and treating their merge as one file leaves the same problem
+// with one file fewer. This is the reasoning behind Huffman's codes too.
+//
+// Time: O(n log n) for n files.
+// Space: O(n) for the heap.
+
+use system.collections.list
+
+/// Returns the least total cost of merging the files whose sizes are listed
+/// in `sizes` into one, two at a time, where merging two files costs the sum
+/// of their sizes. Every size must be zero or more. No files, or a single
+/// one, need no merging and cost nothing.
+fn optimal_merge_cost(sizes [int]) int
+    let pending = MinHeap<int>()
+    for size in sizes
+        pending.push(size)
+    var cost = 0
+    while let Some(smallest) = pending.pop()
+        if let Some(second) = pending.pop()
+            let merged = smallest + second
+            cost += merged
+            pending.push(merged)
+    cost
+
+/// A binary min-heap: a complete binary tree stored level by level in a list,
+/// the children of index i at 2i + 1 and 2i + 2, every parent no larger than
+/// its children.
+class MinHeap<T>
+    private var items [T]
+
+    fn init()
+        self.items = List<T>()
+
+    /// Adds `item` to the heap.
+    public fn push(item T)
+        self.items.push(item)
+        var child = self.items.length() - 1
+        while child > 0
+            let parent = (child - 1) / 2
+            if self.items[parent] <= self.items[child]: break
+            self.swap(parent, child)
+            child = parent
+
+    /// Removes and returns the smallest element, or `None` when the heap is
+    /// empty.
+    public fn pop() T?
+        if self.items.is_empty(): return None
+        self.swap(0, self.items.length() - 1)
+        let smallest = self.items.pop()
+        var parent = 0
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var lowest = parent
+            if left < self.items.length() and self.items[left] < self.items[lowest]: lowest = left
+            if right < self.items.length() and self.items[right] < self.items[lowest]: lowest = right
+            if lowest == parent: break
+            self.swap(parent, lowest)
+            parent = lowest
+        smallest
+
+    private fn swap(first int, second int)
+        let held = self.items[first]
+        self.items[first] = self.items[second]
+        self.items[second] = held

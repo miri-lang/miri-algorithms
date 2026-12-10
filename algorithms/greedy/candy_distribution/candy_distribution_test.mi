@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.candy_distribution
+
+/// Returns whether `given` hands every child at least one candy and a child
+/// rated higher than a neighbour more than that neighbour.
+fn is_valid(ratings [int], given [int]) bool
+    if given.length() != ratings.length(): return false
+    for count, i in given
+        if count < 1: return false
+        if i > 0 and ratings[i] > ratings[i - 1] and count <= given[i - 1]: return false
+        if i > 0 and ratings[i] < ratings[i - 1] and count >= given[i - 1]: return false
+    true
+
+/// Returns the fewest candies in total over every valid way of extending
+/// `given` to the whole row, giving each child from one to n candies.
+fn fewest_by_search(ratings [int], given [int]) int
+    let index = given.length()
+    if index == ratings.length(): return given.sum() ?? 0
+    // n candies for each of n children is more than any distribution needs.
+    var fewest = ratings.length() * ratings.length()
+    for count in 1..=ratings.length()
+        if index > 0 and ratings[index] > ratings[index - 1] and count <= given[index - 1]: continue
+        if index > 0 and ratings[index] < ratings[index - 1] and count >= given[index - 1]: continue
+        var extended = given
+        extended.push(count)
+        fewest = min(fewest, fewest_by_search(ratings, extended))
+    fewest
+
+@test
+fn a_dip_in_the_middle_gets_one()
+    assert_eq(candies(List([1, 0, 2])), List([2, 1, 2]))
+
+@test
+fn an_equal_neighbour_may_get_fewer()
+    assert_eq(candies(List([1, 2, 2])), List([1, 2, 1]))
+
+@test
+fn an_empty_row_gets_nothing()
+    assert(candies(List<int>()).is_empty())
+
+@test
+fn a_single_child_gets_one()
+    assert_eq(candies(List([7])), List([1]))
+
+@test
+fn rising_ratings_get_one_more_each()
+    assert_eq(candies(List([1, 2, 3, 4])), List([1, 2, 3, 4]))
+
+@test
+fn falling_ratings_get_one_fewer_each()
+    assert_eq(candies(List([9, 5, 3, 1])), List([4, 3, 2, 1]))
+
+@test
+fn equal_ratings_get_one_each()
+    assert_eq(candies(List([4, 4, 4, 4])), List([1, 1, 1, 1]))
+
+@test
+fn a_peak_takes_the_larger_of_its_two_slopes()
+    assert_eq(candies(List([1, 3, 4, 5, 2])), List([1, 2, 3, 4, 1]))
+    assert_eq(candies(List([1, 2, 5, 4, 3, 2, 1])), List([1, 2, 5, 4, 3, 2, 1]))
+
+@test
+fn negative_and_zero_ratings_are_compared_like_any_other()
+    assert_eq(candies(List([-3, 0, -1, -5])), List([1, 3, 2, 1]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let ratings = List([3, 1, 2])
+    candies(ratings)
+    assert_eq(ratings, List([3, 1, 2]))
+
+@test
+fn a_long_row_gets_a_valid_distribution()
+    var ratings = List<int>()
+    var value = 5
+    for _ in 0..500
+        value = (value * 41 + 3) % 107
+        ratings.push(value % 9)
+    assert(is_valid(ratings, candies(ratings)))
+
+@test
+fn agrees_with_an_exhaustive_search_on_short_rows()
+    var value = 9
+    for _ in 0..40
+        var ratings = List<int>()
+        value = (value * 23 + 13) % 79
+        let length = value % 7
+        for _ in 0..length
+            value = (value * 23 + 13) % 79
+            ratings.push(value % 4)
+        let given = candies(ratings)
+        assert(is_valid(ratings, given))
+        assert_eq(given.sum() ?? 0, fewest_by_search(ratings, List<int>()))

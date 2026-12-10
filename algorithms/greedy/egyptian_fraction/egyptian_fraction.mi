@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+// Egyptian fractions in Miri, by the greedy rule of Fibonacci and Sylvester:
+// writes a fraction as a sum of distinct unit fractions, 1/a + 1/b + ...,
+// by taking at each step the largest unit fraction that still fits.
+//
+// The largest unit fraction no larger than n/d is 1/u with u = ceil(d/n).
+// What is left, n/d - 1/u = (nu - d)/(du), has a smaller numerator than n,
+// because u - 1 < d/n gives nu - d < n. So the rule stops after at most n
+// steps. What is left is also smaller than 1/u(u - 1), so the next unit
+// fraction is smaller than 1/u and the denominators come out distinct and
+// increasing.
+//
+// They also grow fast: about as the square of the one before, as in
+// Sylvester's sequence 2, 3, 7, 43, 1807, ... So the arithmetic is done in
+// i128, where the product of two ints always fits, and the expansion gives
+// up when a denominator no longer fits in an int.
+//
+// Time: O(n log d) for n/d: at most n steps, each with a greatest common
+// divisor.
+// Space: O(n) for the denominators.
+
+use system.collections.list
+
+const LARGEST_INT = 9223372036854775807
+
+/// Returns the denominators of the unit fractions the greedy rule writes
+/// `numerator / denominator` as, in increasing order: 2/3 is 1/2 + 1/6, so
+/// `[2, 6]`. The fraction need not be in lowest terms and must be no greater
+/// than one; the program stops when it is greater. Returns `None` when a
+/// denominator of the expansion, or of the fraction still left to expand
+/// along the way, is larger than the largest int.
+fn egyptian_fraction(numerator int > 0, denominator int > 0) [int]?
+    if numerator > denominator: panic("an Egyptian fraction is written for a fraction no greater than one")
+    var denominators = List<int>()
+    var top = numerator as i128
+    var bottom = denominator as i128
+    while top > 0
+        if bottom > LARGEST_INT: return None
+        // The largest unit fraction no larger than top / bottom.
+        let unit = (bottom + top - 1) / top
+        denominators.push(unit as int)
+        let next_top = top * unit - bottom
+        let next_bottom = bottom * unit
+        let common = greatest_common_divisor(next_top, next_bottom)
+        top = next_top / common
+        bottom = next_bottom / common
+    Some(denominators)
+
+/// Returns the greatest common divisor of `a` and `b`, which must not both
+/// be zero.
+fn greatest_common_divisor(a i128, b i128) i128
+    var larger = a
+    var smaller = b
+    while smaller != 0
+        let remainder = larger % smaller
+        larger = smaller
+        smaller = remainder
+    larger

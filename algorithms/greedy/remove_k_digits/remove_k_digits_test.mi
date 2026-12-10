@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+
+use system.math
+use system.testing.{assert, assert_eq, assert_panics}
+use local.remove_k_digits
+
+/// Returns the smallest value left after deleting exactly `k` digits from
+/// `number`, trying every set of positions to delete.
+fn smallest_by_search(number String, k int) int
+    var subsets = 1
+    for _ in 0..number.length(): subsets *= 2
+    var smallest = number.to_int() ?? 0
+    for subset in 0..subsets
+        var kept = ""
+        var deleted = 0
+        var rest = subset
+        for digit in number
+            if rest % 2 == 1: deleted += 1
+            else: kept = f"{kept}{digit}"
+            rest /= 2
+        if deleted == k: smallest = min(smallest, kept.to_int() ?? 0)
+    smallest
+
+/// Returns whether the characters of `part` occur in `whole` in the same
+/// order.
+fn is_subsequence(part String, whole String) bool
+    var matched = 0
+    for character in whole
+        if matched < part.length() and part.element_at(matched) == character: matched += 1
+    matched == part.length()
+
+@test
+fn removes_the_digits_that_break_the_rise()
+    assert_eq(remove_k_digits("1432219", 3), "1219")
+
+@test
+fn leading_zeros_left_behind_are_dropped()
+    assert_eq(remove_k_digits("10200", 1), "200")
+
+@test
+fn removing_every_digit_leaves_zero()
+    assert_eq(remove_k_digits("10", 2), "0")
+
+@test
+fn only_zeros_left_make_zero()
+    assert_eq(remove_k_digits("100", 1), "0")
+
+@test
+fn removing_nothing_keeps_the_number()
+    assert_eq(remove_k_digits("4321", 0), "4321")
+    assert_eq(remove_k_digits("0042", 0), "42")
+
+@test
+fn rising_digits_lose_their_last_ones()
+    assert_eq(remove_k_digits("123456", 2), "1234")
+
+@test
+fn falling_digits_lose_their_first_ones()
+    assert_eq(remove_k_digits("987654", 2), "7654")
+
+@test
+fn equal_digits_lose_any_of_them()
+    assert_eq(remove_k_digits("55555", 3), "55")
+
+@test
+fn the_empty_number_with_nothing_removed_is_zero()
+    assert_eq(remove_k_digits("", 0), "0")
+
+@test
+fn a_count_out_of_range_stops_the_program()
+    assert_panics(fn(): remove_k_digits("123", 4))
+    assert_panics(fn(): remove_k_digits("123", -1))
+
+@test
+fn a_character_that_is_not_a_digit_stops_the_program()
+    assert_panics(fn(): remove_k_digits("12a4", 1))
+
+@test
+fn a_long_number_keeps_the_digits_asked_for_in_their_order()
+    var number = ""
+    var value = 7
+    for _ in 0..400
+        value = (value * 43 + 19) % 211
+        number = f"{number}{1 + value % 9}"
+    let left = remove_k_digits(number, 150)
+    assert_eq(left.length(), 250)
+    assert(is_subsequence(left, number))
+
+@test
+fn agrees_with_an_exhaustive_search_on_short_numbers()
+    var value = 1
+    for round in 0..60
+        var number = ""
+        value = (value * 37 + 23) % 101
+        let length = 1 + value % 8
+        for _ in 0..length
+            value = (value * 37 + 23) % 101
+            number = f"{number}{value % 10}"
+        let k = round % (length + 1)
+        let expected = smallest_by_search(number, k)
+        assert_eq(remove_k_digits(number, k), f"{expected}")

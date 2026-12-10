@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+
+// Fractional knapsack in Miri. Fills a knapsack of limited capacity with items
+// that may be cut, so that the value carried is as large as possible. The
+// greedy choice is to take the items in order of value per unit of weight,
+// densest first, and to cut only the first one that no longer fits whole.
+//
+// The choice is safe because a unit of capacity is worth the density of what
+// fills it: if a packing spent capacity on a less dense item while part of a
+// denser one stayed out, moving that capacity to the denser item would raise
+// the value. So an optimal packing fills the capacity from the densest item
+// down, which is what the greedy order does.
+//
+// Time: O(n log n) for the sort, O(n) for the fill.
+// Space: O(n) for the sorted copy.
+
+use system.collections.list
+
+/// An item that may be taken whole or in part: a fraction of it weighs and is
+/// worth that fraction of its `weight` and `value`.
+struct Item
+    value int
+    weight int
+
+/// Returns the largest total value that fits in a knapsack holding at most
+/// `capacity` units of weight, when any fraction of an item may be taken.
+/// No items, or a capacity of zero, carry nothing. Stops the program when the
+/// capacity is negative, or an item weighs less than one or has a negative
+/// value.
+fn fractional_knapsack(items [Item], capacity int) float
+    if capacity < 0: panic("the capacity must not be negative")
+    for item in items
+        if item.weight < 1 or item.value < 0: panic("every item needs a weight of at least one and a value that is not negative")
+    // Densities are compared by cross-multiplying, so no rounding can
+    // misorder them.
+    let densest_first = items.sorted_by(fn(a Item, b Item) int: b.value * a.weight - a.value * b.weight)
+    var room = capacity
+    var carried = 0.0
+    for item in densest_first
+        if room == 0: break
+        if item.weight <= room
+            carried += item.value as float
+            room -= item.weight
+        else
+            carried += item.value as float * room as float / item.weight as float
+            room = 0
+    carried

@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+
+// Remove k digits in Miri. Deletes k digits from a number written in decimal
+// so that the digits left, in their order, make the smallest number. Of two
+// numbers with the same count of digits, the smaller is the one with the
+// smaller digit at the first place they differ, so the leading digits matter
+// most. The greedy rule walks the digits once and keeps those it has not
+// ruled out on a stack: while deletions remain and the digit on top of the
+// stack is larger than the next one, that larger digit is deleted, since
+// putting the smaller digit in its place makes the number smaller whatever
+// follows. The kept digits never decrease from bottom to top, so deletions
+// still owed at the end come off the top, where the largest digits sit.
+//
+// Time: O(n): every digit is pushed once and popped at most once.
+// Space: O(n) for the stack.
+
+use system.collections.list
+
+/// Returns the smallest number left after deleting exactly `k` digits from
+/// `number`, written without leading zeros, or `"0"` when no digit or only
+/// zeros are left. `number` is written in the digits 0 to 9 and may itself
+/// have leading zeros. A `k` below zero or above the count of digits, or any
+/// other character in `number`, stops the program.
+fn remove_k_digits(number String, k int) String
+    if k < 0 or k > number.length(): panic(f"cannot remove {k} digits from {number.length()}")
+    var kept = List<String>()
+    var deletions = k
+    for digit in number
+        if not "0123456789".contains(digit): panic(f"'{digit}' is not a decimal digit")
+        while deletions > 0 and not kept.is_empty() and kept[kept.length() - 1] > digit
+            kept.pop()
+            deletions -= 1
+        kept.push(digit)
+    let digits = "".join(kept.take(kept.length() - deletions))
+    var first = 0
+    while first < digits.length() and digits.element_at(first) == "0"
+        first += 1
+    if first == digits.length(): "0"
+    else: digits.substring(first, digits.length())

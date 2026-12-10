@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+
+// Candy distribution in Miri. Children stand in a row, each with a rating.
+// Every child gets at least one candy, and a child rated higher than a
+// neighbour gets more candies than that neighbour; the fewest candies in
+// total are wanted. Two greedy passes give each child the least it can have.
+// The pass from the left gives a child one more than its left neighbour when
+// it is rated higher, and one otherwise: the least that meets every rule
+// about left neighbours. The pass from the right raises a child to one more
+// than its right neighbour where the rule about right neighbours needs it.
+// Each child ends with the larger of the two lower bounds, and no valid
+// distribution can give it less, so no valid distribution gives fewer
+// candies in total.
+//
+// Time: O(n).
+// Space: O(n) for the returned counts.
+
+use system.collections.list
+use system.math
+
+/// Returns how many candies each child gets in the distribution with the
+/// fewest candies in total, where `ratings[i]` is the rating of the i-th
+/// child in the row. Every child gets at least one candy, and a child rated
+/// higher than a neighbour gets more than that neighbour; equal ratings place
+/// no rule. An empty row gets an empty list.
+fn candies(ratings [int]) [int]
+    var given = List<int>()
+    for rating, i in ratings
+        if i > 0 and rating > ratings[i - 1]: given.push(given[i - 1] + 1)
+        else: given.push(1)
+    var i = ratings.length() - 2
+    while i >= 0
+        if ratings[i] > ratings[i + 1]: given[i] = max(given[i], given[i + 1] + 1)
+        i -= 1
+    given

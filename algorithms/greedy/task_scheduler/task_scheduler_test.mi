@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.math
+use system.testing.{assert, assert_eq, assert_panics}
+use local.task_scheduler
+
+/// Returns the lower bound on the length of any schedule: the number of runs,
+/// or the room the most frequent tasks need, whichever is larger.
+fn shortest_length(tasks [String], cooldown int) int
+    var counts = Map<String, int>()
+    for task in tasks
+        counts[task] = (counts.get(task) ?? 0) + 1
+    var most = 0
+    var tied = 0
+    for task in counts
+        let count = counts[task]
+        if count > most
+            most = count
+            tied = 1
+        else if count == most: tied += 1
+    if most == 0: return 0
+    max(tasks.length(), (most - 1) * (cooldown + 1) + tied)
+
+/// Returns whether `schedule` runs each task of `tasks` as often as it occurs
+/// and keeps `cooldown` time units between two runs of the same task.
+fn is_valid_schedule(schedule [String?], tasks [String], cooldown int) bool
+    var counts = Map<String, int>()
+    for task in tasks
+        counts[task] = (counts.get(task) ?? 0) + 1
+    var last_run = Map<String, int>()
+    for slot, time in schedule
+        if let Some(task) = slot
+            if let Some(previous) = last_run.get(task)
+                if time - previous <= cooldown: return false
+            last_run[task] = time
+            counts[task] = (counts.get(task) ?? 0) - 1
+    for task in counts
+        if counts[task] != 0: return false
+    true
+
+@test
+fn two_tasks_three_times_each_idle_between_rounds()
+    let tasks = List(["A", "A", "A", "B", "B", "B"])
+    assert_eq(schedule_tasks(tasks, 2), List([Some("A"), Some("B"), None, Some("A"), Some("B"), None, Some("A"), Some("B")]))
+
+@test
+fn no_tasks_give_an_empty_schedule()
+    assert(schedule_tasks(List<String>(), 3).is_empty())
+
+@test
+fn a_zero_cooldown_never_idles()
+    let tasks = List(["A", "A", "A", "B", "B", "B"])
+    assert_eq(schedule_tasks(tasks, 0).length(), 6)
+    assert(schedule_tasks(tasks, 0).all(fn(slot String?) bool: slot != None))
+
+@test
+fn a_single_task_repeated_idles_for_the_whole_cooldown()
+    let tasks = List(["A", "A", "A"])
+    assert_eq(schedule_tasks(tasks, 2), List([Some("A"), None, None, Some("A"), None, None, Some("A")]))
+
+@test
+fn one_frequent_task_spreads_the_others_into_its_gaps()
+    let tasks = List(["A", "A", "A", "A", "A", "A", "B", "C", "D", "E", "F", "G"])
+    let schedule = schedule_tasks(tasks, 2)
+    assert_eq(schedule.length(), 16)
+    assert(is_valid_schedule(schedule, tasks, 2))
+
+@test
+fn enough_distinct_tasks_fill_every_gap()
+    let tasks = List(["A", "A", "B", "B", "C", "C", "D", "D"])
+    let schedule = schedule_tasks(tasks, 2)
+    assert_eq(schedule.length(), 8)
+    assert(is_valid_schedule(schedule, tasks, 2))
+
+@test
+fn ties_go_to_the_name_that_sorts_first()
+    assert_eq(schedule_tasks(List(["C", "B", "A"]), 1), List([Some("A"), Some("B"), Some("C")]))
+
+@test
+fn a_negative_cooldown_stops_the_program()
+    assert_panics(fn(): schedule_tasks(List(["A"]), -1))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let tasks = List(["B", "A", "B"])
+    schedule_tasks(tasks, 1)
+    assert_eq(tasks, List(["B", "A", "B"]))
+
+@test
+fn every_schedule_is_valid_and_as_short_as_the_bound()
+    let names = List(["A", "B", "C", "D", "E"])
+    var value = 17
+    for round in 0..80
+        var tasks = List<String>()
+        value = (value * 31 + 11) % 97
+        let length = value % 25
+        for _ in 0..length
+            value = (value * 31 + 11) % 97
+            // Skewed toward the first names, so some tasks are far more
+            // frequent than others.
+            tasks.push(names[value % 15 % (1 + value % 5)])
+        let cooldown = round % 5
+        let schedule = schedule_tasks(tasks, cooldown)
+        assert(is_valid_schedule(schedule, tasks, cooldown))
+        assert_eq(schedule.length(), shortest_length(tasks, cooldown))

@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.minimum_arrows_for_intervals
+
+fn every_balloon_is_burst(balloons [Balloon], arrows [int]) bool
+    balloons.all(fn(balloon Balloon) bool: arrows.any(fn(arrow int) bool: balloon.start <= arrow and arrow <= balloon.end))
+
+// An arrow can always slide right to the nearest balloon end without missing
+// a balloon, so some fewest set of arrows stands on balloon ends only; trying
+// every set of ends finds how many that is.
+fn fewest_arrows_by_brute_force(balloons [Balloon]) int
+    var ends = List<int>()
+    for balloon in balloons
+        ends.push(balloon.end)
+    var fewest = balloons.length()
+    var subset = 0
+    var subsets = 1
+    for _ in ends
+        subsets *= 2
+    while subset < subsets
+        var arrows = List<int>()
+        var bit = 1
+        for end in ends
+            if subset & bit != 0: arrows.push(end)
+            bit *= 2
+        if arrows.length() < fewest and every_balloon_is_burst(balloons, arrows): fewest = arrows.length()
+        subset += 1
+    fewest
+
+@test
+fn bursts_the_classic_four_balloons_with_two_arrows()
+    let balloons = List([Balloon(10, 16), Balloon(2, 8), Balloon(1, 6), Balloon(7, 12)])
+    assert_eq(arrows_to_burst(balloons), List([6, 12]))
+
+@test
+fn no_balloons_need_no_arrows()
+    assert(arrows_to_burst(List<Balloon>()).is_empty())
+
+@test
+fn a_single_balloon_is_shot_at_its_end()
+    assert_eq(arrows_to_burst(List([Balloon(-3, 4)])), List([4]))
+
+@test
+fn balloons_apart_from_each_other_need_an_arrow_each()
+    let balloons = List([Balloon(1, 2), Balloon(3, 4), Balloon(5, 6), Balloon(7, 8)])
+    assert_eq(arrows_to_burst(balloons), List([2, 4, 6, 8]))
+
+@test
+fn balloons_that_only_touch_share_an_arrow()
+    let balloons = List([Balloon(1, 2), Balloon(2, 3), Balloon(3, 4), Balloon(4, 5)])
+    assert_eq(arrows_to_burst(balloons), List([2, 4]))
+
+@test
+fn nested_balloons_fall_to_one_arrow()
+    let balloons = List([Balloon(0, 100), Balloon(10, 90), Balloon(40, 60), Balloon(50, 50)])
+    assert_eq(arrows_to_burst(balloons), List([50]))
+
+@test
+fn balloons_on_negative_coordinates_are_burst()
+    let balloons = List([Balloon(-10, -5), Balloon(-7, -1), Balloon(-1, 0)])
+    assert_eq(arrows_to_burst(balloons), List([-5, 0]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let balloons = List([Balloon(5, 6), Balloon(1, 2)])
+    arrows_to_burst(balloons)
+    assert_eq(balloons, List([Balloon(5, 6), Balloon(1, 2)]))
+
+@test
+fn a_balloon_that_ends_before_it_starts_stops_the_program()
+    assert_panics(fn(): arrows_to_burst(List([Balloon(3, 2)])))
+
+@test
+fn matches_a_brute_force_optimum_on_small_inputs()
+    var seed = 29
+    for round in 0..60
+        var balloons = List<Balloon>()
+        for _ in 0..round % 9
+            seed = (seed * 75 + 74) % 65537
+            let start = seed % 40 - 20
+            seed = (seed * 75 + 74) % 65537
+            balloons.push(Balloon(start, start + seed % 12))
+        let arrows = arrows_to_burst(balloons)
+        assert(every_balloon_is_burst(balloons, arrows), f"round {round}: a balloon is left whole")
+        assert_eq(arrows.length(), fewest_arrows_by_brute_force(balloons), f"round {round}")

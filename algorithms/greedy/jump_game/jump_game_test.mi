@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.jump_game
+
+/// Returns the fewest jumps to the last position of `jumps`, found by
+/// trying every jump from every position already reached, or `None` when it
+/// cannot be reached.
+fn fewest_by_trying_every_jump(jumps [int]) int?
+    var fewest = List<int?>([Some(0)])
+    for _ in 1..jumps.length()
+        fewest.push(None)
+    for start in 0..jumps.length()
+        if let Some(count) = fewest[start]
+            for landing in start + 1..=start + jumps[start]
+                if landing >= jumps.length(): break
+                if fewest[landing] == None or count + 1 < (fewest[landing] ?? 0): fewest[landing] = Some(count + 1)
+    fewest[jumps.length() - 1]
+
+@test
+fn the_classic_list_takes_two_jumps()
+    let jumps = List([2, 3, 1, 1, 4])
+    assert(can_reach_end(jumps))
+    assert_eq(fewest_jumps(jumps), Some(2))
+
+@test
+fn a_zero_that_every_path_lands_on_blocks_the_way()
+    let jumps = List([3, 2, 1, 0, 4])
+    assert(not can_reach_end(jumps))
+    assert_eq(fewest_jumps(jumps), None)
+
+@test
+fn a_single_position_is_already_at_the_end()
+    assert(can_reach_end(List([0])))
+    assert_eq(fewest_jumps(List([0])), Some(0))
+
+@test
+fn an_empty_list_has_no_end_to_reach()
+    assert(not can_reach_end(List<int>()))
+    assert_eq(fewest_jumps(List<int>()), None)
+
+@test
+fn a_zero_at_the_start_goes_nowhere()
+    assert(not can_reach_end(List([0, 1])))
+    assert_eq(fewest_jumps(List([0, 1])), None)
+
+@test
+fn a_zero_at_the_end_does_not_matter()
+    assert_eq(fewest_jumps(List([1, 1, 0])), Some(2))
+
+@test
+fn a_jump_past_the_end_still_arrives()
+    assert_eq(fewest_jumps(List([10, 0, 0])), Some(1))
+
+@test
+fn the_farthest_jump_is_not_always_the_best_first_step()
+    // Jumping the full 2 leads over two ones to a dead end; the shorter
+    // jump to the 4 gets there in two.
+    assert_eq(fewest_jumps(List([2, 4, 1, 1, 0, 0])), Some(2))
+
+@test
+fn the_answers_match_trying_every_jump()
+    var value = 5
+    var reachable = 0
+    for trial in 0..300
+        var jumps = List<int>()
+        for _ in 0..1 + trial % 12
+            value = (value * 41 + 7) % 97
+            jumps.push(value % 4)
+        let expected = fewest_by_trying_every_jump(jumps)
+        assert_eq(fewest_jumps(jumps), expected)
+        assert_eq(can_reach_end(jumps), expected != None)
+        if expected != None: reachable += 1
+    // Both outcomes occur, so the comparison covers each.
+    assert(reachable > 0 and reachable < 300)
+
+@test
+fn the_list_is_left_as_it_was()
+    let jumps = List([2, 3, 1, 1, 4])
+    can_reach_end(jumps)
+    fewest_jumps(jumps)
+    assert_eq(jumps, List([2, 3, 1, 1, 4]))

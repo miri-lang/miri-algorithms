@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+// Greedy coin change in Miri, with a check of whether the greedy rule is safe
+// for a coin system. The greedy cashier pays an amount by taking as many of
+// the largest coin as fit, then as many of the next largest, and so on down.
+// For the coins in everyday use this always pays with the fewest coins, but
+// not for every set of coins: from 1, 3 and 4 it pays 6 as 4 + 1 + 1, where
+// 3 + 3 takes one coin fewer. A system for which the greedy rule always pays
+// with the fewest coins is called canonical.
+//
+// Whether a system is canonical is decided by comparing the greedy rule with
+// the true fewest coins, found by dynamic programming, on every amount below
+// the sum of the two largest coins. Kozen and Zaks showed that if the greedy
+// rule is ever beaten, it is beaten on some amount in that range, so no
+// larger amount needs to be looked at.
+//
+// Time: O(k log k + m) for `greedy_change`, with k denominations and m coins
+// paid; O(k log k + k * b) for `is_canonical`, with b the sum of the two
+// largest coins.
+// Space: O(k + m) for `greedy_change`; O(k + b) for `is_canonical`.
+
+use system.collections.list
+use system.math
+
+/// Returns the coins the greedy rule pays `amount` with, largest first: as
+/// many of the largest denomination in `coins` as fit, then as many of the
+/// next, and so on down. Returns `None` when something is still left to pay
+/// after the smallest denomination, which can happen only when 1 is not a
+/// denomination. Every denomination must be positive; one listed twice
+/// changes nothing. Zero is paid with no coins. The coins paid are as few as
+/// possible for every amount exactly when `is_canonical(coins)` holds.
+fn greedy_change(coins [int], amount int >= 0) [int]?
+    var paid = List<int>()
+    var remaining = amount
+    for coin in coins.sorted_by(fn(a int, b int) int: b - a)
+        while remaining >= coin
+            paid.push(coin)
+            remaining -= coin
+    if remaining == 0: Some(paid)
+    else: None
+
+/// Returns whether the greedy rule pays every amount with as few coins from
+/// `coins` as possible. Every denomination must be positive, and 1 must be
+/// one of them so that every amount can be paid at all; the program stops
+/// when it is not.
+fn is_canonical(coins [int]) bool
+    if not coins.contains(1): panic("a coin system without the coin 1 cannot pay every amount")
+    let ascending = coins.unique().sorted_by(fn(a int, b int) int: a - b)
+    let count = ascending.length()
+    // With one or two denominations the greedy rule is always optimal, and
+    // the bound below needs two coins to add up.
+    if count < 3: return true
+    // By Kozen and Zaks, an amount the greedy rule pays with too many coins,
+    // if there is one, exists below the sum of the two largest coins.
+    let bound = ascending[count - 1] + ascending[count - 2]
+    // fewest[a] is the fewest coins paying a. greedy[a] is the number the
+    // greedy rule pays a with: one more than for a less the largest coin
+    // that fits, since that is the coin it takes first.
+    var fewest = List([0])
+    var greedy = List([0])
+    var largest_fitting = 0
+    for amount in 1..bound
+        while largest_fitting + 1 < count and ascending[largest_fitting + 1] <= amount
+            largest_fitting += 1
+        greedy.push(greedy[amount - ascending[largest_fitting]] + 1)
+        var best = greedy[amount]
+        for coin in ascending
+            if coin > amount: break
+            best = min(best, fewest[amount - coin] + 1)
+        if best < greedy[amount]: return false
+        fewest.push(best)
+    true

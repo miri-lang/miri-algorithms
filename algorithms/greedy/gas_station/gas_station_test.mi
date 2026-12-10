@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.gas_station
+
+/// Returns the first station from which the route can be driven round, by
+/// trying every start and driving the whole way.
+fn start_by_trying_each(stations [Station]) int?
+    for start in 0..stations.length()
+        var tank = 0
+        var made_it = true
+        for step in 0..stations.length()
+            let station = stations[(start + step) % stations.length()]
+            tank += station.fuel - station.cost
+            if tank < 0
+                made_it = false
+                break
+        if made_it: return Some(start)
+    None
+
+/// Returns a route whose fuel and costs are built from the given pairs.
+fn route(fuel [int], cost [int]) [Station]
+    var stations = List<Station>()
+    for amount, index in fuel
+        stations.push(Station(amount, cost[index]))
+    stations
+
+@test
+fn the_classic_route_starts_at_the_fourth_station()
+    assert_eq(circuit_start(route(List([1, 2, 3, 4, 5]), List([3, 4, 5, 1, 2]))), Some(3))
+
+@test
+fn a_route_short_of_fuel_has_no_start()
+    assert_eq(circuit_start(route(List([2, 3, 4]), List([3, 4, 3]))), None)
+
+@test
+fn an_empty_route_has_no_start()
+    assert_eq(circuit_start(List<Station>()), None)
+
+@test
+fn a_single_station_starts_when_its_fuel_covers_its_cost()
+    assert_eq(circuit_start(List([Station(5, 5)])), Some(0))
+    assert_eq(circuit_start(List([Station(4, 5)])), None)
+
+@test
+fn the_first_of_several_possible_starts_is_returned()
+    assert_eq(circuit_start(route(List([2, 2, 2]), List([1, 1, 1]))), Some(0))
+    assert_eq(circuit_start(route(List([0, 3, 3]), List([1, 1, 1]))), Some(1))
+
+@test
+fn the_start_can_be_the_last_station()
+    assert_eq(circuit_start(route(List([1, 1, 1, 10]), List([2, 2, 2, 1]))), Some(3))
+
+@test
+fn the_tank_may_run_exactly_empty()
+    assert_eq(circuit_start(route(List([3, 0, 2]), List([2, 1, 2]))), Some(0))
+
+@test
+fn the_answer_matches_driving_from_every_station()
+    var value = 11
+    var routes = 0
+    var starts = 0
+    while routes < 300
+        var stations = List<Station>()
+        let length = 1 + routes % 8
+        for _ in 0..length
+            value = (value * 37 + 23) % 101
+            let fuel = value % 9
+            value = (value * 37 + 23) % 101
+            stations.push(Station(fuel, value % 8))
+        let expected = start_by_trying_each(stations)
+        assert_eq(circuit_start(stations), expected)
+        if expected != None: starts += 1
+        routes += 1
+    // Both outcomes occur, so the comparison covers each.
+    assert(starts > 0 and starts < routes)
+
+@test
+fn the_route_is_left_as_it_was()
+    let stations = route(List([1, 2, 3, 4, 5]), List([3, 4, 5, 1, 2]))
+    circuit_start(stations)
+    assert_eq(stations, route(List([1, 2, 3, 4, 5]), List([3, 4, 5, 1, 2])))

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+
+// Gas station in Miri: from which station on a circular route can a car with
+// an empty tank drive all the way round? Each station gives some fuel, and
+// driving on to the next station costs some.
+//
+// One pass finds it. Keep a running tank from a candidate start; when it
+// drops below zero on the way to the next station, no station from the
+// candidate up to here can be the start either, since each of them would
+// arrive with no more fuel than the candidate had at that point. So the next
+// station becomes the candidate and the tank starts again from empty.
+//
+// A candidate is replaced exactly when the running sum of fuel less cost,
+// counted from the first station, reaches a new low, so the last candidate
+// sits just after its lowest point. Started there, the tank holds the
+// running sum less that low, never below zero, up to the end of the list;
+// and when the whole route has at least as much fuel as cost, it never
+// drops below zero after wrapping round either. Otherwise no start works.
+//
+// Time: O(n).
+// Space: O(1).
+
+use system.collections.list
+
+/// A stop on the route: the fuel taken on there, and the fuel it costs to
+/// drive from there to the next stop.
+struct Station
+    fuel int
+    cost int
+
+/// Returns the index of the first station from which a car starting with an
+/// empty tank can visit every station of the circular route `stations` in
+/// order and return, or `None` when no station can. The tank has no limit,
+/// and may run exactly empty on arriving at a station. A route with no
+/// stations has no start.
+fn circuit_start(stations [Station]) int?
+    var start = 0
+    var tank = 0
+    var balance = 0
+    for station, index in stations
+        tank += station.fuel - station.cost
+        balance += station.fuel - station.cost
+        if tank < 0
+            start = index + 1
+            tank = 0
+    if stations.is_empty() or balance < 0: None
+    else: Some(start)

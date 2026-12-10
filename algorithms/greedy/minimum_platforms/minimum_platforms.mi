@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+
+// Minimum number of platforms in Miri. Trains arrive at a station and leave
+// again; a train holds a platform from the minute it arrives through the
+// minute it leaves, and no train may wait for one. The answer is the largest
+// number of trains ever at the station at once.
+//
+// The arrivals and the departures are sorted separately and swept together
+// as one timeline. Each arrival takes a platform and each departure frees
+// one, and the greedy choice is to give an arriving train any platform that
+// has been freed before opening a new one. A platform is then opened only
+// when every one already open is held, so the count never exceeds the trains
+// present at that minute, and its peak is the answer. A departure counts as
+// earlier than an arrival only when it is strictly earlier: a train leaving
+// at the minute another arrives still holds its platform.
+//
+// Time: O(n log n) for the two sorts, O(n) for the sweep.
+// Space: O(n) for the sorted times.
+
+use system.collections.list
+use system.math
+
+/// A train's stay at the station: it holds a platform from the minute
+/// `arrival` through the minute `departure`, both included.
+struct Train
+    arrival int
+    departure int
+
+/// Returns the fewest platforms that let every train in `trains` stop without
+/// waiting: the largest number of stays that share a minute. No trains need
+/// no platforms. Stops the program when a train departs before it arrives.
+fn minimum_platforms(trains [Train]) int
+    var arrivals = List<int>()
+    var departures = List<int>()
+    for train in trains
+        if train.departure < train.arrival: panic("a train cannot depart before it arrives")
+        arrivals.push(train.arrival)
+        departures.push(train.departure)
+    arrivals.sort()
+    departures.sort()
+    var in_use = 0
+    var most = 0
+    var next_departure = 0
+    // The k-th earliest departure is never before the k-th earliest arrival,
+    // so the sweep never runs past the trains that have arrived.
+    for arrival in arrivals
+        while departures[next_departure] < arrival
+            in_use -= 1
+            next_departure += 1
+        in_use += 1
+        most = max(most, in_use)
+    most

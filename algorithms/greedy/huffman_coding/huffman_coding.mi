@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: MIT
+
+// Huffman coding in Miri. Gives every symbol a code of bits, short for
+// frequent symbols and long for rare ones, so that no code is the beginning
+// of another and a text written with them is as short as any such code can
+// make it. The codes are read off a binary tree: each symbol is a leaf, and
+// its code spells the path from the root, 0 for a step left and 1 for a step
+// right.
+//
+// The tree is built bottom up. Every symbol starts as a tree of its own,
+// weighted by its count; the greedy step joins the two lightest trees under a
+// new root, until one tree is left. The step is safe because the two rarest
+// symbols can always sit as siblings at the deepest level of some optimal
+// tree, and joining them leaves a smaller problem of the same kind, in which
+// the pair is one symbol whose count is their sum. The lightest trees are
+// taken from a binary min-heap ordered by weight.
+//
+// Time: O(n log n) to build the tree for n symbols; encoding and decoding are
+// linear in the length of the text and of the bits.
+// Space: O(n) for the tree and the codes.
+
+use system.collections.list
+use system.collections.map
+
+/// A Huffman code tree. A leaf holds a symbol and its count; an inner node
+/// holds its left and right subtrees and their combined count.
+enum Tree
+    Leaf(String, int)
+    Node(Tree, Tree, int)
+
+/// Returns the total count of the symbols under `tree`.
+fn weight(tree Tree) int
+    match tree
+        Tree.Leaf(_, count): count
+        Tree.Node(_, _, count): count
+
+/// Returns a Huffman tree for the symbols of `counts`, each weighted by its
+/// count, or `None` when there are no symbols. Symbols of equal count may be
+/// joined in any order, so the tree is one optimal tree among several. Stops
+/// the program when a count is below one.
+fn huffman_tree(counts {String: int}) Tree?
+    let forest = Forest()
+    for symbol in counts
+        let count = counts[symbol]
+        if count < 1: panic("every symbol needs a count of at least one")
+        forest.push(Tree.Leaf(symbol, count))
+    while let Some(lighter) = forest.pop()
+        if let Some(heavier) = forest.pop()
+            forest.push(Tree.Node(lighter, heavier, weight(lighter) + weight(heavier)))
+        else
+            return Some(lighter)
+    None
+
+/// Returns the code of every symbol in `tree`: the path from the root down to
+/// its leaf, `0` for each step left and `1` for each step right. A tree of a
+/// single leaf gives its symbol the code `0`, so that every code has a bit.
+fn huffman_codes(tree Tree) {String: String}
+    match tree
+        Tree.Leaf(symbol, _): {symbol: "0"}
+        Tree.Node(_, _, _): codes_below(tree, "", Map<String, String>())
+
+/// Returns `codes` with the codes of the leaves under `tree` added, each
+/// prefixed by `path`, the code of `tree` itself.
+fn codes_below(tree Tree, path String, codes {String: String}) {String: String}
+    match tree
+        Tree.Leaf(symbol, _)
+            var extended = codes
+            extended[symbol] = path
+            extended
+        Tree.Node(left, right, _): codes_below(right, f"{path}1", codes_below(left, f"{path}0", codes))
+
+/// Returns `text` written with `codes`, the code of each character in turn,
+/// or `None` when a character of the text has no code.
+fn encode(text String, codes {String: String}) String?
+    var parts = List<String>()
+    for character in text
+        match codes.get(character)
+            Some(code): parts.push(code)
+            None: return None
+    Some("".join(parts))
+
+/// Returns the text that `bits` spells with the codes of `tree`, or `None`
+/// when `bits` holds a character other than `0` and `1`, a bit leads nowhere,
+/// or the bits stop partway through a code.
+fn decode(bits String, tree Tree) String?
+    if let Tree.Leaf(symbol, _) = tree
+        // A one-symbol tree writes each occurrence of its symbol as `0`.
+        for bit in bits
+            if bit != "0": return None
+        return Some(symbol.repeat(bits.length()))
+    var parts = List<String>()
+    var node = tree
+    var steps_into_code = 0
+    for bit in bits
+        match child(node, bit)
+            Some(next)
+                node = next
+                steps_into_code += 1
+            None: return None
+        if let Tree.Leaf(symbol, _) = node
+            parts.push(symbol)
+            node = tree
+            steps_into_code = 0
+    if steps_into_code > 0: return None
+    Some("".join(parts))
+
+/// Returns the subtree that `bit` leads to from `tree`: the left one for `0`,
+/// the right one for `1`, and `None` for any other bit or from a leaf.
+fn child(tree Tree, bit String) Tree?
+    match tree
+        Tree.Leaf(_, _): None
+        Tree.Node(left, right, _)
+            if bit == "0": Some(left)
+            else if bit == "1": Some(right)
+            else: None
+
+/// A binary min-heap of trees ordered by weight, stored level by level in a
+/// list: the children of index i sit at 2i + 1 and 2i + 2, and no child
+/// weighs less than its parent.
+class Forest
+    private var trees [Tree]
+
+    fn init()
+        self.trees = List<Tree>()
+
+    /// Adds `tree` to the heap.
+    public fn push(tree Tree)
+        self.trees.push(tree)
+        var child = self.trees.length() - 1
+        while child > 0
+            let parent = (child - 1) / 2
+            if weight(self.trees[parent]) <= weight(self.trees[child]): break
+            self.swap(parent, child)
+            child = parent
+
+    /// Removes and returns the lightest tree, or `None` when the heap is
+    /// empty.
+    public fn pop() Tree?
+        if self.trees.is_empty(): return None
+        self.swap(0, self.trees.length() - 1)
+        let lightest = self.trees.pop()
+        var parent = 0
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var lowest = parent
+            if left < self.trees.length() and weight(self.trees[left]) < weight(self.trees[lowest]): lowest = left
+            if right < self.trees.length() and weight(self.trees[right]) < weight(self.trees[lowest]): lowest = right
+            if lowest == parent: break
+            self.swap(parent, lowest)
+            parent = lowest
+        lightest
+
+    private fn swap(first int, second int)
+        let held = self.trees[first]
+        self.trees[first] = self.trees[second]
+        self.trees[second] = held

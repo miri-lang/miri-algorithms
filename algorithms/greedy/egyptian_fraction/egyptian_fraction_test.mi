@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.egyptian_fraction
+
+/// Checks that `denominators` are increasing, that their unit fractions add
+/// up to `numerator / denominator`, and that each is the largest unit
+/// fraction no larger than what was left before it.
+fn assert_greedy_expansion(denominators [int], numerator int, denominator int)
+    var top = numerator as i128
+    var bottom = denominator as i128
+    for unit, index in denominators
+        if index > 0: assert(denominators[index - 1] < unit, "the denominators do not increase")
+        let wide = unit as i128
+        // 1/unit <= top/bottom < 1/(unit - 1)
+        assert(bottom <= top * wide, f"1/{unit} is larger than what is left")
+        assert(unit == 1 or top * (wide - 1) < bottom, f"1/{unit - 1} would still fit")
+        top = top * wide - bottom
+        bottom = bottom * wide
+    assert(top == 0, f"{numerator}/{denominator} is not used up")
+
+@test
+fn two_thirds_is_a_half_and_a_sixth()
+    assert_eq(egyptian_fraction(2, 3), Some(List([2, 6])))
+
+@test
+fn published_expansions_are_reproduced()
+    assert_eq(egyptian_fraction(4, 13), Some(List([4, 18, 468])))
+    assert_eq(egyptian_fraction(12, 13), Some(List([2, 3, 12, 156])))
+    assert_eq(egyptian_fraction(8, 11), Some(List([2, 5, 37, 4070])))
+
+@test
+fn a_unit_fraction_is_itself()
+    assert_eq(egyptian_fraction(1, 7), Some(List([7])))
+
+@test
+fn one_is_the_unit_fraction_one_over_one()
+    assert_eq(egyptian_fraction(1, 1), Some(List([1])))
+    assert_eq(egyptian_fraction(5, 5), Some(List([1])))
+
+@test
+fn a_fraction_not_in_lowest_terms_expands_as_its_reduced_form()
+    assert_eq(egyptian_fraction(6, 14), egyptian_fraction(3, 7))
+    assert_eq(egyptian_fraction(3, 7), Some(List([3, 11, 231])))
+
+@test
+fn denominators_too_large_for_an_int_give_none()
+    // The greedy expansion of 5/121 needs 1/1527612795642093418846225.
+    assert_eq(egyptian_fraction(5, 121), None)
+
+@test
+fn every_proper_fraction_up_to_thirty_expands_greedily()
+    for denominator in 2..=30
+        for numerator in 1..denominator
+            if let Some(denominators) = egyptian_fraction(numerator, denominator)
+                assert_greedy_expansion(denominators, numerator, denominator)
+                // The numerator of what is left falls at every step.
+                assert(denominators.length() <= numerator)
+            else
+                assert(false, f"{numerator}/{denominator} did not expand")
+
+@test
+fn a_fraction_greater_than_one_stops_the_program()
+    assert_panics(fn(): egyptian_fraction(3, 2))
+
+@test
+fn a_numerator_or_denominator_below_one_stops_the_program()
+    for value in List([0, -1])
+        assert_panics(fn(): egyptian_fraction(value, 5))
+        assert_panics(fn(): egyptian_fraction(1, value))

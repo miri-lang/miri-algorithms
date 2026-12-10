@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+
+// Assign cookies in Miri. Each child has a greed factor, the smallest cookie
+// that will content them, and each cookie a size; every child gets at most
+// one cookie. How many children can be contented?
+//
+// Sort both, then hand out the cookies from the smallest up, each to the
+// least greedy child still waiting if it is big enough for them. A cookie
+// too small for that child is too small for everyone still waiting, so
+// passing it over loses nothing. And contenting the least greedy child with
+// the smallest cookie that will do is safe: in any best assignment, swapping
+// in that pairing contents as many children, since every other child is at
+// least as greedy and the cookie it frees is at least as big.
+//
+// Time: O(n log n + m log m) for n children and m cookies.
+// Space: O(n + m) for the sorted copies.
+
+use system.collections.list
+
+/// Returns the largest number of children that can be contented, where the
+/// child with greed `greed[i]` is contented by one cookie of at least that
+/// size and `sizes` lists the cookies; each child gets at most one cookie and
+/// each cookie goes to at most one child. Both lists are in no particular
+/// order and may be empty.
+fn content_children(greed [int], sizes [int]) int
+    let children = greed.sorted_by(fn(a int, b int) int: a - b)
+    var contented = 0
+    for cookie in sizes.sorted_by(fn(a int, b int) int: a - b)
+        if contented < children.length() and cookie >= children[contented]: contented += 1
+    contented

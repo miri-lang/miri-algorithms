@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+
+// Partition labels in Miri. Cuts a text into as many consecutive parts as
+// possible so that every character occurs in one part only. A first pass
+// records where each character occurs last. A second pass walks the text and
+// keeps stretching the current part to the last occurrence of every character
+// it has taken in; when the walk reaches that point, nothing in the part
+// occurs further on, and the part is cut there. Cutting at the earliest point
+// the rule allows is safe: any valid cut further on is still available to the
+// rest of the text, so cutting early only adds parts.
+//
+// Time: O(n).
+// Space: O(k) for the last occurrences, where k is the number of distinct
+// characters, plus the returned parts.
+
+use system.collections.list
+use system.collections.map
+use system.math
+
+/// Returns `text` cut into the largest number of consecutive, non-empty parts
+/// such that no character occurs in more than one part, in order. Joined
+/// together the parts give back `text`. An empty text has no parts.
+fn partition_labels(text String) [String]
+    var last_occurrence = Map<String, int>()
+    for character, index in text
+        last_occurrence[character] = index
+    var parts = List<String>()
+    var start = 0
+    var end = 0
+    for character, index in text
+        end = max(end, last_occurrence[character])
+        if index == end
+            parts.push(text.substring(start, end + 1))
+            start = index + 1
+    parts

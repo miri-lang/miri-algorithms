@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.interval_partitioning
+
+fn rooms_used(rooms [int]) int
+    var highest = -1
+    for room in rooms
+        if room > highest: highest = room
+    highest + 1
+
+fn overlap(first Lecture, second Lecture) bool
+    first.start < second.finish and second.start < first.finish
+
+fn no_room_holds_two_overlapping_lectures(lectures [Lecture], rooms [int]) bool
+    for i in 0..lectures.length()
+        for j in i + 1..lectures.length()
+            if rooms[i] == rooms[j] and overlap(lectures[i], lectures[j]): return false
+    true
+
+// No assignment can use fewer rooms than the most lectures in progress at
+// one moment, and that peak is reached at some lecture's start.
+fn deepest_overlap_by_brute_force(lectures [Lecture]) int
+    var deepest = 0
+    for lecture in lectures
+        let running = lectures.count_where(fn(other Lecture) bool: other.start <= lecture.start and lecture.start < other.finish)
+        if running > deepest: deepest = running
+    deepest
+
+@test
+fn schedules_the_textbook_lectures_in_three_rooms()
+    let lectures = List([Lecture(900, 1030), Lecture(900, 1230), Lecture(900, 1030), Lecture(1100, 1230), Lecture(1100, 1400), Lecture(1300, 1430), Lecture(1300, 1430), Lecture(1400, 1630), Lecture(1500, 1630), Lecture(1500, 1630)])
+    let rooms = assign_rooms(lectures)
+    assert_eq(rooms_used(rooms), 3)
+    assert(no_room_holds_two_overlapping_lectures(lectures, rooms))
+
+@test
+fn no_lectures_need_no_rooms()
+    assert(assign_rooms(List<Lecture>()).is_empty())
+
+@test
+fn a_single_lecture_takes_room_zero()
+    assert_eq(assign_rooms(List([Lecture(3, 7)])), List([0]))
+
+@test
+fn lectures_one_after_another_share_a_room()
+    let lectures = List([Lecture(5, 6), Lecture(1, 3), Lecture(3, 5)])
+    assert_eq(assign_rooms(lectures), List([0, 0, 0]))
+
+@test
+fn lectures_that_all_overlap_get_a_room_each()
+    let lectures = List([Lecture(1, 10), Lecture(2, 9), Lecture(3, 8)])
+    assert_eq(assign_rooms(lectures), List([0, 1, 2]))
+
+@test
+fn a_room_freed_earlier_is_reused()
+    let lectures = List([Lecture(0, 4), Lecture(1, 2), Lecture(2, 6), Lecture(4, 8)])
+    let rooms = assign_rooms(lectures)
+    assert_eq(rooms_used(rooms), 2)
+    assert(no_room_holds_two_overlapping_lectures(lectures, rooms))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let lectures = List([Lecture(4, 6), Lecture(1, 5)])
+    assign_rooms(lectures)
+    assert_eq(lectures, List([Lecture(4, 6), Lecture(1, 5)]))
+
+@test
+fn a_lecture_that_does_not_finish_after_it_starts_stops_the_program()
+    assert_panics(fn(): assign_rooms(List([Lecture(4, 4)])))
+    assert_panics(fn(): assign_rooms(List([Lecture(1, 2), Lecture(6, 3)])))
+
+@test
+fn matches_the_deepest_overlap_on_generated_timetables()
+    var seed = 23
+    for round in 0..50
+        var lectures = List<Lecture>()
+        for _ in 0..round
+            seed = (seed * 75 + 74) % 65537
+            let start = seed % 100
+            seed = (seed * 75 + 74) % 65537
+            lectures.push(Lecture(start, start + 1 + seed % 25))
+        let rooms = assign_rooms(lectures)
+        assert_eq(rooms.length(), lectures.length())
+        assert_eq(rooms_used(rooms), deepest_overlap_by_brute_force(lectures), f"round {round}")
+        assert(no_room_holds_two_overlapping_lectures(lectures, rooms), f"round {round}")

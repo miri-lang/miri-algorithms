@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.partition_labels
+
+/// Returns whether no character of `text` occurs both before and after
+/// position `cut`.
+fn is_valid_cut(text String, cut int) bool
+    let before = text.substring(0, cut)
+    let after = text.substring(cut, text.length())
+    for character in before
+        if after.contains(character): return false
+    true
+
+/// Returns the largest number of parts `text` can be cut into, trying every
+/// set of cut positions.
+fn most_parts_by_search(text String) int
+    let positions = text.length() - 1
+    var best = 0
+    var subsets = 1
+    for _ in 0..positions: subsets *= 2
+    for subset in 0..subsets
+        var parts = 1
+        var valid = true
+        var rest = subset
+        for position in 1..=positions
+            if rest % 2 == 1
+                parts += 1
+                valid = valid and is_valid_cut(text, position)
+            rest /= 2
+        if valid and parts > best: best = parts
+    best
+
+@test
+fn cuts_the_classic_example_into_three_parts()
+    assert_eq(partition_labels("ababcbacadefegdehijhklij"), List(["ababcbaca", "defegde", "hijhklij"]))
+
+@test
+fn an_empty_text_has_no_parts()
+    assert(partition_labels("").is_empty())
+
+@test
+fn a_single_character_is_one_part()
+    assert_eq(partition_labels("q"), List(["q"]))
+
+@test
+fn distinct_characters_are_each_a_part()
+    assert_eq(partition_labels("abc"), List(["a", "b", "c"]))
+
+@test
+fn a_character_at_both_ends_keeps_the_text_whole()
+    assert_eq(partition_labels("abcdea"), List(["abcdea"]))
+
+@test
+fn repeated_runs_of_one_character_stay_together()
+    assert_eq(partition_labels("aaabbbcc"), List(["aaa", "bbb", "cc"]))
+
+@test
+fn a_late_occurrence_stretches_the_part()
+    assert_eq(partition_labels("eccbbbbdec"), List(["eccbbbbdec"]))
+    assert_eq(partition_labels("abacdcxy"), List(["aba", "cdc", "x", "y"]))
+
+@test
+fn characters_beyond_ascii_are_kept_whole()
+    assert_eq(partition_labels("éaéñbñ"), List(["éaé", "ñbñ"]))
+
+@test
+fn the_parts_join_back_into_the_text()
+    var text = ""
+    var value = 11
+    for _ in 0..300
+        value = (value * 37 + 5) % 101
+        text = f"{text}{'abcdefghijklmnopqrstuvwxyz'.element_at(value % 26)}"
+    let parts = partition_labels(text)
+    assert_eq("".join(parts), text)
+    for part, index in parts
+        for other in parts.skip(index + 1)
+            for character in part
+                assert(not other.contains(character))
+
+@test
+fn agrees_with_an_exhaustive_search_on_short_texts()
+    var value = 3
+    for _ in 0..60
+        var text = ""
+        value = (value * 29 + 7) % 89
+        let length = 1 + value % 10
+        for _ in 0..length
+            value = (value * 29 + 7) % 89
+            text = f"{text}{'abcd'.element_at(value % 4)}"
+        assert_eq(partition_labels(text).length(), most_parts_by_search(text))
