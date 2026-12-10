@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+
+// Ackermann function in Miri, computed by recursion with a memo. The
+// function is defined by three rules:
+//
+//   A(0, n) = n + 1
+//   A(m, 0) = A(m - 1, 1)
+//   A(m, n) = A(m - 1, A(m, n - 1))
+//
+// It is total and computable, but not primitive recursive: it grows faster
+// than any function built from loops whose bounds are fixed in advance.
+// A(1, n) = n + 2, A(2, n) = 2n + 3, A(3, n) = 2^(n + 3) - 3, and A(4, 2)
+// already has 19,729 decimal digits.
+//
+// Followed literally, the rules evaluate the same pairs again and again. A
+// memo keeps every value found for m >= 1, so A(m, n - 1) found on the way to
+// A(m, n) is never recomputed, and the inner calls of A(m - 1, k) stop at the
+// first k the memo already holds. The recursion is still as deep as the
+// values it climbs through, which is what makes the function a test of deep
+// recursion.
+//
+// Time: O(m * A(m, n)) pairs evaluated, each once.
+// Space: O(m * A(m, n)) for the memo and the call stack.
+
+use system.collections.map
+
+/// The values of the function found so far, keyed by their arguments.
+class AckermannMemo
+    private var known {(int, int): int}
+
+    fn init()
+        self.known = Map<(int, int), int>()
+
+    /// Returns A(m, n) for non-negative `m` and `n`.
+    fn value(m int, n int) int
+        if m == 0: return n + 1
+        if let Some(found) = self.known.get((m, n)): return found
+        let computed = self.value(m - 1, 1) if n == 0 else self.value(m - 1, self.value(m, n - 1))
+        self.known[(m, n)] = computed
+        computed
+
+/// Returns the Ackermann function A(m, n). Both arguments must be zero or
+/// more; a negative one stops the program. The value and the depth of the
+/// recursion both grow like the value itself, so only small arguments can
+/// be computed: every n for m <= 2, n up to about 13 for m = 3, and n <= 1
+/// for m = 4.
+fn ackermann(m int, n int) int
+    if m < 0 or n < 0: panic(f"the Ackermann function is defined for non-negative arguments, not ({m}, {n})")
+    var memo = AckermannMemo()
+    memo.value(m, n)

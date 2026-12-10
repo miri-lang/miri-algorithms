@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.generate_parentheses
+
+fn catalan(n int) int
+    // C(k + 1) = C(k) * 2(2k + 1) / (k + 2), which is always whole.
+    var value = 1
+    for k in 0..n
+        value = value * 2 * (2 * k + 1) / (k + 2)
+    value
+
+fn is_balanced(text String) bool
+    var depth = 0
+    for character in text
+        depth += 1 if character == "(" else -1
+        if depth < 0: return false
+    depth == 0
+
+// Every string of `length` parentheses in lexicographic order, each extended
+// from the strings one shorter: an independent answer to filter.
+fn every_string_of(length int) [String]
+    var strings = List([""])
+    for _ in 0..length
+        var longer = List<String>()
+        for text in strings
+            longer.push(text + "(")
+            longer.push(text + ")")
+        strings = longer
+    strings
+
+@test
+fn three_pairs_give_five_strings_in_order()
+    assert_eq(generate_parentheses(3), List(["((()))", "(()())", "(())()", "()(())", "()()()"]))
+
+@test
+fn two_pairs_give_two_strings()
+    assert_eq(generate_parentheses(2), List(["(())", "()()"]))
+
+@test
+fn one_pair_gives_one_string()
+    assert_eq(generate_parentheses(1), List(["()"]))
+
+@test
+fn zero_pairs_give_the_empty_string()
+    assert_eq(generate_parentheses(0), List([""]))
+
+@test
+fn a_negative_count_gives_nothing()
+    assert_eq(generate_parentheses(-2), List<String>())
+
+@test
+fn the_counts_are_the_catalan_numbers()
+    for n in 0..=10
+        assert_eq(generate_parentheses(n).length(), catalan(n))
+
+@test
+fn every_string_is_balanced_and_in_strict_order()
+    let result = generate_parentheses(9)
+    assert_eq(result.length(), 4862)
+    for text, index in result
+        assert_eq(text.length(), 18)
+        assert(is_balanced(text))
+        if index > 0: assert(result[index - 1] < text)
+
+@test
+fn agrees_with_filtering_every_string()
+    for n in 0..=6
+        let expected = every_string_of(2 * n).filter(fn(text String) bool: is_balanced(text))
+        assert_eq(generate_parentheses(n), expected)
+
+@test
+fn the_first_string_nests_and_the_last_one_does_not()
+    let result = generate_parentheses(5)
+    assert_eq(result.first(), Some("((((()))))"))
+    assert_eq(result.last(), Some("()()()()()"))

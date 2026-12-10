@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+
+// Rat in a maze in Miri: every path a rat can take from the top left cell of
+// a grid to the bottom right one, stepping up, down, left or right through
+// open cells and never entering a cell twice. The search walks forward while
+// it can, marking each cell it enters; at a dead end, or once it has recorded
+// a path at the exit, it steps back, unmarks the cell it leaves and tries the
+// next direction from the cell before.
+//
+// A path is written as the letters of its steps, `D`, `L`, `R` and `U`.
+// Trying the directions in that alphabetical order at every cell yields the
+// paths in alphabetical order with no sorting.
+//
+// Time: O(4^(r * c)) in the worst case for r rows and c columns: each cell
+// may be entered from up to four directions along exponentially many paths.
+// Space: O(r * c) for the marks, the path being walked and the call stack,
+// plus the returned paths.
+
+use system.collections.list
+
+/// The state of one search: the maze, the cells on the path being walked,
+/// the letters of its steps, and the paths found so far.
+class MazeWalk
+    private let open [[bool]]
+    private var on_path [[bool]]
+    private var steps String
+    var paths [String]
+
+    fn init(open [[bool]])
+        self.open = open
+        self.on_path = List<[bool]>()
+        for row in open
+            var marks = List<bool>()
+            marks.resize(row.length(), false)
+            self.on_path.push(marks)
+        self.steps = ""
+        self.paths = List<String>()
+
+    /// Records every path from the cell at `row` and `column`, which is open
+    /// and not yet on the path, to the bottom right cell.
+    fn walk(row int, column int)
+        let last_row = self.open.length() - 1
+        if row == last_row and column == self.open[last_row].length() - 1
+            self.paths.push(self.steps)
+            return
+        self.on_path[row][column] = true
+        self.step(row + 1, column, "D")
+        self.step(row, column - 1, "L")
+        self.step(row, column + 1, "R")
+        self.step(row - 1, column, "U")
+        self.on_path[row][column] = false
+
+    /// Walks on from the cell at `row` and `column`, reached by the step
+    /// `direction`, if that cell is inside the maze, open and not on the path.
+    fn step(row int, column int, direction String)
+        if row < 0 or row >= self.open.length(): return
+        if column < 0 or column >= self.open[row].length(): return
+        if not self.open[row][column] or self.on_path[row][column]: return
+        let before = self.steps
+        self.steps += direction
+        self.walk(row, column)
+        self.steps = before
+
+/// Returns every path from the top left cell of `maze` to its bottom right
+/// cell, in alphabetical order. `maze` is a list of rows of equal length, and
+/// `true` marks an open cell. A path is the letters of its steps: `D` down,
+/// `L` left, `R` right, `U` up. It moves only through open cells and enters
+/// no cell twice. There is no path when the first or the last cell is closed
+/// or the maze has no cells; a maze of one open cell has one path, the empty
+/// string.
+fn rat_in_a_maze(maze [[bool]]) [String]
+    if maze.is_empty() or maze[0].is_empty(): return List<String>()
+    let last_row = maze.length() - 1
+    if not maze[0][0] or not maze[last_row][maze[last_row].length() - 1]
+        return List<String>()
+    var walk = MazeWalk(maze)
+    walk.walk(0, 0)
+    walk.paths

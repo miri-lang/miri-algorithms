@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.restore_ip_addresses
+
+// Whether `part` is a number from 0 to 255 written the way the number itself
+// prints, which rules out leading zeros and every other character.
+fn prints_as_itself(part String) bool
+    match part.to_int()
+        Some(number): number >= 0 and number <= 255 and f"{number}" == part
+        None: false
+
+// Every address `digits` can become, by trying each place for the three dots
+// in turn: an answer independent of the search.
+fn addresses_by_brute_force(digits String) [String]
+    let length = digits.length()
+    var addresses = List<String>()
+    for first in 1..=3
+        for second in first + 1..=first + 3
+            for third in second + 1..=second + 3
+                if third >= length or length - third > 3: continue
+                let parts = List([digits.substring(0, first), digits.substring(first, second), digits.substring(second, third), digits.substring(third, length)])
+                if parts.all(fn(part String) bool: prints_as_itself(part)): addresses.push(".".join(parts))
+    addresses
+
+@test
+fn restores_both_addresses_of_a_classic_example()
+    assert_eq(restore_ip_addresses("25525511135"), List(["255.255.11.135", "255.255.111.35"]))
+
+@test
+fn lists_shorter_first_parts_first()
+    let expected = List(["1.0.10.23", "1.0.102.3", "10.1.0.23", "10.10.2.3", "101.0.2.3"])
+    assert_eq(restore_ip_addresses("101023"), expected)
+
+@test
+fn four_zeros_make_one_address()
+    assert_eq(restore_ip_addresses("0000"), List(["0.0.0.0"]))
+
+@test
+fn a_part_never_has_a_leading_zero()
+    assert_eq(restore_ip_addresses("010010"), List(["0.10.0.10", "0.100.1.0"]))
+
+@test
+fn a_part_never_exceeds_255()
+    assert_eq(restore_ip_addresses("256256256256"), List<String>())
+    assert_eq(restore_ip_addresses("255255255255"), List(["255.255.255.255"]))
+
+@test
+fn too_few_or_too_many_digits_make_no_address()
+    assert_eq(restore_ip_addresses(""), List<String>())
+    assert_eq(restore_ip_addresses("123"), List<String>())
+    assert_eq(restore_ip_addresses("1111111111111"), List<String>())
+
+@test
+fn the_shortest_and_longest_strings_make_one_address_each()
+    assert_eq(restore_ip_addresses("1234"), List(["1.2.3.4"]))
+    assert_eq(restore_ip_addresses("192168100200"), List(["192.168.100.200"]))
+
+@test
+fn a_character_that_is_not_a_digit_makes_no_address()
+    assert_eq(restore_ip_addresses("1a11"), List<String>())
+    assert_eq(restore_ip_addresses("1.1.1.1"), List<String>())
+    assert_eq(restore_ip_addresses("+1111"), List<String>())
+    assert_eq(restore_ip_addresses("١٢٣٤"), List<String>())
+
+@test
+fn agrees_with_trying_every_place_for_the_dots()
+    var seed = 31
+    for _ in 0..300
+        seed = (seed * 1103 + 12345) % 65536
+        let length = seed % 14
+        var digits = ""
+        for _ in 0..length
+            seed = (seed * 1103 + 12345) % 65536
+            digits += "0125"[seed % 4]
+        assert_eq(restore_ip_addresses(digits), addresses_by_brute_force(digits))
+
+@test
+fn every_address_gives_back_the_digits_without_its_dots()
+    for address in restore_ip_addresses("11211")
+        assert_eq(address.replace(".", ""), "11211")
+        assert_eq(address.split(".").length(), 4)

@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.subset_sum_search
+
+// Negative, zero or positive as `first` comes before, equals or comes after
+// `second` in lexicographic order.
+fn compare_lexicographically(first [int], second [int]) int
+    for item, index in first
+        if index == second.length(): return 1
+        if item != second[index]: return item - second[index]
+    first.length() - second.length()
+
+// Every subset of `items` that adds up to `target`, found by trying each of
+// the 2^n choices of positions: an answer independent of the search.
+fn subsets_by_brute_force(items [int], target int) [[int]]
+    var count = 1
+    for _ in items
+        count *= 2
+    var choices = List<[int]>()
+    for mask in 0..count
+        var positions = List<int>()
+        var total = 0
+        var rest = mask
+        for item, index in items
+            if rest % 2 == 1
+                positions.push(index)
+                total += item
+            rest /= 2
+        if total == target: choices.push(positions)
+    let ordered = choices.sorted_by(fn(a [int], b [int]) int: compare_lexicographically(a, b))
+    var subsets = List<[int]>()
+    for positions in ordered
+        var subset = List<int>()
+        for position in positions
+            subset.push(items[position])
+        subsets.push(subset)
+    subsets
+
+@test
+fn finds_the_subsets_of_a_classic_example()
+    assert_eq(subset_sum_search(List([3, 34, 4, 12, 5, 2]), 9), List([List([3, 4, 2]), List([4, 5])]))
+
+@test
+fn lists_the_subsets_in_lexicographic_order_of_positions()
+    let expected = List([List([1, 4]), List([2, 3]), List([5])])
+    assert_eq(subset_sum_search(List([1, 2, 3, 4, 5]), 5), expected)
+
+@test
+fn a_subset_comes_before_the_subsets_that_extend_it()
+    assert_eq(subset_sum_search(List([2, 0]), 2), List([List([2]), List([2, 0])]))
+
+@test
+fn a_target_of_zero_is_reached_by_the_empty_subset()
+    assert_eq(subset_sum_search(List([4, 7]), 0), List([List<int>()]))
+    assert_eq(subset_sum_search(List([0, 1]), 0), List([List<int>(), List([0])]))
+
+@test
+fn the_empty_list_reaches_only_zero()
+    assert_eq(subset_sum_search(List<int>(), 0), List([List<int>()]))
+    assert_eq(subset_sum_search(List<int>(), 3), List<[int]>())
+
+@test
+fn equal_items_at_different_positions_make_different_subsets()
+    assert_eq(subset_sum_search(List([1, 1]), 1), List([List([1]), List([1])]))
+    assert_eq(subset_sum_search(List([2, 2, 2]), 4).length(), 3)
+
+@test
+fn an_unreachable_target_has_no_subset()
+    assert_eq(subset_sum_search(List([2, 4, 6]), 5), List<[int]>())
+    assert_eq(subset_sum_search(List([2, 4, 6]), 13), List<[int]>())
+    assert_eq(subset_sum_search(List([2, 4, 6]), -1), List<[int]>())
+
+@test
+fn the_whole_list_can_be_the_only_subset()
+    assert_eq(subset_sum_search(List([5, 6, 7]), 18), List([List([5, 6, 7])]))
+
+@test
+fn a_negative_item_stops_the_program()
+    assert_panics(fn(): subset_sum_search(List([3, -2, 5]), 3))
+
+@test
+fn agrees_with_trying_every_subset()
+    var seed = 17
+    for _ in 0..60
+        seed = (seed * 1103 + 12345) % 65536
+        let length = seed % 13
+        var items = List<int>()
+        for _ in 0..length
+            seed = (seed * 1103 + 12345) % 65536
+            items.push(seed % 10)
+        seed = (seed * 1103 + 12345) % 65536
+        let target = seed % 30
+        assert_eq(subset_sum_search(items, target), subsets_by_brute_force(items, target))
+
+@test
+fn the_items_are_left_as_they_were()
+    let items = List([4, 1, 3, 2])
+    subset_sum_search(items, 5)
+    assert_eq(items, List([4, 1, 3, 2]))

@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.letter_combinations
+
+// The key that carries `letter`, found by walking the keypad in order.
+fn key_of(letter String) String
+    for digit in "23456789"
+        if keypad_letters(digit).contains(letter): return digit
+    ""
+
+// The words `digits` spells, built one key at a time as the product of the
+// words so far with the letters of the next key: an independent answer.
+fn words_by_product(digits String) [String]
+    var words = List([""])
+    for digit in digits
+        var longer = List<String>()
+        for word in words
+            for letter in keypad_letters(digit)
+                longer.push(word + letter)
+        words = longer
+    words
+
+@test
+fn two_digits_spell_nine_words_in_order()
+    assert_eq(letter_combinations("23"), List(["ad", "ae", "af", "bd", "be", "bf", "cd", "ce", "cf"]))
+
+@test
+fn one_digit_spells_its_letters()
+    assert_eq(letter_combinations("2"), List(["a", "b", "c"]))
+
+@test
+fn seven_and_nine_carry_four_letters()
+    assert_eq(letter_combinations("7"), List(["p", "q", "r", "s"]))
+    assert_eq(letter_combinations("9"), List(["w", "x", "y", "z"]))
+    assert_eq(letter_combinations("79").length(), 16)
+
+@test
+fn the_empty_text_spells_the_empty_word()
+    assert_eq(letter_combinations(""), List([""]))
+
+@test
+fn a_key_with_no_letters_spells_nothing()
+    assert_eq(letter_combinations("1"), List<String>())
+    assert_eq(letter_combinations("203"), List<String>())
+
+@test
+fn a_character_that_is_not_a_digit_spells_nothing()
+    assert_eq(letter_combinations("2#3"), List<String>())
+    assert_eq(letter_combinations("x"), List<String>())
+
+@test
+fn a_repeated_digit_takes_a_letter_for_each_press()
+    assert_eq(letter_combinations("22"), List(["aa", "ab", "ac", "ba", "bb", "bc", "ca", "cb", "cc"]))
+
+@test
+fn every_word_follows_its_keys()
+    let digits = "4663"
+    for word in letter_combinations(digits)
+        assert_eq(word.length(), 4)
+        var keys = ""
+        for letter in word
+            keys += key_of(letter)
+        assert_eq(keys, digits)
+
+@test
+fn a_real_word_is_among_them()
+    assert(letter_combinations("4663").contains("good"))
+    assert(letter_combinations("4663").contains("home"))
+
+@test
+fn agrees_with_the_product_of_the_keys_on_a_long_number()
+    let digits = "23456789"
+    let result = letter_combinations(digits)
+    // 3^6 * 4^2 words: six keys of three letters, two of four.
+    assert_eq(result.length(), 11664)
+    assert_eq(result, words_by_product(digits))
+    for index in 1..result.length()
+        assert(result[index - 1] < result[index])
+
+@test
+fn the_keys_carry_the_alphabet_once_in_order()
+    var letters = ""
+    for digit in "0123456789"
+        letters += keypad_letters(digit)
+    assert_eq(letters, "abcdefghijklmnopqrstuvwxyz")

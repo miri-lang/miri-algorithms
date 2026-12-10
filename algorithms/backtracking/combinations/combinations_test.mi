@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq}
+use local.combinations
+
+fn binomial(n int, k int) int
+    var value = 1
+    for i in 0..k
+        value = value * (n - i) / (i + 1)
+    value
+
+// The combinations of `k` of `items` read off the binary digits of every
+// number below 2^n: an independent answer, in a different order.
+fn combinations_by_counting(items [int], k int) {[int]}
+    var all = Set<[int]>()
+    var limit = 1
+    for _ in items
+        limit *= 2
+    for mask in 0..limit
+        var chosen = List<int>()
+        var rest = mask
+        for item in items
+            if rest % 2 == 1: chosen.push(item)
+            rest /= 2
+        if chosen.length() == k: all.add(chosen)
+    all
+
+@test
+fn two_of_four_come_in_order_of_position()
+    let expected = List([List([1, 2]), List([1, 3]), List([1, 4]), List([2, 3]), List([2, 4]), List([3, 4])])
+    assert_eq(combinations(List([1, 2, 3, 4]), 2), expected)
+
+@test
+fn the_items_keep_their_given_order()
+    let expected = List([List([9, 4]), List([9, 7]), List([4, 7])])
+    assert_eq(combinations(List([9, 4, 7]), 2), expected)
+
+@test
+fn choosing_none_gives_the_empty_combination()
+    assert_eq(combinations(List([1, 2, 3]), 0), List([List<int>()]))
+    assert_eq(combinations(List<int>(), 0), List([List<int>()]))
+
+@test
+fn choosing_all_gives_the_items_themselves()
+    assert_eq(combinations(List([5, 6, 7]), 3), List([List([5, 6, 7])]))
+
+@test
+fn choosing_one_gives_each_item_alone()
+    assert_eq(combinations(List([5, 6, 7]), 1), List([List([5]), List([6]), List([7])]))
+
+@test
+fn choosing_more_than_there_are_gives_nothing()
+    assert_eq(combinations(List([1, 2]), 3), List<[int]>())
+    assert_eq(combinations(List<int>(), 1), List<[int]>())
+
+@test
+fn a_negative_count_gives_nothing()
+    assert_eq(combinations(List([1, 2]), -1), List<[int]>())
+
+@test
+fn equal_items_are_chosen_by_position()
+    let expected = List([List([1, 1]), List([1, 2]), List([1, 2])])
+    assert_eq(combinations(List([1, 1, 2]), 2), expected)
+
+@test
+fn strings_are_chosen_too()
+    let expected = List([List(["a", "b"]), List(["a", "c"]), List(["b", "c"])])
+    assert_eq(combinations(List(["a", "b", "c"]), 2), expected)
+
+@test
+fn agrees_with_counting_in_binary()
+    var items = List<int>()
+    for i in 0..12
+        items.push(i * i - 20)
+    for k in 0..=12
+        let result = combinations(items, k)
+        assert_eq(result.length(), binomial(12, k))
+        let expected = combinations_by_counting(items, k)
+        assert_eq(result.length(), expected.length())
+        for combination in result
+            assert(expected.contains(combination))
+
+@test
+fn a_recorded_combination_does_not_change_afterwards()
+    let result = combinations(List([1, 2, 3, 4, 5]), 3)
+    assert_eq(result.first(), Some(List([1, 2, 3])))
+    assert_eq(result[1], List([1, 2, 4]))
+    assert_eq(result.last(), Some(List([3, 4, 5])))
+
+@test
+fn the_input_is_left_as_it_was()
+    let items = List([3, 1, 2])
+    combinations(items, 2)
+    assert_eq(items, List([3, 1, 2]))

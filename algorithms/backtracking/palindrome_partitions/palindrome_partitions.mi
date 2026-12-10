@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+
+// Palindrome partitions in Miri: every way to cut a text into pieces that
+// each read the same forwards and backwards. A table built first says, for
+// every stretch of the text, whether it is a palindrome: a stretch is one
+// when its two end characters match and the stretch between them is one too.
+// The search then cuts off a first piece that the table calls a palindrome,
+// shortest first, and partitions the rest of the text the same way.
+//
+// Time: O(n * 2^n) in the worst case for a text of n characters, which has up
+// to 2^(n-1) partitions of n pieces between them; the table takes O(n^2).
+// Space: O(n^2) for the table, and O(n) for the partition being built and the
+// call stack, plus the returned partitions.
+
+use system.collections.list
+
+/// The state of one search: the text, its characters, which of its stretches
+/// are palindromes, the partition being built and every partition found.
+class PalindromeSearch
+    private let text String
+    private let length int
+    private var is_palindrome [[bool]]
+    private var pieces [String]
+    var found [[String]]
+
+    fn init(text String)
+        self.text = text
+        var characters = List<String>()
+        for character in text
+            characters.push(character)
+        self.length = characters.length()
+        // is_palindrome[start][end] says whether the characters from `start`
+        // up to, not including, `end` read the same both ways. Shorter
+        // stretches are settled before the longer ones that hold them.
+        self.is_palindrome = List<[bool]>()
+        for _ in 0..=self.length
+            var row = List<bool>()
+            row.resize(self.length + 1, false)
+            self.is_palindrome.push(row)
+        for span in 1..=self.length
+            for start in 0..=self.length - span
+                let end = start + span
+                let ends_match = characters[start] == characters[end - 1]
+                self.is_palindrome[start][end] = ends_match and (span <= 2 or self.is_palindrome[start + 1][end - 1])
+        self.pieces = List<String>()
+        self.found = List<[String]>()
+
+    /// Records every partition of the text from character `start` on into
+    /// palindromes, each appended to the pieces cut off so far.
+    fn extend(start int)
+        if start == self.length
+            self.found.push(self.pieces)
+            return
+        for end in start + 1..=self.length
+            if not self.is_palindrome[start][end]: continue
+            self.pieces.push(self.text.substring(start, end))
+            self.extend(end)
+            self.pieces.pop()
+
+/// Returns every way to cut `text` into palindromes, each partition listing
+/// its pieces in order. The partitions come in lexicographic order of their
+/// pieces' lengths, so the first one cuts the text into single characters.
+/// A character is one Unicode code point, compared exactly. The empty text
+/// has one partition, into no pieces.
+fn palindrome_partitions(text String) [[String]]
+    var search = PalindromeSearch(text)
+    search.extend(0)
+    search.found

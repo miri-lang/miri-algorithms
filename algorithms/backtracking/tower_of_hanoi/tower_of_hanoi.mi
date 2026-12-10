@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MIT
+
+// Tower of Hanoi in Miri. To move a tower of n disks from one peg to another,
+// first move the n - 1 smaller disks out of the way onto the spare peg, then
+// move the largest disk to the target, then move the n - 1 smaller disks back
+// on top of it. Each of the two smaller moves is the same problem with the
+// pegs renamed, so the recursion bottoms out at a tower of no disks. No
+// shorter sequence exists: the largest disk must move at least once, and the
+// smaller tower must be cleared before that move and rebuilt after it.
+//
+// Time: O(2^n) for the 2^n - 1 moves of n disks.
+// Space: O(2^n) for the returned moves, plus O(n) of call stack.
+
+use system.collections.list
+
+/// One move: the disk lifted, numbered from 1 for the smallest, and the pegs
+/// it is lifted from and placed on.
+struct Move
+    disk int
+    source int
+    target int
+
+/// The moves made so far while solving one tower.
+class HanoiSolver
+    var moves [Move]
+
+    fn init()
+        self.moves = List<Move>()
+
+    /// Records the moves that carry disks 1 to `disks` from peg `source` to
+    /// peg `target`, using peg `spare` for the smaller disks in between.
+    fn carry(disks int, source int, target int, spare int)
+        if disks == 0: return
+        self.carry(disks - 1, source, spare, target)
+        self.moves.push(Move(disks, source, target))
+        self.carry(disks - 1, spare, target, source)
+
+/// Returns the shortest sequence of moves that carries a tower of `disks`
+/// disks from peg 0 to peg 2, using peg 1 as the spare: 2^disks - 1 moves, one
+/// disk at a time, never a larger disk on a smaller one. A tower of zero or
+/// fewer disks needs no moves.
+fn tower_of_hanoi(disks int) [Move]
+    var solver = HanoiSolver()
+    if disks > 0: solver.carry(disks, 0, 2, 1)
+    solver.moves

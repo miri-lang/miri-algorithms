@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{abs}
+use system.testing.{assert, assert_eq}
+use local.knights_tour
+
+// Whether `board` is a knight's tour of an n by n board that starts on the
+// square at `start_row` and `start_column`: it numbers the squares 0 to
+// n * n - 1, each number once, and each number is a knight's move from the
+// one before it.
+fn is_tour_from(board [[int]], start_row int, start_column int) bool
+    let n = board.length()
+    var squares = List<(int, int)>()
+    squares.resize(n * n, (-1, -1))
+    for row in 0..n
+        if board[row].length() != n: return false
+        for column in 0..n
+            let step = board[row][column]
+            if step < 0 or step >= n * n or squares[step] != (-1, -1): return false
+            squares[step] = (row, column)
+    if squares[0] != (start_row, start_column): return false
+    for step in 1..n * n
+        let (row, column) = squares[step]
+        let (previous_row, previous_column) = squares[step - 1]
+        let row_change = abs(row - previous_row)
+        let column_change = abs(column - previous_column)
+        if not (row_change == 1 and column_change == 2 or row_change == 2 and column_change == 1)
+            return false
+    true
+
+fn tour_or_empty(n int, start_row int, start_column int) [[int]]
+    knights_tour(n, start_row, start_column) ?? List<[int]>()
+
+@test
+fn the_five_by_five_tour_from_a_corner_follows_warnsdorffs_rule()
+    let expected = List([List([0, 13, 8, 19, 2]), List([23, 18, 1, 14, 9]), List([12, 7, 24, 3, 20]), List([17, 22, 5, 10, 15]), List([6, 11, 16, 21, 4])])
+    assert_eq(knights_tour(5, 0, 0), Some(expected))
+
+@test
+fn the_five_by_five_tour_from_the_centre_follows_warnsdorffs_rule()
+    let expected = List([List([20, 11, 6, 1, 18]), List([5, 16, 19, 12, 7]), List([10, 21, 0, 17, 2]), List([15, 4, 23, 8, 13]), List([22, 9, 14, 3, 24])])
+    assert_eq(knights_tour(5, 2, 2), Some(expected))
+
+@test
+fn the_six_by_six_tour_from_a_corner_follows_warnsdorffs_rule()
+    let expected = List([List([0, 31, 8, 17, 2, 33]), List([9, 18, 1, 32, 27, 16]), List([30, 7, 28, 15, 34, 3]), List([19, 10, 35, 26, 23, 14]), List([6, 29, 12, 21, 4, 25]), List([11, 20, 5, 24, 13, 22])])
+    assert_eq(knights_tour(6, 0, 0), Some(expected))
+
+@test
+fn a_single_square_is_a_tour_of_its_own()
+    assert_eq(knights_tour(1, 0, 0), Some(List([List([0])])))
+
+@test
+fn boards_of_two_to_four_squares_a_side_have_no_tour()
+    for n in 2..=4
+        for row in 0..n
+            for column in 0..n
+                assert_eq(knights_tour(n, row, column), None)
+
+@test
+fn an_odd_board_has_no_tour_from_its_smaller_colour()
+    assert_eq(knights_tour(5, 0, 1), None)
+    assert_eq(knights_tour(5, 2, 3), None)
+    assert_eq(knights_tour(7, 3, 0), None)
+
+@test
+fn a_start_outside_the_board_has_no_tour()
+    assert_eq(knights_tour(5, -1, 0), None)
+    assert_eq(knights_tour(5, 0, 5), None)
+    assert_eq(knights_tour(0, 0, 0), None)
+
+@test
+fn every_start_on_boards_of_five_six_and_eight_squares_a_side_has_a_tour()
+    for n in List([5, 6, 8])
+        for row in 0..n
+            for column in 0..n
+                if n % 2 == 1 and (row + column) % 2 == 1: continue
+                assert(is_tour_from(tour_or_empty(n, row, column), row, column), f"{n} by {n} from {row}, {column}")
+
+@test
+fn a_seven_by_seven_board_is_toured_from_its_corner_and_centre()
+    assert(is_tour_from(tour_or_empty(7, 0, 0), 0, 0))
+    assert(is_tour_from(tour_or_empty(7, 3, 3), 3, 3))
+    assert(is_tour_from(tour_or_empty(7, 2, 2), 2, 2))
+
+@test
+fn a_large_board_is_toured_from_a_corner_and_from_inside()
+    assert(is_tour_from(tour_or_empty(30, 0, 0), 0, 0))
+    assert(is_tour_from(tour_or_empty(30, 15, 10), 15, 10))
+    assert(is_tour_from(tour_or_empty(31, 30, 30), 30, 30))

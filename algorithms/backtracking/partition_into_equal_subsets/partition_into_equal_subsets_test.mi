@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.partition_into_equal_subsets
+
+// Whether `numbers` can be split into `k` groups of equal sum, by trying each
+// of the k^n ways to give every number a group: an answer independent of the
+// search.
+fn splits_by_brute_force(numbers [int], k int) bool
+    var count = 1
+    for _ in numbers
+        count *= k
+    for assignment in 0..count
+        var sums = List<int>()
+        sums.resize(k, 0)
+        var rest = assignment
+        for number in numbers
+            sums[rest % k] += number
+            rest /= k
+        if sums.all(fn(sum int) bool: sum == sums[0]): return true
+    false
+
+fn sum_of(numbers [int]) int
+    var total = 0
+    for number in numbers
+        total += number
+    total
+
+// Whether `groups` is a split of `numbers` into `k` groups of equal sum.
+fn is_equal_split(groups [[int]], numbers [int], k int) bool
+    if groups.length() != k: return false
+    var remaining = numbers
+    for group in groups
+        if sum_of(group) != sum_of(groups[0]): return false
+        for number in group
+            if not remaining.remove(number): return false
+    remaining.is_empty()
+
+@test
+fn splits_seven_numbers_into_four_groups()
+    let expected = List([List([5]), List([4, 1]), List([3, 2]), List([3, 2])])
+    assert_eq(partition_into_equal_subsets(List([4, 3, 2, 3, 5, 2, 1]), 4), Some(expected))
+
+@test
+fn a_total_that_k_does_not_divide_has_no_split()
+    assert_eq(partition_into_equal_subsets(List([1, 2, 3, 4]), 3), None)
+
+@test
+fn a_number_larger_than_the_share_has_no_split()
+    assert_eq(partition_into_equal_subsets(List([7, 1, 1, 1, 1, 1]), 2), None)
+
+@test
+fn an_even_total_can_still_have_no_split()
+    assert_eq(partition_into_equal_subsets(List([3, 3, 3, 3, 4]), 4), None)
+
+@test
+fn undoes_a_choice_that_leads_to_a_dead_end()
+    // Putting each number into the first group it fits gives 5 + 4 and then
+    // no place for the last 3; the search backs up and finds 5 + 3 + 2.
+    let expected = List([List([5, 3, 2]), List([4, 3, 3])])
+    assert_eq(partition_into_equal_subsets(List([5, 4, 3, 3, 3, 2]), 2), Some(expected))
+
+@test
+fn one_group_holds_every_number_from_the_largest_down()
+    assert_eq(partition_into_equal_subsets(List([2, 9, 4]), 1), Some(List([List([9, 4, 2])])))
+
+@test
+fn more_groups_than_positive_numbers_have_no_split()
+    assert_eq(partition_into_equal_subsets(List([3, 3]), 3), None)
+
+@test
+fn the_empty_list_splits_into_empty_groups()
+    assert_eq(partition_into_equal_subsets(List<int>(), 3), Some(List([List<int>(), List<int>(), List<int>()])))
+
+@test
+fn zeros_go_into_the_first_group_and_empty_groups_come_last()
+    assert_eq(partition_into_equal_subsets(List([0, 0]), 3), Some(List([List([0, 0]), List<int>(), List<int>()])))
+    assert_eq(partition_into_equal_subsets(List([2, 0, 2]), 2), Some(List([List([2, 0]), List([2])])))
+
+@test
+fn a_count_that_is_not_positive_or_a_negative_number_stops_the_program()
+    assert_panics(fn(): partition_into_equal_subsets(List([1, 1]), 0))
+    assert_panics(fn(): partition_into_equal_subsets(List([1, 1]), -2))
+    assert_panics(fn(): partition_into_equal_subsets(List([3, -1, 2]), 2))
+
+@test
+fn agrees_with_trying_every_assignment()
+    var seed = 23
+    for _ in 0..120
+        seed = (seed * 1103 + 12345) % 65536
+        let length = seed % 9
+        var numbers = List<int>()
+        for _ in 0..length
+            seed = (seed * 1103 + 12345) % 65536
+            numbers.push(seed % 7)
+        seed = (seed * 1103 + 12345) % 65536
+        let k = seed % 3 + 1
+        match partition_into_equal_subsets(numbers, k)
+            Some(groups): assert(is_equal_split(groups, numbers, k))
+            None: assert(not splits_by_brute_force(numbers, k))
+
+@test
+fn splits_many_numbers_into_many_groups()
+    var numbers = List<int>()
+    for share in 0..8
+        numbers.push(10 + share)
+        numbers.push(30 - share)
+    let groups = partition_into_equal_subsets(numbers, 8) ?? List<[int]>()
+    assert(is_equal_split(groups, numbers, 8))
+
+@test
+fn the_numbers_are_left_as_they_were()
+    let numbers = List([1, 5, 2, 4, 3, 3])
+    partition_into_equal_subsets(numbers, 3)
+    assert_eq(numbers, List([1, 5, 2, 4, 3, 3]))

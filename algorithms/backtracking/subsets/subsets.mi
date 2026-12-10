@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+
+// Subsets in Miri: the power set of a list, every selection of its items. The
+// search records the selection it holds, then tries each later item as the
+// next one in turn, records what that gives and backs up. Every selection is
+// reached once, through its items in their given order, and a selection is
+// recorded before any that extend it.
+//
+// Time: O(n * 2^n) to build the 2^n subsets of n items, each of length at
+// most n.
+// Space: O(n * 2^n) for the returned subsets, plus O(n) for the path and the
+// call stack.
+
+use system.collections.list
+
+/// The state of one search: the items, the selection being built and every
+/// subset recorded so far.
+class Subsets<T>
+    private let items [T]
+    private var chosen [T]
+    var found [[T]]
+
+    fn init(items [T])
+        self.items = items
+        self.chosen = List<T>()
+        self.found = List<[T]>()
+
+    /// Records the current selection and every selection that extends it with
+    /// items from position `start` on.
+    fn extend(start int)
+        self.found.push(self.chosen)
+        for i in start..self.items.length()
+            self.chosen.push(self.items[i])
+            self.extend(i + 1)
+            self.chosen.pop()
+
+/// Returns every subset of `items`, each as a list that keeps the items in
+/// their given order. The subsets come in lexicographic order of the positions
+/// they hold, so the empty subset is first: for `[a, b, c]`, `[]`, `[a]`,
+/// `[a, b]`, `[a, b, c]`, `[a, c]`, `[b]`, `[b, c]`, `[c]`. Items are chosen
+/// by position, so equal items are not merged and n items always give 2^n
+/// subsets. The empty list has one subset, the empty one.
+fn subsets<T>(items [T]) [[T]]
+    var search = Subsets<T>(items)
+    search.extend(0)
+    search.found

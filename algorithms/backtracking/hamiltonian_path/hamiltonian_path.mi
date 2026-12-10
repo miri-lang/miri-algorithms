@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+
+// Hamiltonian path in Miri, by backtracking: a path that visits every vertex
+// of a graph exactly once. The graph is given as adjacency lists: `graph[v]`
+// holds the vertices an edge leads to from `v`, and vertices are numbered
+// from zero.
+//
+// The search grows a path from each start vertex in turn. At every step it
+// extends the path along the first edge that leads to a vertex not on it
+// yet; when the path cannot be extended and does not yet hold every vertex,
+// it takes back its last vertex and tries that vertex's next edge instead.
+// The first path to hold every vertex is returned at once.
+//
+// Time: O(V!) in the worst case for V vertices; the problem is NP-complete.
+// Space: O(V) for the path and the marks, plus O(V) of call stack.
+
+use system.collections.list
+
+/// The state of one search: the graph, the path grown so far and which
+/// vertices are on it.
+class HamiltonianSearch
+    private let graph [[int]]
+    private var on_path [bool]
+    var path [int]
+
+    fn init(graph [[int]])
+        self.graph = graph
+        self.on_path = List<bool>()
+        self.on_path.resize(graph.length(), false)
+        self.path = List<int>()
+
+    /// Puts `vertex` at the end of the path and tries to complete the path
+    /// from there; returns whether it succeeded. On failure the path and the
+    /// marks are left as they were found.
+    fn extend_through(vertex int) bool
+        self.on_path[vertex] = true
+        self.path.push(vertex)
+        if self.path.length() == self.graph.length(): return true
+        for next in self.graph[vertex]
+            if not self.on_path[next] and self.extend_through(next): return true
+        self.path.pop()
+        self.on_path[vertex] = false
+        false
+
+/// Returns a path that visits every vertex of `graph` exactly once, following
+/// its edges in their direction, or `None` when there is none. Start vertices
+/// are tried from 0 up and each vertex's edges in the order they are listed,
+/// and the first path found is returned; when every list is in ascending
+/// order, that is the least such path in lexicographic order. A graph with no
+/// vertices has the empty path. Self-loops and repeated edges are allowed.
+fn hamiltonian_path(graph [[int]]) [int]?
+    if graph.is_empty(): return Some(List<int>())
+    var search = HamiltonianSearch(graph)
+    for start in 0..graph.length()
+        if search.extend_through(start): return Some(search.path)
+    None

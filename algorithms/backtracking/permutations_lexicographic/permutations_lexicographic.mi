@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+
+// Permutations in lexicographic order in Miri, for a list that may hold equal
+// items. The items are sorted first; then each permutation is built one place
+// at a time, trying the unused items from the smallest up, so the
+// permutations come out in lexicographic order. Equal items would give the
+// same permutation several times; among equal items the search only takes
+// the next one once the one before it is already placed, so each distinct
+// arrangement is built exactly once.
+//
+// Time: O(n^2 * p) for p distinct permutations of n items: there are at most
+// n * p partial paths, and each scans the n items. When the items are all
+// distinct the paths are O(p) in all, and the time is O(n * p).
+// Space: O(n * p) for the returned permutations, plus O(n) for the path and
+// the call stack.
+
+use system.collections.list
+
+/// The state of one search: the sorted items, which of them the current path
+/// has placed, the path itself and every permutation completed so far.
+class LexicographicPermutations<T>
+    private let items [T]
+    private var placed [bool]
+    private var path [T]
+    var found [[T]]
+
+    fn init(items [T])
+        var sorted = items
+        sorted.sort()
+        self.items = sorted
+        self.placed = List<bool>()
+        self.placed.resize(sorted.length(), false)
+        self.path = List<T>()
+        self.found = List<[T]>()
+
+    /// Records every distinct way to fill the places after the current path.
+    fn extend()
+        if self.path.length() == self.items.length()
+            self.found.push(self.path)
+            return
+        for i in 0..self.items.length()
+            if self.placed[i]: continue
+            // Of a run of equal items, only the first one not yet placed may
+            // go here; trying a later one would repeat the same permutations.
+            if i > 0 and self.items[i] == self.items[i - 1] and not self.placed[i - 1]: continue
+            self.placed[i] = true
+            self.path.push(self.items[i])
+            self.extend()
+            self.path.pop()
+            self.placed[i] = false
+
+/// Returns every distinct permutation of `items` in ascending lexicographic
+/// order. Equal items are interchangeable, so `[1, 1, 2]` has three
+/// permutations, not six. The empty list has one permutation, the empty one.
+fn permutations_lexicographic<T>(items [T]) [[T]]
+    var search = LexicographicPermutations<T>(items)
+    search.extend()
+    search.found

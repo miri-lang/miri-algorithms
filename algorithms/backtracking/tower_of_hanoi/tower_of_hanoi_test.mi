@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.tower_of_hanoi
+
+fn power_of_two(exponent int) int
+    var product = 1
+    for _ in 0..exponent
+        product *= 2
+    product
+
+// Plays `moves` on three pegs that start with disks 1 to `disks` on peg 0,
+// and returns the pegs, each listed from its bottom disk to its top, or
+// `None` when a move lifts a disk that is not on top of its peg or places it
+// on a smaller one.
+fn play(disks int, moves [Move]) [[int]]?
+    var tower = List<int>()
+    for disk in 0..disks
+        tower.push(disks - disk)
+    var pegs = List([tower, List<int>(), List<int>()])
+    for move in moves
+        var lifted_from = pegs[move.source]
+        if lifted_from.last() != Some(move.disk): return None
+        var placed_on = pegs[move.target]
+        if let Some(top) = placed_on.last()
+            if top < move.disk: return None
+        lifted_from.pop()
+        placed_on.push(move.disk)
+        pegs[move.source] = lifted_from
+        pegs[move.target] = placed_on
+    Some(pegs)
+
+// The pegs once all `disks` disks sit on peg 2.
+fn solved(disks int) [[int]]
+    var tower = List<int>()
+    for disk in 0..disks
+        tower.push(disks - disk)
+    List([List<int>(), List<int>(), tower])
+
+@test
+fn one_disk_moves_straight_across()
+    assert_eq(tower_of_hanoi(1), List([Move(1, 0, 2)]))
+
+@test
+fn two_disks_use_the_spare_peg()
+    assert_eq(tower_of_hanoi(2), List([Move(1, 0, 1), Move(2, 0, 2), Move(1, 1, 2)]))
+
+@test
+fn three_disks_take_seven_moves_in_the_classic_order()
+    let expected = List([Move(1, 0, 2), Move(2, 0, 1), Move(1, 2, 1), Move(3, 0, 2), Move(1, 1, 0), Move(2, 1, 2), Move(1, 0, 2)])
+    assert_eq(tower_of_hanoi(3), expected)
+
+@test
+fn no_disks_need_no_moves()
+    assert_eq(tower_of_hanoi(0), List<Move>())
+
+@test
+fn a_negative_count_needs_no_moves()
+    assert_eq(tower_of_hanoi(-3), List<Move>())
+
+@test
+fn the_number_of_moves_is_one_less_than_a_power_of_two()
+    for disks in 0..=12
+        assert_eq(tower_of_hanoi(disks).length(), power_of_two(disks) - 1)
+
+@test
+fn every_sequence_is_legal_and_ends_with_the_tower_on_the_last_peg()
+    for disks in 0..=10
+        assert_eq(play(disks, tower_of_hanoi(disks)), Some(solved(disks)))
+
+@test
+fn the_largest_disk_moves_once_in_the_middle()
+    let moves = tower_of_hanoi(6)
+    assert_eq(moves[31], Move(6, 0, 2))
+    assert_eq(moves.count_where(fn(move Move) bool: move.disk == 6), 1)
+
+@test
+fn the_smallest_disk_moves_every_other_turn()
+    let moves = tower_of_hanoi(7)
+    for move, index in moves
+        assert_eq(move.disk == 1, index % 2 == 0)
+
+@test
+fn disk_k_moves_two_to_the_power_n_minus_k_times()
+    let disks = 9
+    let moves = tower_of_hanoi(disks)
+    for disk in 1..=disks
+        assert_eq(moves.count_where(fn(move Move) bool: move.disk == disk), power_of_two(disks - disk))
+
+@test
+fn the_validator_refuses_an_illegal_sequence()
+    assert_eq(play(2, List([Move(2, 0, 2)])), None)
+    assert_eq(play(2, List([Move(1, 0, 2), Move(2, 0, 2)])), None)
+    assert(play(2, List([Move(1, 0, 1)])) != None)
+
+@test
+fn a_tall_tower_is_solved()
+    let disks = 16
+    let moves = tower_of_hanoi(disks)
+    assert_eq(moves.length(), 65535)
+    assert_eq(play(disks, moves), Some(solved(disks)))

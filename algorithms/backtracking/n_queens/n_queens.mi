@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+
+// N-queens in Miri: every way to place n queens on an n by n chessboard so
+// that no two attack each other. Each row holds exactly one queen, so the
+// search places them row by row. A queen at (row, column) owns its column, its
+// rising diagonal, on which row + column is constant, and its falling
+// diagonal, on which row - column is constant; three rows of flags record
+// which are taken, so whether a square is free is three lookups. When no
+// column of a row is free, the search backs up and moves the queen of the row
+// above to its next free column.
+//
+// Time: O(n!) placements at most, since row r has at most n - r free
+// columns, each checked in O(1); the diagonals prune far more than that bound
+// suggests.
+// Space: O(n) for the flags and the queens being placed, plus O(n) of call
+// stack and the returned boards.
+
+use system.collections.list
+use system.math.{max}
+
+/// The state of one search: the queens placed so far, one per row from the
+/// top, and the columns and diagonals they attack.
+class QueenPlacement
+    private let n int
+    private var columns_taken [bool]
+    private var rising_taken [bool]
+    private var falling_taken [bool]
+    private var queens [int]
+    var boards [[int]]
+
+    fn init(n int)
+        self.n = n
+        self.columns_taken = List<bool>()
+        self.columns_taken.resize(n, false)
+        // A board of n rows has 2n - 1 diagonals in each direction, and the
+        // empty board has none.
+        let diagonals = max(2 * n - 1, 0)
+        self.rising_taken = List<bool>()
+        self.rising_taken.resize(diagonals, false)
+        self.falling_taken = List<bool>()
+        self.falling_taken.resize(diagonals, false)
+        self.queens = List<int>()
+        self.boards = List<[int]>()
+
+    fn is_free(row int, column int) bool
+        not self.columns_taken[column] and not self.rising_taken[row + column] and not self.falling_taken[row - column + self.n - 1]
+
+    fn mark(row int, column int, taken bool)
+        self.columns_taken[column] = taken
+        self.rising_taken[row + column] = taken
+        self.falling_taken[row - column + self.n - 1] = taken
+
+    /// Returns the number of ways to finish the board from `row` down.
+    fn count_from(row int) int
+        if row == self.n: return 1
+        var total = 0
+        for column in 0..self.n
+            if self.is_free(row, column)
+                self.mark(row, column, true)
+                total += self.count_from(row + 1)
+                self.mark(row, column, false)
+        total
+
+    /// Records every way to finish the board from `row` down, trying the
+    /// columns of each row from left to right.
+    fn collect_from(row int)
+        if row == self.n
+            self.boards.push(self.queens)
+            return
+        for column in 0..self.n
+            if self.is_free(row, column)
+                self.mark(row, column, true)
+                self.queens.push(column)
+                self.collect_from(row + 1)
+                self.queens.pop()
+                self.mark(row, column, false)
+
+/// Returns every placement of `n` non-attacking queens on an `n` by `n`
+/// board. A placement is a list of n columns, the column of the queen in each
+/// row from the top, columns numbered from zero. The placements come in
+/// lexicographic order. A board with no squares (`n` = 0) has one placement,
+/// the empty one; a negative `n` has none.
+fn n_queens(n int) [[int]]
+    if n < 0: return List<[int]>()
+    var search = QueenPlacement(n)
+    search.collect_from(0)
+    search.boards
+
+/// Returns how many placements `n_queens(n)` would return, without building
+/// them.
+fn n_queens_count(n int) int
+    if n < 0: return 0
+    var search = QueenPlacement(n)
+    search.count_from(0)

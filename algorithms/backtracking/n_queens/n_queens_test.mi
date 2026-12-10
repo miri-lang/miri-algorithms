@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{abs}
+use system.testing.{assert, assert_eq}
+use local.n_queens
+
+// Whether no two queens of `queens`, one per row, share a column or a
+// diagonal.
+fn is_peaceful(queens [int]) bool
+    for row in 0..queens.length()
+        for other in 0..row
+            if queens[row] == queens[other]: return false
+            if abs(queens[row] - queens[other]) == row - other: return false
+    true
+
+// Every way to give the first `rows` rows of an `n` by `n` board distinct
+// columns, in lexicographic order: each one puts the queens in distinct
+// columns, so only the diagonals remain to be checked.
+fn column_arrangements(n int, rows int) [[int]]
+    if rows == 0: return List([List<int>()])
+    var arrangements = List<[int]>()
+    for shorter in column_arrangements(n, rows - 1)
+        for column in 0..n
+            if not shorter.contains(column)
+                var longer = shorter
+                longer.push(column)
+                arrangements.push(longer)
+    arrangements
+
+// Whether `first` comes before `second` in lexicographic order.
+fn comes_before(first [int], second [int]) bool
+    for item, index in first
+        if item != second[index]: return item < second[index]
+    false
+
+@test
+fn four_queens_have_two_placements()
+    assert_eq(n_queens(4), List([List([1, 3, 0, 2]), List([2, 0, 3, 1])]))
+    assert_eq(n_queens_count(4), 2)
+
+@test
+fn five_queens_start_with_the_lexicographically_first_placement()
+    let boards = n_queens(5)
+    assert_eq(boards.length(), 10)
+    assert_eq(boards.first(), Some(List([0, 2, 4, 1, 3])))
+    assert_eq(boards.last(), Some(List([4, 2, 0, 3, 1])))
+
+@test
+fn one_queen_fits_on_a_single_square()
+    assert_eq(n_queens(1), List([List([0])]))
+    assert_eq(n_queens_count(1), 1)
+
+@test
+fn two_and_three_queens_cannot_be_placed()
+    assert_eq(n_queens(2), List<[int]>())
+    assert_eq(n_queens(3), List<[int]>())
+    assert_eq(n_queens_count(2), 0)
+    assert_eq(n_queens_count(3), 0)
+
+@test
+fn the_empty_board_has_one_empty_placement()
+    assert_eq(n_queens(0), List([List<int>()]))
+    assert_eq(n_queens_count(0), 1)
+
+@test
+fn a_negative_size_has_no_placements()
+    assert_eq(n_queens(-3), List<[int]>())
+    assert_eq(n_queens_count(-3), 0)
+
+@test
+fn counts_match_the_known_sequence()
+    let known = List([1, 1, 0, 0, 2, 10, 4, 40, 92, 352, 724])
+    for n in 0..known.length()
+        assert_eq(n_queens_count(n), known[n])
+
+@test
+fn eight_queens_have_ninety_two_peaceful_placements()
+    let boards = n_queens(8)
+    assert_eq(boards.length(), 92)
+    assert_eq(boards.unique().length(), 92)
+    for queens in boards
+        assert_eq(queens.length(), 8)
+        assert(is_peaceful(queens))
+    assert_eq(boards.first(), Some(List([0, 4, 7, 5, 2, 6, 1, 3])))
+
+@test
+fn placements_come_in_lexicographic_order()
+    let boards = n_queens(8)
+    for index in 1..boards.length()
+        assert(comes_before(boards[index - 1], boards[index]))
+
+@test
+fn agrees_with_checking_every_arrangement_of_the_columns()
+    for n in 0..=7
+        let expected = column_arrangements(n, n).filter(fn(queens [int]) bool: is_peaceful(queens))
+        assert_eq(n_queens(n), expected)
+        assert_eq(n_queens_count(n), expected.length())
+
+@test
+fn the_count_matches_the_boards_for_a_larger_board()
+    assert_eq(n_queens_count(10), n_queens(10).length())

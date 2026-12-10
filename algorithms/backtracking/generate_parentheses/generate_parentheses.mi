@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+
+// Generate parentheses in Miri: every balanced string of n pairs of
+// parentheses. The string is built one character at a time, and only where it
+// can still be completed: an opening parenthesis while fewer than n have been
+// opened, a closing one while some opened parenthesis is still unclosed.
+// Every branch of the search ends in a balanced string, so nothing is built
+// and thrown away, and trying the opening parenthesis first gives the strings
+// in lexicographic order.
+//
+// Time: O(n * C(n)) for the C(n) balanced strings of n pairs, C(n) being the
+// n-th Catalan number, each 2n characters long.
+// Space: O(n * C(n)) for the returned strings, plus O(n) of call stack and
+// O(n^2) for the prefixes it holds.
+
+use system.collections.list
+
+/// The state of one search: how many pairs each string holds and every
+/// balanced string completed so far.
+class ParenthesesSearch
+    private let pairs int
+    var found [String]
+
+    fn init(pairs int)
+        self.pairs = pairs
+        self.found = List<String>()
+
+    /// Records every balanced string that starts with `prefix`, which has
+    /// `opened` opening and `closed` closing parentheses, `closed` never more
+    /// than `opened`.
+    fn extend(prefix String, opened int, closed int)
+        if closed == self.pairs
+            self.found.push(prefix)
+            return
+        if opened < self.pairs: self.extend(prefix + "(", opened + 1, closed)
+        if closed < opened: self.extend(prefix + ")", opened, closed + 1)
+
+/// Returns every balanced string of `pairs` pairs of parentheses, in
+/// lexicographic order, `(` coming before `)`. A string is balanced when
+/// every prefix holds at least as many `(` as `)` and the whole holds as many
+/// of each. Zero pairs give one string, the empty one; fewer than zero give
+/// none.
+fn generate_parentheses(pairs int) [String]
+    if pairs < 0: return List<String>()
+    var search = ParenthesesSearch(pairs)
+    search.extend("", 0, 0)
+    search.found

@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.palindrome_partitions
+
+fn is_palindrome(piece String) bool
+    var characters = List<String>()
+    for character in piece
+        characters.push(character)
+    characters == characters.reversed()
+
+fn lengths_of(pieces [String]) [int]
+    var lengths = List<int>()
+    for piece in pieces
+        lengths.push(piece.length())
+    lengths
+
+// Negative, zero or positive as `first` comes before, equals or comes after
+// `second` in lexicographic order.
+fn compare_lexicographically(first [int], second [int]) int
+    for item, index in first
+        if index == second.length(): return 1
+        if item != second[index]: return item - second[index]
+    first.length() - second.length()
+
+// Every partition of `text` into palindromes, found by trying each of the
+// 2^(n-1) ways to cut it and ordered as the search orders them: an answer
+// independent of the search.
+fn partitions_by_brute_force(text String) [[String]]
+    let length = text.length()
+    if length == 0: return List([List<String>()])
+    var count = 1
+    for _ in 1..length
+        count *= 2
+    var partitions = List<[String]>()
+    for mask in 0..count
+        var pieces = List<String>()
+        var start = 0
+        var rest = mask
+        for end in 1..=length
+            // A cut after every character whose bit is set, and at the end.
+            if end == length or rest % 2 == 1
+                pieces.push(text.substring(start, end))
+                start = end
+            rest /= 2
+        if pieces.all(fn(piece String) bool: is_palindrome(piece)): partitions.push(pieces)
+    partitions.sorted_by(fn(a [String], b [String]) int: compare_lexicographically(lengths_of(a), lengths_of(b)))
+
+@test
+fn cuts_a_short_text_both_ways()
+    assert_eq(palindrome_partitions("aab"), List([List(["a", "a", "b"]), List(["aa", "b"])]))
+
+@test
+fn the_empty_text_has_one_partition_into_no_pieces()
+    assert_eq(palindrome_partitions(""), List([List<String>()]))
+
+@test
+fn a_single_character_is_its_own_partition()
+    assert_eq(palindrome_partitions("x"), List([List(["x"])]))
+
+@test
+fn a_text_without_longer_palindromes_is_cut_into_characters()
+    assert_eq(palindrome_partitions("abcd"), List([List(["a", "b", "c", "d"])]))
+
+@test
+fn shorter_first_pieces_come_first()
+    let expected = List([List(["a", "a", "a"]), List(["a", "aa"]), List(["aa", "a"]), List(["aaa"])])
+    assert_eq(palindrome_partitions("aaa"), expected)
+
+@test
+fn palindromes_nested_in_one_another_are_all_found()
+    let expected = List([List(["r", "a", "c", "e", "c", "a", "r"]), List(["r", "a", "cec", "a", "r"]), List(["r", "aceca", "r"]), List(["racecar"])])
+    assert_eq(palindrome_partitions("racecar"), expected)
+
+@test
+fn letters_of_different_case_are_different()
+    assert_eq(palindrome_partitions("Aa"), List([List(["A", "a"])]))
+
+@test
+fn characters_outside_ascii_are_compared_whole()
+    assert_eq(palindrome_partitions("日日本"), List([List(["日", "日", "本"]), List(["日日", "本"])]))
+    assert_eq(palindrome_partitions("été"), List([List(["é", "t", "é"]), List(["été"])]))
+
+@test
+fn a_run_of_one_character_has_every_partition()
+    let partitions = palindrome_partitions("zzzzzzzzzzzz")
+    assert_eq(partitions.length(), 2048)
+    assert_eq(partitions.first(), Some(List(["z", "z", "z", "z", "z", "z", "z", "z", "z", "z", "z", "z"])))
+    assert_eq(partitions.last(), Some(List(["zzzzzzzzzzzz"])))
+
+@test
+fn every_piece_is_a_palindrome_and_the_pieces_make_the_text()
+    for partition in palindrome_partitions("abacabadabacaba")
+        assert_eq("".join(partition), "abacabadabacaba")
+        for piece in partition
+            assert(is_palindrome(piece))
+
+@test
+fn agrees_with_trying_every_cut()
+    var seed = 5
+    for _ in 0..80
+        seed = (seed * 1103 + 12345) % 65536
+        let length = seed % 11
+        var text = ""
+        for _ in 0..length
+            seed = (seed * 1103 + 12345) % 65536
+            text += "a" if seed % 3 == 0 else "b" if seed % 3 == 1 else "é"
+        assert_eq(palindrome_partitions(text), partitions_by_brute_force(text))

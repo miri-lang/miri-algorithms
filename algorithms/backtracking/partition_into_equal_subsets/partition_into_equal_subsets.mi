@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+
+// Partition into k equal subsets in Miri: splitting a list of numbers into k
+// groups that all have the same sum. That sum can only be the total divided
+// by k. The search takes the numbers from the largest down and puts each
+// into a group it fits without passing that sum, undoing the choice when the
+// numbers after it cannot be placed. Large numbers first leave the fewest
+// choices open early, where a dead end is cheapest to find; and two groups
+// that hold the same sum so far are interchangeable for what is still to
+// come, so a number that failed in one is not tried in the next.
+//
+// Time: O(k^n) in the worst case for n numbers, though the pruning cuts most
+// of it; sorting takes O(n log n).
+// Space: O(n + k) for the groups and the call stack.
+
+use system.collections.list
+
+/// The state of one search: the numbers from the largest down, the sum every
+/// group must reach, and the groups with their sums so far.
+class EqualGroupsSearch
+    private let numbers [int]
+    private let share int
+    var groups [[int]]
+    private var sums [int]
+
+    fn init(numbers [int], k int, share int)
+        self.numbers = numbers
+        self.share = share
+        self.groups = List<[int]>()
+        self.sums = List<int>()
+        for _ in 0..k
+            self.groups.push(List<int>())
+            self.sums.push(0)
+
+    /// Places the numbers from position `next` on into the groups, and
+    /// returns whether that succeeded; on failure the groups are as before.
+    fn place(next int) bool
+        // No group exceeds the share and the shares add up to the total, so
+        // with every number placed each group holds exactly the share.
+        if next == self.numbers.length(): return true
+        let number = self.numbers[next]
+        for group in 0..self.groups.length()
+            if self.sums[group] + number > self.share: continue
+            if group > 0 and self.sums[group] == self.sums[group - 1]: continue
+            self.groups[group].push(number)
+            self.sums[group] += number
+            if self.place(next + 1): return true
+            self.groups[group].pop()
+            self.sums[group] -= number
+        false
+
+/// Returns `numbers` split into `k` groups whose sums are all equal, or
+/// `None` when no such split exists. Each number goes into exactly one group.
+/// The numbers are placed from the largest down, each into the first group
+/// it fits, and the first split found is returned: each group lists its
+/// numbers from the largest down, and the groups are ordered by their
+/// largest numbers, from the largest down, any empty groups last. `k` must
+/// be positive and no number may be negative: the program stops otherwise.
+fn partition_into_equal_subsets(numbers [int], k int) [[int]]?
+    if k <= 0: panic(f"the number of groups must be positive, not {k}")
+    var total = 0
+    for number in numbers
+        if number < 0: panic(f"a number must not be negative, not {number}")
+        total += number
+    if total % k != 0: return None
+    let descending = numbers.sorted_by(fn(a int, b int) int: b - a)
+    var search = EqualGroupsSearch(descending, k, total / k)
+    if search.place(0): Some(search.groups)
+    else: None

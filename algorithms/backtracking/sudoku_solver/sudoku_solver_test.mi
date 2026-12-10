@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.sudoku_solver
+
+// Turns nine rows of nine characters, `.` for an empty cell, into a grid.
+fn grid_of(rows [String]) [[int]]
+    var grid = List<[int]>()
+    for text in rows
+        var row = List<int>()
+        for character in text
+            row.push(character.to_int() ?? 0)
+        grid.push(row)
+    grid
+
+// Whether every row, column and box of `grid` holds the digits 1 to 9 once.
+fn is_solved(grid [[int]]) bool
+    for unit in 0..9
+        var in_row = List<int>()
+        var in_column = List<int>()
+        var in_box = List<int>()
+        for position in 0..9
+            in_row.push(grid[unit][position])
+            in_column.push(grid[position][unit])
+            in_box.push(grid[unit / 3 * 3 + position / 3][unit % 3 * 3 + position % 3])
+        let digits = List([1, 2, 3, 4, 5, 6, 7, 8, 9])
+        if in_row.sorted_by(fn(a int, b int) int: a - b) != digits: return false
+        if in_column.sorted_by(fn(a int, b int) int: a - b) != digits: return false
+        if in_box.sorted_by(fn(a int, b int) int: a - b) != digits: return false
+    true
+
+// Whether `solution` keeps every given digit of `puzzle` in its place.
+fn keeps_the_givens(puzzle [[int]], solution [[int]]) bool
+    for row in 0..9
+        for column in 0..9
+            let given = puzzle[row][column]
+            if given != 0 and solution[row][column] != given: return false
+    true
+
+fn classic_puzzle() [[int]]
+    grid_of(List(["53..7....", "6..195...", ".98....6.", "8...6...3", "4..8.3..1", "7...2...6", ".6....28.", "...419..5", "....8..79"]))
+
+fn classic_solution() [[int]]
+    grid_of(List(["534678912", "672195348", "198342567", "859761423", "426853791", "713924856", "961537284", "287419635", "345286179"]))
+
+@test
+fn the_classic_puzzle_is_solved()
+    assert_eq(solve_sudoku(classic_puzzle()), Some(classic_solution()))
+
+@test
+fn a_solved_grid_is_returned_as_it_is()
+    assert_eq(solve_sudoku(classic_solution()), Some(classic_solution()))
+
+@test
+fn a_single_empty_cell_takes_the_missing_digit()
+    var puzzle = classic_solution()
+    puzzle[4][4] = 0
+    assert_eq(solve_sudoku(puzzle), Some(classic_solution()))
+
+@test
+fn the_empty_grid_gets_the_smallest_solution()
+    let empty = grid_of(List([".........", ".........", ".........", ".........", ".........", ".........", ".........", ".........", "........."]))
+    let expected = grid_of(List(["123456789", "456789123", "789123456", "214365897", "365897214", "897214365", "531642978", "642978531", "978531642"]))
+    assert_eq(solve_sudoku(empty), Some(expected))
+
+@test
+fn givens_that_repeat_a_digit_have_no_solution()
+    var in_a_row = classic_puzzle()
+    in_a_row[0][2] = 5
+    assert_eq(solve_sudoku(in_a_row), None)
+    var in_a_column = classic_puzzle()
+    in_a_column[2][0] = 6
+    assert_eq(solve_sudoku(in_a_column), None)
+    var in_a_box = classic_puzzle()
+    in_a_box[1][1] = 9
+    assert_eq(solve_sudoku(in_a_box), None)
+
+@test
+fn a_cell_with_no_digit_left_has_no_solution()
+    // The top right cell can take only 9, which its column already holds.
+    let puzzle = grid_of(List(["12345678.", "........9", ".........", ".........", ".........", ".........", ".........", ".........", "........."]))
+    assert_eq(solve_sudoku(puzzle), None)
+
+@test
+fn a_puzzle_with_several_solutions_gets_the_smallest()
+    // Rows 2 and 5 hold 4 2 and 2 4 in columns 4 and 5, inside two boxes:
+    // with those four cells empty, the digits fit either way round.
+    var puzzle = classic_solution()
+    puzzle[2][4] = 0
+    puzzle[2][5] = 0
+    puzzle[5][4] = 0
+    puzzle[5][5] = 0
+    var smallest = classic_solution()
+    smallest[2][4] = 2
+    smallest[2][5] = 4
+    smallest[5][4] = 4
+    smallest[5][5] = 2
+    assert(is_solved(smallest))
+    assert_eq(solve_sudoku(puzzle), Some(smallest))
+
+@test
+fn harder_puzzles_are_solved_and_keep_their_givens()
+    let few_givens = grid_of(List(["1....7.9.", ".3..2...8", "..96..5..", "..53..9..", ".1..8...2", "6....4...", "3......1.", ".4......7", "..7...3.."]))
+    let sparse_top = grid_of(List(["..9748...", "7........", ".2.1.9...", "..7...24.", ".64.1.59.", ".98...3..", "...8.3.2.", "........6", "...2759.."]))
+    let symmetric = grid_of(List(["..3.2.6..", "9..3.5..1", "..18.64..", "..81.29..", "7.......8", "..67.82..", "..26.95..", "8..2.3..9", "..5.1.3.."]))
+    let puzzles = List([few_givens, sparse_top, symmetric])
+    for puzzle in puzzles
+        match solve_sudoku(puzzle)
+            Some(solution)
+                assert(is_solved(solution))
+                assert(keeps_the_givens(puzzle, solution))
+            None: assert(false, "each puzzle has a solution")
+
+@test
+fn the_puzzle_is_left_as_it_was()
+    let puzzle = classic_puzzle()
+    solve_sudoku(puzzle)
+    assert_eq(puzzle, classic_puzzle())

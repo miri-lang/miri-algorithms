@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.binary_strings_without_adjacent_ones
+
+fn fibonacci(n int) int
+    var previous = 0
+    var current = 1
+    for _ in 0..n
+        let next = previous + current
+        previous = current
+        current = next
+    previous
+
+// Every binary string of `length` characters with no "11" in it, found by
+// writing out each number below 2^length in binary, most significant digit
+// first, so that counting up gives lexicographic order.
+fn by_brute_force(length int) [String]
+    var count = 1
+    for _ in 0..length
+        count *= 2
+    var found = List<String>()
+    for number in 0..count
+        var digits = ""
+        var remaining = number
+        for _ in 0..length
+            digits = f"{remaining % 2}" + digits
+            remaining /= 2
+        if not digits.contains("11"): found.push(digits)
+    found
+
+@test
+fn three_characters_give_five_strings()
+    assert_eq(binary_strings_without_adjacent_ones(3), List(["000", "001", "010", "100", "101"]))
+
+@test
+fn one_character_gives_both_digits()
+    assert_eq(binary_strings_without_adjacent_ones(1), List(["0", "1"]))
+
+@test
+fn two_characters_leave_out_only_one_one()
+    assert_eq(binary_strings_without_adjacent_ones(2), List(["00", "01", "10"]))
+
+@test
+fn length_zero_has_the_empty_string()
+    assert_eq(binary_strings_without_adjacent_ones(0), List([""]))
+
+@test
+fn a_negative_length_has_no_strings()
+    assert_eq(binary_strings_without_adjacent_ones(-1), List<String>())
+
+@test
+fn the_first_string_is_all_zeros_and_the_last_alternates()
+    let strings = binary_strings_without_adjacent_ones(6)
+    assert_eq(strings.first(), Some("000000"))
+    assert_eq(strings.last(), Some("101010"))
+
+@test
+fn no_string_holds_two_adjacent_ones()
+    for text in binary_strings_without_adjacent_ones(12)
+        assert(not text.contains("11"))
+        assert_eq(text.length(), 12)
+
+@test
+fn the_strings_are_in_lexicographic_order_without_repeats()
+    let strings = binary_strings_without_adjacent_ones(10)
+    for index in 1..strings.length()
+        assert(strings[index - 1] < strings[index])
+
+@test
+fn the_count_follows_the_fibonacci_sequence()
+    for length in 0..=20
+        assert_eq(binary_strings_without_adjacent_ones(length).length(), fibonacci(length + 2))
+
+@test
+fn agrees_with_checking_every_binary_string()
+    for length in 0..=12
+        assert_eq(binary_strings_without_adjacent_ones(length), by_brute_force(length))

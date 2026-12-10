@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq, assert_panics}
+use local.ackermann
+
+fn power_of_two(exponent int) int
+    var product = 1
+    for _ in 0..exponent
+        product *= 2
+    product
+
+// The function by its three rules alone, with no memo: an independent answer
+// for the arguments small enough to compute that way.
+fn by_definition(m int, n int) int
+    if m == 0: return n + 1
+    if n == 0: return by_definition(m - 1, 1)
+    by_definition(m - 1, by_definition(m, n - 1))
+
+@test
+fn the_first_level_adds_one()
+    assert_eq(ackermann(0, 0), 1)
+    assert_eq(ackermann(0, 41), 42)
+
+@test
+fn the_second_level_adds_two()
+    for n in 0..=50
+        assert_eq(ackermann(1, n), n + 2)
+
+@test
+fn the_third_level_doubles_and_adds_three()
+    for n in 0..=50
+        assert_eq(ackermann(2, n), 2 * n + 3)
+
+@test
+fn the_fourth_level_is_a_power_of_two_less_three()
+    for n in 0..=10
+        assert_eq(ackermann(3, n), power_of_two(n + 3) - 3)
+
+@test
+fn a_zero_second_argument_drops_to_the_level_below()
+    assert_eq(ackermann(1, 0), 2)
+    assert_eq(ackermann(2, 0), 3)
+    assert_eq(ackermann(3, 0), 5)
+    assert_eq(ackermann(4, 0), 13)
+
+@test
+fn the_published_values_are_reached()
+    assert_eq(ackermann(2, 2), 7)
+    assert_eq(ackermann(2, 3), 9)
+    assert_eq(ackermann(3, 3), 61)
+    assert_eq(ackermann(3, 4), 125)
+
+@test
+fn agrees_with_the_rules_followed_without_a_memo()
+    for m in 0..=3
+        for n in 0..=4
+            assert_eq(ackermann(m, n), by_definition(m, n))
+
+@test
+fn a_deep_recursion_reaches_its_value()
+    assert_eq(ackermann(3, 13), 65533)
+
+@test
+fn the_fifth_level_is_reached_for_one()
+    assert_eq(ackermann(4, 1), 65533)
+
+@test
+fn a_negative_argument_stops_the_program()
+    assert_panics(fn(): ackermann(-1, 0))
+    assert_panics(fn(): ackermann(2, -1))

@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: MIT
+
+// Eight puzzle solver in Miri: whether a position can be solved, and a shortest
+// solution when it can. The board is three rows of three squares holding the
+// tiles 1 to 8 and one blank, written row by row as nine numbers with 0 for
+// the blank. A move slides a tile next to the blank into it, and the puzzle
+// is solved when it reads 1 to 8 with the blank last.
+//
+// Solvability. List the tiles row by row, leaving out the blank, and count
+// the inversions: the pairs that stand in the wrong order. A sideways move
+// does not change that list. An upward or downward move carries one tile
+// past the two others between its old and new square, which changes the
+// count by -2, 0 or +2. The parity of the count therefore never changes, and
+// the solved board has none, so a board with an odd count cannot be solved.
+// Every board with an even count can be.
+//
+// The solution, by IDA*: a depth-first search that stops a path as soon as
+// its length so far plus an estimate of the moves still needed exceeds a
+// bound, and that starts again with a larger bound, the least estimate that
+// went past the last one, until it finds the goal. The estimate is the sum,
+// over the tiles, of the rows and columns between each tile and its goal
+// square. Every move shifts one tile by one square, so the estimate never
+// exceeds the true number of moves left, and the first solution found is a
+// shortest one. The search keeps only its current path, and it never undoes
+// the move it has just made.
+//
+// Time: O(b^d) for a shortest solution of d moves, where b is the effective
+// branching factor, about 1.4 for this estimate; every position needs at
+// most 31 moves.
+// Space: O(d) for the path and the call stack.
+
+use system.collections.list
+use system.math.{abs, min}
+
+const SIDE = 3
+const SQUARES = 9
+
+/// The state of one search: the board as the moves so far have left it,
+/// where its blank is, the tiles slid so far, the bound of the current pass
+/// and the least total that went past it.
+class PuzzleSearch
+    private var board [int]
+    private var blank int
+    var slid [int]
+    private var bound int
+    private var next_bound int?
+
+    fn init(board [int], bound int)
+        self.board = board
+        self.blank = board.index_of(0) ?? 0
+        self.slid = List<int>()
+        self.bound = bound
+        self.next_bound = None
+
+    /// Starts a new pass with the least total that went past the last bound.
+    fn raise_bound()
+        self.bound = self.next_bound ?? self.bound + 1
+        self.next_bound = None
+
+    /// Continues the path that has taken `moves` moves to reach the current
+    /// board, whose estimate is `estimate`, without sliding back the tile
+    /// that is now on `came_from`, if any; returns whether it reached the
+    /// goal. On failure the board and the path are left as they were found.
+    fn extend(moves int, estimate int, came_from int?) bool
+        let total = moves + estimate
+        if total > self.bound
+            self.next_bound = Some(min(self.next_bound ?? total, total))
+            return false
+        if estimate == 0: return true
+        let blank = self.blank
+        for source in squares_beside(blank)
+            if Some(source) == came_from: continue
+            let tile = self.board[source]
+            let change = distance_home(tile, blank) - distance_home(tile, source)
+            self.board[blank] = tile
+            self.board[source] = 0
+            self.blank = source
+            self.slid.push(tile)
+            if self.extend(moves + 1, estimate + change, Some(blank)): return true
+            self.slid.pop()
+            self.blank = blank
+            self.board[source] = tile
+            self.board[blank] = 0
+        false
+
+// The squares above, below, left of and right of `square`, those that are
+// on the board, in that order: the order that decides between solutions of
+// equal length.
+fn squares_beside(square int) [int]
+    let row = square / SIDE
+    let column = square % SIDE
+    var beside = List<int>()
+    if row > 0: beside.push(square - SIDE)
+    if row < SIDE - 1: beside.push(square + SIDE)
+    if column > 0: beside.push(square - 1)
+    if column < SIDE - 1: beside.push(square + 1)
+    beside
+
+// The rows plus the columns between `square` and the goal square of `tile`.
+fn distance_home(tile int, square int) int
+    let home = tile - 1
+    abs(home / SIDE - square / SIDE) + abs(home % SIDE - square % SIDE)
+
+// The sum of the distances of the tiles of `board` from their goal squares.
+fn estimate_moves(board [int]) int
+    var total = 0
+    for tile, square in board
+        if tile != 0: total += distance_home(tile, square)
+    total
+
+// Whether `board` holds each of the numbers 0 to 8 exactly once.
+fn is_board(board [int]) bool
+    if board.length() != SQUARES: return false
+    var seen = List<bool>()
+    seen.resize(SQUARES, false)
+    for tile in board
+        if tile < 0 or tile >= SQUARES or seen[tile]: return false
+        seen[tile] = true
+    true
+
+/// Returns whether `board`, nine numbers read row by row with 0 for the
+/// blank, can be brought to `[1, 2, 3, 4, 5, 6, 7, 8, 0]` by sliding tiles:
+/// exactly when the tiles, read in that order without the blank, hold an even
+/// number of pairs in the wrong order. A list that is not the numbers 0 to 8,
+/// each once, is not a board and cannot be solved.
+fn is_solvable(board [int]) bool
+    if not is_board(board): return false
+    var inversions = 0
+    for tile, square in board
+        if tile == 0: continue
+        for later in board.skip(square + 1)
+            if later != 0 and later < tile: inversions += 1
+    inversions % 2 == 0
+
+/// Returns a shortest solution of `board`: the tiles to slide into the blank,
+/// in order, or `None` when the board cannot be solved or is not a board (see
+/// `is_solvable`). A solved board needs no moves. Of the shortest solutions,
+/// the one returned is the first when the moves are compared in turn, a tile
+/// from above the blank coming before one from below, left or right.
+fn shortest_solution(board [int]) [int]?
+    if not is_solvable(board): return None
+    let estimate = estimate_moves(board)
+    var search = PuzzleSearch(board, estimate)
+    while not search.extend(0, estimate, None)
+        search.raise_bound()
+    Some(search.slid)

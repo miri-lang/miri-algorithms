@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+
+// Sudoku solver in Miri, by backtracking. The empty cells are filled in
+// reading order, from the top row down and left to right. Each one takes the
+// smallest digit not yet used in its row, its column or its 3 by 3 box; when
+// a cell has no digit left, the search backs up to the cell before it and
+// gives that one its next digit.
+//
+// Three tables of flags record which digits each row, column and box already
+// holds, so whether a digit fits a cell is three lookups rather than a scan
+// of 27 cells.
+//
+// Time: O(9^e) in the worst case for e empty cells; in practice the rows,
+// columns and boxes rule out most digits early.
+// Space: O(1) for a 9 by 9 grid: the grid, the tables and a call stack at
+// most 81 deep.
+
+use system.collections.list
+
+/// The state of one search: the grid being filled, the digits each row,
+/// column and box holds, and the cells that were empty at the start.
+class SudokuSearch
+    var grid [[int]]
+    private var row_has [[bool]]
+    private var column_has [[bool]]
+    private var box_has [[bool]]
+    private var empty_cells [(int, int)]
+
+    fn init(grid [[int]])
+        self.grid = grid
+        self.row_has = List<[bool]>()
+        self.column_has = List<[bool]>()
+        self.box_has = List<[bool]>()
+        for _ in 0..9
+            // Index 0 stands for an empty cell and is never set.
+            var digits = List<bool>()
+            digits.resize(10, false)
+            self.row_has.push(digits)
+            self.column_has.push(digits)
+            self.box_has.push(digits)
+        self.empty_cells = List<(int, int)>()
+
+    /// Records the givens and the empty cells, and returns whether no row,
+    /// column or box holds a digit twice.
+    fn read_givens() bool
+        for row in 0..9
+            for column in 0..9
+                let digit = self.grid[row][column]
+                if digit == 0
+                    self.empty_cells.push((row, column))
+                    continue
+                if not self.fits(row, column, digit): return false
+                self.mark(row, column, digit, true)
+        true
+
+    fn fits(row int, column int, digit int) bool
+        not self.row_has[row][digit] and not self.column_has[column][digit] and not self.box_has[row / 3 * 3 + column / 3][digit]
+
+    fn mark(row int, column int, digit int, present bool)
+        self.row_has[row][digit] = present
+        self.column_has[column][digit] = present
+        self.box_has[row / 3 * 3 + column / 3][digit] = present
+
+    /// Fills the empty cells from the `next`th on and returns whether it
+    /// succeeded. On failure those cells are left empty again.
+    fn fill_from(next int) bool
+        if next == self.empty_cells.length(): return true
+        let (row, column) = self.empty_cells[next]
+        for digit in 1..=9
+            if self.fits(row, column, digit)
+                self.mark(row, column, digit, true)
+                self.grid[row][column] = digit
+                if self.fill_from(next + 1): return true
+                self.grid[row][column] = 0
+                self.mark(row, column, digit, false)
+        false
+
+/// Returns `grid` with every empty cell filled so that each row, each column
+/// and each of the nine 3 by 3 boxes holds the digits 1 to 9 once, or `None`
+/// when that cannot be done. `grid` is 9 rows of 9 cells, each 0 for an empty
+/// cell or a digit from 1 to 9. A grid whose givens already repeat a digit in
+/// a row, column or box has no solution. When several solutions exist, the
+/// first is returned: the one whose cells, read in order, hold the smallest
+/// digits.
+fn solve_sudoku(grid [[int]]) [[int]]?
+    var search = SudokuSearch(grid)
+    if not search.read_givens(): return None
+    if not search.fill_from(0): return None
+    Some(search.grid)

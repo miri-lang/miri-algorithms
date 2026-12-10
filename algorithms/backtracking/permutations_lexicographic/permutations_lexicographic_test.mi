@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq}
+use local.permutations_lexicographic
+
+// Whether `first` comes before `second` in lexicographic order; both have the
+// same length.
+fn comes_before(first [int], second [int]) bool
+    for item, index in first
+        if item != second[index]: return item < second[index]
+    false
+
+// Every arrangement of `items`, duplicates included, by inserting each item
+// into every place of the arrangements of the items before it.
+fn all_arrangements(items [int]) [[int]]
+    var arrangements = List([List<int>()])
+    for item in items
+        var longer = List<[int]>()
+        for arrangement in arrangements
+            for place in 0..=arrangement.length()
+                var grown = arrangement
+                grown.insert(place, item)
+                longer.push(grown)
+        arrangements = longer
+    arrangements
+
+@test
+fn three_distinct_items_come_in_lexicographic_order()
+    let expected = List([List([1, 2, 3]), List([1, 3, 2]), List([2, 1, 3]), List([2, 3, 1]), List([3, 1, 2]), List([3, 2, 1])])
+    assert_eq(permutations_lexicographic(List([1, 2, 3])), expected)
+
+@test
+fn the_input_order_does_not_matter()
+    assert_eq(permutations_lexicographic(List([3, 1, 2])), permutations_lexicographic(List([1, 2, 3])))
+
+@test
+fn equal_items_give_each_permutation_once()
+    let expected = List([List([1, 1, 2]), List([1, 2, 1]), List([2, 1, 1])])
+    assert_eq(permutations_lexicographic(List([1, 2, 1])), expected)
+
+@test
+fn items_that_are_all_equal_have_one_permutation()
+    assert_eq(permutations_lexicographic(List([4, 4, 4, 4])), List([List([4, 4, 4, 4])]))
+
+@test
+fn the_empty_list_has_one_permutation()
+    assert_eq(permutations_lexicographic(List<int>()), List([List<int>()]))
+
+@test
+fn a_single_item_has_one_permutation()
+    assert_eq(permutations_lexicographic(List([-3])), List([List([-3])]))
+
+@test
+fn negative_numbers_and_zero_sort_first()
+    let expected = List([List([-1, 0, 0]), List([0, -1, 0]), List([0, 0, -1])])
+    assert_eq(permutations_lexicographic(List([0, -1, 0])), expected)
+
+@test
+fn strings_are_arranged_too()
+    let expected = List([List(["a", "a", "b"]), List(["a", "b", "a"]), List(["b", "a", "a"])])
+    assert_eq(permutations_lexicographic(List(["b", "a", "a"])), expected)
+
+@test
+fn two_pairs_give_six_permutations()
+    let expected = List([List([1, 1, 2, 2]), List([1, 2, 1, 2]), List([1, 2, 2, 1]), List([2, 1, 1, 2]), List([2, 1, 2, 1]), List([2, 2, 1, 1])])
+    assert_eq(permutations_lexicographic(List([2, 1, 2, 1])), expected)
+
+@test
+fn agrees_with_every_arrangement_made_distinct()
+    let items = List([3, 1, 3, 2, 1, 3, 2])
+    let result = permutations_lexicographic(items)
+    var distinct = Set<[int]>()
+    for arrangement in all_arrangements(items)
+        distinct.add(arrangement)
+    // 7! / (2! * 2! * 3!) distinct arrangements.
+    assert_eq(result.length(), 210)
+    assert_eq(result.length(), distinct.length())
+    for permutation in result
+        assert(distinct.contains(permutation))
+    for index in 1..result.length()
+        assert(comes_before(result[index - 1], result[index]))
+
+@test
+fn a_recorded_permutation_does_not_change_afterwards()
+    let result = permutations_lexicographic(List([1, 2, 3, 4]))
+    assert_eq(result.first(), Some(List([1, 2, 3, 4])))
+    assert_eq(result[1], List([1, 2, 4, 3]))
+    assert_eq(result.last(), Some(List([4, 3, 2, 1])))
+
+@test
+fn the_input_is_left_as_it_was()
+    let items = List([3, 1, 2, 1])
+    permutations_lexicographic(items)
+    assert_eq(items, List([3, 1, 2, 1]))

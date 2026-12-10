@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+
+// Knight's tour in Miri: a path that takes a chess knight to every square of
+// an n by n board exactly once. The search is backtracking guided by
+// Warnsdorff's rule: from each square, try first the next square that has the
+// fewest onward moves to squares not yet visited. Squares that are hard to
+// reach are taken while they still can be, so the rule alone finishes most
+// tours without ever backing up; the backtracking makes the search complete,
+// so it returns `None` only when no tour exists.
+//
+// A knight always lands on a square of the other colour. On a board with an
+// odd number of squares one colour has a square more than the other, and a
+// tour, which alternates colours, must start and end on that colour; a start
+// on the other colour is refused at once rather than by an exhaustive search.
+//
+// Time: O(8^(n^2)) in the worst case, the exhaustive search a board without
+// a tour may need; with the rule, a board with a tour is usually finished in
+// O(n^2) steps of O(1) each.
+// Space: O(n^2) for the board and a call stack as deep as the tour is long.
+
+use system.collections.list
+
+/// The eight ways a knight moves, as a change of row and a change of
+/// column, clockwise from two up and one right. Candidates with equally few
+/// onward moves are tried in this order.
+fn knight_moves() [(int, int)]
+    List([(-2, 1), (-1, 2), (1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1)])
+
+/// The state of one search: the board, holding the step at which each
+/// visited square was reached, and which squares are visited.
+class KnightsTour
+    private let n int
+    var steps [[int]]
+    private var visited [[bool]]
+
+    fn init(n int)
+        self.n = n
+        self.steps = List<[int]>()
+        self.visited = List<[bool]>()
+        var row_of_steps = List<int>()
+        row_of_steps.resize(n, 0)
+        var row_of_marks = List<bool>()
+        row_of_marks.resize(n, false)
+        for _ in 0..n
+            self.steps.push(row_of_steps)
+            self.visited.push(row_of_marks)
+
+    fn is_open(row int, column int) bool
+        row >= 0 and row < self.n and column >= 0 and column < self.n and not self.visited[row][column]
+
+    /// Returns the squares not yet visited that a knight on the square at
+    /// `row` and `column` can move to, in the order of `knight_moves`.
+    fn onward(row int, column int) [(int, int)]
+        var squares = List<(int, int)>()
+        for (row_change, column_change) in knight_moves()
+            if self.is_open(row + row_change, column + column_change)
+                squares.push((row + row_change, column + column_change))
+        squares
+
+    /// Puts the knight on the square at `row` and `column` as move `step`
+    /// and returns whether the tour can be finished from there. When it
+    /// cannot, the square is left unvisited again.
+    fn tour_from(row int, column int, step int) bool
+        self.visited[row][column] = true
+        self.steps[row][column] = step
+        if step == self.n * self.n - 1: return true
+        let candidates = self.onward(row, column)
+        var onward_counts = List<int>()
+        for (next_row, next_column) in candidates
+            onward_counts.push(self.onward(next_row, next_column).length())
+        // Warnsdorff's rule: fewest onward moves first, ties in move order.
+        for fewest in 0..=8
+            for (next_row, next_column), index in candidates
+                if onward_counts[index] == fewest and self.tour_from(next_row, next_column, step + 1)
+                    return true
+        self.visited[row][column] = false
+        false
+
+/// Returns a knight's tour of an `n` by `n` board that starts on the square
+/// at `start_row` and `start_column`, rows and columns numbered from zero, or
+/// `None` when there is none. The tour is a board: the number on each square
+/// is the move at which the knight reaches it, 0 on the start square and
+/// n * n - 1 on the last. From each square the knight moves first to the
+/// square with the fewest onward moves to unvisited squares, ties going to
+/// the move found first clockwise from two up and one right, and backs up
+/// only from a dead end. A start outside the board, or a board with no
+/// squares, has no tour; nor has a start on an odd board where row + column
+/// is odd.
+fn knights_tour(n int, start_row int, start_column int) [[int]]?
+    if start_row < 0 or start_row >= n or start_column < 0 or start_column >= n
+        return None
+    // The corners, where row + column is even, have the larger colour.
+    if n % 2 == 1 and (start_row + start_column) % 2 == 1: return None
+    var search = KnightsTour(n)
+    if not search.tour_from(start_row, start_column, 0): return None
+    Some(search.steps)

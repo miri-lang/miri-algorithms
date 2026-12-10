@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+
+// Permutations in Miri, by Heap's algorithm. Every arrangement of n items is
+// reached from the one before it by a single swap. To arrange the first k
+// items, the algorithm arranges the first k - 1 of them in every way, then
+// swaps one of them into the last place and does so again, k times in all;
+// which one it swaps depends on whether k is even or odd, and that choice is
+// what makes every item visit the last place exactly once.
+//
+// Time: O(n * n!) to build the n! permutations of n items, each of length n;
+// the swaps alone take O(n!).
+// Space: O(n * n!) for the returned permutations, plus O(n) of call stack.
+
+use system.collections.list
+
+/// The state of one run of Heap's algorithm: the arrangement being changed
+/// in place, and every arrangement it has taken so far.
+class HeapsPermutations<T>
+    private var arrangement [T]
+    var found [[T]]
+
+    fn init(items [T])
+        self.arrangement = items
+        self.found = List<[T]>()
+
+    /// Records every arrangement of the first `k` items, the items after them
+    /// staying where they are.
+    fn arrange(k int)
+        if k <= 1
+            self.found.push(self.arrangement)
+            return
+        self.arrange(k - 1)
+        for i in 0..k - 1
+            // An even k swaps each place in turn into the last; an odd k
+            // swaps the first place every time.
+            let swapped = i if k % 2 == 0 else 0
+            let moved = self.arrangement[swapped]
+            self.arrangement[swapped] = self.arrangement[k - 1]
+            self.arrangement[k - 1] = moved
+            self.arrange(k - 1)
+
+/// Returns every permutation of `items`, in the order Heap's algorithm
+/// produces them: the first is `items` itself, and each one after it differs
+/// from the one before by a single swap. Equal items are not merged, so a
+/// list of n items gives n! permutations; the empty list has one permutation,
+/// the empty one.
+fn permutations<T>(items [T]) [[T]]
+    var search = HeapsPermutations<T>(items)
+    search.arrange(items.length())
+    search.found

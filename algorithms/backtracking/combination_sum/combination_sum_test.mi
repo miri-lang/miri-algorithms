@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.combination_sum
+
+// The number of ways to add up to `target` with `candidates`, order not
+// counting, by the coin-change recurrence: an answer independent of the
+// search.
+fn count_of_combinations(candidates [int], target int) int
+    var ways = List<int>()
+    ways.resize(target + 1, 0)
+    ways[0] = 1
+    for candidate in candidates.unique()
+        for total in candidate..=target
+            ways[total] += ways[total - candidate]
+    ways[target]
+
+// Whether `first` comes before `second` in lexicographic order.
+fn comes_before(first [int], second [int]) bool
+    for item, index in first
+        if index == second.length(): return false
+        if item != second[index]: return item < second[index]
+    first.length() < second.length()
+
+fn sum_of(numbers [int]) int
+    var total = 0
+    for number in numbers
+        total += number
+    total
+
+@test
+fn finds_both_ways_to_make_seven()
+    assert_eq(combination_sum(List([2, 3, 6, 7]), 7), List([List([2, 2, 3]), List([7])]))
+
+@test
+fn lists_the_combinations_in_lexicographic_order()
+    let expected = List([List([2, 2, 2, 2]), List([2, 3, 3]), List([3, 5])])
+    assert_eq(combination_sum(List([2, 3, 5]), 8), expected)
+
+@test
+fn a_candidate_may_be_used_many_times()
+    assert_eq(combination_sum(List([1]), 4), List([List([1, 1, 1, 1])]))
+
+@test
+fn a_target_of_zero_has_the_empty_combination()
+    assert_eq(combination_sum(List([2, 3]), 0), List([List<int>()]))
+    assert_eq(combination_sum(List<int>(), 0), List([List<int>()]))
+
+@test
+fn an_unreachable_target_has_no_combination()
+    assert_eq(combination_sum(List([2]), 1), List<[int]>())
+    assert_eq(combination_sum(List([4, 6]), 5), List<[int]>())
+    assert_eq(combination_sum(List<int>(), 5), List<[int]>())
+
+@test
+fn a_negative_target_has_no_combination()
+    assert_eq(combination_sum(List([1, 2]), -3), List<[int]>())
+
+@test
+fn unsorted_and_repeated_candidates_count_once()
+    assert_eq(combination_sum(List([3, 2, 3, 2]), 6), List([List([2, 2, 2]), List([3, 3])]))
+
+@test
+fn a_candidate_larger_than_the_target_is_never_used()
+    assert_eq(combination_sum(List([9, 2, 100]), 4), List([List([2, 2])]))
+
+@test
+fn a_candidate_that_is_not_positive_stops_the_program()
+    assert_panics(fn(): combination_sum(List([0, 2]), 4))
+    assert_panics(fn(): combination_sum(List([3, -1]), 4))
+
+@test
+fn agrees_with_counting_by_coin_change()
+    let candidate_sets = List([List([1, 2, 3]), List([2, 3, 5, 7]), List([3, 4, 9, 11]), List([5, 7]), List([1, 5, 10, 25])])
+    for candidates in candidate_sets
+        for target in 0..=40
+            let found = combination_sum(candidates, target)
+            assert_eq(found.length(), count_of_combinations(candidates, target))
+            for combination, index in found
+                assert_eq(sum_of(combination), target)
+                assert_eq(combination.sorted_by(fn(a int, b int) int: a - b), combination)
+                for number in combination
+                    assert(candidates.contains(number))
+                if index > 0: assert(comes_before(found[index - 1], combination))
+
+@test
+fn the_candidates_are_left_as_they_were()
+    let candidates = List([7, 3, 2, 3])
+    combination_sum(candidates, 9)
+    assert_eq(candidates, List([7, 3, 2, 3]))

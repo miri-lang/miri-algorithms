@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.hamiltonian_path
+
+// An undirected graph on `n` vertices with the given edges, each listed
+// under both of its ends, every list in ascending order.
+fn undirected(n int, edges [(int, int)]) [[int]]
+    var graph = List<[int]>()
+    for _ in 0..n
+        graph.push(List<int>())
+    for edge in edges
+        var first = graph[edge.0]
+        first.push(edge.1)
+        graph[edge.0] = first
+        var second = graph[edge.1]
+        second.push(edge.0)
+        graph[edge.1] = second
+    var sorted = List<[int]>()
+    for neighbours in graph
+        sorted.push(neighbours.sorted_by(fn(a int, b int) int: a - b))
+    sorted
+
+// The hypercube of the given dimension: vertices are the numbers below
+// 2^dimension, joined when they differ in one binary digit.
+fn hypercube(dimension int) [[int]]
+    var size = 1
+    for _ in 0..dimension
+        size *= 2
+    var edges = List<(int, int)>()
+    for vertex in 0..size
+        var bit = 1
+        while bit < size
+            if vertex & bit == 0: edges.push((vertex, vertex + bit))
+            bit *= 2
+    undirected(size, edges)
+
+// An undirected graph of `n` vertices with edges chosen by arithmetic.
+fn tangled(n int, seed int) [[int]]
+    var edges = List<(int, int)>()
+    var state = seed
+    for first in 0..n
+        for second in first + 1..n
+            state = (state * 1103 + 12345) % 65536
+            if state % 5 < 2: edges.push((first, second))
+    undirected(n, edges)
+
+// Whether `path` visits every vertex of `graph` once, along its edges.
+fn is_hamiltonian(graph [[int]], path [int]) bool
+    if path.length() != graph.length() or path.unique().length() != path.length(): return false
+    for vertex, index in path
+        if vertex < 0 or vertex >= graph.length(): return false
+        if index > 0 and not graph[path[index - 1]].contains(vertex): return false
+    true
+
+// The next arrangement of `items` in lexicographic order, or `None` after
+// the last one.
+fn next_arrangement(items [int]) [int]?
+    var arrangement = items
+    var pivot = arrangement.length() - 2
+    while pivot >= 0 and arrangement[pivot] >= arrangement[pivot + 1]
+        pivot -= 1
+    if pivot < 0: return None
+    var successor = arrangement.length() - 1
+    while arrangement[successor] <= arrangement[pivot]
+        successor -= 1
+    let held = arrangement[pivot]
+    arrangement[pivot] = arrangement[successor]
+    arrangement[successor] = held
+    var low = pivot + 1
+    var high = arrangement.length() - 1
+    while low < high
+        let swapped = arrangement[low]
+        arrangement[low] = arrangement[high]
+        arrangement[high] = swapped
+        low += 1
+        high -= 1
+    Some(arrangement)
+
+// The least Hamiltonian path in lexicographic order, found by trying every
+// ordering of the vertices, or `None`.
+fn first_by_brute_force(graph [[int]]) [int]?
+    var order = List<int>()
+    for vertex in 0..graph.length()
+        order.push(vertex)
+    var candidate = Some(order)
+    while let Some(path) = candidate
+        if is_hamiltonian(graph, path): return Some(path)
+        candidate = next_arrangement(path)
+    None
+
+@test
+fn a_simple_path_is_walked_from_one_end()
+    let graph = undirected(4, List([(0, 1), (1, 2), (2, 3)]))
+    assert_eq(hamiltonian_path(graph), Some(List([0, 1, 2, 3])))
+
+@test
+fn the_start_moves_on_when_the_first_vertex_cannot_begin_a_path()
+    // 1 - 0 - 2 - 3: no path starts at 0, and from 1 it runs 1, 0, 2, 3.
+    let graph = undirected(4, List([(0, 1), (0, 2), (2, 3)]))
+    assert_eq(hamiltonian_path(graph), Some(List([1, 0, 2, 3])))
+
+@test
+fn a_dead_end_is_backed_out_of()
+    // From 0 the search goes to 1, then to 2 and to 3, both dead ends; it
+    // backs out to 0 and goes to 3 instead.
+    let graph = undirected(4, List([(0, 1), (0, 3), (1, 2), (1, 3)]))
+    assert_eq(hamiltonian_path(graph), Some(List([0, 3, 1, 2])))
+
+@test
+fn a_star_with_three_leaves_has_no_path()
+    assert_eq(hamiltonian_path(undirected(4, List([(0, 1), (0, 2), (0, 3)]))), None)
+
+@test
+fn a_disconnected_graph_has_no_path()
+    assert_eq(hamiltonian_path(undirected(4, List([(0, 1), (2, 3)]))), None)
+
+@test
+fn edges_are_followed_only_in_their_direction()
+    let chain = List([List<int>(), List([0]), List([1])])
+    assert_eq(hamiltonian_path(chain), Some(List([2, 1, 0])))
+    let two_sinks = List([List<int>(), List<int>(), List([0, 1])])
+    assert_eq(hamiltonian_path(two_sinks), None)
+
+@test
+fn edges_are_tried_in_the_order_they_are_listed()
+    let ascending = List([List([1, 2]), List([0, 2]), List([0, 1])])
+    let descending = List([List([2, 1]), List([2, 0]), List([1, 0])])
+    assert_eq(hamiltonian_path(ascending), Some(List([0, 1, 2])))
+    assert_eq(hamiltonian_path(descending), Some(List([0, 2, 1])))
+
+@test
+fn a_single_vertex_is_a_path_by_itself()
+    assert_eq(hamiltonian_path(List([List<int>()])), Some(List([0])))
+
+@test
+fn the_empty_graph_has_the_empty_path()
+    assert_eq(hamiltonian_path(List<[int]>()), Some(List<int>()))
+
+@test
+fn self_loops_and_repeated_edges_are_ignored()
+    let graph = List([List([0, 1, 1]), List([1, 0, 0])])
+    assert_eq(hamiltonian_path(graph), Some(List([0, 1])))
+
+@test
+fn agrees_with_trying_every_ordering_of_the_vertices()
+    for seed in 0..30
+        let graph = tangled(7, seed)
+        assert_eq(hamiltonian_path(graph), first_by_brute_force(graph))
+
+@test
+fn a_hypercube_is_walked_one_binary_digit_at_a_time()
+    let graph = hypercube(4)
+    let path = hamiltonian_path(graph) ?? List<int>()
+    assert(is_hamiltonian(graph, path))
+    assert_eq(path, List([0, 1, 3, 2, 6, 4, 5, 7, 15, 11, 9, 8, 10, 14, 12, 13]))
+
+@test
+fn the_graph_is_left_as_it_was()
+    let graph = hypercube(3)
+    hamiltonian_path(graph)
+    assert_eq(graph, hypercube(3))

@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.collections.queue
+use system.math.{abs}
+use system.testing.{assert, assert_eq}
+use local.eight_puzzle_solvability_and_solution
+
+fn goal() [int]
+    List([1, 2, 3, 4, 5, 6, 7, 8, 0])
+
+// The board after sliding each tile of `slid` into the blank in turn, or
+// `None` when a tile is not next to the blank when its turn comes.
+fn play(board [int], slid [int]) [int]?
+    var current = board
+    for tile in slid
+        let blank = current.index_of(0) ?? -1
+        let square = current.index_of(tile) ?? -1
+        if tile == 0 or square < 0: return None
+        let apart = abs(blank / 3 - square / 3) + abs(blank % 3 - square % 3)
+        if apart != 1: return None
+        current[blank] = tile
+        current[square] = 0
+    Some(current)
+
+// The squares beside `square`: above, below, left, right.
+fn beside(square int) [int]
+    var squares = List<int>()
+    if square >= 3: squares.push(square - 3)
+    if square < 6: squares.push(square + 3)
+    if square % 3 > 0: squares.push(square - 1)
+    if square % 3 < 2: squares.push(square + 1)
+    squares
+
+fn slide(board [int], square int) [int]
+    var moved = board
+    let blank = board.index_of(0) ?? -1
+    moved[blank] = board[square]
+    moved[square] = 0
+    moved
+
+// The board read as a nine-digit number, a key for the boards seen.
+fn code(board [int]) int
+    var number = 0
+    for tile in board
+        number = number * 10 + tile
+    number
+
+// A shortest solution by breadth-first search over the boards, expanding
+// each one's moves in the same order as the solver, so that the first path
+// to reach the goal is the same shortest solution; `None` when the goal is
+// not reached.
+fn by_breadth_first_search(board [int]) [int]?
+    var tile_slid = Map<int, int>()
+    var previous = Map<int, [int]>()
+    tile_slid[code(board)] = 0
+    let frontier = Queue<[int]>()
+    frontier.enqueue(board)
+    while let Some(current) = frontier.dequeue()
+        if current == goal()
+            var slid = List<int>()
+            var walk = current
+            while walk != board
+                slid.push(tile_slid.get(code(walk)) ?? 0)
+                walk = previous.get(code(walk)) ?? board
+            return Some(slid.reversed())
+        for square in beside(current.index_of(0) ?? -1)
+            let next = slide(current, square)
+            if tile_slid.get(code(next)) == None
+                tile_slid[code(next)] = current[square]
+                previous[code(next)] = current
+                frontier.enqueue(next)
+    None
+
+// A board reached from the goal by `moves` slides chosen by arithmetic from
+// `seed`.
+fn scrambled(moves int, seed int) [int]
+    var board = goal()
+    var state = seed
+    for _ in 0..moves
+        state = (state * 1103 + 12345) % 65536
+        let squares = beside(board.index_of(0) ?? -1)
+        board = slide(board, squares[state % squares.length()])
+    board
+
+@test
+fn a_solved_board_needs_no_moves()
+    assert(is_solvable(goal()))
+    assert_eq(shortest_solution(goal()), Some(List<int>()))
+
+@test
+fn one_tile_away_is_solved_in_one_move()
+    assert_eq(shortest_solution(List([1, 2, 3, 4, 5, 6, 7, 0, 8])), Some(List([8])))
+    assert_eq(shortest_solution(List([1, 2, 3, 4, 5, 0, 7, 8, 6])), Some(List([6])))
+
+@test
+fn a_few_moves_are_found_in_order()
+    assert_eq(shortest_solution(List([1, 2, 3, 4, 5, 6, 0, 7, 8])), Some(List([7, 8])))
+    assert_eq(shortest_solution(List([1, 2, 3, 4, 0, 6, 7, 5, 8])), Some(List([5, 8])))
+
+@test
+fn two_swapped_tiles_cannot_be_solved()
+    let board = List([1, 2, 3, 4, 5, 6, 8, 7, 0])
+    assert(not is_solvable(board))
+    assert_eq(shortest_solution(board), None)
+
+@test
+fn swapping_two_tiles_changes_whether_a_board_can_be_solved()
+    for seed in 0..20
+        let board = scrambled(25, seed)
+        assert(is_solvable(board))
+        var swapped = board
+        let first = board.index_of(1) ?? -1
+        let second = board.index_of(2) ?? -1
+        swapped[first] = 2
+        swapped[second] = 1
+        assert(not is_solvable(swapped))
+
+@test
+fn the_blank_may_stand_anywhere_when_counting_pairs()
+    assert(is_solvable(List([0, 1, 3, 4, 2, 5, 7, 8, 6])))
+    assert(not is_solvable(List([0, 1, 3, 4, 2, 5, 8, 7, 6])))
+
+@test
+fn a_list_that_is_not_a_board_cannot_be_solved()
+    assert(not is_solvable(List([1, 2, 3, 4, 5, 6, 7, 8])))
+    assert(not is_solvable(List([1, 2, 3, 4, 5, 6, 7, 8, 0, 9])))
+    assert(not is_solvable(List([1, 1, 3, 4, 5, 6, 7, 8, 0])))
+    assert(not is_solvable(List([1, 2, 3, 4, 5, 6, 7, 9, 0])))
+    assert(not is_solvable(List<int>()))
+    assert_eq(shortest_solution(List([1, 2, 3, 4, 5, 6, 7, 8, -1])), None)
+
+@test
+fn every_solution_is_a_sequence_of_legal_slides_to_the_goal()
+    for seed in 0..20
+        let board = scrambled(40, seed)
+        let slid = shortest_solution(board) ?? List([0])
+        assert_eq(play(board, slid), Some(goal()))
+
+@test
+fn agrees_with_a_breadth_first_search()
+    for seed in 0..25
+        let board = scrambled(18, seed + 100)
+        assert_eq(shortest_solution(board), by_breadth_first_search(board))
+
+@test
+fn the_hardest_boards_take_thirty_one_moves()
+    for board in List([List([8, 6, 7, 2, 5, 4, 3, 0, 1]), List([6, 4, 7, 8, 5, 0, 3, 2, 1])])
+        let slid = shortest_solution(board) ?? List<int>()
+        assert_eq(slid.length(), 31)
+        assert_eq(play(board, slid), Some(goal()))
+
+@test
+fn the_board_is_left_as_it_was()
+    let board = List([8, 6, 7, 2, 5, 4, 3, 0, 1])
+    shortest_solution(board)
+    assert_eq(board, List([8, 6, 7, 2, 5, 4, 3, 0, 1]))

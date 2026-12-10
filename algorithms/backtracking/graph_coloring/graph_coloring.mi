@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+
+// Graph coloring in Miri, by backtracking: give each vertex in turn the
+// smallest color that no neighbour colored before it already has, and when a
+// vertex has no such color left, go back to the vertex before it and try that
+// one's next color. The graph is given as adjacency lists: `graph[v]` holds
+// the neighbours of vertex `v`, and vertices are numbered from zero.
+//
+// Trying the colors from the smallest up makes the first coloring found the
+// least in lexicographic order. That coloring never uses a color more than
+// one above every color used before it, since swapping the two colors would
+// give a smaller one; so a vertex is only offered the colors up to one above
+// the largest used so far, which spares the search from trying colorings
+// that differ only in the names of their colors.
+//
+// Time: O(m^V * (V + E)) in the worst case for V vertices, E edges and m
+// colors; the problem is NP-complete for m >= 3.
+// Space: O(V) for the partial coloring, plus O(V) of call stack.
+
+use system.collections.list
+use system.math.{max, min}
+
+/// The state of one search: the graph, the number of colors, and the colors
+/// given so far to the vertices before the one being colored.
+class ColoringSearch
+    private let graph [[int]]
+    private let palette int
+    var colors [int]
+
+    fn init(graph [[int]], palette int)
+        self.graph = graph
+        self.palette = palette
+        self.colors = List<int>()
+
+    /// Whether `vertex`, the next to be colored, may take `color`: no
+    /// neighbour colored already has it, and the vertex is not its own
+    /// neighbour.
+    fn fits(vertex int, color int) bool
+        for neighbour in self.graph[vertex]
+            if neighbour == vertex: return false
+            if neighbour < vertex and self.colors[neighbour] == color: return false
+        true
+
+    /// Colors the vertices from `vertex` on, after the ones before it, and
+    /// returns whether it succeeded; on failure the coloring is left as it
+    /// was found. `highest` is the largest color used so far, or -1.
+    fn color_from(vertex int, highest int) bool
+        if vertex == self.graph.length(): return true
+        for color in 0..min(highest + 2, self.palette)
+            if self.fits(vertex, color)
+                self.colors.push(color)
+                if self.color_from(vertex + 1, max(highest, color)): return true
+                self.colors.pop()
+        false
+
+/// Returns a coloring of `graph` with at most `palette` colors, numbered from
+/// zero, in which no edge joins two vertices of the same color: the color of
+/// each vertex, by vertex number, or `None` when no such coloring exists.
+/// Of all such colorings it is the least in lexicographic order. The graph is
+/// undirected, every edge listed under both of its ends; a vertex listed as
+/// its own neighbour can never be colored. A graph with no vertices has the
+/// empty coloring, whatever the palette.
+fn graph_coloring(graph [[int]], palette int) [int]?
+    var search = ColoringSearch(graph, palette)
+    if not search.color_from(0, -1): return None
+    Some(search.colors)

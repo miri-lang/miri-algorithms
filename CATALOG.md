@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-221 algorithms: 221 ready, 0 waiting on a compiler fix.
+243 algorithms: 243 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -41,6 +41,33 @@ Every algorithm and data structure in this library, written in the
 | [Three sum](algorithms/arrays/three_sum) | O(n^2), after an O(n log n) sort. | O(n) for the sorted copy, beyond the returned triples. | 10 | ready |
 | [Trapping rain water](algorithms/arrays/trapping_rain_water) | O(n). | O(1). | 9 | ready |
 | [Two sum](algorithms/arrays/two_sum) | O(n) on average, one map lookup and one insertion per element. | O(n) for the map. | 10 | ready |
+
+## Backtracking
+
+| Algorithm | Time | Space | Tests | Status |
+|---|---|---|---|---|
+| [Ackermann function](algorithms/backtracking/ackermann) | O(m * A(m, n)) pairs evaluated, each once. | O(m * A(m, n)) for the memo and the call stack. | 10 | ready |
+| [Binary strings without adjacent ones](algorithms/backtracking/binary_strings_without_adjacent_ones) | O(n * F(n + 2)), each of the F(n + 2) strings being built and copied up the n levels of the search. | O(n * F(n + 2)) for the returned strings, plus O(n) of call stack. | 10 | ready |
+| [Combination sum](algorithms/backtracking/combination_sum) | O(c^(t/m)) in the worst case for c candidates, a target t and a smallest candidate m, the size of the search tree; recording a combination costs O(t/m) more. | O(t/m) for the combination being built and the call stack, plus the returned combinations. | 11 | ready |
+| [Combinations](algorithms/backtracking/combinations) | O(k * C(n, k)) to build the C(n, k) combinations of k items each. | O(k * C(n, k)) for the returned combinations, plus O(k) for the path and the call stack. | 12 | ready |
+| [Eight puzzle solver](algorithms/backtracking/eight_puzzle_solvability_and_solution) | O(b^d) for a shortest solution of d moves, where b is the effective branching factor, about 1.4 for this estimate; every position needs at most 31 moves. | O(d) for the path and the call stack. | 11 | ready |
+| [Generate parentheses](algorithms/backtracking/generate_parentheses) | O(n * C(n)) for the C(n) balanced strings of n pairs, C(n) being the n-th Catalan number, each 2n characters long. | O(n * C(n)) for the returned strings, plus O(n) of call stack and O(n^2) for the prefixes it holds. | 9 | ready |
+| [Graph coloring](algorithms/backtracking/graph_coloring) | O(m^V * (V + E)) in the worst case for V vertices, E edges and m colors; the problem is NP-complete for m >= 3. | O(V) for the partial coloring, plus O(V) of call stack. | 13 | ready |
+| [Hamiltonian path](algorithms/backtracking/hamiltonian_path) | O(V!) in the worst case for V vertices; the problem is NP-complete. | O(V) for the path and the marks, plus O(V) of call stack. | 13 | ready |
+| [Knight's tour](algorithms/backtracking/knights_tour) | O(8^(n^2)) in the worst case, the exhaustive search a board without a tour may need; with the rule, a board with a tour is usually finished in O(n^2) steps of O(1) each. | O(n^2) for the board and a call stack as deep as the tour is long. | 10 | ready |
+| [Letter combinations of a phone number](algorithms/backtracking/letter_combinations) | O(n * 4^n) for n digits: at most 4^n words of n letters each. | O(n * 4^n) for the returned words, plus O(n) of call stack and O(n^2) for the prefixes it holds. | 11 | ready |
+| [N-queens](algorithms/backtracking/n_queens) | O(n!) placements at most, since row r has at most n - r free columns, each checked in O(1); the diagonals prune far more than that bound suggests. | O(n) for the flags and the queens being placed, plus O(n) of call stack and the returned boards. | 11 | ready |
+| [Palindrome partitions](algorithms/backtracking/palindrome_partitions) | O(n * 2^n) in the worst case for a text of n characters, which has up to 2^(n-1) partitions of n pieces between them; the table takes O(n^2). | O(n^2) for the table, and O(n) for the partition being built and the call stack, plus the returned partitions. | 11 | ready |
+| [Partition into k equal subsets](algorithms/backtracking/partition_into_equal_subsets) | O(k^n) in the worst case for n numbers, though the pruning cuts most of it; sorting takes O(n log n). | O(n + k) for the groups and the call stack. | 13 | ready |
+| [Permutations](algorithms/backtracking/permutations) | O(n * n!) to build the n! permutations of n items, each of length n; the swaps alone take O(n!). | O(n * n!) for the returned permutations, plus O(n) of call stack. | 11 | ready |
+| [Permutations in lexicographic order](algorithms/backtracking/permutations_lexicographic) | O(n^2 * p) for p distinct permutations of n items: there are at most n * p partial paths, and each scans the n items. When the items are all distinct the paths are O(p) in all, and the time is O(n * p). | O(n * p) for the returned permutations, plus O(n) for the path and the call stack. | 12 | ready |
+| [Rat in a maze](algorithms/backtracking/rat_in_a_maze) | O(4^(r * c)) in the worst case for r rows and c columns: each cell may be entered from up to four directions along exponentially many paths. | O(r * c) for the marks, the path being walked and the call stack, plus the returned paths. | 11 | ready |
+| [Restore IP addresses](algorithms/backtracking/restore_ip_addresses) | O(n) to count the n characters; the search itself is O(1), since a string of more than 12 characters is refused at once and the rest have at most 3^4 ways to cut four parts. | O(1) besides the returned addresses, and O(n) for the string. | 10 | ready |
+| [Subset sum search](algorithms/backtracking/subset_sum_search) | O(2^n) in the worst case for n items, the number of subsets; recording a subset costs O(n) more. Pruning cuts most branches off early. | O(n) for the sums of the items ahead, the choice being built and the call stack, plus the returned subsets. | 11 | ready |
+| [Subsets](algorithms/backtracking/subsets) | O(n * 2^n) to build the 2^n subsets of n items, each of length at most n. | O(n * 2^n) for the returned subsets, plus O(n) for the path and the call stack. | 10 | ready |
+| [Sudoku solver](algorithms/backtracking/sudoku_solver) | O(9^e) in the worst case for e empty cells; in practice the rows, columns and boxes rule out most digits early. | O(1) for a 9 by 9 grid: the grid, the tables and a call stack at most 81 deep. | 9 | ready |
+| [Tower of Hanoi](algorithms/backtracking/tower_of_hanoi) | O(2^n) for the 2^n - 1 moves of n disks. | O(2^n) for the returned moves, plus O(n) of call stack. | 12 | ready |
+| [Word search](algorithms/backtracking/word_search) | O(r * c * 3^k) for r rows, c columns and a word of k letters: after the first step each cell has at most three neighbours not just left. | O(r * c + k) for the marks, the letters and the trail, plus O(k) of call stack. | 12 | ready |
 
 ## Data structures
 

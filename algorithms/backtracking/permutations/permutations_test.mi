@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.permutations
+
+fn factorial(n int) int
+    var product = 1
+    for k in 2..=n
+        product *= k
+    product
+
+// The number of places at which two lists of the same length differ.
+fn places_that_differ(first [int], second [int]) int
+    var count = 0
+    for item, index in first
+        if item != second[index]: count += 1
+    count
+
+// Whether `arrangement` holds exactly the items of `items`, each as often.
+fn is_rearrangement(arrangement [int], items [int]) bool
+    var remaining = items
+    for item in arrangement
+        if not remaining.remove(item): return false
+    remaining.is_empty()
+
+@test
+fn three_items_are_arranged_in_heaps_order()
+    let expected = List([List([1, 2, 3]), List([2, 1, 3]), List([3, 1, 2]), List([1, 3, 2]), List([2, 3, 1]), List([3, 2, 1])])
+    assert_eq(permutations(List([1, 2, 3])), expected)
+
+@test
+fn the_empty_list_has_one_permutation()
+    assert_eq(permutations(List<int>()), List([List<int>()]))
+
+@test
+fn a_single_item_has_one_permutation()
+    assert_eq(permutations(List([7])), List([List([7])]))
+
+@test
+fn two_items_are_swapped_once()
+    assert_eq(permutations(List([1, 2])), List([List([1, 2]), List([2, 1])]))
+
+@test
+fn the_first_permutation_is_the_input_itself()
+    let items = List([4, 9, 2, 6])
+    assert_eq(permutations(items).first(), Some(items))
+
+@test
+fn equal_items_are_not_merged()
+    assert_eq(permutations(List([5, 5])), List([List([5, 5]), List([5, 5])]))
+    assert_eq(permutations(List([1, 1, 2])).length(), 6)
+
+@test
+fn strings_are_arranged_too()
+    let expected = List([List(["a", "b", "c"]), List(["b", "a", "c"]), List(["c", "a", "b"]), List(["a", "c", "b"]), List(["b", "c", "a"]), List(["c", "b", "a"])])
+    assert_eq(permutations(List(["a", "b", "c"])), expected)
+
+@test
+fn each_permutation_differs_from_the_one_before_by_one_swap()
+    let all = permutations(List([1, 2, 3, 4, 5, 6]))
+    for index in 1..all.length()
+        assert_eq(places_that_differ(all[index - 1], all[index]), 2)
+
+@test
+fn every_arrangement_appears_exactly_once()
+    for n in 0..=7
+        var items = List<int>()
+        for item in 0..n
+            items.push(item * 3 - 4)
+        let all = permutations(items)
+        assert_eq(all.length(), factorial(n))
+        assert_eq(all.unique().length(), all.length())
+        for arrangement in all
+            assert(is_rearrangement(arrangement, items))
+
+@test
+fn a_recorded_permutation_does_not_change_afterwards()
+    let all = permutations(List([1, 2, 3, 4]))
+    assert_eq(all[0], List([1, 2, 3, 4]))
+    assert_eq(all[1], List([2, 1, 3, 4]))
+    assert_eq(all.last(), Some(List([2, 3, 4, 1])))
+
+@test
+fn the_input_is_left_as_it_was()
+    let items = List([3, 1, 2])
+    permutations(items)
+    assert_eq(items, List([3, 1, 2]))

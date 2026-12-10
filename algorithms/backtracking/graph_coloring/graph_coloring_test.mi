@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.graph_coloring
+
+// An undirected graph on `n` vertices with the given edges, each listed
+// under both of its ends.
+fn undirected(n int, edges [(int, int)]) [[int]]
+    var graph = List<[int]>()
+    for _ in 0..n
+        graph.push(List<int>())
+    for edge in edges
+        var first = graph[edge.0]
+        first.push(edge.1)
+        graph[edge.0] = first
+        var second = graph[edge.1]
+        second.push(edge.0)
+        graph[edge.1] = second
+    graph
+
+fn cycle(n int) [[int]]
+    var edges = List<(int, int)>()
+    for vertex in 0..n
+        edges.push((vertex, (vertex + 1) % n))
+    undirected(n, edges)
+
+fn complete(n int) [[int]]
+    var edges = List<(int, int)>()
+    for first in 0..n
+        for second in first + 1..n
+            edges.push((first, second))
+    undirected(n, edges)
+
+// The Petersen graph: an outer five-cycle, an inner five-pointed star, and
+// a spoke joining each outer vertex to an inner one. Its chromatic number
+// is 3.
+fn petersen() [[int]]
+    var edges = List<(int, int)>()
+    for vertex in 0..5
+        edges.push((vertex, (vertex + 1) % 5))
+        edges.push((vertex + 5, (vertex + 2) % 5 + 5))
+        edges.push((vertex, vertex + 5))
+    undirected(10, edges)
+
+// A graph of `n` vertices with edges chosen by arithmetic from `seed`.
+fn tangled(n int, seed int) [[int]]
+    var edges = List<(int, int)>()
+    var state = seed
+    for first in 0..n
+        for second in first + 1..n
+            state = (state * 1103 + 12345) % 65536
+            if state % 3 == 0: edges.push((first, second))
+    undirected(n, edges)
+
+// Whether `colors` gives every vertex of `graph` a color below `palette`
+// that none of its neighbours has.
+fn is_proper(graph [[int]], colors [int], palette int) bool
+    if colors.length() != graph.length(): return false
+    for neighbours, vertex in graph
+        if colors[vertex] < 0 or colors[vertex] >= palette: return false
+        for neighbour in neighbours
+            if colors[neighbour] == colors[vertex]: return false
+    true
+
+// The least proper coloring in lexicographic order, found by counting
+// through every assignment of `palette` colors to the vertices, or `None`.
+fn first_by_brute_force(graph [[int]], palette int) [int]?
+    let n = graph.length()
+    var count = 1
+    for _ in 0..n
+        count *= palette
+    for number in 0..count
+        var colors = List<int>()
+        colors.resize(n, 0)
+        var remaining = number
+        for place in 0..n
+            colors[n - 1 - place] = remaining % palette
+            remaining /= palette
+        if is_proper(graph, colors, palette): return Some(colors)
+    None
+
+@test
+fn a_triangle_needs_three_colors()
+    assert_eq(graph_coloring(complete(3), 2), None)
+    assert_eq(graph_coloring(complete(3), 3), Some(List([0, 1, 2])))
+
+@test
+fn an_even_cycle_alternates_two_colors()
+    assert_eq(graph_coloring(cycle(6), 2), Some(List([0, 1, 0, 1, 0, 1])))
+
+@test
+fn an_odd_cycle_needs_a_third_color()
+    assert_eq(graph_coloring(cycle(5), 2), None)
+    assert_eq(graph_coloring(cycle(5), 3), Some(List([0, 1, 0, 1, 2])))
+
+@test
+fn the_least_coloring_in_lexicographic_order_is_returned()
+    // 0 - 1 - 2 and 0 - 3: vertex 3 could take 1 or 2; it takes 1.
+    let graph = undirected(4, List([(0, 1), (1, 2), (0, 3)]))
+    assert_eq(graph_coloring(graph, 3), Some(List([0, 1, 0, 1])))
+
+@test
+fn the_petersen_graph_needs_three_colors()
+    assert_eq(graph_coloring(petersen(), 2), None)
+    let colors = graph_coloring(petersen(), 3)
+    assert_eq(colors, Some(List([0, 1, 0, 1, 2, 1, 0, 2, 2, 1])))
+    assert(is_proper(petersen(), colors ?? List<int>(), 3))
+
+@test
+fn a_complete_graph_needs_one_color_per_vertex()
+    assert_eq(graph_coloring(complete(6), 5), None)
+    assert_eq(graph_coloring(complete(6), 6), Some(List([0, 1, 2, 3, 4, 5])))
+
+@test
+fn isolated_vertices_all_take_the_first_color()
+    assert_eq(graph_coloring(undirected(4, List<(int, int)>()), 1), Some(List([0, 0, 0, 0])))
+
+@test
+fn the_empty_graph_has_the_empty_coloring()
+    assert_eq(graph_coloring(List<[int]>(), 0), Some(List<int>()))
+    assert_eq(graph_coloring(List<[int]>(), 3), Some(List<int>()))
+
+@test
+fn no_colors_cannot_color_a_vertex()
+    assert_eq(graph_coloring(List([List<int>()]), 0), None)
+
+@test
+fn a_vertex_that_is_its_own_neighbour_cannot_be_colored()
+    let graph = List([List([1]), List([0, 1])])
+    assert_eq(graph_coloring(graph, 4), None)
+
+@test
+fn agrees_with_counting_through_every_assignment()
+    for seed in 0..12
+        let graph = tangled(7, seed)
+        for palette in 1..=4
+            assert_eq(graph_coloring(graph, palette), first_by_brute_force(graph, palette))
+
+@test
+fn a_larger_graph_is_colored_properly()
+    let graph = tangled(30, 5)
+    var palette = 1
+    while graph_coloring(graph, palette) == None
+        palette += 1
+    assert(is_proper(graph, graph_coloring(graph, palette) ?? List<int>(), palette))
+    assert_eq(graph_coloring(graph, palette - 1), None)
+
+@test
+fn the_graph_is_left_as_it_was()
+    let graph = petersen()
+    graph_coloring(graph, 3)
+    assert_eq(graph, petersen())

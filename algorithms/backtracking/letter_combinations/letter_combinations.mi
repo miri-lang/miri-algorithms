@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+// Letter combinations of a phone number in Miri. Each digit from 2 to 9 on a
+// telephone keypad carries three or four letters, and a run of digits spells
+// every word that takes one letter from each key in turn. The search picks a
+// letter for the first digit, then for the next, and backs up to try the
+// next letter once a word is complete; taking each key's letters in
+// alphabetical order gives the words in alphabetical order.
+//
+// Time: O(n * 4^n) for n digits: at most 4^n words of n letters each.
+// Space: O(n * 4^n) for the returned words, plus O(n) of call stack and
+// O(n^2) for the prefixes it holds.
+
+use system.collections.list
+
+/// The letters printed on the telephone key for `digit`, in alphabetical
+/// order; empty for a key with no letters, or a character that is not a key.
+fn keypad_letters(digit String) String
+    match digit
+        "2": "abc"
+        "3": "def"
+        "4": "ghi"
+        "5": "jkl"
+        "6": "mno"
+        "7": "pqrs"
+        "8": "tuv"
+        "9": "wxyz"
+        _: ""
+
+/// The state of one search: the letters of each key pressed, in order, and
+/// every word completed so far.
+class KeypadWords
+    private let keys [String]
+    var found [String]
+
+    fn init(digits String)
+        self.keys = List<String>()
+        for digit in digits
+            self.keys.push(keypad_letters(digit))
+        self.found = List<String>()
+
+    /// Records every word that starts with `prefix`, which holds one letter
+    /// for each of the keys before position `position`.
+    fn extend(prefix String, position int)
+        if position == self.keys.length()
+            self.found.push(prefix)
+            return
+        for letter in self.keys[position]
+            self.extend(prefix + letter, position + 1)
+
+/// Returns every word that `digits` can spell on a telephone keypad, taking
+/// one letter from each key in turn, in alphabetical order. The keys are 2
+/// `abc`, 3 `def`, 4 `ghi`, 5 `jkl`, 6 `mno`, 7 `pqrs`, 8 `tuv` and 9 `wxyz`.
+/// A character with no letters (`0`, `1`, or anything that is not a digit)
+/// leaves no word to spell, so the result is empty. The empty text spells
+/// one word, the empty one.
+fn letter_combinations(digits String) [String]
+    var search = KeypadWords(digits)
+    search.extend("", 0)
+    search.found

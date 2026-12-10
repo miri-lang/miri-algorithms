@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+// Subset sum search in Miri: every choice of items from a list whose sum is
+// a target, found by backtracking. The search adds items to the current
+// choice in the order they are listed, and gives up on a branch as soon as it
+// cannot succeed. With no negative items a sum only grows, so an item that
+// would carry the sum past the target is skipped, and a branch is abandoned
+// when even every item still ahead would not lift the sum to the target.
+//
+// Time: O(2^n) in the worst case for n items, the number of subsets;
+// recording a subset costs O(n) more. Pruning cuts most branches off early.
+// Space: O(n) for the sums of the items ahead, the choice being built and the
+// call stack, plus the returned subsets.
+
+use system.collections.list
+
+/// The state of one search: the items, the sum of every item from each
+/// position to the end, the choice being built, and every choice found.
+class SubsetSearch
+    private let items [int]
+    private var sum_from [int]
+    private var chosen [int]
+    var found [[int]]
+
+    fn init(items [int])
+        self.items = items
+        // sum_from[i] is the sum of the items from position i to the end.
+        var total = 0
+        for item in items
+            total += item
+        self.sum_from = List([total])
+        for item in items
+            total -= item
+            self.sum_from.push(total)
+        self.chosen = List<int>()
+        self.found = List<[int]>()
+
+    /// Records every way to add items from position `first` on to the current
+    /// choice, whose items add up to `total`, so that the sum is `target`.
+    fn extend(first int, total int, target int)
+        if total == target: self.found.push(self.chosen)
+        // Even every item still ahead cannot reach the target.
+        if total + self.sum_from[first] < target: return
+        for i in first..self.items.length()
+            let item = self.items[i]
+            if total + item > target: continue
+            self.chosen.push(item)
+            self.extend(i + 1, total + item, target)
+            self.chosen.pop()
+
+/// Returns every subset of `items` whose sum is `target`. A subset is a
+/// choice of positions, so equal items at different positions make different
+/// subsets; each subset lists its items in the order they appear in `items`.
+/// The subsets come in lexicographic order of their positions, a subset
+/// before every subset that extends it. A target of zero is reached by the
+/// empty subset. No item may be negative: the program stops otherwise.
+fn subset_sum_search(items [int], target int) [[int]]
+    for item in items
+        if item < 0: panic(f"an item must not be negative, not {item}")
+    var search = SubsetSearch(items)
+    search.extend(0, 0, target)
+    search.found

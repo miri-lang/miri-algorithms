@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.rat_in_a_maze
+
+// Turns rows of `.` for an open cell and `#` for a wall into a maze.
+fn maze_of(rows [String]) [[bool]]
+    var maze = List<[bool]>()
+    for text in rows
+        var row = List<bool>()
+        for character in text
+            row.push(character == ".")
+        maze.push(row)
+    maze
+
+fn open_square(n int) [[bool]]
+    var maze = List<[bool]>()
+    for _ in 0..n
+        var row = List<bool>()
+        row.resize(n, true)
+        maze.push(row)
+    maze
+
+// Whether `path` leads from the top left cell of `maze` to its bottom right
+// one through open cells, entering none of them twice.
+fn is_valid_path(maze [[bool]], path String) bool
+    var row = 0
+    var column = 0
+    var visited = List([(0, 0)])
+    for letter in path
+        if letter == "D": row += 1
+        if letter == "U": row -= 1
+        if letter == "R": column += 1
+        if letter == "L": column -= 1
+        if row < 0 or row >= maze.length() or column < 0 or column >= maze[row].length()
+            return false
+        if not maze[row][column] or visited.contains((row, column)): return false
+        visited.push((row, column))
+    row == maze.length() - 1 and column == maze[row].length() - 1
+
+@test
+fn the_classic_maze_has_two_paths()
+    assert_eq(rat_in_a_maze(maze_of(List([".###", "..#.", "..##", "#..."]))), List(["DDRDRR", "DRDDRR"]))
+
+@test
+fn a_single_open_cell_has_the_empty_path()
+    assert_eq(rat_in_a_maze(List([List([true])])), List([""]))
+
+@test
+fn a_closed_start_or_exit_has_no_path()
+    assert_eq(rat_in_a_maze(maze_of(List(["#.", ".."]))), List<String>())
+    assert_eq(rat_in_a_maze(maze_of(List(["..", ".#"]))), List<String>())
+    assert_eq(rat_in_a_maze(List([List([false])])), List<String>())
+
+@test
+fn an_empty_maze_has_no_path()
+    assert_eq(rat_in_a_maze(List<[bool]>()), List<String>())
+    assert_eq(rat_in_a_maze(List([List<bool>()])), List<String>())
+
+@test
+fn a_wall_across_the_maze_leaves_no_path()
+    assert_eq(rat_in_a_maze(maze_of(List(["...", "###", "..."]))), List<String>())
+
+@test
+fn a_single_row_or_column_has_one_path()
+    assert_eq(rat_in_a_maze(maze_of(List(["....."]))), List(["RRRR"]))
+    assert_eq(rat_in_a_maze(maze_of(List([".", ".", "."]))), List(["DD"]))
+
+@test
+fn a_path_may_turn_back_up_or_left()
+    let up = maze_of(List([".#...", ".#.#.", "...#.", "####."]))
+    assert_eq(rat_in_a_maze(up), List(["DDRRUURRDDD"]))
+    let left = maze_of(List(["...#", "##.#", "...#", ".###", "...."]))
+    assert_eq(rat_in_a_maze(left), List(["RRDDLLDDRRR"]))
+
+@test
+fn the_paths_of_a_two_by_two_maze_come_in_alphabetical_order()
+    assert_eq(rat_in_a_maze(open_square(2)), List(["DR", "RD"]))
+
+@test
+fn open_squares_have_the_known_number_of_paths()
+    // Self-avoiding paths between opposite corners of an n by n grid.
+    let known = List([1, 2, 12, 184, 8512])
+    for n in 1..=5
+        assert_eq(rat_in_a_maze(open_square(n)).length(), known[n - 1])
+
+@test
+fn every_path_is_valid_distinct_and_in_order()
+    let maze = maze_of(List(["....#", ".#...", "...#.", "#....", "..#.."]))
+    let paths = rat_in_a_maze(maze)
+    assert(paths.length() > 10)
+    assert_eq(paths.unique().length(), paths.length())
+    for path, index in paths
+        assert(is_valid_path(maze, path))
+        if index > 0: assert(paths[index - 1] < path)
+
+@test
+fn the_maze_is_left_as_it_was()
+    let maze = maze_of(List(["...", ".#.", "..."]))
+    rat_in_a_maze(maze)
+    assert_eq(maze, maze_of(List(["...", ".#.", "..."])))

@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+
+// Combinations in Miri: every way to choose k of n items, keeping them in the
+// order they are given. The search grows one choice at a time and always
+// takes the next item from after the last one taken, so no choice is made
+// twice in a different order. It stops early on a branch that has too few
+// items left to reach k.
+//
+// Time: O(k * C(n, k)) to build the C(n, k) combinations of k items each.
+// Space: O(k * C(n, k)) for the returned combinations, plus O(k) for the path
+// and the call stack.
+
+use system.collections.list
+
+/// The state of one search: the items, how many to choose, the choice being
+/// built and every combination completed so far.
+class Combinations<T>
+    private let items [T]
+    private let k int
+    private var chosen [T]
+    var found [[T]]
+
+    fn init(items [T], k int)
+        self.items = items
+        self.k = k
+        self.chosen = List<T>()
+        self.found = List<[T]>()
+
+    /// Records every way to complete the current choice with items from
+    /// position `start` on.
+    fn extend(start int)
+        let missing = self.k - self.chosen.length()
+        if missing == 0
+            self.found.push(self.chosen)
+            return
+        // A position later than this leaves fewer than `missing` items to
+        // take, so no combination can be completed from it.
+        let last_start = self.items.length() - missing
+        for i in start..=last_start
+            self.chosen.push(self.items[i])
+            self.extend(i + 1)
+            self.chosen.pop()
+
+/// Returns every way to choose `k` of `items`, each as a list that keeps the
+/// items in their given order. The combinations come in lexicographic order
+/// of the positions chosen: for `[a, b, c]` and k = 2, `[a, b]`, `[a, c]`,
+/// `[b, c]`. Items are chosen by position, so equal items are not merged.
+/// Choosing none gives one combination, the empty one; a `k` below zero or
+/// above the number of items gives none.
+fn combinations<T>(items [T], k int) [[T]]
+    if k < 0 or k > items.length(): return List<[T]>()
+    var search = Combinations<T>(items, k)
+    search.extend(0)
+    search.found

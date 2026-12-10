@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MIT
+
+// Word search in Miri: whether a word can be traced on a grid of letters by
+// stepping between cells that share a side, using no cell twice, and through
+// which cells. The search starts from every cell that holds the first letter
+// and extends the trail one matching neighbour at a time, marking the cells
+// on it; at a cell whose letter does not match, it backs up, unmarks the cell
+// it leaves and tries the next neighbour.
+//
+// Starting cells are tried in reading order and the neighbours of a cell in
+// reading order too (up, left, right, down), so the trail found first is the
+// one whose cells, read one by one, come first in reading order.
+//
+// Time: O(r * c * 3^k) for r rows, c columns and a word of k letters: after
+// the first step each cell has at most three neighbours not just left.
+// Space: O(r * c + k) for the marks, the letters and the trail, plus O(k) of
+// call stack.
+
+use system.collections.list
+
+/// The state of one search: the grid and the word as single characters, the
+/// cells on the trail, and the trail itself.
+class WordTrail
+    private var cells [[String]]
+    private var letters [String]
+    private var used [[bool]]
+    var trail [(int, int)]
+
+    fn init(board [String], word String)
+        self.cells = List<[String]>()
+        self.used = List<[bool]>()
+        for text in board
+            var row = List<String>()
+            for character in text
+                row.push(character)
+            var marks = List<bool>()
+            marks.resize(row.length(), false)
+            self.cells.push(row)
+            self.used.push(marks)
+        self.letters = List<String>()
+        for character in word
+            self.letters.push(character)
+        self.trail = List<(int, int)>()
+
+    /// Returns whether the trail can be finished by putting letter `index` of
+    /// the word on the cell at `row` and `column`. On success the trail holds
+    /// the whole word; on failure it is as it was.
+    fn extend(row int, column int, index int) bool
+        if row < 0 or row >= self.cells.length(): return false
+        if column < 0 or column >= self.cells[row].length(): return false
+        if self.used[row][column] or self.cells[row][column] != self.letters[index]: return false
+        self.used[row][column] = true
+        self.trail.push((row, column))
+        if index == self.letters.length() - 1: return true
+        let next = index + 1
+        if self.extend(row - 1, column, next) or self.extend(row, column - 1, next): return true
+        if self.extend(row, column + 1, next) or self.extend(row + 1, column, next): return true
+        self.trail.pop()
+        self.used[row][column] = false
+        false
+
+    /// Returns whether the whole word can be traced from some cell.
+    fn trace() bool
+        if self.letters.is_empty(): return true
+        for row in 0..self.cells.length()
+            for column in 0..self.cells[row].length()
+                if self.extend(row, column, 0): return true
+        false
+
+/// Returns the cells, as (row, column) pairs numbered from zero, of a trail
+/// that spells `word` on `board`, or `None` when there is none. `board` is a
+/// list of rows, each character of a row one cell. Consecutive cells of a
+/// trail share a side, and no cell is used twice. When several trails exist,
+/// the first is returned: the one whose cells, compared one by one by row
+/// and then by column, come first. The empty word has the empty trail.
+/// Characters are compared exactly, as Unicode code points.
+fn word_search(board [String], word String) [(int, int)]?
+    var search = WordTrail(board, word)
+    if not search.trace(): return None
+    Some(search.trail)

@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+// Combination sum in Miri: every way to reach a target total by adding up
+// candidates, each of which may be used any number of times. The search
+// builds one combination at a time with its numbers in ascending order: after
+// adding a candidate it tries that candidate again and each larger one, never
+// a smaller one, so no combination is reached twice in a different order.
+// With the candidates sorted, a candidate larger than what is still missing
+// ends the loop, since every candidate after it is larger too.
+//
+// Time: O(c^(t/m)) in the worst case for c candidates, a target t and a
+// smallest candidate m, the size of the search tree; recording a combination
+// costs O(t/m) more.
+// Space: O(t/m) for the combination being built and the call stack, plus the
+// returned combinations.
+
+use system.collections.list
+
+/// The state of one search: the candidates in ascending order, the
+/// combination being built, and every combination found so far.
+class CombinationSearch
+    private let candidates [int]
+    private var chosen [int]
+    var found [[int]]
+
+    fn init(candidates [int])
+        self.candidates = candidates
+        self.chosen = List<int>()
+        self.found = List<[int]>()
+
+    /// Records every way to add up to `missing` with candidates from position
+    /// `first` on, each appended to the combination built so far.
+    fn extend(first int, missing int)
+        if missing == 0
+            self.found.push(self.chosen)
+            return
+        for i in first..self.candidates.length()
+            let candidate = self.candidates[i]
+            // The candidates are ascending, so none from here on fits.
+            if candidate > missing: break
+            self.chosen.push(candidate)
+            // Starting again at `i` lets the same candidate be used again.
+            self.extend(i, missing - candidate)
+            self.chosen.pop()
+
+/// Returns every combination of `candidates` that adds up to `target`, each
+/// candidate usable any number of times. Each combination lists its numbers
+/// in ascending order, and the combinations come in lexicographic order. A
+/// candidate listed more than once counts once. A target of zero has one
+/// combination, the empty one; a negative target has none. Every candidate
+/// must be positive: the program stops otherwise.
+fn combination_sum(candidates [int], target int) [[int]]
+    for candidate in candidates
+        if candidate <= 0: panic(f"a candidate must be positive, not {candidate}")
+    var ascending = candidates.unique()
+    ascending.sort()
+    var search = CombinationSearch(ascending)
+    search.extend(0, target)
+    search.found
