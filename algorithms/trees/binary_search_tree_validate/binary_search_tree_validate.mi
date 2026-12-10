@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+
+// Binary search tree validation in Miri. A tree is a valid search tree when
+// every key is strictly between the bounds that its ancestors impose: a left
+// child's subtree is capped by its parent's key, a right child's subtree is
+// floored by it. Checking each node against the bounds it inherits catches a
+// violation deep below the node that causes it, as a grandchild that is larger
+// than its grandparent's key does.
+//
+// Time: O(n), each node is checked once.
+// Space: O(h) recursion depth, where h is the height of the tree.
+
+/// A binary tree of keys. A search tree is one whose keys are strictly
+/// increasing from left to right in in-order traversal.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns whether `tree` is a binary search tree: every key of its left
+/// subtree is smaller than its node's key and every key of its right subtree
+/// is larger, at every node. Equal keys are not allowed.
+fn is_search_tree<T>(tree Tree<T>) bool
+    within(tree, None, None)
+
+/// Returns whether every node of `tree` holds a key strictly between `low` and
+/// `high`, and so does every node below it. A `None` bound admits any key.
+fn within<T>(tree Tree<T>, low T?, high T?) bool
+    match tree
+        Tree.Empty: true
+        Tree.Node(left, held, right)
+            let held_in_bounds = above(held, low) and below(held, high)
+            held_in_bounds and within(left, low, Some(held)) and within(right, Some(held), high)
+
+/// Returns whether `key` is strictly greater than `low`, or `low` is `None`.
+fn above<T>(key T, low T?) bool
+    match low
+        None: true
+        Some(bound): bound < key
+
+/// Returns whether `key` is strictly smaller than `high`, or `high` is `None`.
+fn below<T>(key T, high T?) bool
+    match high
+        None: true
+        Some(bound): key < bound

@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.binary_search_tree_validate
+
+/// Builds a height-balanced tree whose in-order traversal is `keys`, whatever
+/// their order, so a test can state the shape it wants.
+fn balanced(keys [int], low int, high int) Tree<int>
+    if low >= high: return Tree.Empty
+    let middle = low + (high - low) / 2
+    Tree.Node(balanced(keys, low, middle), keys[middle], balanced(keys, middle + 1, high))
+
+fn in_order_of(keys [int]) Tree<int>
+    balanced(keys, 0, keys.length())
+
+/// The oracle: a list is strictly ascending when each key is smaller than the
+/// one after it.
+fn strictly_ascending(keys [int]) bool
+    for index in 1..keys.length()
+        if keys[index - 1] >= keys[index]: return false
+    true
+
+@test
+fn the_empty_tree_is_a_search_tree()
+    let tree Tree<int> = Tree.Empty
+    assert(is_search_tree(tree))
+
+@test
+fn a_single_key_is_a_search_tree()
+    assert(is_search_tree(Tree.Node(Tree.Empty, 4, Tree.Empty)))
+
+@test
+fn a_balanced_tree_of_ascending_keys_is_a_search_tree()
+    assert(is_search_tree(in_order_of(List([1, 2, 3, 4, 5, 6, 7]))))
+
+@test
+fn a_left_child_larger_than_its_parent_is_invalid()
+    let tree = Tree.Node(Tree.Node(Tree.Empty, 9, Tree.Empty), 5, Tree.Empty)
+    assert(not is_search_tree(tree))
+
+@test
+fn a_right_child_smaller_than_its_parent_is_invalid()
+    let tree = Tree.Node(Tree.Empty, 5, Tree.Node(Tree.Empty, 2, Tree.Empty))
+    assert(not is_search_tree(tree))
+
+@test
+fn a_grandchild_larger_than_the_root_is_invalid()
+    // 7 sits in the left subtree of 5, so it must be below 5, although it is
+    // above its own parent 3, which is fine by itself.
+    let tree = Tree.Node(Tree.Node(Tree.Empty, 3, Tree.Node(Tree.Empty, 7, Tree.Empty)), 5, Tree.Empty)
+    assert(not is_search_tree(tree))
+
+@test
+fn a_grandchild_smaller_than_the_root_on_the_right_is_invalid()
+    let tree = Tree.Node(Tree.Empty, 5, Tree.Node(Tree.Node(Tree.Empty, 4, Tree.Empty), 8, Tree.Empty))
+    assert(not is_search_tree(tree))
+
+@test
+fn a_key_equal_to_an_ancestor_is_invalid()
+    let tree = Tree.Node(Tree.Node(Tree.Empty, 5, Tree.Empty), 5, Tree.Empty)
+    assert(not is_search_tree(tree))
+
+@test
+fn a_deep_violation_is_found_below_valid_nodes()
+    let tree = Tree.Node(Tree.Node(Tree.Node(Tree.Node(Tree.Empty, 1, Tree.Empty), 2, Tree.Empty), 4, Tree.Empty), 6, Tree.Node(Tree.Empty, 8, Tree.Node(Tree.Empty, 9, Tree.Empty)))
+    assert(is_search_tree(tree))
+    let broken = Tree.Node(Tree.Node(Tree.Node(Tree.Node(Tree.Empty, 1, Tree.Empty), 2, Tree.Empty), 4, Tree.Empty), 6, Tree.Node(Tree.Empty, 8, Tree.Node(Tree.Empty, 5, Tree.Empty)))
+    assert(not is_search_tree(broken))
+
+@test
+fn negative_keys_are_ordered_like_any_others()
+    let tree = Tree.Node(Tree.Node(Tree.Empty, -7, Tree.Empty), -2, Tree.Node(Tree.Empty, 0, Tree.Empty))
+    assert(is_search_tree(tree))
+    assert(not is_search_tree(Tree.Node(Tree.Node(Tree.Empty, -1, Tree.Empty), -2, Tree.Empty)))
+
+@test
+fn strings_are_checked_alphabetically()
+    let valid Tree<String> = Tree.Node(Tree.Node(Tree.Empty, "apple", Tree.Empty), "fig", Tree.Node(Tree.Empty, "pear", Tree.Empty))
+    let invalid Tree<String> = Tree.Node(Tree.Node(Tree.Empty, "pear", Tree.Empty), "fig", Tree.Empty)
+    assert(is_search_tree(valid))
+    assert(not is_search_tree(invalid))
+
+@test
+fn a_thousand_keys_are_valid_exactly_when_their_in_order_traversal_ascends()
+    var keys = List<int>()
+    var value = 11
+    for _ in 0..1000
+        value = (value * 43 + 19) % 7919
+        keys.push(value)
+    assert_eq(is_search_tree(in_order_of(keys)), strictly_ascending(keys))
+    var sorted = keys.unique()
+    sorted.sort()
+    assert(is_search_tree(in_order_of(sorted)))
+    assert(not is_search_tree(in_order_of(sorted.reversed())))
+
+@test
+fn a_repeated_key_in_a_large_sorted_list_is_invalid()
+    var keys = List<int>()
+    for index in 0..1000
+        keys.push(index * 2)
+    keys.set(500, keys.get(499))
+    assert(not is_search_tree(in_order_of(keys)))

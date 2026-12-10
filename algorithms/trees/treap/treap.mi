@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: MIT
+
+// Treap in Miri, as a persistent value. A treap is a binary search tree on its
+// keys that is also a heap on a priority carried by each key: no node has a
+// higher priority than its parent. When the priorities are random, the heap
+// order gives the tree the shape a random insertion order would give, so it is
+// shallow in expectation, however the keys arrive.
+//
+// The caller supplies each key's priority when it is inserted, and the key keeps
+// it. Nothing here generates priorities, so the same keys with the same
+// priorities always make the same tree, which keeps tests deterministic.
+//
+// Insert and delete are built on two operations. `split` cuts a tree at a key
+// into the keys below it and the keys from it upward. `merge` joins two trees
+// whose keys are in order, and the root of the result is the root with the
+// higher priority. Every update returns a new tree that shares each subtree it
+// leaves untouched with the old one.
+//
+// Time: O(log n) expected for insert, delete and contains, when the priorities
+// are random; O(n) in the worst case, when they are not.
+// Space: O(log n) expected recursion depth.
+
+use system.collections.list
+use system.math
+
+/// A set of keys in search order, where each node also holds the priority its
+/// key was inserted with, and its left and right subtrees.
+enum Treap<T>
+    Empty
+    Node(Treap<T>, T, int, Treap<T>)
+
+/// Returns `tree` with `key` added, given `priority`. A tree that already holds
+/// `key` is returned unchanged, and keeps the priority it has.
+fn insert<T>(tree Treap<T>, key T, priority int) Treap<T>
+    if contains(tree, key): return tree
+    let (below, above) = split(tree, key)
+    merge(merge(below, Treap.Node(Treap.Empty, key, priority, Treap.Empty)), above)
+
+/// Returns `tree` without `key`. A tree that does not hold `key` is returned
+/// unchanged.
+fn delete<T>(tree Treap<T>, key T) Treap<T>
+    if not contains(tree, key): return tree
+    let (below, at_or_above) = split(tree, key)
+    merge(below, without_least(at_or_above))
+
+/// Returns whether `tree` holds `key`.
+fn contains<T>(tree Treap<T>, key T) bool
+    match tree
+        Treap.Empty: false
+        Treap.Node(left, held, _, right)
+            if key < held: contains(left, key)
+            else if key > held: contains(right, key)
+            else: true
+
+/// Returns the keys of `tree` in ascending order.
+fn in_order<T>(tree Treap<T>) [T]
+    append_in_order(tree, List<T>())
+
+/// Returns `keys` followed by the keys of `tree` in ascending order.
+fn append_in_order<T>(tree Treap<T>, keys [T]) [T]
+    match tree
+        Treap.Empty: keys
+        Treap.Node(left, held, _, right)
+            var collected = append_in_order(left, keys)
+            collected.push(held)
+            append_in_order(right, collected)
+
+/// Returns the number of nodes on the longest path from the root down, 0 for
+/// the empty tree.
+fn height<T>(tree Treap<T>) int
+    match tree
+        Treap.Empty: 0
+        Treap.Node(left, _, _, right): 1 + max(height(left), height(right))
+
+/// Returns whether `tree` is a valid treap: its keys are in ascending order, and
+/// no node has a priority higher than its parent's.
+fn is_valid<T>(tree Treap<T>) bool
+    let keys = in_order(tree)
+    var ascending = true
+    for index in 1..keys.length()
+        if keys[index - 1] >= keys[index]: ascending = false
+    ascending and is_heap_ordered(tree)
+
+/// Returns whether no node of `tree` has a priority higher than its parent's.
+fn is_heap_ordered<T>(tree Treap<T>) bool
+    match tree
+        Treap.Empty: true
+        Treap.Node(left, _, priority, right)
+            if not is_under(left, priority) or not is_under(right, priority): return false
+            is_heap_ordered(left) and is_heap_ordered(right)
+
+/// Returns whether `child` is empty or its root has a priority no higher than
+/// `priority`.
+fn is_under<T>(child Treap<T>, priority int) bool
+    match child
+        Treap.Empty: true
+        Treap.Node(_, _, child_priority, _): child_priority <= priority
+
+/// Returns the keys of `tree` below `key`, and the keys from `key` upward. Each
+/// part keeps the priorities of its nodes.
+fn split<T>(tree Treap<T>, key T) (Treap<T>, Treap<T>)
+    match tree
+        Treap.Empty: (Treap.Empty, Treap.Empty)
+        Treap.Node(left, held, priority, right)
+            if held < key
+                let (below, above) = split(right, key)
+                (Treap.Node(left, held, priority, below), above)
+            else
+                let (below, above) = split(left, key)
+                (below, Treap.Node(above, held, priority, right))
+
+/// Returns the keys of `low` followed by the keys of `high`. Every key of `low`
+/// must be below every key of `high`. The root of the result is the root of
+/// whichever tree has the higher priority there.
+fn merge<T>(low Treap<T>, high Treap<T>) Treap<T>
+    match low
+        Treap.Empty: high
+        Treap.Node(low_left, low_key, low_priority, low_right)
+            match high
+                Treap.Empty: low
+                Treap.Node(high_left, high_key, high_priority, high_right)
+                    if low_priority > high_priority
+                        Treap.Node(low_left, low_key, low_priority, merge(low_right, high))
+                    else
+                        Treap.Node(merge(low, high_left), high_key, high_priority, high_right)
+
+/// Returns `tree` without its smallest key. `tree` is returned as it is when it
+/// is empty.
+fn without_least<T>(tree Treap<T>) Treap<T>
+    match tree
+        Treap.Empty: Treap.Empty
+        Treap.Node(Treap.Empty, _, _, right): right
+        Treap.Node(left, key, priority, right): Treap.Node(without_least(left), key, priority, right)

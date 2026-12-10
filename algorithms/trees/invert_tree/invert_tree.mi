@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT
+
+// Binary tree inversion in Miri. Mirrors a binary tree: every node swaps its
+// left and right subtrees, at every level, so that reading the result from
+// left to right gives the keys of the original read from right to left.
+//
+// The keys stay with their nodes and no comparison is made, so the tree need
+// not be a search tree. Each node of the result is a new node; the tree passed
+// in is left as it was.
+//
+// Time: O(n) for a tree of n nodes.
+// Space: O(h) recursion depth, where h is the height of the tree.
+
+/// A binary tree: either empty, or a node with a key, a left and a right subtree.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns the mirror image of `tree`, with the left and right subtrees of every
+/// node swapped. Inverting an empty tree gives an empty tree, and inverting
+/// twice gives back a tree equal to the original.
+fn invert<T>(tree Tree<T>) Tree<T>
+    match tree
+        Tree.Empty: Tree.Empty
+        Tree.Node(left, key, right): Tree.Node(invert(right), key, invert(left))

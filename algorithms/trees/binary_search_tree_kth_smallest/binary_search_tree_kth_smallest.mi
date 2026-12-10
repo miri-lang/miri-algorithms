@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+
+// K-th smallest key of a binary search tree in Miri. The walk visits keys in
+// ascending order and counts them down until it reaches the wanted rank, then
+// stops: nothing past that key is visited. A subtree that holds fewer keys than
+// the count left is walked in full, but every key it holds is one of the ranks
+// skipped on the way, so the work is bounded by the rank and the height
+// together rather than by the size of the tree.
+//
+// Time: O(h + k) for rank k in a tree of height h.
+// Space: O(h) recursion depth.
+
+/// A set of keys kept in search order: every key in `left` is smaller than
+/// `held`, and every key in `right` is larger.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// The outcome of a walk. `found` holds the key at the wanted rank when the
+/// walk reached it, and `remaining` is then 0. Otherwise `remaining` is how
+/// many more keys the walk must skip to reach that rank.
+struct Walk<T>
+    found T?
+    remaining int
+
+/// Returns `tree` with `key` added. A tree that already holds `key` is
+/// returned unchanged.
+fn insert<T>(tree Tree<T>, key T) Tree<T>
+    match tree
+        Tree.Empty: Tree.Node(Tree.Empty, key, Tree.Empty)
+        Tree.Node(left, held, right)
+            if key < held: Tree.Node(insert(left, key), held, right)
+            else if key > held: Tree.Node(left, held, insert(right, key))
+            else: tree
+
+/// Returns the key with the given `rank` in `tree`, counting from 1 for the
+/// smallest key, or `None` when `rank` is below 1 or above the number of keys.
+fn kth_smallest<T>(tree Tree<T>, rank int) T?
+    if rank < 1: return None
+    walk(tree, rank).found
+
+/// Walks `tree` in ascending order, skipping `remaining` keys before the one
+/// it is looking for. Requires `remaining` to be at least 1.
+fn walk<T>(tree Tree<T>, remaining int) Walk<T>
+    match tree
+        Tree.Empty: Walk(None, remaining)
+        Tree.Node(left, held, right)
+            let inside_left = walk(left, remaining)
+            if inside_left.remaining == 0: inside_left
+            else if inside_left.remaining == 1: Walk(Some(held), 0)
+            else: walk(right, inside_left.remaining - 1)

@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.expression_tree
+
+/// The polynomial sum of (k + 1) * x^k for k from 0 to `degree`, computed with
+/// powers of x. Independent of the code under test.
+fn polynomial_value(degree int, x int) int
+    var total = 0
+    var power = 1
+    for k in 0..degree + 1
+        total += (k + 1) * power
+        power *= x
+    total
+
+/// The derivative of `polynomial_value`: the sum of k * (k + 1) * x^(k - 1)
+/// for k from 1 to `degree`.
+fn polynomial_slope(degree int, x int) int
+    var total = 0
+    var power = 1
+    for k in 1..degree + 1
+        total += k * (k + 1) * power
+        power *= x
+    total
+
+/// The expression for `polynomial_value` in Horner form: (k + 1) plus x times
+/// the rest, from the highest power down.
+fn horner_polynomial(degree int) Expression
+    var expression = Expression.Constant(degree + 1)
+    for k in 0..degree
+        let power = degree - 1 - k
+        expression = Expression.Sum(Expression.Constant(power + 1), Expression.Product(Expression.Variable, expression))
+    expression
+
+@test
+fn a_constant_is_its_value_for_every_x()
+    assert_eq(evaluate(Expression.Constant(7), -4), 7)
+
+@test
+fn the_variable_is_the_value_of_x()
+    assert_eq(evaluate(Expression.Variable, -4), -4)
+
+@test
+fn operators_combine_the_values_of_their_operands()
+    // (x - 4) * (x + 2) at x = 3 is -1 * 5.
+    let expression = Expression.Product(Expression.Difference(Expression.Variable, Expression.Constant(4)), Expression.Sum(Expression.Variable, Expression.Constant(2)))
+    assert_eq(evaluate(expression, 3), -5)
+
+@test
+fn a_negation_negates_its_operand()
+    assert_eq(evaluate(Expression.Negation(Expression.Variable), 6), -6)
+
+@test
+fn adding_zero_is_removed()
+    assert_eq(to_text(simplify(Expression.Sum(Expression.Constant(0), Expression.Variable))), "x")
+    assert_eq(to_text(simplify(Expression.Sum(Expression.Variable, Expression.Constant(0)))), "x")
+
+@test
+fn multiplying_by_one_is_removed()
+    assert_eq(to_text(simplify(Expression.Product(Expression.Constant(1), Expression.Variable))), "x")
+    assert_eq(to_text(simplify(Expression.Product(Expression.Variable, Expression.Constant(1)))), "x")
+
+@test
+fn multiplying_by_zero_gives_zero()
+    assert_eq(to_text(simplify(Expression.Product(Expression.Variable, Expression.Constant(0)))), "0")
+    assert_eq(to_text(simplify(Expression.Product(Expression.Constant(0), Expression.Variable))), "0")
+
+@test
+fn constants_are_folded()
+    let expression = Expression.Sum(Expression.Product(Expression.Constant(2), Expression.Constant(3)), Expression.Difference(Expression.Constant(10), Expression.Constant(4)))
+    assert_eq(to_text(simplify(expression)), "12")
+
+@test
+fn the_derivative_of_x_is_one()
+    assert_eq(to_text(differentiate(Expression.Variable)), "1")
+
+@test
+fn the_derivative_of_a_constant_is_zero()
+    assert_eq(to_text(differentiate(Expression.Constant(5))), "0")
+
+@test
+fn the_product_rule_on_x_times_x_gives_x_plus_x()
+    let expression = Expression.Product(Expression.Variable, Expression.Variable)
+    assert_eq(to_text(differentiate(expression)), "x + x")
+
+@test
+fn the_derivative_of_a_linear_expression_is_its_slope()
+    let expression = Expression.Sum(Expression.Product(Expression.Constant(3), Expression.Variable), Expression.Constant(2))
+    assert_eq(to_text(differentiate(expression)), "3")
+
+@test
+fn the_derivative_of_a_negation_is_negated()
+    assert_eq(to_text(differentiate(Expression.Negation(Expression.Variable))), "-1")
+
+@test
+fn the_product_rule_gives_the_slope_of_a_quadratic()
+    // (x + 1) * (x - 2) = x^2 - x - 2, whose slope at 3 is 5.
+    let expression = Expression.Product(Expression.Sum(Expression.Variable, Expression.Constant(1)), Expression.Difference(Expression.Variable, Expression.Constant(2)))
+    assert_eq(evaluate(differentiate(expression), 3), 5)
+
+@test
+fn text_puts_parentheses_only_where_precedence_needs_them()
+    assert_eq(to_text(Expression.Sum(Expression.Variable, Expression.Constant(2))), "x + 2")
+    assert_eq(to_text(Expression.Sum(Expression.Product(Expression.Constant(2), Expression.Variable), Expression.Constant(1))), "2 * x + 1")
+    assert_eq(to_text(Expression.Product(Expression.Sum(Expression.Variable, Expression.Constant(2)), Expression.Constant(3))), "(x + 2) * 3")
+    assert_eq(to_text(Expression.Difference(Expression.Variable, Expression.Difference(Expression.Constant(1), Expression.Constant(2)))), "x - (1 - 2)")
+    assert_eq(to_text(Expression.Negation(Expression.Sum(Expression.Variable, Expression.Constant(1)))), "-(x + 1)")
+    assert_eq(to_text(Expression.Negation(Expression.Negation(Expression.Variable))), "-(-x)")
+
+@test
+fn a_polynomial_of_degree_twelve_agrees_with_its_closed_form()
+    let degree = 12
+    let polynomial = horner_polynomial(degree)
+    let slope = differentiate(polynomial)
+    let simplified = simplify(polynomial)
+    for x in -2..3
+        assert_eq(evaluate(polynomial, x), polynomial_value(degree, x))
+        assert_eq(evaluate(simplified, x), polynomial_value(degree, x))
+        assert_eq(evaluate(slope, x), polynomial_slope(degree, x))

@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+
+// Binary search tree deletion in Miri, on a persistent tree. Deleting a key
+// from a node with two children replaces the node's key with its in-order
+// successor: the smallest key of the right subtree. That key moves up, so the
+// order holds, and it is removed from the right subtree where it came from.
+// Every change rebuilds only the path from the root to the removed key; the
+// rest of the tree is shared with the tree passed in, which is left as it was.
+//
+// Time: O(h) for `insert`, `contains` and `delete`, where h is the height of
+// the tree.
+// Space: O(h) recursion depth; each operation builds O(h) new nodes.
+
+use system.collections.list
+
+/// A set of keys kept in search order: every key in `left` is smaller than
+/// `held`, and every key in `right` is larger.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns `tree` with `key` added. A tree that already holds `key` is
+/// returned unchanged.
+fn insert<T>(tree Tree<T>, key T) Tree<T>
+    match tree
+        Tree.Empty: Tree.Node(Tree.Empty, key, Tree.Empty)
+        Tree.Node(left, held, right)
+            if key < held: Tree.Node(insert(left, key), held, right)
+            else if key > held: Tree.Node(left, held, insert(right, key))
+            else: tree
+
+/// Returns whether `tree` holds `key`.
+fn contains<T>(tree Tree<T>, key T) bool
+    match tree
+        Tree.Empty: false
+        Tree.Node(left, held, right)
+            if key < held: contains(left, key)
+            else if key > held: contains(right, key)
+            else: true
+
+/// Returns `tree` without `key`. A tree that does not hold `key` is returned
+/// unchanged.
+fn delete<T>(tree Tree<T>, key T) Tree<T>
+    match tree
+        Tree.Empty: tree
+        Tree.Node(left, held, right)
+            if key < held: Tree.Node(delete(left, key), held, right)
+            else if key > held: Tree.Node(left, held, delete(right, key))
+            else: join(left, right)
+
+/// Returns the tree holding the keys of `left` and `right` once the node
+/// between them is removed. Requires every key in `left` to be smaller than
+/// every key in `right`.
+fn join<T>(left Tree<T>, right Tree<T>) Tree<T>
+    match smallest(right)
+        None: left
+        Some(successor): Tree.Node(left, successor, without_smallest(right))
+
+/// Returns the smallest key of `tree`, or `None` when it is empty.
+fn smallest<T>(tree Tree<T>) T?
+    match tree
+        Tree.Empty: None
+        Tree.Node(left, held, _)
+            match left
+                Tree.Empty: Some(held)
+                Tree.Node(_, _, _): smallest(left)
+
+/// Returns `tree` without its smallest key. An empty tree is returned as it is.
+fn without_smallest<T>(tree Tree<T>) Tree<T>
+    match tree
+        Tree.Empty: tree
+        Tree.Node(left, held, right)
+            match left
+                Tree.Empty: right
+                Tree.Node(_, _, _): Tree.Node(without_smallest(left), held, right)
+
+/// Returns the keys of `tree` in ascending order.
+fn in_order<T>(tree Tree<T>) [T]
+    append_in_order(tree, List<T>())
+
+/// Returns `keys` followed by the keys of `tree` in ascending order.
+fn append_in_order<T>(tree Tree<T>, keys [T]) [T]
+    match tree
+        Tree.Empty: keys
+        Tree.Node(left, held, right)
+            var collected = append_in_order(left, keys)
+            collected.push(held)
+            append_in_order(right, collected)

@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+
+// Trie in Miri, a prefix tree for words. Every node stands for one prefix: it
+// has a child for each letter that continues the prefix, kept in a map from
+// that letter to the child node, and a flag saying whether the prefix is itself
+// a word. Words that share a prefix share its nodes, so looking up a prefix
+// never looks at the words beyond it.
+//
+// Every node is on the way to some word: nodes are only made along the path of
+// an inserted word, and no word is ever removed. So a prefix that has a node
+// has a word beneath it, unless that node is the root of a trie with no words.
+//
+// Letters are one-character strings. A word is stored by the path of its
+// letters from the root; `words_with_prefix` walks the subtree of a prefix and
+// visits the letters of each node in ascending order, which yields the words in
+// alphabetical order. Inserting returns a new trie that shares every node the
+// insertion does not touch, so an earlier trie stays as it was.
+//
+// Time: O(L) map lookups to insert, contains or starts_with a word of L letters,
+// plus the cost of copying the child maps along the path, since a map is copied
+// when it is written; O(size) to count or to list the words under a prefix,
+// where size is the number of nodes in that subtree.
+// Space: O(L) recursion depth; an insertion builds O(L) new nodes.
+
+use system.collections.list
+use system.collections.map
+
+/// A node of a trie. `is_word` says whether the prefix ending at this node is
+/// a word, and `children` maps each letter that extends the prefix to its node.
+struct Trie
+    is_word bool
+    children {String: Trie}
+
+/// Returns a trie holding no words.
+fn empty_trie() Trie
+    Trie(false, Map<String, Trie>())
+
+/// Returns the letters of `word`, one-character strings in order.
+fn letters_of(word String) [String]
+    var letters = List<String>()
+    for letter in word
+        letters.push(letter)
+    letters
+
+/// Returns `node` with the letters from `index` on added below it, the last of
+/// them marking a word. The map of each node on the way is copied, not changed.
+fn insert_letters(node Trie, letters [String], index int) Trie
+    if index == letters.length()
+        return Trie(true, node.children)
+    var children = node.children
+    let letter = letters[index]
+    let child = children.get(letter) ?? empty_trie()
+    children.set(letter, insert_letters(child, letters, index + 1))
+    Trie(node.is_word, children)
+
+/// Returns `trie` with `word` added. An empty word marks the root as a word.
+fn insert(trie Trie, word String) Trie
+    insert_letters(trie, letters_of(word), 0)
+
+/// Returns the node reached from `node` by the letters from `index` on, or
+/// `None` when the trie has no such path.
+fn node_at(node Trie, letters [String], index int) Trie?
+    if index == letters.length()
+        return Some(node)
+    match node.children.get(letters[index])
+        Some(child): node_at(child, letters, index + 1)
+        None: None
+
+/// Returns whether `trie` holds `word` as a word, not merely as a prefix.
+fn contains(trie Trie, word String) bool
+    match node_at(trie, letters_of(word), 0)
+        Some(node): node.is_word
+        None: false
+
+/// Returns whether some word of `trie` begins with `prefix`. The empty prefix
+/// is begun by any word, so it holds for every trie that holds a word.
+fn starts_with(trie Trie, prefix String) bool
+    match node_at(trie, letters_of(prefix), 0)
+        Some(node): node.is_word or not node.children.is_empty()
+        None: false
+
+/// Returns the number of words in `trie`.
+fn count(trie Trie) int
+    var total = 0
+    if trie.is_word
+        total = 1
+    for letter in trie.children
+        if let Some(child) = trie.children.get(letter)
+            total += count(child)
+    total
+
+/// Adds to `words` every word below `node`, where `prefix` is the text of the
+/// path to `node`. Words come in alphabetical order: the prefix itself first,
+/// then the words under each letter in ascending order.
+fn collect_words(node Trie, prefix String, words [String]) [String]
+    var collected = words
+    if node.is_word
+        collected.push(prefix)
+    var letters = List<String>()
+    for letter in node.children
+        letters.push(letter)
+    letters.sort()
+    for letter in letters
+        if let Some(child) = node.children.get(letter)
+            collected = collect_words(child, prefix.concat(letter), collected)
+    collected
+
+/// Returns the words of `trie` that begin with `prefix`, in alphabetical order.
+/// The result is empty when no word begins with `prefix`.
+fn words_with_prefix(trie Trie, prefix String) [String]
+    match node_at(trie, letters_of(prefix), 0)
+        Some(node): collect_words(node, prefix, List<String>())
+        None: List<String>()

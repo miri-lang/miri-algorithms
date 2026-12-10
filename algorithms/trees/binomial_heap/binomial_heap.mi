@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+
+// Binomial heap in Miri, a persistent min-heap made of binomial trees. A
+// binomial tree of rank r holds 2^r elements: its root is its smallest, and
+// its children are binomial trees of ranks 0, 1, ..., r - 1. A heap is a list
+// of such trees with distinct ranks, in ascending order of rank, so n elements
+// take at most log2(n) + 1 trees. Adding two trees of the same rank makes one
+// of the next rank, the way adding two binary numbers carries a bit.
+//
+// Time: O(log n) for merge, insert, peek and pop; O(n log n) for from_list.
+// Space: O(log n) for the list of trees and for the recursion of a merge.
+
+use system.collections.list
+
+/// A binomial tree. Its rank is the number of its children, and `root` is the
+/// smallest element it holds.
+struct BinomialTree<T>
+    root T
+    children [BinomialTree<T>]
+
+/// Returns the rank of `tree`, the number of its children.
+fn rank<T>(tree BinomialTree<T>) int
+    tree.children.length()
+
+/// Returns `parent` with `child` added as its last child. `child` must have a
+/// root no smaller than the root of `parent`.
+fn with_child<T>(parent BinomialTree<T>, child BinomialTree<T>) BinomialTree<T>
+    var children = parent.children
+    children.push(child)
+    BinomialTree(parent.root, children)
+
+/// Returns the tree of rank r + 1 made from two trees of rank r: the one with
+/// the larger root becomes a child of the other.
+fn link<T>(first BinomialTree<T>, second BinomialTree<T>) BinomialTree<T>
+    if first.root <= second.root
+        with_child(first, second)
+    else
+        with_child(second, first)
+
+/// Returns `trees` with `tree` added in front. `tree` must have a rank no larger
+/// than the rank of every tree in `trees`.
+fn prepend<T>(tree BinomialTree<T>, trees [BinomialTree<T>]) [BinomialTree<T>]
+    var joined = trees
+    joined.insert(0, tree)
+    joined
+
+/// Returns `trees` with `tree` added, carrying into the next rank while a tree
+/// of the same rank is already there. `tree` must have a rank no larger than
+/// the rank of every tree in `trees`, so the carry never goes past a gap.
+fn add_tree<T>(tree BinomialTree<T>, trees [BinomialTree<T>]) [BinomialTree<T>]
+    if trees.is_empty()
+        return List([tree])
+    if rank(trees[0]) == rank(tree)
+        return add_tree(link(tree, trees[0]), trees.skip(1))
+    prepend(tree, trees)
+
+/// Returns a heap holding the elements of `first` and of `second`. Neither
+/// argument is changed.
+fn merge<T>(first [BinomialTree<T>], second [BinomialTree<T>]) [BinomialTree<T>]
+    if first.is_empty()
+        return second
+    if second.is_empty()
+        return first
+    let first_tree = first[0]
+    let second_tree = second[0]
+    if rank(first_tree) < rank(second_tree)
+        return prepend(first_tree, merge(first.skip(1), second))
+    if rank(second_tree) < rank(first_tree)
+        return prepend(second_tree, merge(first, second.skip(1)))
+    add_tree(link(first_tree, second_tree), merge(first.skip(1), second.skip(1)))
+
+/// Returns `heap` with `item` added. Duplicates are kept.
+fn insert<T>(heap [BinomialTree<T>], item T) [BinomialTree<T>]
+    add_tree(BinomialTree(item, List<BinomialTree<T>>()), heap)
+
+/// Returns the position in `heap` of the tree whose root is smallest, or
+/// `None` when `heap` is empty.
+fn smallest_tree<T>(heap [BinomialTree<T>]) int?
+    var best int? = None
+    for position in 0..heap.length()
+        if let Some(current) = best
+            if heap[position].root < heap[current].root
+                best = Some(position)
+        else
+            best = Some(position)
+    best
+
+/// Returns the smallest element of `heap`, or `None` when it is empty.
+fn peek<T>(heap [BinomialTree<T>]) T?
+    match smallest_tree(heap)
+        Some(position): Some(heap[position].root)
+        None: None
+
+/// Returns the smallest element of `heap` together with the heap of the other
+/// elements, or `None` when `heap` is empty. `heap` itself is not changed.
+fn pop<T>(heap [BinomialTree<T>]) (T, [BinomialTree<T>])?
+    match smallest_tree(heap)
+        Some(position)
+            let tree = heap[position]
+            var remaining = heap
+            remaining.remove_at(position)
+            Some((tree.root, merge(remaining, tree.children)))
+        None: None
+
+/// Returns a heap holding every element of `items`, duplicates included.
+fn from_list<T>(items [T]) [BinomialTree<T>]
+    var heap = List<BinomialTree<T>>()
+    for item in items
+        heap = insert(heap, item)
+    heap

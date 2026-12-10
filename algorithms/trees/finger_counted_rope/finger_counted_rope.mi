@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+
+// Rope in Miri, a tree of text. The leaves hold strings, read left to right to
+// give the text. Every internal node records the length of its left part, the
+// count of characters before its right part begins, so that a position in the
+// text is found by walking down from the root and comparing it with the count
+// at each node. Concatenating two ropes makes one node, and splitting a rope
+// rebuilds only the path to the split point, so the parts of a rope are shared.
+//
+// Time: O(1) for concatenate; O(d) for length, char_at and split,
+// where d is the depth of the tree; O(n) for to_text.
+// Space: O(d) for the recursion of char_at and split; a split builds O(d) nodes.
+
+use system.collections.list
+
+/// A piece of text. `Leaf` holds a string. `Node` holds the length of its left
+/// part, then its left and right parts; the text of the node is their
+/// concatenation.
+enum Rope
+    Leaf(String)
+    Node(int, Rope, Rope)
+
+/// Returns a rope holding `text` as a single leaf.
+fn from_text(text String) Rope
+    Rope.Leaf(text)
+
+/// Returns the number of characters in `rope`.
+fn length(rope Rope) int
+    match rope
+        Rope.Leaf(text): text.length()
+        Rope.Node(left_length, _, right): left_length + length(right)
+
+/// Returns the text of `first` followed by the text of `second`. Neither rope
+/// is changed; both are shared by the result.
+fn concatenate(first Rope, second Rope) Rope
+    Rope.Node(length(first), first, second)
+
+/// Returns the character at `index`, counted from zero, as a one-character
+/// string, or `None` when `index` is negative or not below the length.
+fn char_at(rope Rope, index int) String?
+    if index < 0
+        return None
+    match rope
+        Rope.Leaf(text)
+            if index < text.length()
+                Some(text.element_at(index))
+            else
+                None
+        Rope.Node(left_length, left, right)
+            if index < left_length
+                char_at(left, index)
+            else
+                char_at(right, index - left_length)
+
+/// Splits `rope` into the characters before `position` and the characters from
+/// `position` on, or returns `None` when `position` is negative or past the
+/// length. The pieces may contain empty leaves.
+fn split(rope Rope, position int) (Rope, Rope)?
+    if position < 0 or position > length(rope)
+        return None
+    Some(split_within(rope, position))
+
+/// Splits `rope` at `position`, which must lie between zero and the length.
+fn split_within(rope Rope, position int) (Rope, Rope)
+    match rope
+        Rope.Leaf(text)
+            (Rope.Leaf(text.substring(0, position)), Rope.Leaf(text.substring(position, text.length())))
+        Rope.Node(left_length, left, right)
+            if position < left_length
+                let (left_first, left_second) = split_within(left, position)
+                (left_first, concatenate(left_second, right))
+            else
+                let (right_first, right_second) = split_within(right, position - left_length)
+                (concatenate(left, right_first), right_second)
+
+/// Adds to `pieces` the text of each leaf of `rope`, left to right.
+fn append_leaves(rope Rope, pieces [String]) [String]
+    var collected = pieces
+    match rope
+        Rope.Leaf(text): collected.push(text)
+        Rope.Node(_, left, right)
+            collected = append_leaves(left, collected)
+            collected = append_leaves(right, collected)
+    collected
+
+/// Returns the characters of `rope` as one string.
+fn to_text(rope Rope) String
+    "".join(append_leaves(rope, List<String>()))

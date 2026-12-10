@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+
+// Tree traversals in Miri. Lists the keys of a binary tree in one of three
+// orders, each visiting every node once. The orders differ in when a node's key
+// is listed against its two subtrees: before them (pre-order), between them
+// (in-order) or after them (post-order).
+//
+// Each order has a recursive form, which follows the call stack, and an
+// iterative form, which keeps its own stack of subtrees still to visit. The
+// iterative forms use heap space instead of call depth, so a deep tree cannot
+// overflow the call stack.
+//
+// Time: O(n) for every traversal of a tree of n nodes.
+// Space: O(h) for the recursion or the explicit stack, where h is the height of
+// the tree, beyond the list of keys returned.
+
+use system.collections.list
+
+/// A binary tree: either empty, or a node with a key, a left and a right subtree.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns the keys of `tree` in pre-order: a node's key, then the keys of its
+/// left subtree, then those of its right subtree. An empty tree gives no keys.
+fn pre_order<T>(tree Tree<T>) [T]
+    append_pre_order(tree, List<T>())
+
+/// Returns the keys of `tree` in in-order: the keys of the left subtree, then a
+/// node's key, then the keys of its right subtree. For a search tree this is
+/// ascending order.
+fn in_order<T>(tree Tree<T>) [T]
+    append_in_order(tree, List<T>())
+
+/// Returns the keys of `tree` in post-order: the keys of the left subtree, then
+/// those of the right subtree, then a node's key.
+fn post_order<T>(tree Tree<T>) [T]
+    append_post_order(tree, List<T>())
+
+/// Returns the keys of `tree` in pre-order, found with an explicit stack of
+/// subtrees rather than recursion. Same result as `pre_order`.
+fn pre_order_iterative<T>(tree Tree<T>) [T]
+    var keys = List<T>()
+    var pending = List<Tree<T>>()
+    if not is_empty(tree): pending.push(tree)
+    // Only non-empty subtrees are pushed, so every pop is a node.
+    while let Some(Tree.Node(left, key, right)) = pending.pop()
+        keys.push(key)
+        // The right subtree goes on first, so the left one is visited first.
+        if not is_empty(right): pending.push(right)
+        if not is_empty(left): pending.push(left)
+    keys
+
+/// Returns the keys of `tree` in in-order, found with an explicit stack of
+/// subtrees rather than recursion. Same result as `in_order`.
+fn in_order_iterative<T>(tree Tree<T>) [T]
+    var keys = List<T>()
+    var pending = List<Tree<T>>()
+    var current = tree
+    while not is_empty(current) or not pending.is_empty()
+        // Walk down the left spine, leaving each node on the stack until its
+        // left subtree has been listed.
+        while not is_empty(current)
+            pending.push(current)
+            current = left_child(current)
+        if let Some(Tree.Node(_, key, right)) = pending.pop()
+            keys.push(key)
+            current = right
+    keys
+
+/// Returns the keys of `tree` in post-order, found with an explicit stack of
+/// subtrees rather than recursion. Same result as `post_order`.
+fn post_order_iterative<T>(tree Tree<T>) [T]
+    // Post-order is the reverse of a walk that visits each node, then its right
+    // subtree, then its left one. That walk is a plain stack, so it is reversed at the end.
+    var reversed = List<T>()
+    var pending = List<Tree<T>>()
+    if not is_empty(tree): pending.push(tree)
+    while let Some(Tree.Node(left, key, right)) = pending.pop()
+        reversed.push(key)
+        if not is_empty(left): pending.push(left)
+        if not is_empty(right): pending.push(right)
+    reversed.reversed()
+
+// Appends the pre-order keys of `tree` to `keys`.
+fn append_pre_order<T>(tree Tree<T>, keys [T]) [T]
+    match tree
+        Tree.Empty: keys
+        Tree.Node(left, key, right)
+            var collected = keys
+            collected.push(key)
+            append_pre_order(right, append_pre_order(left, collected))
+
+// Appends the in-order keys of `tree` to `keys`.
+fn append_in_order<T>(tree Tree<T>, keys [T]) [T]
+    match tree
+        Tree.Empty: keys
+        Tree.Node(left, key, right)
+            var collected = append_in_order(left, keys)
+            collected.push(key)
+            append_in_order(right, collected)
+
+// Appends the post-order keys of `tree` to `keys`.
+fn append_post_order<T>(tree Tree<T>, keys [T]) [T]
+    match tree
+        Tree.Empty: keys
+        Tree.Node(left, key, right)
+            var collected = append_post_order(right, append_post_order(left, keys))
+            collected.push(key)
+            collected
+
+// Returns whether `tree` is empty.
+fn is_empty<T>(tree Tree<T>) bool
+    match tree
+        Tree.Empty: true
+        Tree.Node(_, _, _): false
+
+// Returns the left subtree of `tree`, or an empty tree when there is none.
+fn left_child<T>(tree Tree<T>) Tree<T>
+    match tree
+        Tree.Empty: Tree.Empty
+        Tree.Node(left, _, _): left

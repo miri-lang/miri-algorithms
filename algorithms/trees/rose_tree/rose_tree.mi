@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+
+// Rose tree in Miri. A rose tree, also called a multiway tree, is a tree in
+// which each node holds a value and any number of child trees, in order. A
+// node with no children is a leaf, and a rose tree always has a root, so there
+// is no empty tree. The children of a node are kept in a list, so the tree
+// nests itself through the list rather than through fixed fields.
+//
+// `fold` visits the values in pre-order: each node before its children, and
+// the children from first to last. `size`, `depth` and `values` are built on
+// it or on the same walk.
+//
+// Time: O(n) for size, values and fold, for a tree of n nodes; O(n) for depth.
+// Space: O(h) recursion depth, where h is the depth of the tree.
+
+use system.collections.list
+use system.math
+
+/// A node of a rose tree: its value and its child trees, in order.
+struct RoseTree<T>
+    value T
+    children [RoseTree<T>]
+
+/// Returns the number of nodes in `tree`.
+fn size<T>(tree RoseTree<T>) int
+    fold(tree, 0, fn(count int, _ T) int: count + 1)
+
+/// Returns the number of nodes on the longest path from the root down to a
+/// leaf. A single node has depth 1.
+fn depth<T>(tree RoseTree<T>) int
+    var deepest = 0
+    for child in tree.children
+        deepest = max(deepest, depth(child))
+    1 + deepest
+
+/// Returns the values of `tree` in pre-order.
+fn values<T>(tree RoseTree<T>) [T]
+    fold(tree, List<T>(), fn(collected [T], value T) [T]: with_value(collected, value))
+
+/// Combines the values of `tree` into one result. `step` takes the result so far
+/// and the next value, visited in pre-order, and returns the new result. The
+/// result starts as `start`.
+fn fold<T, A>(tree RoseTree<T>, start A, step fn(A, T) A) A
+    var total = step(start, tree.value)
+    for child in tree.children
+        total = fold(child, total, step)
+    total
+
+/// Returns `values` with `value` added at the end.
+fn with_value<T>(values [T], value T) [T]
+    var collected = values
+    collected.push(value)
+    collected

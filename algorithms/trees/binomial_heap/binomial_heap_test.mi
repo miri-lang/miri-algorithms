@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.binomial_heap
+
+// Heaps are compared through the elements that come out of them, in order.
+fn drain<T>(heap [BinomialTree<T>]) [T]
+    var items = List<T>()
+    var rest = heap
+    while let Some((item, next)) = pop(rest)
+        items.push(item)
+        rest = next
+    items
+
+fn minimum_of<T>(heap [BinomialTree<T>]) T?
+    match pop(heap)
+        Some((item, _)): Some(item)
+        None: None
+
+@test
+fn an_empty_heap_has_no_minimum()
+    let empty = List<BinomialTree<int>>()
+    assert_eq(peek(empty), None)
+    assert_eq(minimum_of(empty), None)
+    assert_eq(drain(empty), List<int>())
+
+@test
+fn an_inserted_element_is_the_minimum()
+    let heap = insert(List<BinomialTree<int>>(), 7)
+    assert_eq(peek(heap), Some(7))
+    assert_eq(drain(heap), List([7]))
+
+@test
+fn peek_returns_the_smallest_element_without_removing_it()
+    let heap = from_list(List([5, 2, 9]))
+    assert_eq(peek(heap), Some(2))
+    assert_eq(peek(heap), Some(2))
+    assert_eq(drain(heap), List([2, 5, 9]))
+
+@test
+fn pop_returns_the_smallest_element_and_the_rest()
+    let heap = from_list(List([5, 2, 9]))
+    assert_eq(minimum_of(heap), Some(2))
+    match pop(heap)
+        Some((_, rest)): assert_eq(drain(rest), List([5, 9]))
+        None: assert(false, "a heap of three elements pops")
+
+@test
+fn merging_keeps_every_element_of_both_heaps()
+    let merged = merge(from_list(List([4, 1, 6])), from_list(List([3, 8])))
+    assert_eq(drain(merged), List([1, 3, 4, 6, 8]))
+
+@test
+fn merging_with_an_empty_heap_gives_the_other_heap()
+    let heap = from_list(List([3, 1]))
+    let empty = List<BinomialTree<int>>()
+    assert_eq(drain(merge(heap, empty)), List([1, 3]))
+    assert_eq(drain(merge(empty, heap)), List([1, 3]))
+
+@test
+fn merging_leaves_both_heaps_as_they_were()
+    let first = from_list(List([4, 1]))
+    let second = from_list(List([3]))
+    let merged = merge(first, second)
+    assert_eq(drain(first), List([1, 4]))
+    assert_eq(drain(second), List([3]))
+    assert_eq(drain(merged), List([1, 3, 4]))
+
+@test
+fn popping_leaves_the_original_heap_as_it_was()
+    let heap = from_list(List([6, 2, 4, 8]))
+    match pop(heap)
+        Some((_, rest)): assert_eq(drain(rest), List([4, 6, 8]))
+        None: assert(false, "a heap of four elements pops")
+    assert_eq(peek(heap), Some(2))
+    assert_eq(drain(heap), List([2, 4, 6, 8]))
+
+@test
+fn inserting_leaves_the_original_heap_as_it_was()
+    let before = from_list(List([10, 20]))
+    let after = insert(before, 5)
+    assert_eq(drain(before), List([10, 20]))
+    assert_eq(drain(after), List([5, 10, 20]))
+
+@test
+fn duplicates_come_back_in_every_copy()
+    assert_eq(drain(from_list(List([2, 2, 1, 2]))), List([1, 2, 2, 2]))
+
+@test
+fn sorted_and_reverse_input_come_back_sorted()
+    assert_eq(drain(from_list(List([1, 2, 3, 4, 5]))), List([1, 2, 3, 4, 5]))
+    assert_eq(drain(from_list(List([5, 4, 3, 2, 1]))), List([1, 2, 3, 4, 5]))
+
+@test
+fn negative_numbers_come_before_zero()
+    assert_eq(drain(from_list(List([0, -5, 3, -1]))), List([-5, -1, 0, 3]))
+
+@test
+fn strings_come_back_alphabetically()
+    let heap = from_list(List(["pear", "apple", "fig", "apple"]))
+    assert_eq(peek(heap), Some("apple"))
+    assert_eq(drain(heap), List(["apple", "apple", "fig", "pear"]))
+
+@test
+fn a_heap_of_eight_elements_is_a_single_tree()
+    assert_eq(from_list(List([5, 1, 4, 2, 8, 7, 6, 3])).length(), 1)
+
+@test
+fn a_heap_of_seven_elements_keeps_one_tree_per_bit()
+    assert_eq(from_list(List([5, 1, 4, 2, 7, 6, 3])).length(), 3)
+
+@test
+fn a_thousand_elements_pop_in_sorted_order()
+    var values = List<int>()
+    var value = 31
+    for _ in 0..1000
+        value = (value * 43 + 19) % 7919
+        values.push(value)
+    var sorted = values
+    sorted.sort()
+    assert_eq(drain(from_list(values)), sorted)
+
+// Inserts and pops alternate; the oracle keeps the held elements in a sorted
+// list and takes the first one for each pop.
+@test
+fn interleaved_inserts_and_pops_match_a_sorted_list()
+    var heap = List<BinomialTree<int>>()
+    var held = List<int>()
+    var value = 17
+    for step in 0..600
+        value = (value * 61 + 7) % 1009
+        heap = insert(heap, value)
+        held.push(value)
+        held.sort()
+        if step % 3 == 2
+            match pop(heap)
+                Some((item, rest))
+                    assert_eq(Some(item), held.remove_at(0))
+                    heap = rest
+                None: assert(false, "a heap holding elements pops")
+    assert_eq(drain(heap), held)

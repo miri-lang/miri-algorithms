@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert_eq}
+use local.maximum_path_sum
+
+fn leaf(key int) Tree<int>
+    Tree.Node(Tree.Empty, key, Tree.Empty)
+
+fn node(left Tree<int>, key int, right Tree<int>) Tree<int>
+    Tree.Node(left, key, right)
+
+// Keys from a linear congruential generator, between -50 and 49, so the larger
+// tests run the same way on every run and include negative keys.
+fn pseudo_random_keys(count int) [int]
+    var keys = List<int>()
+    var state = 3
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        keys.push(state % 100 - 50)
+    keys
+
+// Builds a complete tree from `keys` laid out level by level: the children of
+// position i sit at 2i+1 and 2i+2.
+fn complete_tree(keys [int], position int) Tree<int>
+    if position >= keys.length(): return Tree.Empty
+    Tree.Node(complete_tree(keys, 2 * position + 1), keys[position], complete_tree(keys, 2 * position + 2))
+
+// The sum of the keys on the path between two positions of a complete tree
+// laid out level by level, for the oracle. The larger position is never above
+// the smaller one, so climbing from it reaches the lowest common ancestor.
+fn sum_between(keys [int], first int, second int) int
+    var low = first
+    var high = second
+    var total = 0
+    while low != high
+        if low > high
+            total += keys[low]
+            low = (low - 1) / 2
+        else
+            total += keys[high]
+            high = (high - 1) / 2
+    total + keys[low]
+
+@test
+fn an_empty_tree_has_no_path()
+    assert_eq(maximum_path_sum(Tree.Empty), None)
+
+@test
+fn a_single_node_is_its_own_best_path()
+    assert_eq(maximum_path_sum(leaf(7)), Some(7))
+
+@test
+fn a_single_negative_node_is_its_own_best_path()
+    assert_eq(maximum_path_sum(leaf(-4)), Some(-4))
+
+@test
+fn a_chain_of_positive_keys_is_summed()
+    let chain = node(node(leaf(3), 2, Tree.Empty), 1, Tree.Empty)
+    assert_eq(maximum_path_sum(chain), Some(6))
+
+@test
+fn a_path_through_the_root_joins_both_sides()
+    assert_eq(maximum_path_sum(node(leaf(1), 2, leaf(3))), Some(6))
+
+@test
+fn a_negative_root_is_passed_through_to_reach_both_sides()
+    // Through the root: -2 + 1 + 3 = 2, but the leaf 3 alone is larger.
+    assert_eq(maximum_path_sum(node(leaf(1), -2, leaf(3))), Some(3))
+    assert_eq(maximum_path_sum(node(leaf(10), -2, leaf(3))), Some(11))
+
+@test
+fn a_path_may_stop_above_a_negative_branch()
+    assert_eq(maximum_path_sum(node(leaf(-7), 5, leaf(2))), Some(7))
+
+@test
+fn the_best_path_may_lie_below_the_root()
+    // The root holds 1 and its only child 5 has the best path, 3-4-5-6-7 sums to
+    // 25, which never reaches the root.
+    let below = node(node(leaf(3), 4, Tree.Empty), 5, node(Tree.Empty, 6, leaf(7)))
+    assert_eq(maximum_path_sum(node(below, 1, Tree.Empty)), Some(25))
+
+@test
+fn the_classic_example_is_forty_two()
+    // The path 15-20-7 sums to 42. It lies inside the right subtree and never reaches the root, -10.
+    let tree = node(leaf(9), -10, node(leaf(15), 20, leaf(7)))
+    assert_eq(maximum_path_sum(tree), Some(42))
+
+@test
+fn an_all_negative_tree_gives_its_largest_single_key()
+    let tree = node(leaf(-3), -1, leaf(-2))
+    assert_eq(maximum_path_sum(tree), Some(-1))
+
+@test
+fn a_larger_tree_matches_the_brute_force_maximum()
+    let keys = pseudo_random_keys(127)
+    var expected = keys[0]
+    for first in 0..keys.length()
+        for second in 0..keys.length()
+            expected = max(expected, sum_between(keys, first, second))
+    assert_eq(maximum_path_sum(complete_tree(keys, 0)), Some(expected))
+
+@test
+fn a_larger_tree_of_another_size_matches_too()
+    let keys = pseudo_random_keys(100)
+    var expected = keys[0]
+    for first in 0..keys.length()
+        for second in 0..keys.length()
+            expected = max(expected, sum_between(keys, first, second))
+    assert_eq(maximum_path_sum(complete_tree(keys, 0)), Some(expected))

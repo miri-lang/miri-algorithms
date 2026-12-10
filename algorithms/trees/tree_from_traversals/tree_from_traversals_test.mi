@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.tree_from_traversals
+
+/// The shape of `tree` as nested parentheses, with `_` for an empty subtree.
+fn shape_of(tree Tree<int>) String
+    match tree
+        Tree.Empty: "_"
+        Tree.Node(left, key, right): f"({shape_of(left)} {key} {shape_of(right)})"
+
+fn pre_order_of<T>(tree Tree<T>) [T]
+    append_pre_order(tree, List<T>())
+
+/// Returns `keys` followed by the keys of `tree` in pre-order.
+fn append_pre_order<T>(tree Tree<T>, keys [T]) [T]
+    match tree
+        Tree.Empty: keys
+        Tree.Node(left, key, right)
+            var collected = keys
+            collected.push(key)
+            append_pre_order(right, append_pre_order(left, collected))
+
+fn in_order_of<T>(tree Tree<T>) [T]
+    append_in_order(tree, List<T>())
+
+/// Returns `keys` followed by the keys of `tree` in in-order.
+fn append_in_order<T>(tree Tree<T>, keys [T]) [T]
+    match tree
+        Tree.Empty: keys
+        Tree.Node(left, key, right)
+            var collected = append_in_order(left, keys)
+            collected.push(key)
+            append_in_order(right, collected)
+
+fn height_of<T>(tree Tree<T>) int
+    match tree
+        Tree.Empty: 0
+        Tree.Node(left, _, right): 1 + max(height_of(left), height_of(right))
+
+/// Returns the pre-order of the balanced tree over the sorted keys in
+/// `sorted[low..high]`, with each middle key as the root. Worked out by the
+/// midpoint rule, independently of the code under test.
+fn balanced_pre_order(sorted [int], low int, high int) [int]
+    append_balanced_pre_order(sorted, low, high, List<int>())
+
+fn append_balanced_pre_order(sorted [int], low int, high int, keys [int]) [int]
+    if low >= high: return keys
+    let middle = (low + high) / 2
+    var collected = keys
+    collected.push(sorted[middle])
+    append_balanced_pre_order(sorted, middle + 1, high, append_balanced_pre_order(sorted, low, middle, collected))
+
+@test
+fn an_empty_pair_of_sequences_gives_an_empty_tree()
+    match tree_from_traversals(List<int>(), List<int>())
+        Result.Ok(tree): assert_eq(shape_of(tree), "_")
+        Result.Err(message): assert(false, message)
+
+@test
+fn a_single_key_is_a_leaf()
+    match tree_from_traversals(List([7]), List([7]))
+        Result.Ok(tree): assert_eq(shape_of(tree), "(_ 7 _)")
+        Result.Err(message): assert(false, message)
+
+@test
+fn the_root_is_the_first_pre_order_key_and_splits_the_in_order()
+    let pre_order = List([1, 2, 4, 5, 3, 6, 7])
+    let in_order = List([4, 2, 5, 1, 6, 3, 7])
+    match tree_from_traversals(pre_order, in_order)
+        Result.Ok(tree): assert_eq(shape_of(tree), "(((_ 4 _) 2 (_ 5 _)) 1 ((_ 6 _) 3 (_ 7 _)))")
+        Result.Err(message): assert(false, message)
+
+@test
+fn a_left_chain_is_rebuilt()
+    match tree_from_traversals(List([3, 2, 1]), List([1, 2, 3]))
+        Result.Ok(tree): assert_eq(shape_of(tree), "(((_ 1 _) 2 _) 3 _)")
+        Result.Err(message): assert(false, message)
+
+@test
+fn a_right_chain_is_rebuilt()
+    match tree_from_traversals(List([1, 2, 3]), List([1, 2, 3]))
+        Result.Ok(tree): assert_eq(shape_of(tree), "(_ 1 (_ 2 (_ 3 _)))")
+        Result.Err(message): assert(false, message)
+
+@test
+fn negative_keys_are_placed_in_order()
+    match tree_from_traversals(List([0, -5, -9, 4]), List([-9, -5, 0, 4]))
+        Result.Ok(tree): assert_eq(in_order_of(tree), List([-9, -5, 0, 4]))
+        Result.Err(message): assert(false, message)
+
+@test
+fn sequences_of_different_lengths_are_refused()
+    match tree_from_traversals(List([1, 2]), List([1]))
+        Result.Ok(_): assert(false, "different lengths were accepted")
+        Result.Err(message): assert_eq(message, "the pre-order holds 2 keys and the in-order 1")
+
+@test
+fn a_key_repeated_in_the_in_order_is_refused()
+    match tree_from_traversals(List([1, 2]), List([2, 2]))
+        Result.Ok(_): assert(false, "a repeated in-order key was accepted")
+        Result.Err(message): assert_eq(message, "a key occurs twice in the in-order sequence")
+
+@test
+fn sequences_with_different_keys_are_refused()
+    match tree_from_traversals(List([1, 2]), List([1, 3]))
+        Result.Ok(_): assert(false, "keys missing from one sequence were accepted")
+        Result.Err(message): assert_eq(message, "the pre-order and in-order sequences do not describe one tree")
+
+@test
+fn a_key_repeated_in_the_pre_order_is_refused()
+    match tree_from_traversals(List([1, 1, 2]), List([2, 1, 3]))
+        Result.Ok(_): assert(false, "a repeated pre-order key was accepted")
+        Result.Err(message): assert_eq(message, "the pre-order and in-order sequences do not describe one tree")
+
+@test
+fn strings_are_rebuilt_the_same_way()
+    match tree_from_traversals(List(["fig", "apple", "pear"]), List(["apple", "fig", "pear"]))
+        Result.Ok(tree): assert_eq(in_order_of(tree), List(["apple", "fig", "pear"]))
+        Result.Err(message): assert(false, message)
+
+@test
+fn the_arguments_are_left_as_they_were()
+    let pre_order = List([2, 1, 3])
+    let in_order = List([1, 2, 3])
+    let _ = tree_from_traversals(pre_order, in_order)
+    assert_eq(pre_order, List([2, 1, 3]))
+    assert_eq(in_order, List([1, 2, 3]))
+
+@test
+fn a_thousand_keys_give_back_the_balanced_tree_they_came_from()
+    var sorted = List<int>()
+    for index in 0..1000
+        sorted.push(index * 3 + 1)
+    let expected_pre_order = balanced_pre_order(sorted, 0, sorted.length())
+    match tree_from_traversals(expected_pre_order, sorted)
+        Result.Ok(tree)
+            assert_eq(pre_order_of(tree), expected_pre_order)
+            assert_eq(in_order_of(tree), sorted)
+            assert_eq(height_of(tree), 10)
+        Result.Err(message): assert(false, message)

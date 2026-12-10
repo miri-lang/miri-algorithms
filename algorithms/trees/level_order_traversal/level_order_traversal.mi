@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+
+// Level-order traversal in Miri. Lists the keys of a binary tree one level at a
+// time, from the root down, and each level from left to right. A queue holds the
+// subtrees still to visit, first in first out, so the nodes of each level are
+// read before the nodes of the level below them.
+//
+// Time: O(n) for a tree of n nodes; each subtree is queued and dequeued once.
+// Space: O(w) for the queue, where w is the most nodes on one level, beyond the
+// lists returned.
+
+use system.collections.list
+use system.collections.queue
+
+/// A binary tree: either empty, or a node with a key, a left and a right subtree.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns the keys of `tree` grouped by level: the first list holds the root,
+/// the second the root's children, and so on. Each level lists its keys from
+/// left to right, and a missing child leaves no gap. An empty tree gives no levels.
+fn level_order<T>(tree Tree<T>) [[T]]
+    var grouped = List<[T]>()
+    var queue = Queue<Tree<T>>()
+    if not is_empty(tree): queue.enqueue(tree)
+    while not queue.is_empty()
+        var level = List<T>()
+        // The count is taken before the level is read: the children queued while
+        // reading belong to the next level, so they must wait behind this one.
+        for _ in 0..queue.length()
+            if let Some(Tree.Node(left, key, right)) = queue.dequeue()
+                level.push(key)
+                if not is_empty(left): queue.enqueue(left)
+                if not is_empty(right): queue.enqueue(right)
+        grouped.push(level)
+    grouped
+
+// Returns whether `tree` is empty.
+fn is_empty<T>(tree Tree<T>) bool
+    match tree
+        Tree.Empty: true
+        Tree.Node(_, _, _): false

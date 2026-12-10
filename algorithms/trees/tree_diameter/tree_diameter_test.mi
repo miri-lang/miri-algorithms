@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+
+use system.math
+use system.testing.{assert_eq}
+use local.tree_diameter
+
+fn leaf<T>(key T) Tree<T>
+    Tree.Node(Tree.Empty, key, Tree.Empty)
+
+fn node<T>(left Tree<T>, key T, right Tree<T>) Tree<T>
+    Tree.Node(left, key, right)
+
+// A complete tree of the first `count` positions of a heap-ordered array: the
+// children of position i sit at 2i+1 and 2i+2. Keys are the positions.
+fn heap_tree(count int, position int) Tree<int>
+    if position >= count: return Tree.Empty
+    Tree.Node(heap_tree(count, 2 * position + 1), position, heap_tree(count, 2 * position + 2))
+
+// Number of edges between two positions of a heap-ordered array: climb from
+// the larger position, which is never above the smaller one, until both meet.
+fn edges_between(first int, second int) int
+    var low = first
+    var high = second
+    var edges = 0
+    while low != high
+        if low > high
+            low = (low - 1) / 2
+        else
+            high = (high - 1) / 2
+        edges += 1
+    edges
+
+// Brute force over every pair of positions, for the larger tests.
+fn diameter_by_pairs(count int) int
+    var longest = 0
+    for first in 0..count
+        for second in 0..count
+            longest = max(longest, edges_between(first, second))
+    longest
+
+@test
+fn an_empty_tree_has_no_diameter()
+    assert_eq(diameter(Tree<int>.Empty), None)
+
+@test
+fn a_single_node_has_diameter_zero()
+    assert_eq(diameter(leaf(4)), Some(0))
+
+@test
+fn two_nodes_are_joined_by_one_edge()
+    assert_eq(diameter(node(leaf(1), 2, Tree<int>.Empty)), Some(1))
+
+@test
+fn a_path_through_the_root_counts_both_sides()
+    assert_eq(diameter(node(leaf(1), 2, leaf(3))), Some(2))
+
+@test
+fn a_chain_has_diameter_one_less_than_its_length()
+    let chain = node(node(node(leaf(4), 3, Tree<int>.Empty), 2, Tree<int>.Empty), 1, Tree<int>.Empty)
+    assert_eq(diameter(chain), Some(3))
+
+@test
+fn the_longest_path_may_lie_below_the_root()
+    // Both arms of the longest path hang below the node 5, two edges each, so
+    // the path 3-4-5-6-7 is four edges long and never reaches the root 1.
+    let below = node(node(leaf(3), 4, Tree<int>.Empty), 5, node(Tree<int>.Empty, 6, leaf(7)))
+    assert_eq(diameter(node(below, 1, Tree<int>.Empty)), Some(4))
+
+@test
+fn a_deep_branch_with_a_leaf_on_the_other_side()
+    let deep = node(node(node(leaf(4), 3, Tree<int>.Empty), 2, Tree<int>.Empty), 1, leaf(5))
+    assert_eq(diameter(deep), Some(4))
+
+@test
+fn a_complete_tree_is_twice_its_depth()
+    // Seven nodes in three levels: two leaves below the same root are four edges apart.
+    assert_eq(diameter(heap_tree(7, 0)), Some(4))
+
+@test
+fn strings_have_a_diameter_as_well_as_numbers()
+    let tree = node(node(leaf("a"), "b", Tree<String>.Empty), "c", leaf("d"))
+    assert_eq(diameter(tree), Some(3))
+
+@test
+fn a_larger_tree_matches_the_brute_force_diameter()
+    let count = 200
+    assert_eq(diameter(heap_tree(count, 0)), Some(diameter_by_pairs(count)))
+
+@test
+fn a_larger_tree_of_another_size_matches_too()
+    let count = 137
+    assert_eq(diameter(heap_tree(count, 0)), Some(diameter_by_pairs(count)))

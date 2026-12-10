@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.invert_tree
+
+fn leaf<T>(key T) Tree<T>
+    Tree.Node(Tree.Empty, key, Tree.Empty)
+
+fn node<T>(left Tree<T>, key T, right Tree<T>) Tree<T>
+    Tree.Node(left, key, right)
+
+// Writes a tree of ints as nested parentheses, `.` for an empty subtree. A
+// recursive enum has no equality, so trees are compared through this text.
+fn spelled(tree Tree<int>) String
+    match tree
+        Tree.Empty: "."
+        Tree.Node(left, key, right): f"({spelled(left)} {key} {spelled(right)})"
+
+// Lists the keys in order, left subtree first, to check a mirror image
+// against the original.
+fn in_order<T>(tree Tree<T>) [T]
+    match tree
+        Tree.Empty: List<T>()
+        Tree.Node(left, key, right)
+            var keys = in_order(left)
+            keys.push(key)
+            for later in in_order(right)
+                keys.push(later)
+            keys
+
+// Keys from a linear congruential generator, so the larger tests run the same
+// way on every run.
+fn pseudo_random_keys(count int) [int]
+    var keys = List<int>()
+    var state = 7
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        keys.push(state % 1000)
+    keys
+
+// Builds a complete tree from `keys` laid out level by level: the children of
+// position i sit at 2i+1 and 2i+2.
+fn complete_tree(keys [int], position int) Tree<int>
+    if position >= keys.length(): return Tree.Empty
+    Tree.Node(complete_tree(keys, 2 * position + 1), keys[position], complete_tree(keys, 2 * position + 2))
+
+@test
+fn an_empty_tree_inverts_to_an_empty_tree()
+    assert_eq(spelled(invert(Tree<int>.Empty)), ".")
+
+@test
+fn a_single_node_is_its_own_mirror()
+    assert_eq(spelled(invert(leaf(5))), "(. 5 .)")
+
+@test
+fn the_two_children_of_a_node_trade_places()
+    assert_eq(spelled(invert(node(leaf(1), 2, leaf(3)))), "((. 3 .) 2 (. 1 .))")
+
+@test
+fn the_mirror_is_taken_at_every_level()
+    let tree = node(node(leaf(1), 2, Tree<int>.Empty), 3, node(leaf(4), 5, leaf(6)))
+    assert_eq(spelled(invert(tree)), "(((. 6 .) 5 (. 4 .)) 3 (. 2 (. 1 .)))")
+
+@test
+fn a_chain_turns_into_a_chain_on_the_other_side()
+    let chain = node(node(leaf(3), 2, Tree<int>.Empty), 1, Tree<int>.Empty)
+    assert_eq(spelled(invert(chain)), "(. 1 (. 2 (. 3 .)))")
+
+@test
+fn inverting_twice_gives_back_the_original_tree()
+    let tree = node(node(leaf(1), 2, Tree<int>.Empty), 3, leaf(4))
+    assert_eq(spelled(invert(invert(tree))), spelled(tree))
+
+@test
+fn inverting_leaves_the_original_tree_as_it_was()
+    let tree = node(leaf(1), 2, leaf(3))
+    let mirror = invert(tree)
+    assert_eq(spelled(tree), "((. 1 .) 2 (. 3 .))")
+    assert_eq(spelled(mirror), "((. 3 .) 2 (. 1 .))")
+
+@test
+fn strings_are_mirrored_as_well_as_numbers()
+    let tree = node(leaf("b"), "a", leaf("c"))
+    assert_eq(in_order(invert(tree)), List(["c", "a", "b"]))
+
+@test
+fn a_larger_tree_reads_backwards_when_inverted()
+    let tree = complete_tree(pseudo_random_keys(1000), 0)
+    let forward = in_order(tree)
+    var backward = List<int>()
+    for index in 0..forward.length()
+        backward.push(forward[forward.length() - 1 - index])
+    assert_eq(in_order(invert(tree)), backward)

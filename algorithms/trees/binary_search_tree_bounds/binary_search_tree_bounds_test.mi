@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.binary_search_tree_bounds
+
+fn tree_of(keys [int]) Tree<int>
+    var tree Tree<int> = Tree.Empty
+    for key in keys
+        tree = insert(tree, key)
+    tree
+
+@test
+fn the_empty_tree_has_no_bounds()
+    let tree Tree<int> = Tree.Empty
+    assert_eq(minimum(tree), None)
+    assert_eq(maximum(tree), None)
+    assert_eq(floor(tree, 5), None)
+    assert_eq(ceiling(tree, 5), None)
+
+@test
+fn a_single_key_is_both_bounds()
+    let tree = tree_of(List([7]))
+    assert_eq(minimum(tree), Some(7))
+    assert_eq(maximum(tree), Some(7))
+
+@test
+fn the_minimum_is_the_leftmost_key()
+    assert_eq(minimum(tree_of(List([5, 3, 8, 1, 4, 9]))), Some(1))
+
+@test
+fn the_maximum_is_the_rightmost_key()
+    assert_eq(maximum(tree_of(List([5, 3, 8, 1, 4, 9]))), Some(9))
+
+@test
+fn negative_keys_are_ordered_below_zero()
+    let tree = tree_of(List([3, -7, 0, -2]))
+    assert_eq(minimum(tree), Some(-7))
+    assert_eq(maximum(tree), Some(3))
+    assert_eq(floor(tree, -1), Some(-2))
+
+@test
+fn floor_of_a_key_below_every_key_is_none()
+    assert_eq(floor(tree_of(List([5, 3, 8])), 2), None)
+
+@test
+fn floor_of_a_present_key_is_that_key()
+    assert_eq(floor(tree_of(List([5, 3, 8, 1, 4])), 4), Some(4))
+
+@test
+fn floor_of_an_absent_key_is_the_largest_key_below_it()
+    assert_eq(floor(tree_of(List([5, 3, 8, 1, 4])), 7), Some(5))
+    assert_eq(floor(tree_of(List([5, 3, 8, 1, 4])), 6), Some(5))
+
+@test
+fn floor_of_a_key_above_every_key_is_the_maximum()
+    assert_eq(floor(tree_of(List([5, 3, 8])), 100), Some(8))
+
+@test
+fn ceiling_of_a_key_above_every_key_is_none()
+    assert_eq(ceiling(tree_of(List([5, 3, 8])), 9), None)
+
+@test
+fn ceiling_of_a_present_key_is_that_key()
+    assert_eq(ceiling(tree_of(List([5, 3, 8, 1, 4])), 3), Some(3))
+
+@test
+fn ceiling_of_an_absent_key_is_the_smallest_key_above_it()
+    assert_eq(ceiling(tree_of(List([5, 3, 8, 1, 4])), 6), Some(8))
+    assert_eq(ceiling(tree_of(List([5, 3, 8, 1, 4])), 2), Some(3))
+
+@test
+fn ceiling_of_a_key_below_every_key_is_the_minimum()
+    assert_eq(ceiling(tree_of(List([5, 3, 8])), -4), Some(3))
+
+@test
+fn the_floor_search_finds_a_key_in_a_right_subtree()
+    let tree = tree_of(List([10, 5, 15, 12]))
+    assert_eq(floor(tree, 13), Some(12))
+
+@test
+fn strings_have_alphabetical_bounds()
+    var tree Tree<String> = Tree.Empty
+    for word in ["pear", "apple", "fig", "kiwi"]
+        tree = insert(tree, word)
+    assert_eq(minimum(tree), Some("apple"))
+    assert_eq(maximum(tree), Some("pear"))
+    assert_eq(floor(tree, "grape"), Some("fig"))
+    assert_eq(ceiling(tree, "grape"), Some("kiwi"))
+
+@test
+fn a_thousand_probes_agree_with_a_scan_of_the_keys()
+    var keys = List<int>()
+    var value = 23
+    for _ in 0..1000
+        value = (value * 43 + 19) % 7919
+        keys.push(value)
+    let distinct = keys.unique()
+    let tree = tree_of(distinct)
+    assert_eq(minimum(tree), distinct.min())
+    assert_eq(maximum(tree), distinct.max())
+    for probe in 0..7919
+        let below = distinct.filter(fn(key int) bool: key <= probe).max()
+        let above = distinct.filter(fn(key int) bool: key >= probe).min()
+        assert_eq(floor(tree, probe), below)
+        assert_eq(ceiling(tree, probe), above)

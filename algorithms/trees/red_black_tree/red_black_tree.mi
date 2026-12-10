@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: MIT
+
+// Red-black tree in Miri, as a persistent value, following Okasaki's functional
+// insertion. A red-black tree is a binary search tree whose nodes are coloured
+// red or black, with three rules: the root is black, no red node has a red
+// child, and every path from the root down to an empty subtree passes through
+// the same number of black nodes. Those rules keep the longest path at most
+// twice the shortest.
+//
+// Insertion adds a red leaf, then rebuilds the path back to the root. Where a
+// black node has a red child with a red child of its own, the four ways that
+// can happen are all rewritten into one shape, a red node over two black
+// children, which is the whole of the balancing.
+//
+// Every update returns a new tree that shares each subtree it leaves untouched
+// with the old one, so the old tree stays as it was.
+//
+// Time: O(log n) for insert and contains, for a tree of n keys.
+// Space: O(log n) new nodes per insert, which is also the recursion depth.
+
+use system.collections.list
+use system.math
+
+/// The colour of a node in a red-black tree.
+enum Color
+    Red
+    Black
+
+/// A set of keys kept in search order, with each node coloured.
+enum RedBlackTree<T>
+    Empty
+    Node(Color, RedBlackTree<T>, T, RedBlackTree<T>)
+
+/// Returns `tree` with `key` added. A tree that already holds `key` is returned
+/// unchanged.
+fn insert<T>(tree RedBlackTree<T>, key T) RedBlackTree<T>
+    blacken(insert_below(tree, key))
+
+/// Returns the tree with `key` added as a red leaf, rebalanced on the way back
+/// up. The root may be red; `insert` colours it black. A subtree that already
+/// holds `key` is returned as it is.
+fn insert_below<T>(tree RedBlackTree<T>, key T) RedBlackTree<T>
+    match tree
+        RedBlackTree.Empty: RedBlackTree.Node(Color.Red, RedBlackTree.Empty, key, RedBlackTree.Empty)
+        RedBlackTree.Node(color, left, held, right)
+            if key < held: balance(color, insert_below(left, key), held, right)
+            else if key > held: balance(color, left, held, insert_below(right, key))
+            else: tree
+
+/// Returns whether `tree` holds `key`.
+fn contains<T>(tree RedBlackTree<T>, key T) bool
+    match tree
+        RedBlackTree.Empty: false
+        RedBlackTree.Node(_, left, held, right)
+            if key < held: contains(left, key)
+            else if key > held: contains(right, key)
+            else: true
+
+/// Returns the keys of `tree` in ascending order.
+fn in_order<T>(tree RedBlackTree<T>) [T]
+    append_in_order(tree, List<T>())
+
+/// Returns `keys` followed by the keys of `tree` in ascending order.
+fn append_in_order<T>(tree RedBlackTree<T>, keys [T]) [T]
+    match tree
+        RedBlackTree.Empty: keys
+        RedBlackTree.Node(_, left, held, right)
+            var collected = append_in_order(left, keys)
+            collected.push(held)
+            append_in_order(right, collected)
+
+/// Returns the number of nodes on the longest path from the root down, 0 for
+/// the empty tree.
+fn height<T>(tree RedBlackTree<T>) int
+    match tree
+        RedBlackTree.Empty: 0
+        RedBlackTree.Node(_, left, _, right): 1 + max(height(left), height(right))
+
+/// Returns whether `tree` obeys every rule of a red-black tree: its keys are in
+/// ascending order, the root is black, no red node has a red child, and every
+/// path to an empty subtree has the same number of black nodes.
+fn is_valid<T>(tree RedBlackTree<T>) bool
+    let keys = in_order(tree)
+    var ascending = true
+    for index in 1..keys.length()
+        if keys[index - 1] >= keys[index]: ascending = false
+    ascending and not is_red(tree) and no_red_child_of_red(tree) and equal_black_depths(tree)
+
+/// Returns the node with `color` over `left` and `right`, rebalanced. A black
+/// node with a red child that has a red child of its own is rebuilt as a red
+/// node over two black ones: the four arms are the four ways that red pair can
+/// hang. Any other node is returned as it is.
+fn balance<T>(color Color, left RedBlackTree<T>, key T, right RedBlackTree<T>) RedBlackTree<T>
+    let tree = RedBlackTree.Node(color, left, key, right)
+    match tree
+        RedBlackTree.Node(Color.Black, RedBlackTree.Node(Color.Red, RedBlackTree.Node(Color.Red, a, x, b), y, c), z, d)
+            red_node(black_node(a, x, b), y, black_node(c, z, d))
+        RedBlackTree.Node(Color.Black, RedBlackTree.Node(Color.Red, a, x, RedBlackTree.Node(Color.Red, b, y, c)), z, d)
+            red_node(black_node(a, x, b), y, black_node(c, z, d))
+        RedBlackTree.Node(Color.Black, a, x, RedBlackTree.Node(Color.Red, RedBlackTree.Node(Color.Red, b, y, c), z, d))
+            red_node(black_node(a, x, b), y, black_node(c, z, d))
+        RedBlackTree.Node(Color.Black, a, x, RedBlackTree.Node(Color.Red, b, y, RedBlackTree.Node(Color.Red, c, z, d)))
+            red_node(black_node(a, x, b), y, black_node(c, z, d))
+        _: tree
+
+/// Returns a red node holding `key` over `left` and `right`.
+fn red_node<T>(left RedBlackTree<T>, key T, right RedBlackTree<T>) RedBlackTree<T>
+    RedBlackTree.Node(Color.Red, left, key, right)
+
+/// Returns a black node holding `key` over `left` and `right`.
+fn black_node<T>(left RedBlackTree<T>, key T, right RedBlackTree<T>) RedBlackTree<T>
+    RedBlackTree.Node(Color.Black, left, key, right)
+
+/// Returns `tree` with its root coloured black. The empty tree is returned as it is.
+fn blacken<T>(tree RedBlackTree<T>) RedBlackTree<T>
+    match tree
+        RedBlackTree.Empty: tree
+        RedBlackTree.Node(_, left, key, right): black_node(left, key, right)
+
+/// Returns whether the root of `tree` is red.
+fn is_red<T>(tree RedBlackTree<T>) bool
+    match tree
+        RedBlackTree.Node(Color.Red, _, _, _): true
+        _: false
+
+/// Returns whether no red node of `tree` has a red child.
+fn no_red_child_of_red<T>(tree RedBlackTree<T>) bool
+    match tree
+        RedBlackTree.Empty: true
+        RedBlackTree.Node(Color.Red, left, _, right): not is_red(left) and not is_red(right) and no_red_child_of_red(left) and no_red_child_of_red(right)
+        RedBlackTree.Node(Color.Black, left, _, right): no_red_child_of_red(left) and no_red_child_of_red(right)
+
+/// Returns whether, at every node of `tree`, the two subtrees have the same
+/// number of black nodes on their paths down.
+fn equal_black_depths<T>(tree RedBlackTree<T>) bool
+    match tree
+        RedBlackTree.Empty: true
+        RedBlackTree.Node(_, left, _, right)
+            black_depth(left) == black_depth(right) and equal_black_depths(left) and equal_black_depths(right)
+
+/// Returns the number of black nodes on the path from `tree` down its leftmost
+/// branch, counting the empty tree at its end.
+fn black_depth<T>(tree RedBlackTree<T>) int
+    match tree
+        RedBlackTree.Empty: 1
+        RedBlackTree.Node(Color.Red, left, _, _): black_depth(left)
+        RedBlackTree.Node(Color.Black, left, _, _): 1 + black_depth(left)

@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+
+// Binary tree serialization in Miri. A tree of ints is written as its keys in
+// pre-order, separated by single spaces, with a dot for each empty subtree. The
+// root comes first, then the whole left subtree, then the whole right subtree,
+// so the dots mark where every subtree ends and the text needs no other
+// punctuation: "1 2 . 3 . . 4 . ." is a root 1 whose left child is 2, with 3
+// as 2's right child, and whose right child is 4.
+//
+// Reading the text takes one token at a time. Each subtree is read from the
+// token where it starts and returns the position of the token after it, so no
+// token is looked at twice.
+//
+// Time: O(n) to write a tree of n keys, and O(m) to read text of m tokens.
+// Space: O(n) for the tokens, plus the recursion depth, which is the height of
+// the tree.
+
+use system.collections.list
+
+const EMPTY_MARK = "."
+
+/// A binary tree of ints: empty, or a root key with a left and a right subtree.
+enum Tree
+    Empty
+    Node(Tree, int, Tree)
+
+/// Returns the text of `tree`: its keys in pre-order, separated by single
+/// spaces, with "." for each empty subtree. The empty tree is written as ".".
+fn tree_to_text(tree Tree) String
+    " ".join(append_tokens(tree, List<String>()))
+
+/// Returns `tokens` followed by the tokens that write `tree`.
+fn append_tokens(tree Tree, tokens [String]) [String]
+    match tree
+        Tree.Empty: with_token(tokens, EMPTY_MARK)
+        Tree.Node(left, key, right): append_tokens(right, append_tokens(left, with_token(tokens, f"{key}")))
+
+/// Returns `tokens` with `token` added at the end.
+fn with_token(tokens [String], token String) [String]
+    var collected = tokens
+    collected.push(token)
+    collected
+
+/// Returns the tree that `text` writes, read back as `tree_to_text` writes it.
+/// Returns an error, naming a token position, for text that is not one
+/// complete tree: a token that is neither an int nor ".", text that ends before
+/// the tree is complete, tokens left over after it, and the empty text.
+fn tree_from_text(text String) Result<Tree, String>
+    let tokens = text.split(" ")
+    match read_tree(tokens, 0)
+        Result.Err(message): Result.Err(message)
+        Result.Ok(read)
+            let (tree, after) = read
+            if after != tokens.length(): return Result.Err(f"the token at position {after} follows a complete tree")
+            Result.Ok(tree)
+
+/// Reads the tree that starts at token `start`. Returns the tree with the
+/// position of the token after it.
+fn read_tree(tokens [String], start int) Result<(Tree, int), String>
+    if start >= tokens.length(): return Result.Err("the text ends before the tree is complete")
+    let token = tokens[start]
+    if token == EMPTY_MARK: return Result.Ok((Tree.Empty, start + 1))
+    match token.to_int()
+        None: Result.Err(f"the token at position {start} is neither an int nor '{EMPTY_MARK}'")
+        Some(key): read_node(tokens, start + 1, key)
+
+/// Reads the left and right subtrees of a node whose root is `key` and whose
+/// subtrees start at token `start`.
+fn read_node(tokens [String], start int, key int) Result<(Tree, int), String>
+    match read_tree(tokens, start)
+        Result.Err(message): Result.Err(message)
+        Result.Ok(left_read)
+            let (left, after_left) = left_read
+            match read_tree(tokens, after_left)
+                Result.Err(message): Result.Err(message)
+                Result.Ok(right_read)
+                    let (right, after_right) = right_read
+                    Result.Ok((Tree.Node(left, key, right), after_right))

@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.trie
+
+// Builds a trie holding each of `words`.
+fn trie_of(words [String]) Trie
+    var built = empty_trie()
+    for word in words
+        built = insert(built, word)
+    built
+
+// A word from a seed: one to five letters from "abcd", chosen by digits of the
+// seed in base four.
+fn word_from(seed int) String
+    let letters = ["a", "b", "c", "d"]
+    var word = ""
+    var rest = seed
+    for _ in 0..1 + seed % 5
+        word = word.concat(letters[rest % 4])
+        rest = rest / 4
+    word
+
+@test
+fn an_empty_trie_holds_no_words()
+    let empty = empty_trie()
+    assert_eq(count(empty), 0)
+    assert(not contains(empty, "a"))
+    assert(not contains(empty, ""))
+    assert(not starts_with(empty, ""))
+    assert_eq(words_with_prefix(empty, ""), List<String>())
+
+@test
+fn an_inserted_word_is_contained()
+    let built = trie_of(List(["cat"]))
+    assert(contains(built, "cat"))
+    assert_eq(count(built), 1)
+
+@test
+fn a_prefix_of_a_word_is_not_itself_a_word()
+    let built = trie_of(List(["car"]))
+    assert(not contains(built, "ca"))
+    assert(starts_with(built, "ca"))
+    assert(contains(built, "car"))
+
+@test
+fn an_absent_word_is_not_contained()
+    let built = trie_of(List(["cat", "car"]))
+    assert(not contains(built, "dog"))
+    assert(not contains(built, "cats"))
+    assert(not contains(built, "c"))
+    assert(not starts_with(built, "cow"))
+
+@test
+fn every_prefix_of_a_word_starts_some_word()
+    let built = trie_of(List(["trie"]))
+    assert(starts_with(built, "t"))
+    assert(starts_with(built, "tr"))
+    assert(starts_with(built, "tri"))
+    assert(starts_with(built, "trie"))
+    assert(not starts_with(built, "trier"))
+
+@test
+fn a_repeated_word_is_counted_once()
+    assert_eq(count(trie_of(List(["tea", "tea", "tea"]))), 1)
+
+@test
+fn words_with_a_prefix_come_back_in_alphabetical_order()
+    let built = trie_of(List(["car", "cart", "cat", "dog", "care"]))
+    assert_eq(words_with_prefix(built, "car"), List(["car", "care", "cart"]))
+    assert_eq(words_with_prefix(built, "c"), List(["car", "care", "cart", "cat"]))
+
+@test
+fn the_prefix_itself_comes_first_when_it_is_a_word()
+    let built = trie_of(List(["cart", "ca", "car"]))
+    assert_eq(words_with_prefix(built, "ca"), List(["ca", "car", "cart"]))
+
+@test
+fn an_absent_prefix_has_no_words()
+    let built = trie_of(List(["cat", "dog"]))
+    assert_eq(words_with_prefix(built, "cow"), List<String>())
+    assert_eq(words_with_prefix(built, "catalog"), List<String>())
+
+@test
+fn the_empty_prefix_lists_every_word_in_order()
+    let built = trie_of(List(["b", "a", "ab"]))
+    assert(starts_with(built, ""))
+    assert_eq(words_with_prefix(built, ""), List(["a", "ab", "b"]))
+
+@test
+fn the_empty_word_is_a_word_of_its_own()
+    let built = trie_of(List(["", "a"]))
+    assert(contains(built, ""))
+    assert_eq(count(built), 2)
+    assert_eq(words_with_prefix(built, ""), List(["", "a"]))
+
+@test
+fn letters_are_compared_as_characters()
+    let built = trie_of(List(["naïve", "naive"]))
+    assert(contains(built, "naïve"))
+    assert(contains(built, "naive"))
+    assert(not contains(built, "naiv"))
+    assert_eq(words_with_prefix(built, "naï"), List(["naïve"]))
+
+@test
+fn inserting_leaves_the_earlier_trie_as_it_was()
+    let before = trie_of(List(["cat"]))
+    let after = insert(before, "cow")
+    assert_eq(count(before), 1)
+    assert(not contains(before, "cow"))
+    assert_eq(count(after), 2)
+    assert(contains(after, "cow"))
+
+@test
+fn a_thousand_words_match_a_sorted_oracle()
+    var words = List<String>()
+    var seed = 31
+    for _ in 0..1000
+        seed = (seed * 43 + 19) % 7919
+        words.push(word_from(seed))
+    var expected = words
+    expected.sort()
+    expected = expected.unique()
+    let built = trie_of(words)
+    assert_eq(count(built), expected.length())
+    assert_eq(words_with_prefix(built, ""), expected)
+    assert_eq(words_with_prefix(built, "a"), expected.filter(fn(word String) bool: word.starts_with("a")))
+    for word in expected
+        assert(contains(built, word))

@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-260 algorithms: 259 ready, 1 waiting on a compiler fix.
+287 algorithms: 282 ready, 5 waiting on a compiler fix.
 
 ## Arrays
 
@@ -325,4 +325,31 @@ Every algorithm and data structure in this library, written in the
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
+| [AVL tree](algorithms/trees/avl_tree) | O(log n) for insert, delete and contains, for a tree of n keys. | O(log n) new nodes per update, which is also the recursion depth. | 18 | ready |
 | [Binary search tree](algorithms/trees/binary_search_tree) | O(h) for `insert` and `contains`, where h is the height: O(log n) for keys inserted in random order, O(n) for keys inserted in sorted order. | O(h) recursion depth; an insert builds O(h) new nodes. | 10 | ready |
+| [Floor and ceiling in a binary search tree](algorithms/trees/binary_search_tree_bounds) | O(h) for each operation, where h is the height of the tree. | O(h) recursion depth. | 16 | ready |
+| [Binary search tree deletion](algorithms/trees/binary_search_tree_delete) | O(h) for `insert`, `contains` and `delete`, where h is the height of the tree. | O(h) recursion depth; each operation builds O(h) new nodes. | 12 | ready |
+| [Balanced binary search tree from a sorted list](algorithms/trees/binary_search_tree_from_sorted_list) | O(n) to build from n keys, and O(n) for `in_order`. | O(n) for the tree; O(log n) recursion depth, since the tree is balanced. | 11 | ready |
+| [K-th smallest key in a binary search tree](algorithms/trees/binary_search_tree_kth_smallest) | O(h + k) for rank k in a tree of height h. | O(h) recursion depth. | 13 | [blocked](algorithms/trees/binary_search_tree_kth_smallest/BLOCKED.md) |
+| [Range query on a binary search tree](algorithms/trees/binary_search_tree_range_query) | O(h + k) for `keys_in_range` and `count_in_range`, where h is the height of the tree and k is the number of keys in the range. | O(h) recursion depth; `keys_in_range` also builds the list of k keys. | 12 | ready |
+| [Validating a binary search tree](algorithms/trees/binary_search_tree_validate) | O(n), each node is checked once. | O(h) recursion depth, where h is the height of the tree. | 13 | ready |
+| [Binomial heap](algorithms/trees/binomial_heap) | O(log n) for merge, insert, peek and pop; O(n log n) for from_list. | O(log n) for the list of trees and for the recursion of a merge. | 17 | ready |
+| [Expression tree](algorithms/trees/expression_tree) | O(n) to evaluate and to print a tree of n nodes; O(n) to simplify. A derivative has at most O(n^2) nodes, since a product rule copies its operands. | O(h) recursion depth, where h is the height of the tree. | 16 | ready |
+| [Rope](algorithms/trees/finger_counted_rope) | O(1) for concatenate; O(d) for length, char_at and split, where d is the depth of the tree; O(n) for to_text. | O(d) for the recursion of char_at and split; a split builds O(d) nodes. | 13 | ready |
+| [Binary tree inversion](algorithms/trees/invert_tree) | O(n) for a tree of n nodes. | O(h) recursion depth, where h is the height of the tree. | 9 | ready |
+| [Leftist heap](algorithms/trees/leftist_heap) | O(log n) for merge, insert and pop; O(1) for peek; O(n log n) for from_list. | O(log n) recursion depth for a merge. | 14 | ready |
+| [Level-order traversal](algorithms/trees/level_order_traversal) | O(n) for a tree of n nodes; each subtree is queued and dequeued once. | O(w) for the queue, where w is the most nodes on one level, beyond the lists returned. | 9 | [blocked](algorithms/trees/level_order_traversal/BLOCKED.md) |
+| [Lowest common ancestor in a binary search tree](algorithms/trees/lowest_common_ancestor_in_search_tree) | O(h) for each key's search, where h is the height of the tree. | O(h) recursion depth. | 11 | ready |
+| [Maximum path sum](algorithms/trees/maximum_path_sum) | O(n) for a tree of n nodes; each node is visited once. | O(h) recursion depth, where h is the height of the tree. | 12 | [blocked](algorithms/trees/maximum_path_sum/BLOCKED.md) |
+| [Pairing heap](algorithms/trees/pairing_heap) | O(1) for merge, insert and peek; O(log n) amortized for pop; O(n) for from_list. | O(k) for a pop, where k is the number of children of the root removed. | 15 | ready |
+| [Red-black tree](algorithms/trees/red_black_tree) | O(log n) for insert and contains, for a tree of n keys. | O(log n) new nodes per insert, which is also the recursion depth. | 19 | ready |
+| [Root-to-leaf paths](algorithms/trees/root_to_leaf_paths) | O(n h) for a tree of n nodes and height h, since each node copies the path above it; the paths returned hold at most that many keys. | O(h) for the path being built, plus the paths returned. | 12 | ready |
+| [Rose tree](algorithms/trees/rose_tree) | O(n) for size, values and fold, for a tree of n nodes; O(n) for depth. | O(h) recursion depth, where h is the depth of the tree. | 10 | ready |
+| [Same tree and symmetric tree](algorithms/trees/same_and_symmetric_trees) | O(min(n, m)) for `same_tree` of trees with n and m nodes, since the walk stops where the shapes part; O(n) for `symmetric` of a tree of n nodes. | O(h) recursion depth, where h is the height of the tree. | 16 | ready |
+| [Skew heap](algorithms/trees/skew_heap) | O(log n) amortized for merge, insert and pop; O(n) for a single operation in the worst case; O(1) for peek; O(n log n) amortized for from_list. | O(n) recursion depth in the worst case. | 15 | ready |
+| [Treap](algorithms/trees/treap) | O(log n) expected for insert, delete and contains, when the priorities are random; O(n) in the worst case, when they are not. | O(log n) expected recursion depth. | 15 | ready |
+| [Tree diameter](algorithms/trees/tree_diameter) | O(n) for a tree of n nodes; each node is visited once. | O(h) recursion depth, where h is the height of the tree. | 11 | ready |
+| [Binary tree from pre-order and in-order traversals](algorithms/trees/tree_from_traversals) | O(n) expected for n keys, since each key is found by a map lookup. | O(n) for the map and the tree. | 13 | ready |
+| [Binary tree serialization](algorithms/trees/tree_serialization) | O(n) to write a tree of n keys, and O(m) to read text of m tokens. | O(n) for the tokens, plus the recursion depth, which is the height of the tree. | 13 | ready |
+| [Tree traversals](algorithms/trees/tree_traversals) | O(n) for every traversal of a tree of n nodes. | O(h) for the recursion or the explicit stack, where h is the height of the tree, beyond the list of keys returned. | 9 | [blocked](algorithms/trees/tree_traversals/BLOCKED.md) |
+| [Trie](algorithms/trees/trie) | O(L) map lookups to insert, contains or starts_with a word of L letters, plus the cost of copying the child maps along the path, since a map is copied when it is written; O(size) to count or to list the words under a prefix, where size is the number of nodes in that subtree. | O(L) recursion depth; an insertion builds O(L) new nodes. | 14 | ready |

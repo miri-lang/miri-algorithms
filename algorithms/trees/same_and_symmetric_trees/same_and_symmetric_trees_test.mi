@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.same_and_symmetric_trees
+
+fn leaf<T>(key T) Tree<T>
+    Tree.Node(Tree.Empty, key, Tree.Empty)
+
+fn node<T>(left Tree<T>, key T, right Tree<T>) Tree<T>
+    Tree.Node(left, key, right)
+
+// Writes a tree of ints as nested parentheses, `.` for an empty subtree. Two
+// trees have the same text exactly when they have the same shape and keys, so
+// the text is the oracle for the larger tests.
+fn spelled(tree Tree<int>) String
+    match tree
+        Tree.Empty: "."
+        Tree.Node(left, key, right): f"({spelled(left)} {key} {spelled(right)})"
+
+// Keys from a linear congruential generator, so the larger tests run the same
+// way on every run.
+fn pseudo_random_keys(count int) [int]
+    var keys = List<int>()
+    var state = 11
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        keys.push(state % 1000)
+    keys
+
+// Builds a complete tree from `keys` laid out level by level: the children of
+// position i sit at 2i+1 and 2i+2.
+fn complete_tree(keys [int], position int) Tree<int>
+    if position >= keys.length(): return Tree.Empty
+    Tree.Node(complete_tree(keys, 2 * position + 1), keys[position], complete_tree(keys, 2 * position + 2))
+
+// The mirror image of a tree of ints, built directly for the larger tests.
+fn mirror_of(tree Tree<int>) Tree<int>
+    match tree
+        Tree.Empty: Tree.Empty
+        Tree.Node(left, key, right): Tree.Node(mirror_of(right), key, mirror_of(left))
+
+@test
+fn two_empty_trees_are_the_same()
+    assert(same_tree(Tree<int>.Empty, Tree<int>.Empty))
+
+@test
+fn an_empty_tree_and_a_single_node_are_not_the_same()
+    assert(not same_tree(Tree<int>.Empty, leaf(1)))
+    assert(not same_tree(leaf(1), Tree<int>.Empty))
+
+@test
+fn trees_built_alike_are_the_same()
+    assert(same_tree(node(leaf(1), 2, leaf(3)), node(leaf(1), 2, leaf(3))))
+
+@test
+fn the_same_keys_in_a_different_shape_are_not_the_same()
+    assert(not same_tree(node(leaf(1), 2, Tree<int>.Empty), node(Tree<int>.Empty, 2, leaf(1))))
+
+@test
+fn the_same_shape_with_a_different_key_is_not_the_same()
+    assert(not same_tree(node(leaf(1), 2, leaf(3)), node(leaf(1), 2, leaf(4))))
+
+@test
+fn a_tree_shorter_than_the_other_is_not_the_same()
+    let shorter = node(leaf(1), 2, leaf(3))
+    let longer = node(node(leaf(4), 1, Tree<int>.Empty), 2, leaf(3))
+    assert(not same_tree(shorter, longer))
+    assert(not same_tree(longer, shorter))
+
+@test
+fn strings_are_compared_as_well_as_numbers()
+    assert(same_tree(node(leaf("a"), "b", Tree<String>.Empty), node(leaf("a"), "b", Tree<String>.Empty)))
+    assert(not same_tree(node(leaf("a"), "b", Tree<String>.Empty), node(leaf("a"), "c", Tree<String>.Empty)))
+
+@test
+fn an_empty_tree_is_symmetric()
+    assert(symmetric(Tree<int>.Empty))
+
+@test
+fn a_single_node_is_symmetric()
+    assert(symmetric(leaf(7)))
+
+@test
+fn equal_leaves_under_a_root_are_symmetric()
+    assert(symmetric(node(leaf(1), 2, leaf(1))))
+
+@test
+fn different_leaves_under_a_root_are_not_symmetric()
+    assert(not symmetric(node(leaf(1), 2, leaf(3))))
+
+@test
+fn a_child_on_one_side_only_breaks_symmetry()
+    assert(not symmetric(node(node(leaf(3), 2, Tree<int>.Empty), 1, Tree<int>.Empty)))
+
+@test
+fn keys_must_match_at_mirrored_positions_at_every_depth()
+    assert(symmetric(node(node(leaf(4), 2, leaf(5)), 1, node(leaf(5), 2, leaf(4)))))
+    assert(not symmetric(node(node(leaf(4), 2, leaf(5)), 1, node(leaf(5), 2, leaf(6)))))
+    assert(not symmetric(node(node(leaf(4), 2, leaf(5)), 1, node(leaf(4), 2, leaf(5)))))
+
+@test
+fn a_symmetric_tree_of_strings_is_symmetric()
+    assert(symmetric(node(leaf("x"), "root", leaf("x"))))
+    assert(not symmetric(node(leaf("x"), "root", leaf("y"))))
+
+@test
+fn a_larger_mirror_pair_is_symmetric_and_one_changed_key_breaks_it()
+    let keys = pseudo_random_keys(400)
+    let side = complete_tree(keys, 1)
+    let mirror = mirror_of(side)
+    assert(symmetric(node(side, 0, mirror)))
+    // Position 4 lies inside the left side, so changing its key breaks the
+    // match with the mirrored position on the right.
+    var changed = keys
+    changed.set(4, keys[4] + 1000)
+    let other = mirror_of(complete_tree(changed, 1))
+    assert_eq(symmetric(node(side, 0, other)), spelled(other) == spelled(mirror))
+    assert(not symmetric(node(side, 0, other)))
+
+@test
+fn a_larger_tree_is_the_same_only_as_itself()
+    let keys = pseudo_random_keys(400)
+    var changed = keys
+    changed.set(250, keys[250] + 1000)
+    let original = complete_tree(keys, 0)
+    assert_eq(same_tree(original, complete_tree(keys, 0)), true)
+    assert_eq(same_tree(original, complete_tree(changed, 0)), spelled(original) == spelled(complete_tree(changed, 0)))
+    assert(not same_tree(original, complete_tree(changed, 0)))

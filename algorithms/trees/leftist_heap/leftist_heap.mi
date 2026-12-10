@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+
+// Leftist heap in Miri, a persistent min-heap. Each node records its rank: the
+// number of nodes on the path from it down its right children, the right
+// spine. Merging walks down the right spines of both heaps, and the child with
+// the smaller rank is always the right one, so every right spine is at most
+// log2(n + 1) nodes long and a merge takes logarithmic time. Every heap is
+// built from merges, and a merge shares each subtree it does not change, so an
+// earlier heap stays as it was.
+//
+// Time: O(log n) for merge, insert and pop; O(1) for peek; O(n log n) for
+// from_list.
+// Space: O(log n) recursion depth for a merge.
+
+use system.collections.list
+
+/// A min-heap over any ordered element type. `Empty` holds nothing; `Node`
+/// holds its rank, its smallest element, and its two child heaps.
+enum LeftistHeap<T>
+    Empty
+    Node(int, T, LeftistHeap<T>, LeftistHeap<T>)
+
+/// Returns the rank of `heap`: 0 for the empty heap, otherwise the rank stored
+/// in its root.
+fn rank<T>(heap LeftistHeap<T>) int
+    match heap
+        LeftistHeap.Empty: 0
+        LeftistHeap.Node(node_rank, _, _, _): node_rank
+
+/// Returns a node holding `item` above the heaps `left` and `right`. The child
+/// with the larger rank goes left, which keeps the right spine short.
+fn node<T>(item T, left LeftistHeap<T>, right LeftistHeap<T>) LeftistHeap<T>
+    if rank(left) >= rank(right)
+        LeftistHeap.Node(rank(right) + 1, item, left, right)
+    else
+        LeftistHeap.Node(rank(left) + 1, item, right, left)
+
+/// Returns a heap holding the elements of `first` and of `second`. Neither
+/// argument is changed.
+fn merge<T>(first LeftistHeap<T>, second LeftistHeap<T>) LeftistHeap<T>
+    match first
+        LeftistHeap.Empty: second
+        LeftistHeap.Node(_, first_item, first_left, first_right)
+            match second
+                LeftistHeap.Empty: first
+                LeftistHeap.Node(_, second_item, second_left, second_right)
+                    if first_item <= second_item
+                        node(first_item, first_left, merge(first_right, second))
+                    else
+                        node(second_item, second_left, merge(first, second_right))
+
+/// Returns `heap` with `item` added. Duplicates are kept.
+fn insert<T>(heap LeftistHeap<T>, item T) LeftistHeap<T>
+    merge(heap, node(item, LeftistHeap<T>.Empty, LeftistHeap<T>.Empty))
+
+/// Returns the smallest element of `heap`, or `None` when it is empty.
+fn peek<T>(heap LeftistHeap<T>) T?
+    match heap
+        LeftistHeap.Empty: None
+        LeftistHeap.Node(_, item, _, _): Some(item)
+
+/// Returns the smallest element of `heap` together with the heap of the other
+/// elements, or `None` when `heap` is empty. `heap` itself is not changed.
+fn pop<T>(heap LeftistHeap<T>) (T, LeftistHeap<T>)?
+    match heap
+        LeftistHeap.Empty: None
+        LeftistHeap.Node(_, item, left, right): Some((item, merge(left, right)))
+
+/// Returns a heap holding every element of `items`, duplicates included.
+fn from_list<T>(items [T]) LeftistHeap<T>
+    var heap = LeftistHeap<T>.Empty
+    for item in items
+        heap = insert(heap, item)
+    heap

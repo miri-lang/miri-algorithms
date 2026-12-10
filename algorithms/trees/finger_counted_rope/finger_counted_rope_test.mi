@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.finger_counted_rope
+
+// Splits `rope` at `position`, which the caller knows is in range, and returns
+// the two pieces as text.
+fn pieces_as_text(rope Rope, position int) (String, String)
+    match split(rope, position)
+        Some((first, second)): (to_text(first), to_text(second))
+        None: ("out of range", "out of range")
+
+@test
+fn an_empty_rope_has_no_text()
+    let empty = from_text("")
+    assert_eq(length(empty), 0)
+    assert_eq(to_text(empty), "")
+    assert_eq(char_at(empty, 0), None)
+
+@test
+fn a_rope_from_text_gives_that_text_back()
+    let rope = from_text("hello")
+    assert_eq(length(rope), 5)
+    assert_eq(to_text(rope), "hello")
+
+@test
+fn concatenation_joins_the_texts()
+    let joined = concatenate(from_text("ab"), from_text("cd"))
+    assert_eq(length(joined), 4)
+    assert_eq(to_text(joined), "abcd")
+
+@test
+fn concatenating_empty_text_changes_nothing()
+    let rope = from_text("text")
+    assert_eq(to_text(concatenate(rope, from_text(""))), "text")
+    assert_eq(to_text(concatenate(from_text(""), rope)), "text")
+    assert_eq(length(concatenate(from_text(""), rope)), 4)
+
+@test
+fn char_at_reads_each_position_across_pieces()
+    let rope = concatenate(concatenate(from_text("ro"), from_text("p")), from_text("e"))
+    assert_eq(char_at(rope, 0), Some("r"))
+    assert_eq(char_at(rope, 1), Some("o"))
+    assert_eq(char_at(rope, 2), Some("p"))
+    assert_eq(char_at(rope, 3), Some("e"))
+
+@test
+fn char_at_is_none_outside_the_text()
+    let rope = from_text("abc")
+    assert_eq(char_at(rope, 3), None)
+    assert_eq(char_at(rope, -1), None)
+    assert_eq(char_at(rope, 100), None)
+
+@test
+fn positions_count_characters_not_bytes()
+    let rope = from_text("naïve")
+    assert_eq(length(rope), 5)
+    assert_eq(char_at(rope, 2), Some("ï"))
+    assert_eq(pieces_as_text(rope, 3), ("naï", "ve"))
+
+@test
+fn splitting_gives_the_characters_before_and_from_the_position()
+    let rope = concatenate(from_text("hello, "), from_text("world"))
+    assert_eq(pieces_as_text(rope, 5), ("hello", ", world"))
+    assert_eq(pieces_as_text(rope, 7), ("hello, ", "world"))
+
+@test
+fn splitting_at_either_end_gives_an_empty_piece()
+    let rope = from_text("abc")
+    assert_eq(pieces_as_text(rope, 0), ("", "abc"))
+    assert_eq(pieces_as_text(rope, 3), ("abc", ""))
+
+// Whether `rope` can be split at `position`.
+fn splits_at(rope Rope, position int) bool
+    match split(rope, position)
+        Some(_): true
+        None: false
+
+@test
+fn a_position_outside_the_text_cannot_be_split()
+    let rope = from_text("abc")
+    assert(not splits_at(rope, -1))
+    assert(not splits_at(rope, 4))
+    assert(splits_at(rope, 3))
+
+@test
+fn splitting_leaves_the_original_rope_as_it_was()
+    let rope = concatenate(from_text("left"), from_text("right"))
+    let split_once = pieces_as_text(rope, 2)
+    assert_eq(split_once, ("le", "ftright"))
+    assert_eq(to_text(rope), "leftright")
+    assert_eq(length(rope), 9)
+
+@test
+fn joining_the_pieces_of_a_split_gives_the_text_back()
+    let rope = concatenate(from_text("ab"), concatenate(from_text("cde"), from_text("f")))
+    match split(rope, 4)
+        Some((first, second)): assert_eq(to_text(concatenate(first, second)), "abcdef")
+        None: assert(false, "position 4 is inside abcdef")
+
+@test
+fn a_long_rope_agrees_with_plain_string_operations()
+    var seed = 17
+    var rope = from_text("")
+    var text = ""
+    for _ in 0..1000
+        seed = (seed * 43 + 19) % 7919
+        let piece = f"{seed % 97}"
+        rope = concatenate(rope, from_text(piece))
+        text = text.concat(piece)
+    assert_eq(length(rope), text.length())
+    assert_eq(to_text(rope), text)
+    for index in 0..text.length()
+        if index % 37 == 0
+            assert_eq(char_at(rope, index), Some(text.substring(index, index + 1)))
+    assert_eq(char_at(rope, text.length()), None)
+    for position in 0..text.length()
+        if position % 53 == 0
+            assert_eq(pieces_as_text(rope, position), (text.substring(0, position), text.substring(position, text.length())))

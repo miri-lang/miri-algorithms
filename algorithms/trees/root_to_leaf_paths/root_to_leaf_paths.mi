@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+
+// Root-to-leaf paths in Miri. A path runs from the root of a binary tree down
+// to a leaf, a node with no children, and is listed as its keys from the root
+// down. The paths come out left to right, the way a depth-first walk meets the
+// leaves. Path-sum queries keep the paths whose keys add up to a target.
+//
+// Each node extends the path above it with its own key. A child gets the
+// extended path as its argument, so the paths of different leaves never share
+// a list that one of them writes to.
+//
+// Time: O(n h) for a tree of n nodes and height h, since each node copies the
+// path above it; the paths returned hold at most that many keys.
+// Space: O(h) for the path being built, plus the paths returned.
+
+use system.collections.list
+
+/// A binary tree: either empty, or a node with a key, a left and a right subtree.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns every path from the root of `tree` down to a leaf, each as the keys
+/// on the way down, root first. An empty tree has no paths, and a single node
+/// has one path of one key.
+fn root_to_leaf_paths<T>(tree Tree<T>) [[T]]
+    paths_below(tree, List<T>())
+
+/// Returns the root-to-leaf paths of `tree` whose keys add up to `target`, in the
+/// order `root_to_leaf_paths` gives them. A path is never empty, so an empty
+/// tree gives no paths.
+fn paths_with_sum(tree Tree<int>, target int) [[int]]
+    root_to_leaf_paths(tree).filter(fn(path [int]) bool: path.sum() == Some(target))
+
+/// Returns whether some root-to-leaf path of `tree` adds up to `target`.
+fn has_path_with_sum(tree Tree<int>, target int) bool
+    not paths_with_sum(tree, target).is_empty()
+
+/// Returns the paths below `tree`, each prefixed by `above`, the keys already
+/// passed on the way down from the root.
+fn paths_below<T>(tree Tree<T>, above [T]) [[T]]
+    match tree
+        Tree.Empty: List<[T]>()
+        Tree.Node(left, key, right)
+            var path = above
+            path.push(key)
+            if is_empty(left) and is_empty(right): return List([path])
+            var paths = paths_below(left, path)
+            for below in paths_below(right, path)
+                paths.push(below)
+            paths
+
+fn is_empty<T>(tree Tree<T>) bool
+    match tree
+        Tree.Empty: true
+        Tree.Node(_, _, _): false

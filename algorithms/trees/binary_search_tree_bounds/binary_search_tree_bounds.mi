@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+
+// Binary search tree bounds in Miri: the smallest and largest keys, and the
+// floor and ceiling of a probe key. The floor is the largest key that is at
+// most the probe; the ceiling is the smallest key that is at least it. Both
+// follow one path down from the root, because the search order decides at
+// every node which side can still hold the answer.
+//
+// Time: O(h) for each operation, where h is the height of the tree.
+// Space: O(h) recursion depth.
+
+/// A set of keys kept in search order: every key in `left` is smaller than
+/// `held`, and every key in `right` is larger.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns `tree` with `key` added. A tree that already holds `key` is
+/// returned unchanged.
+fn insert<T>(tree Tree<T>, key T) Tree<T>
+    match tree
+        Tree.Empty: Tree.Node(Tree.Empty, key, Tree.Empty)
+        Tree.Node(left, held, right)
+            if key < held: Tree.Node(insert(left, key), held, right)
+            else if key > held: Tree.Node(left, held, insert(right, key))
+            else: tree
+
+/// Returns the smallest key of `tree`, or `None` when it is empty.
+fn minimum<T>(tree Tree<T>) T?
+    match tree
+        Tree.Empty: None
+        Tree.Node(Tree.Empty, held, _): Some(held)
+        Tree.Node(left, _, _): minimum(left)
+
+/// Returns the largest key of `tree`, or `None` when it is empty.
+fn maximum<T>(tree Tree<T>) T?
+    match tree
+        Tree.Empty: None
+        Tree.Node(_, held, Tree.Empty): Some(held)
+        Tree.Node(_, _, right): maximum(right)
+
+/// Returns the largest key of `tree` that is at most `key`, or `None` when
+/// every key of `tree` is larger than `key`.
+fn floor<T>(tree Tree<T>, key T) T?
+    match tree
+        Tree.Empty: None
+        Tree.Node(left, held, right)
+            if key < held: floor(left, key)
+            else if key == held: Some(held)
+            else
+                match floor(right, key)
+                    Some(found): Some(found)
+                    None: Some(held)
+
+/// Returns the smallest key of `tree` that is at least `key`, or `None` when
+/// every key of `tree` is smaller than `key`.
+fn ceiling<T>(tree Tree<T>, key T) T?
+    match tree
+        Tree.Empty: None
+        Tree.Node(left, held, right)
+            if key > held: ceiling(right, key)
+            else if key == held: Some(held)
+            else
+                match ceiling(left, key)
+                    Some(found): Some(found)
+                    None: Some(held)

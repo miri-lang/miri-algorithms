@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.lowest_common_ancestor_in_search_tree
+
+fn tree_of(keys [int]) Tree<int>
+    var tree Tree<int> = Tree.Empty
+    for key in keys
+        tree = insert(tree, key)
+    tree
+
+/// The oracle: the keys on the search path from the root down to `key`, which
+/// stops at `key` or at the empty tree. Built from the tree alone, so the
+/// lowest common ancestor can be read off two such paths.
+fn path_to(tree Tree<int>, key int, path [int]) [int]
+    match tree
+        Tree.Empty: path
+        Tree.Node(left, held, right)
+            var extended = path
+            extended.push(held)
+            if key < held: path_to(left, key, extended)
+            else if key > held: path_to(right, key, extended)
+            else: extended
+
+/// The oracle's answer: the last key the two paths share, since two paths that
+/// meet at a node have met at every node above it.
+fn last_common(first_path [int], second_path [int]) int?
+    var common int? = None
+    for index in 0..first_path.length()
+        if index < second_path.length() and first_path[index] == second_path[index]
+            common = Some(first_path[index])
+    common
+
+@test
+fn an_empty_tree_has_no_common_ancestor()
+    let tree Tree<int> = Tree.Empty
+    assert_eq(lowest_common_ancestor(tree, 1, 2), None)
+
+@test
+fn a_key_absent_from_the_tree_has_no_common_ancestor()
+    let tree = tree_of(List([5, 3, 8]))
+    assert_eq(lowest_common_ancestor(tree, 3, 4), None)
+    assert_eq(lowest_common_ancestor(tree, 4, 3), None)
+    assert_eq(lowest_common_ancestor(tree, 4, 9), None)
+
+@test
+fn a_key_is_its_own_common_ancestor()
+    assert_eq(lowest_common_ancestor(tree_of(List([5, 3, 8])), 3, 3), Some(3))
+
+@test
+fn keys_on_opposite_sides_of_the_root_meet_at_the_root()
+    assert_eq(lowest_common_ancestor(tree_of(List([5, 3, 8, 1, 4, 7, 9])), 4, 9), Some(5))
+
+@test
+fn keys_on_the_same_side_meet_below_the_root()
+    assert_eq(lowest_common_ancestor(tree_of(List([5, 3, 8, 1, 4, 7, 9])), 1, 4), Some(3))
+    assert_eq(lowest_common_ancestor(tree_of(List([5, 3, 8, 1, 4, 7, 9])), 7, 9), Some(8))
+
+@test
+fn an_ancestor_of_the_other_key_is_the_answer()
+    let tree = tree_of(List([5, 3, 8, 1, 4, 7, 9]))
+    assert_eq(lowest_common_ancestor(tree, 5, 9), Some(5))
+    assert_eq(lowest_common_ancestor(tree, 3, 1), Some(3))
+    assert_eq(lowest_common_ancestor(tree, 1, 3), Some(3))
+
+@test
+fn the_order_of_the_two_keys_does_not_matter()
+    let tree = tree_of(List([5, 3, 8, 1, 4, 7, 9]))
+    assert_eq(lowest_common_ancestor(tree, 1, 7), lowest_common_ancestor(tree, 7, 1))
+    assert_eq(lowest_common_ancestor(tree, 1, 7), Some(5))
+
+@test
+fn keys_in_a_chain_meet_at_the_higher_one()
+    assert_eq(lowest_common_ancestor(tree_of(List([1, 2, 3, 4, 5])), 2, 4), Some(2))
+
+@test
+fn negative_keys_meet_at_their_common_ancestor()
+    assert_eq(lowest_common_ancestor(tree_of(List([3, -7, 0, -2, 5])), -7, -2), Some(-7))
+    assert_eq(lowest_common_ancestor(tree_of(List([3, -7, 0, -2, 5])), -7, 5), Some(3))
+
+@test
+fn strings_meet_at_their_alphabetical_common_ancestor()
+    var tree Tree<String> = Tree.Empty
+    for letter in ["m", "c", "x", "a", "e", "p"]
+        tree = insert(tree, letter)
+    assert_eq(lowest_common_ancestor(tree, "a", "e"), Some("c"))
+    assert_eq(lowest_common_ancestor(tree, "a", "p"), Some("m"))
+    assert_eq(lowest_common_ancestor(tree, "e", "z"), None)
+
+@test
+fn a_thousand_pairs_agree_with_the_paths_from_the_root()
+    var keys = List<int>()
+    var value = 53
+    for _ in 0..1000
+        value = (value * 43 + 19) % 7919
+        keys.push(value)
+    let distinct = keys.unique()
+    let tree = tree_of(distinct)
+    for first_index in 0..distinct.length()
+        if first_index % 40 == 0
+            for second_index in 0..distinct.length()
+                if second_index % 40 == 0
+                    let first = distinct[first_index]
+                    let second = distinct[second_index]
+                    let expected = last_common(path_to(tree, first, List<int>()), path_to(tree, second, List<int>()))
+                    assert_eq(lowest_common_ancestor(tree, first, second), expected)

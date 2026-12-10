@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: MIT
+
+// Lowest common ancestor in a binary search tree in Miri. The search order says
+// where two keys part ways. Above their lowest common ancestor both keys lie on
+// the same side of each node, so the walk from the root follows that side. At
+// the first node where the keys are on different sides, or where one of them
+// is the node itself, that node is the answer. A node counts as its own
+// ancestor, so when one key is an ancestor of the other, that key is returned.
+//
+// Time: O(h) for each key's search, where h is the height of the tree.
+// Space: O(h) recursion depth.
+
+/// A set of keys kept in search order: every key in `left` is smaller than
+/// `held`, and every key in `right` is larger.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns `tree` with `key` added. A tree that already holds `key` is
+/// returned unchanged.
+fn insert<T>(tree Tree<T>, key T) Tree<T>
+    match tree
+        Tree.Empty: Tree.Node(Tree.Empty, key, Tree.Empty)
+        Tree.Node(left, held, right)
+            if key < held: Tree.Node(insert(left, key), held, right)
+            else if key > held: Tree.Node(left, held, insert(right, key))
+            else: tree
+
+/// Returns whether `tree` holds `key`.
+fn contains<T>(tree Tree<T>, key T) bool
+    match tree
+        Tree.Empty: false
+        Tree.Node(left, held, right)
+            if key < held: contains(left, key)
+            else if key > held: contains(right, key)
+            else: true
+
+/// Returns the lowest common ancestor of `first` and `second` in `tree`: the
+/// deepest key that is an ancestor of both, counting each key as its own
+/// ancestor. The result does not depend on the order of the two keys. Returns
+/// `None` when either key is not in `tree`.
+fn lowest_common_ancestor<T>(tree Tree<T>, first T, second T) T?
+    if not contains(tree, first) or not contains(tree, second): return None
+    split_point(tree, first, second)
+
+/// Returns the first node on the search paths for `first` and `second` at which
+/// the paths part ways. Both keys must be in `tree`, so the walk always stops at
+/// a node and never reaches the empty tree.
+fn split_point<T>(tree Tree<T>, first T, second T) T?
+    match tree
+        Tree.Empty: None
+        Tree.Node(left, held, right)
+            if first < held and second < held: split_point(left, first, second)
+            else if first > held and second > held: split_point(right, first, second)
+            else: Some(held)

@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+
+// Maximum path sum in Miri. A path joins any two nodes of a binary tree through
+// their lowest common ancestor, or runs straight down from one node; it need not
+// pass the root or reach a leaf. The answer is the largest sum of keys over such
+// a path. Keys may be negative, so a path may be a single node.
+//
+// One bottom-up pass answers it. Each subtree reports the best sum of a path
+// that starts at its root and goes down (`down`), and the best sum of any path
+// inside it (`best`). A branch that would lower a sum is left out: its gain
+// counts as 0, so a path simply stops above a negative subtree.
+//
+// Time: O(n) for a tree of n nodes; each node is visited once.
+// Space: O(h) recursion depth, where h is the height of the tree.
+
+use system.math
+
+/// A binary tree: either empty, or a node with a key, a left and a right subtree.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns the largest sum of keys along any path of `tree`, or None for an empty
+/// tree, which has no path. A tree of one node gives its key, even when negative.
+fn maximum_path_sum(tree Tree<int>) int?
+    let (_, best) = measure(tree)
+    best
+
+/// Returns the best sum of a path from the root of `tree` down, `down`, and the
+/// best sum of any path inside `tree`, `best`, which is None for an empty tree.
+/// An empty tree's `down` is 0, so a parent treats it as a branch it can leave out.
+fn measure(tree Tree<int>) (int, int?)
+    match tree
+        Tree.Empty: (0, None)
+        Tree.Node(left, key, right)
+            let (left_down, left_best) = measure(left)
+            let (right_down, right_best) = measure(right)
+            let down_left = max(0, left_down)
+            let down_right = max(0, right_down)
+            let through_root = key + down_left + down_right
+            let best_inside = max(through_root, max(left_best ?? through_root, right_best ?? through_root))
+            (key + max(down_left, down_right), Some(best_inside))

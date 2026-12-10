@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+
+// Same tree and symmetric tree in Miri. Two binary trees are the same when they
+// have the same shape and equal keys at every matching position. A tree is
+// symmetric when its left subtree is the mirror image of its right subtree.
+// Both checks walk the trees in step, pairing up nodes, and stop at the first
+// place they differ; the symmetric check pairs the left side of one subtree with
+// the right side of the other, so it never builds a mirror.
+//
+// Time: O(min(n, m)) for `same_tree` of trees with n and m nodes, since the walk
+// stops where the shapes part; O(n) for `symmetric` of a tree of n nodes.
+// Space: O(h) recursion depth, where h is the height of the tree.
+
+/// A binary tree: either empty, or a node with a key, a left and a right subtree.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns whether `first` and `second` have the same shape and equal keys at
+/// every position. Two empty trees are the same; an empty tree and a non-empty
+/// one are not.
+fn same_tree<T>(first Tree<T>, second Tree<T>) bool
+    match first
+        Tree.Empty
+            match second
+                Tree.Empty: true
+                Tree.Node(_, _, _): false
+        Tree.Node(first_left, first_key, first_right)
+            match second
+                Tree.Empty: false
+                Tree.Node(second_left, second_key, second_right)
+                    first_key == second_key and same_tree(first_left, second_left) and same_tree(first_right, second_right)
+
+/// Returns whether `tree` is symmetric: its left and right subtrees are mirror
+/// images of each other, so that every key is matched by an equal key at the
+/// mirrored position. An empty tree and a single node are symmetric.
+fn symmetric<T>(tree Tree<T>) bool
+    match tree
+        Tree.Empty: true
+        Tree.Node(left, _, right): mirror_images(left, right)
+
+/// Returns whether `first` is the mirror image of `second`: the outer subtrees
+/// of each pair match, and so do the inner ones, with the sides crossed.
+fn mirror_images<T>(first Tree<T>, second Tree<T>) bool
+    match first
+        Tree.Empty
+            match second
+                Tree.Empty: true
+                Tree.Node(_, _, _): false
+        Tree.Node(first_left, first_key, first_right)
+            match second
+                Tree.Empty: false
+                Tree.Node(second_left, second_key, second_right)
+                    first_key == second_key and mirror_images(first_left, second_right) and mirror_images(first_right, second_left)

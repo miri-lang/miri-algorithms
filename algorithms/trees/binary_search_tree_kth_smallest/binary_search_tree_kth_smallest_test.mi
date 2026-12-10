@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.binary_search_tree_kth_smallest
+
+fn tree_of(keys [int]) Tree<int>
+    var tree Tree<int> = Tree.Empty
+    for key in keys
+        tree = insert(tree, key)
+    tree
+
+@test
+fn an_empty_tree_has_no_kth_key()
+    let tree Tree<int> = Tree.Empty
+    assert_eq(kth_smallest(tree, 1), None)
+
+@test
+fn rank_zero_and_negative_ranks_are_none()
+    let tree = tree_of(List([4, 2, 6]))
+    assert_eq(kth_smallest(tree, 0), None)
+    assert_eq(kth_smallest(tree, -3), None)
+
+@test
+fn rank_one_is_the_smallest_key()
+    assert_eq(kth_smallest(tree_of(List([5, 3, 8, 1, 4])), 1), Some(1))
+
+@test
+fn the_key_count_is_the_largest_rank()
+    assert_eq(kth_smallest(tree_of(List([5, 3, 8, 1, 4])), 5), Some(8))
+
+@test
+fn a_rank_past_the_largest_key_is_none()
+    assert_eq(kth_smallest(tree_of(List([5, 3, 8, 1, 4])), 6), None)
+
+@test
+fn a_rank_inside_the_left_subtree_is_found()
+    assert_eq(kth_smallest(tree_of(List([5, 3, 8, 1, 4, 7, 9])), 2), Some(3))
+
+@test
+fn a_rank_inside_the_right_subtree_is_found()
+    assert_eq(kth_smallest(tree_of(List([5, 3, 8, 1, 4, 7, 9])), 6), Some(8))
+
+@test
+fn the_root_takes_the_rank_after_its_left_subtree()
+    assert_eq(kth_smallest(tree_of(List([5, 3, 8, 1, 4, 7, 9])), 4), Some(5))
+
+@test
+fn a_duplicate_key_takes_one_rank()
+    let tree = tree_of(List([2, 1, 2, 3, 1]))
+    assert_eq(kth_smallest(tree, 3), Some(3))
+    assert_eq(kth_smallest(tree, 4), None)
+
+@test
+fn negative_keys_are_ranked_below_zero()
+    let tree = tree_of(List([3, -7, 0, -2]))
+    assert_eq(kth_smallest(tree, 1), Some(-7))
+    assert_eq(kth_smallest(tree, 2), Some(-2))
+    assert_eq(kth_smallest(tree, 4), Some(3))
+
+@test
+fn a_chain_of_keys_is_walked_in_rank_order()
+    assert_eq(kth_smallest(tree_of(List([1, 2, 3, 4, 5])), 4), Some(4))
+
+@test
+fn strings_are_ranked_alphabetically()
+    var tree Tree<String> = Tree.Empty
+    for word in ["pear", "apple", "fig", "kiwi"]
+        tree = insert(tree, word)
+    assert_eq(kth_smallest(tree, 2), Some("fig"))
+    assert_eq(kth_smallest(tree, 4), Some("pear"))
+
+@test
+fn a_thousand_ranks_agree_with_the_sorted_keys()
+    var keys = List<int>()
+    var value = 29
+    for _ in 0..1000
+        value = (value * 43 + 19) % 7919
+        keys.push(value)
+    let distinct = keys.unique()
+    var sorted = distinct
+    sorted.sort()
+    let tree = tree_of(distinct)
+    for rank in 1..=sorted.length()
+        assert_eq(kth_smallest(tree, rank), Some(sorted.get(rank - 1)))
+    assert_eq(kth_smallest(tree, sorted.length() + 1), None)

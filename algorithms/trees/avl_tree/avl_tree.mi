@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: MIT
+
+// AVL tree in Miri, as a persistent value. An AVL tree is a binary search tree
+// whose subtrees of every node differ in height by at most one, which keeps it
+// about as shallow as a balanced tree. An insert or a delete can leave one
+// node two levels out of balance; one rotation, or two for a bend, restores
+// it. Each node stores its height, so the balance is read in constant time.
+//
+// Every update returns a new tree that shares each subtree it leaves untouched
+// with the old one, so the old tree stays as it was. The new tree is built only
+// along the path to the change, and the rotations happen on that path.
+//
+// Time: O(log n) for insert, delete and contains, for a tree of n keys.
+// Space: O(log n) new nodes per update, which is also the recursion depth.
+
+use system.collections.list
+use system.math
+
+/// A set of keys kept in search order, where each node also stores its
+/// height: the number of nodes on the longest path from it down.
+enum AvlTree<T>
+    Empty
+    Node(AvlTree<T>, T, AvlTree<T>, int)
+
+/// Returns the height of `tree`: the number of nodes on the longest path from
+/// the root down, 0 for the empty tree.
+fn height<T>(tree AvlTree<T>) int
+    match tree
+        AvlTree.Empty: 0
+        AvlTree.Node(_, _, _, node_height): node_height
+
+/// Returns `tree` with `key` added. A tree that already holds `key` is
+/// returned unchanged.
+fn insert<T>(tree AvlTree<T>, key T) AvlTree<T>
+    match tree
+        AvlTree.Empty: AvlTree.Node(AvlTree.Empty, key, AvlTree.Empty, 1)
+        AvlTree.Node(left, held, right, _)
+            if key < held: balance(insert(left, key), held, right)
+            else if key > held: balance(left, held, insert(right, key))
+            else: tree
+
+/// Returns `tree` without `key`. A tree that does not hold `key` is returned
+/// unchanged.
+fn delete<T>(tree AvlTree<T>, key T) AvlTree<T>
+    match tree
+        AvlTree.Empty: tree
+        AvlTree.Node(left, held, right, _)
+            if key < held: balance(delete(left, key), held, right)
+            else if key > held: balance(left, held, delete(right, key))
+            else: join(left, right)
+
+/// Returns whether `tree` holds `key`.
+fn contains<T>(tree AvlTree<T>, key T) bool
+    match tree
+        AvlTree.Empty: false
+        AvlTree.Node(left, held, right, _)
+            if key < held: contains(left, key)
+            else if key > held: contains(right, key)
+            else: true
+
+/// Returns the keys of `tree` in ascending order.
+fn in_order<T>(tree AvlTree<T>) [T]
+    append_in_order(tree, List<T>())
+
+/// Returns `keys` followed by the keys of `tree` in ascending order.
+fn append_in_order<T>(tree AvlTree<T>, keys [T]) [T]
+    match tree
+        AvlTree.Empty: keys
+        AvlTree.Node(left, held, right, _)
+            var collected = append_in_order(left, keys)
+            collected.push(held)
+            append_in_order(right, collected)
+
+/// Returns whether `tree` is a valid AVL tree: its keys are in ascending order,
+/// every stored height is right, and the two subtrees of each node differ in
+/// height by at most one.
+fn is_balanced<T>(tree AvlTree<T>) bool
+    let keys = in_order(tree)
+    var ascending = true
+    for index in 1..keys.length()
+        if keys[index - 1] >= keys[index]: ascending = false
+    ascending and heights_are_balanced(tree)
+
+/// Returns whether every node of `tree` stores its true height and has
+/// subtrees whose heights differ by at most one.
+fn heights_are_balanced<T>(tree AvlTree<T>) bool
+    match tree
+        AvlTree.Empty: true
+        AvlTree.Node(left, _, right, node_height)
+            let left_height = height(left)
+            let right_height = height(right)
+            if node_height != 1 + max(left_height, right_height): return false
+            if left_height - right_height > 1 or right_height - left_height > 1: return false
+            heights_are_balanced(left) and heights_are_balanced(right)
+
+/// Returns the node that holds `key` over `left` and `right`, rotated when one
+/// side has grown two levels taller than the other. `left` and `right` are
+/// valid AVL trees whose heights differ by at most two.
+fn balance<T>(left AvlTree<T>, key T, right AvlTree<T>) AvlTree<T>
+    if height(left) > height(right) + 1: return rotate_right(left, key, right)
+    if height(right) > height(left) + 1: return rotate_left(left, key, right)
+    node(left, key, right)
+
+/// Returns the node that holds `key` over `left` and `right`, where `left` is
+/// two levels taller than `right`. A bend in `left`, with its right subtree
+/// the taller, is straightened first by a rotation at `left`.
+fn rotate_right<T>(left AvlTree<T>, key T, right AvlTree<T>) AvlTree<T>
+    match left
+        AvlTree.Node(left_left, left_key, AvlTree.Node(inner_left, inner_key, inner_right, inner_height), _) if inner_height > height(left_left)
+            node(node(left_left, left_key, inner_left), inner_key, node(inner_right, key, right))
+        AvlTree.Node(left_left, left_key, left_right, _): node(left_left, left_key, node(left_right, key, right))
+        AvlTree.Empty: panic("a subtree two levels taller than its sibling is never empty")
+
+/// Returns the node that holds `key` over `left` and `right`, where `right` is
+/// two levels taller than `left`. The mirror image of `rotate_right`.
+fn rotate_left<T>(left AvlTree<T>, key T, right AvlTree<T>) AvlTree<T>
+    match right
+        AvlTree.Node(AvlTree.Node(inner_left, inner_key, inner_right, inner_height), right_key, right_right, _) if inner_height > height(right_right)
+            node(node(left, key, inner_left), inner_key, node(inner_right, right_key, right_right))
+        AvlTree.Node(right_left, right_key, right_right, _): node(node(left, key, right_left), right_key, right_right)
+        AvlTree.Empty: panic("a subtree two levels taller than its sibling is never empty")
+
+/// Returns the tree of the keys in `left` and `right`, where every key in
+/// `left` is smaller than every key in `right`. The key between them has been
+/// removed.
+fn join<T>(left AvlTree<T>, right AvlTree<T>) AvlTree<T>
+    match right
+        AvlTree.Empty: left
+        AvlTree.Node(_, _, _, _)
+            let (least, rest) = remove_least(right)
+            balance(left, least, rest)
+
+/// Returns the smallest key of `tree` and the tree without it. `tree` must not
+/// be empty.
+fn remove_least<T>(tree AvlTree<T>) (T, AvlTree<T>)
+    match tree
+        AvlTree.Empty: panic("remove_least needs a tree that holds a key")
+        AvlTree.Node(AvlTree.Empty, key, right, _): (key, right)
+        AvlTree.Node(left, key, right, _)
+            let (least, rest) = remove_least(left)
+            (least, balance(rest, key, right))
+
+/// Returns the node that holds `key` over `left` and `right`, with its height
+/// worked out from them.
+fn node<T>(left AvlTree<T>, key T, right AvlTree<T>) AvlTree<T>
+    AvlTree.Node(left, key, right, 1 + max(height(left), height(right)))

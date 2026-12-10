@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+
+// Tree diameter in Miri. The diameter of a binary tree is the number of edges
+// on the longest path between two of its nodes. That path either passes
+// through the root or lies wholly inside one subtree, so one bottom-up pass
+// can measure every node's subtree and keep the best path seen so far.
+//
+// Each call returns the height of its subtree together with the most nodes on
+// any path inside it. A path through a node joins its two deepest subtrees, so
+// its length is the two heights plus the node itself. Counting nodes keeps the
+// empty tree at zero with no sentinel; the diameter is one less than the count.
+//
+// Time: O(n) for a tree of n nodes; each node is visited once.
+// Space: O(h) recursion depth, where h is the height of the tree.
+
+use system.math
+
+/// A binary tree: either empty, or a node with a key, a left and a right subtree.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns the number of edges on the longest path between two nodes of
+/// `tree`, or None for an empty tree, which has no node to start from. A tree
+/// of one node has diameter 0. The keys play no part in the measure.
+fn diameter<T>(tree Tree<T>) int?
+    match tree
+        Tree.Empty: None
+        Tree.Node(_, _, _)
+            let (_, most_nodes) = measure(tree)
+            Some(most_nodes - 1)
+
+/// Returns the height of `tree`, in nodes, and the most nodes on any path
+/// inside it. Both are 0 for an empty tree.
+fn measure<T>(tree Tree<T>) (int, int)
+    match tree
+        Tree.Empty: (0, 0)
+        Tree.Node(left, _, right)
+            let (left_height, left_most) = measure(left)
+            let (right_height, right_most) = measure(right)
+            let through_node = left_height + right_height + 1
+            (1 + max(left_height, right_height), max(through_node, max(left_most, right_most)))

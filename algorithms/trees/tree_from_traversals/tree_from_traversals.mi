@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+
+// Binary tree from pre-order and in-order traversals in Miri. When the keys of
+// a binary tree are distinct, its pre-order and its in-order sequences fix it:
+// the first key of the pre-order is the root, the keys before the root in the
+// in-order are its left subtree and the keys after it its right subtree. Each
+// subtree is rebuilt from the matching slice of both sequences, so a pair of
+// sequences that cannot come from one tree is noticed on the way.
+//
+// A map from each key to its position in the in-order sequence finds the root
+// in one lookup instead of a scan.
+//
+// Time: O(n) expected for n keys, since each key is found by a map lookup.
+// Space: O(n) for the map and the tree.
+
+use system.collections.map
+
+/// A binary tree of keys: empty, or a root with a left and a right subtree.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns the binary tree whose pre-order is `pre_order` and whose in-order is
+/// `in_order`. The keys must be distinct. Returns an error when the two
+/// sequences differ in length, a key occurs twice in the in-order, or the two
+/// sequences do not describe one tree. Two empty sequences give an empty tree.
+/// The arguments are left as they were.
+fn tree_from_traversals<T>(pre_order [T], in_order [T]) Result<Tree<T>, String>
+    if pre_order.length() != in_order.length()
+        return Result.Err(f"the pre-order holds {pre_order.length()} keys and the in-order {in_order.length()}")
+    var positions = Map<T, int>()
+    for key, index in in_order
+        if positions.contains_key(key): return Result.Err("a key occurs twice in the in-order sequence")
+        positions[key] = index
+    rebuild(pre_order, positions, 0, 0, in_order.length())
+
+/// Rebuilds the subtree whose `count` keys are the in-order slice from
+/// `in_start` and the pre-order slice from `pre_start`. `positions` gives each
+/// key's index in the in-order sequence.
+fn rebuild<T>(pre_order [T], positions {T: int}, pre_start int, in_start int, count int) Result<Tree<T>, String>
+    if count == 0: return Result.Ok(Tree.Empty)
+    let root = pre_order[pre_start]
+    match positions.get(root)
+        None: Result.Err("the pre-order and in-order sequences do not describe one tree")
+        Some(root_index)
+            if root_index < in_start or root_index >= in_start + count
+                return Result.Err("the pre-order and in-order sequences do not describe one tree")
+            // The left subtree is the in-order keys before the root, and its
+            // pre-order keys come straight after the root in the pre-order.
+            let left_count = root_index - in_start
+            let right_count = count - left_count - 1
+            match rebuild(pre_order, positions, pre_start + 1, in_start, left_count)
+                Result.Err(message): Result.Err(message)
+                Result.Ok(left)
+                    match rebuild(pre_order, positions, pre_start + 1 + left_count, root_index + 1, right_count)
+                        Result.Err(message): Result.Err(message)
+                        Result.Ok(right): Result.Ok(Tree.Node(left, root, right))

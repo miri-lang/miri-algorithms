@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: MIT
+
+// Pairing heap in Miri, a persistent min-heap in which a node may have any
+// number of children. Merging two heaps makes the one with the larger root a
+// new child of the other, in constant time. Popping removes the root and merges
+// its children back into one heap in two passes: neighbours are merged left to
+// right, then the merged pairs are folded together from the right. Every
+// operation is a merge, and a merge shares every subtree it does not change, so
+// an earlier heap stays as it was.
+//
+// The children of a node form a persistent list of cells, so that adding one
+// child shares the rest. A built-in list is copied whenever it is extended, and
+// would make every merge cost as much as the node has children.
+//
+// Time: O(1) for merge, insert and peek; O(log n) amortized for pop; O(n) for
+// from_list.
+// Space: O(k) for a pop, where k is the number of children of the root removed.
+
+/// A min-heap over any ordered element type. `Empty` holds nothing; `Node`
+/// holds its smallest element and the heaps below it.
+enum PairingHeap<T>
+    Empty
+    Node(T, Forest<T>)
+
+/// The child heaps of a node, as a persistent list: `Empty`, or a heap followed
+/// by the rest of the list.
+enum Forest<T>
+    Empty
+    Cons(PairingHeap<T>, Forest<T>)
+
+/// Returns a heap holding the elements of `first` and of `second`. Neither
+/// argument is changed.
+fn merge<T>(first PairingHeap<T>, second PairingHeap<T>) PairingHeap<T>
+    match first
+        PairingHeap.Empty: second
+        PairingHeap.Node(first_item, first_children)
+            match second
+                PairingHeap.Empty: first
+                PairingHeap.Node(second_item, second_children)
+                    if first_item <= second_item
+                        PairingHeap.Node(first_item, Forest.Cons(second, first_children))
+                    else
+                        PairingHeap.Node(second_item, Forest.Cons(first, second_children))
+
+/// Returns a heap holding the elements of every child heap in `children`. The
+/// two passes are what give `pop` its amortized bound: a single fold from the
+/// left does not have it.
+fn merge_pairs<T>(children Forest<T>) PairingHeap<T>
+    // Pairs are prepended as they are made, so the list of pairs comes out in
+    // reverse order, with the last pair at its head.
+    var reversed_pairs = Forest<T>.Empty
+    var rest = children
+    while let Forest.Cons(first, next) = rest
+        if let Forest.Cons(second, after_second) = next
+            reversed_pairs = Forest.Cons(merge(first, second), reversed_pairs)
+            rest = after_second
+        else
+            reversed_pairs = Forest.Cons(first, reversed_pairs)
+            rest = next
+    // Walking the reversed list from its head folds the pairs from the right.
+    var merged = PairingHeap<T>.Empty
+    var pair_rest = reversed_pairs
+    while let Forest.Cons(pair, next) = pair_rest
+        merged = merge(pair, merged)
+        pair_rest = next
+    merged
+
+/// Returns `heap` with `item` added. Duplicates are kept.
+fn insert<T>(heap PairingHeap<T>, item T) PairingHeap<T>
+    merge(heap, PairingHeap.Node(item, Forest<T>.Empty))
+
+/// Returns the smallest element of `heap`, or `None` when it is empty.
+fn peek<T>(heap PairingHeap<T>) T?
+    match heap
+        PairingHeap.Empty: None
+        PairingHeap.Node(item, _): Some(item)
+
+/// Returns the smallest element of `heap` together with the heap of the other
+/// elements, or `None` when `heap` is empty. `heap` itself is not changed.
+fn pop<T>(heap PairingHeap<T>) (T, PairingHeap<T>)?
+    match heap
+        PairingHeap.Empty: None
+        PairingHeap.Node(item, children): Some((item, merge_pairs(children)))
+
+/// Returns a heap holding every element of `items`, duplicates included.
+fn from_list<T>(items [T]) PairingHeap<T>
+    var heap = PairingHeap<T>.Empty
+    for item in items
+        heap = insert(heap, item)
+    heap

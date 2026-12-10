@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+
+// Balanced binary search tree from a sorted list in Miri. The middle key of
+// the list becomes the root, and each half of the list becomes a subtree built
+// the same way, so the two subtrees of every node differ in height by at most
+// one. Each key is placed once, which takes linear time, where inserting the
+// same keys one at a time could take time proportional to their count squared.
+//
+// Time: O(n) to build from n keys, and O(n) for `in_order`.
+// Space: O(n) for the tree; O(log n) recursion depth, since the tree is balanced.
+
+use system.collections.list
+use system.math
+
+/// A set of keys kept in search order: every key in `left` is smaller than
+/// `held`, and every key in `right` is larger.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns a balanced tree holding the keys of `keys`. `keys` must be in
+/// ascending order; a key repeated in it is kept once. An empty list gives the
+/// empty tree.
+fn tree_from_sorted<T>(keys [T]) Tree<T>
+    let distinct = distinct_ascending(keys)
+    build(distinct, 0, distinct.length())
+
+/// Returns the keys of `keys` with each repeat of the key before it removed.
+/// Requires `keys` to be in ascending order, so a key repeats only the one
+/// before it.
+fn distinct_ascending<T>(keys [T]) [T]
+    var distinct = List<T>()
+    for key, index in keys
+        if index == 0 or keys[index - 1] < key
+            distinct.push(key)
+    distinct
+
+/// Returns a balanced tree holding the distinct ascending keys from `low` up to
+/// but not including `high`.
+fn build<T>(keys [T], low int, high int) Tree<T>
+    if low >= high: return Tree.Empty
+    // The middle index splits the keys into halves whose sizes differ by at most one.
+    let middle = low + (high - low) / 2
+    Tree.Node(build(keys, low, middle), keys[middle], build(keys, middle + 1, high))
+
+/// Returns the keys of `tree` in ascending order.
+fn in_order<T>(tree Tree<T>) [T]
+    append_in_order(tree, List<T>())
+
+/// Returns `keys` followed by the keys of `tree` in ascending order.
+fn append_in_order<T>(tree Tree<T>, keys [T]) [T]
+    match tree
+        Tree.Empty: keys
+        Tree.Node(left, held, right)
+            var collected = append_in_order(left, keys)
+            collected.push(held)
+            append_in_order(right, collected)
+
+/// Returns the number of nodes on the longest path from the root down, which is
+/// 0 for the empty tree.
+fn height<T>(tree Tree<T>) int
+    match tree
+        Tree.Empty: 0
+        Tree.Node(left, _, right): 1 + max(height(left), height(right))

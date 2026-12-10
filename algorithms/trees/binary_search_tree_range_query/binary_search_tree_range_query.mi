@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+
+// Range queries on a binary search tree in Miri. The keys between two bounds,
+// both included, are the ones a search order keeps together: a subtree whose
+// root is below the lower bound holds only smaller keys, so the walk skips its
+// left side, and a subtree whose root is above the upper bound skips its right
+// side. Only the subtrees that straddle a bound, and the keys inside the range,
+// are visited.
+//
+// Time: O(h + k) for `keys_in_range` and `count_in_range`, where h is the height
+// of the tree and k is the number of keys in the range.
+// Space: O(h) recursion depth; `keys_in_range` also builds the list of k keys.
+
+use system.collections.list
+
+/// A set of keys kept in search order: every key in `left` is smaller than
+/// `held`, and every key in `right` is larger.
+enum Tree<T>
+    Empty
+    Node(Tree<T>, T, Tree<T>)
+
+/// Returns `tree` with `key` added. A tree that already holds `key` is
+/// returned unchanged.
+fn insert<T>(tree Tree<T>, key T) Tree<T>
+    match tree
+        Tree.Empty: Tree.Node(Tree.Empty, key, Tree.Empty)
+        Tree.Node(left, held, right)
+            if key < held: Tree.Node(insert(left, key), held, right)
+            else if key > held: Tree.Node(left, held, insert(right, key))
+            else: tree
+
+/// Returns the keys of `tree` that are at least `low` and at most `high`, in
+/// ascending order. Returns an empty list when `low` is above `high`.
+fn keys_in_range<T>(tree Tree<T>, low T, high T) [T]
+    append_in_range(tree, low, high, List<T>())
+
+/// Returns `keys` followed by the keys of `tree` within `low` and `high`, in
+/// ascending order.
+fn append_in_range<T>(tree Tree<T>, low T, high T, keys [T]) [T]
+    match tree
+        Tree.Empty: keys
+        Tree.Node(left, held, right)
+            if held < low: append_in_range(right, low, high, keys)
+            else if held > high: append_in_range(left, low, high, keys)
+            else
+                var collected = append_in_range(left, low, high, keys)
+                collected.push(held)
+                append_in_range(right, low, high, collected)
+
+/// Returns how many keys of `tree` are at least `low` and at most `high`. Returns
+/// 0 when `low` is above `high`.
+fn count_in_range<T>(tree Tree<T>, low T, high T) int
+    match tree
+        Tree.Empty: 0
+        Tree.Node(left, held, right)
+            if held < low: count_in_range(right, low, high)
+            else if held > high: count_in_range(left, low, high)
+            else: count_in_range(left, low, high) + 1 + count_in_range(right, low, high)

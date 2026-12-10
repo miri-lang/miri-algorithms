@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+
+// Skew heap in Miri, a persistent min-heap that adjusts itself instead of
+// keeping a balance record. A merge walks down the right edges of both heaps
+// and, at every node on the way, makes the merged heap the new left child and
+// the old left child the new right child, unconditionally. The shape stays
+// shallow on average, but no single merge is bounded, so the bound is an
+// amortized one. Every operation is a merge, and a merge shares each subtree it
+// does not change, so an earlier heap stays as it was.
+//
+// Time: O(log n) amortized for merge, insert and pop; O(n) for a single
+// operation in the worst case; O(1) for peek; O(n log n) amortized for
+// from_list.
+// Space: O(n) recursion depth in the worst case.
+
+use system.collections.list
+
+/// A min-heap over any ordered element type. `Empty` holds nothing; `Node`
+/// holds its smallest element and its two child heaps.
+enum SkewHeap<T>
+    Empty
+    Node(T, SkewHeap<T>, SkewHeap<T>)
+
+/// Returns a heap holding the elements of `first` and of `second`. Neither
+/// argument is changed.
+fn merge<T>(first SkewHeap<T>, second SkewHeap<T>) SkewHeap<T>
+    match first
+        SkewHeap.Empty: second
+        SkewHeap.Node(first_item, first_left, first_right)
+            match second
+                SkewHeap.Empty: first
+                SkewHeap.Node(second_item, second_left, second_right)
+                    // The merged heap goes on the left, and the old left child
+                    // moves to the right: that swap is what keeps the heap
+                    // self-adjusting, so no balance record is stored.
+                    if first_item <= second_item
+                        SkewHeap.Node(first_item, merge(first_right, second), first_left)
+                    else
+                        SkewHeap.Node(second_item, merge(first, second_right), second_left)
+
+/// Returns `heap` with `item` added. Duplicates are kept.
+fn insert<T>(heap SkewHeap<T>, item T) SkewHeap<T>
+    merge(heap, SkewHeap.Node(item, SkewHeap<T>.Empty, SkewHeap<T>.Empty))
+
+/// Returns the smallest element of `heap`, or `None` when it is empty.
+fn peek<T>(heap SkewHeap<T>) T?
+    match heap
+        SkewHeap.Empty: None
+        SkewHeap.Node(item, _, _): Some(item)
+
+/// Returns the smallest element of `heap` together with the heap of the other
+/// elements, or `None` when `heap` is empty. `heap` itself is not changed.
+fn pop<T>(heap SkewHeap<T>) (T, SkewHeap<T>)?
+    match heap
+        SkewHeap.Empty: None
+        SkewHeap.Node(item, left, right): Some((item, merge(left, right)))
+
+/// Returns a heap holding every element of `items`, duplicates included.
+fn from_list<T>(items [T]) SkewHeap<T>
+    var heap = SkewHeap<T>.Empty
+    for item in items
+        heap = insert(heap, item)
+    heap

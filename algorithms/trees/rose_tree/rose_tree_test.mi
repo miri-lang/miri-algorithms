@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.rose_tree
+
+/// The tree 1 with children 2 and 3, where 2 has children 4 and 5, and 3 has
+/// child 6.
+fn sample_tree() RoseTree<int>
+    let four = RoseTree(4, List<RoseTree<int>>())
+    let five = RoseTree(5, List<RoseTree<int>>())
+    let six = RoseTree(6, List<RoseTree<int>>())
+    let two = RoseTree(2, List([four, five]))
+    let three = RoseTree(3, List([six]))
+    RoseTree(1, List([two, three]))
+
+/// The tree of `count` nodes numbered 0 to count - 1, where the children of
+/// node i are the nodes 3i + 1, 3i + 2 and 3i + 3 that exist.
+fn ternary_tree(index int, count int) RoseTree<int>
+    var children = List<RoseTree<int>>()
+    for offset in 1..4
+        let child = 3 * index + offset
+        if child < count: children.push(ternary_tree(child, count))
+    RoseTree(index, children)
+
+/// Returns the depth of the ternary tree of `count` nodes, counted level by
+/// level: level d holds 3 to the power d nodes. Independent of the code under
+/// test.
+fn ternary_depth(count int) int
+    var depth_so_far = 0
+    var placed = 0
+    var level_size = 1
+    while placed < count
+        placed += level_size
+        level_size *= 3
+        depth_so_far += 1
+    depth_so_far
+
+@test
+fn a_single_node_has_size_one_and_depth_one()
+    let tree = RoseTree(7, List<RoseTree<int>>())
+    assert_eq(size(tree), 1)
+    assert_eq(depth(tree), 1)
+
+@test
+fn size_counts_every_node()
+    assert_eq(size(sample_tree()), 6)
+
+@test
+fn depth_is_the_longest_path_from_the_root()
+    assert_eq(depth(sample_tree()), 3)
+
+@test
+fn depth_follows_the_deepest_child_however_far_it_is()
+    let chain = RoseTree(4, List<RoseTree<int>>())
+    let chain_3 = RoseTree(3, List([chain]))
+    let chain_2 = RoseTree(2, List([chain_3]))
+    let leaf = RoseTree(9, List<RoseTree<int>>())
+    let root = RoseTree(1, List([leaf, chain_2]))
+    assert_eq(depth(root), 4)
+
+@test
+fn values_come_in_pre_order()
+    assert_eq(values(sample_tree()), List([1, 2, 4, 5, 3, 6]))
+
+@test
+fn fold_combines_the_values_in_pre_order()
+    let text = RoseTree("a", List([RoseTree("b", List([RoseTree("d", List<RoseTree<String>>()), RoseTree("e", List<RoseTree<String>>())])), RoseTree("c", List<RoseTree<String>>())]))
+    assert_eq(fold(text, "", fn(joined String, word String) String: joined + word), "abdec")
+
+@test
+fn fold_sums_every_value()
+    assert_eq(fold(sample_tree(), 0, fn(total int, value int) int: total + value), 21)
+
+@test
+fn fold_with_a_closure_counts_the_odd_values()
+    assert_eq(fold(sample_tree(), 0, fn(count int, value int) int: count + value % 2), 3)
+
+@test
+fn a_tree_of_strings_has_its_size_and_depth()
+    let leaf = RoseTree("leaf", List<RoseTree<String>>())
+    let tree = RoseTree("root", List([leaf]))
+    assert_eq(size(tree), 2)
+    assert_eq(depth(tree), 2)
+    assert_eq(values(tree), List(["root", "leaf"]))
+
+@test
+fn a_thousand_node_tree_agrees_with_its_closed_form()
+    let count = 1000
+    let tree = ternary_tree(0, count)
+    assert_eq(size(tree), count)
+    assert_eq(depth(tree), ternary_depth(count))
+    assert_eq(fold(tree, 0, fn(total int, value int) int: total + value), count * (count - 1) / 2)
+    var sorted = values(tree)
+    sorted.sort()
+    var expected = List<int>()
+    for index in 0..count
+        expected.push(index)
+    assert_eq(sorted, expected)

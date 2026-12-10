@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert_eq}
+use local.level_order_traversal
+
+fn leaf<T>(key T) Tree<T>
+    Tree.Node(Tree.Empty, key, Tree.Empty)
+
+fn node<T>(left Tree<T>, key T, right Tree<T>) Tree<T>
+    Tree.Node(left, key, right)
+
+// Keys from a linear congruential generator, so the larger tests run the same
+// way on every run.
+fn pseudo_random_keys(count int) [int]
+    var keys = List<int>()
+    var state = 17
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        keys.push(state % 1000)
+    keys
+
+// Builds a complete tree from `keys` laid out level by level: the children of
+// position i sit at 2i+1 and 2i+2.
+fn complete_tree(keys [int], position int) Tree<int>
+    if position >= keys.length(): return Tree.Empty
+    Tree.Node(complete_tree(keys, 2 * position + 1), keys[position], complete_tree(keys, 2 * position + 2))
+
+// The oracle cuts the array layout into levels by position arithmetic: level k
+// holds the 2^k positions starting at 2^k - 1, the last one cut short.
+fn levels_by_position(keys [int]) [[int]]
+    var grouped = List<[int]>()
+    var first = 0
+    var width = 1
+    while first < keys.length()
+        var level = List<int>()
+        for position in first..min(first + width, keys.length())
+            level.push(keys[position])
+        grouped.push(level)
+        first += width
+        width *= 2
+    grouped
+
+@test
+fn an_empty_tree_has_no_levels()
+    assert_eq(level_order(Tree<int>.Empty), List<[int]>())
+
+@test
+fn a_single_node_is_one_level()
+    assert_eq(level_order(leaf(5)), List([List([5])]))
+
+@test
+fn a_complete_tree_has_one_level_per_depth()
+    let tree = node(node(leaf(4), 2, leaf(5)), 1, node(leaf(6), 3, leaf(7)))
+    assert_eq(level_order(tree), List([List([1]), List([2, 3]), List([4, 5, 6, 7])]))
+
+@test
+fn an_unbalanced_tree_keeps_each_level_in_order()
+    let tree = node(node(leaf(4), 2, Tree<int>.Empty), 1, leaf(3))
+    assert_eq(level_order(tree), List([List([1]), List([2, 3]), List([4])]))
+
+@test
+fn a_missing_child_leaves_no_gap_in_its_level()
+    let tree = node(Tree<int>.Empty, 1, node(leaf(2), 3, Tree<int>.Empty))
+    assert_eq(level_order(tree), List([List([1]), List([3]), List([2])]))
+
+@test
+fn a_chain_has_one_key_per_level()
+    let chain = node(node(leaf(3), 2, Tree<int>.Empty), 1, Tree<int>.Empty)
+    assert_eq(level_order(chain), List([List([1]), List([2]), List([3])]))
+
+@test
+fn strings_are_grouped_as_well_as_numbers()
+    let tree = node(leaf("b"), "a", leaf("c"))
+    assert_eq(level_order(tree), List([List(["a"]), List(["b", "c"])]))
+
+@test
+fn a_larger_perfect_tree_is_grouped_as_the_oracle_gives()
+    let keys = pseudo_random_keys(255)
+    assert_eq(level_order(complete_tree(keys, 0)), levels_by_position(keys))
+
+@test
+fn a_larger_tree_with_a_short_last_level_is_grouped_as_the_oracle_gives()
+    let keys = pseudo_random_keys(200)
+    assert_eq(level_order(complete_tree(keys, 0)), levels_by_position(keys))

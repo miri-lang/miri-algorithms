@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.tree_serialization
+
+fn in_order_of(tree Tree) [int]
+    append_in_order(tree, List<int>())
+
+/// Returns `keys` followed by the keys of `tree` in in-order.
+fn append_in_order(tree Tree, keys [int]) [int]
+    match tree
+        Tree.Empty: keys
+        Tree.Node(left, key, right)
+            var collected = append_in_order(left, keys)
+            collected.push(key)
+            append_in_order(right, collected)
+
+/// Returns `tokens` followed by the text of the balanced tree over the sorted
+/// keys in `sorted[low..high]`, with each middle key as the root. Written by
+/// the midpoint rule, independently of the code under test.
+fn append_balanced_tokens(sorted [int], low int, high int, tokens [String]) [String]
+    if low >= high: return append_token(tokens, ".")
+    let middle = (low + high) / 2
+    var collected = append_token(tokens, f"{sorted[middle]}")
+    append_balanced_tokens(sorted, middle + 1, high, append_balanced_tokens(sorted, low, middle, collected))
+
+fn append_token(tokens [String], token String) [String]
+    var collected = tokens
+    collected.push(token)
+    collected
+
+/// Returns the message `text` is refused with, or "the text was read" when it
+/// is accepted.
+fn refusal_of(text String) String
+    match tree_from_text(text)
+        Result.Ok(_): "the text was read"
+        Result.Err(message): message
+
+@test
+fn the_empty_tree_is_a_single_dot()
+    assert_eq(tree_to_text(Tree.Empty), ".")
+
+@test
+fn a_single_key_is_written_between_two_dots()
+    assert_eq(tree_to_text(Tree.Node(Tree.Empty, 5, Tree.Empty)), "5 . .")
+
+@test
+fn the_example_tree_is_written_in_pre_order()
+    let tree = Tree.Node(Tree.Node(Tree.Empty, 2, Tree.Node(Tree.Empty, 3, Tree.Empty)), 1, Tree.Node(Tree.Empty, 4, Tree.Empty))
+    assert_eq(tree_to_text(tree), "1 2 . 3 . . 4 . .")
+
+@test
+fn a_negative_key_is_written_with_its_sign()
+    assert_eq(tree_to_text(Tree.Node(Tree.Empty, -3, Tree.Empty)), "-3 . .")
+
+@test
+fn text_read_back_is_written_the_same_way()
+    let text = "1 2 . 3 . . 4 . ."
+    match tree_from_text(text)
+        Result.Ok(tree): assert_eq(tree_to_text(tree), text)
+        Result.Err(message): assert(false, message)
+
+@test
+fn a_tree_written_and_read_back_keeps_its_keys_in_order()
+    let tree = Tree.Node(Tree.Node(Tree.Empty, 4, Tree.Empty), 9, Tree.Node(Tree.Empty, 12, Tree.Empty))
+    match tree_from_text(tree_to_text(tree))
+        Result.Ok(read): assert_eq(in_order_of(read), List([4, 9, 12]))
+        Result.Err(message): assert(false, message)
+
+@test
+fn negative_keys_are_read_back()
+    match tree_from_text("-3 . .")
+        Result.Ok(tree): assert_eq(in_order_of(tree), List([-3]))
+        Result.Err(message): assert(false, message)
+
+@test
+fn a_token_that_is_not_an_int_is_refused_at_its_position()
+    assert_eq(refusal_of("1 x ."), "the token at position 1 is neither an int nor '.'")
+
+@test
+fn the_empty_text_is_refused()
+    assert_eq(refusal_of(""), "the token at position 0 is neither an int nor '.'")
+
+@test
+fn text_that_ends_before_the_tree_is_complete_is_refused()
+    assert_eq(refusal_of("1 2 ."), "the text ends before the tree is complete")
+
+@test
+fn tokens_after_a_complete_tree_are_refused()
+    assert_eq(refusal_of("1 . . 2"), "the token at position 3 follows a complete tree")
+
+@test
+fn a_key_too_large_for_an_int_is_refused()
+    assert_eq(refusal_of("99999999999999999999 . ."), "the token at position 0 is neither an int nor '.'")
+
+@test
+fn a_thousand_keys_are_written_as_the_balanced_tree_and_read_back()
+    var sorted = List<int>()
+    for index in 0..1000
+        sorted.push(index * 7 - 3000)
+    let expected = " ".join(append_balanced_tokens(sorted, 0, sorted.length(), List<String>()))
+    match tree_from_text(expected)
+        Result.Ok(tree)
+            assert_eq(tree_to_text(tree), expected)
+            assert_eq(in_order_of(tree), sorted)
+        Result.Err(message): assert(false, message)

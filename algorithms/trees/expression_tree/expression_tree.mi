@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: MIT
+
+// Expression tree in Miri. An arithmetic expression in one variable x is held
+// as a tree: the leaves are integer constants and x, and each inner node is an
+// operator with its operands. The tree can be evaluated at a value of x,
+// simplified, differentiated with respect to x, and printed as text.
+//
+// Simplifying and differentiating build their results with smart constructors,
+// which apply the identities and fold constants as each node is made. Adding
+// 0, multiplying by 1 and by 0, and combining two constants all reduce on the
+// spot, so simple expressions come out simple.
+//
+// Printing adds parentheses where precedence needs them: multiplication
+// binds tighter than addition and subtraction, and a negation binds tighter
+// than a product.
+//
+// Time: O(n) to evaluate and to print a tree of n nodes; O(n) to simplify. A
+// derivative has at most O(n^2) nodes, since a product rule copies its operands.
+// Space: O(h) recursion depth, where h is the height of the tree.
+
+const SUM_LEVEL = 1
+const PRODUCT_LEVEL = 2
+const NEGATION_LEVEL = 3
+const ATOM_LEVEL = 4
+
+/// An arithmetic expression in the variable x, over integer constants.
+enum Expression
+    Constant(int)
+    Variable
+    Sum(Expression, Expression)
+    Difference(Expression, Expression)
+    Product(Expression, Expression)
+    Negation(Expression)
+
+/// Returns the value of `expression` when x is `x`.
+fn evaluate(expression Expression, x int) int
+    match expression
+        Expression.Constant(value): value
+        Expression.Variable: x
+        Expression.Sum(left, right): evaluate(left, x) + evaluate(right, x)
+        Expression.Difference(left, right): evaluate(left, x) - evaluate(right, x)
+        Expression.Product(left, right): evaluate(left, x) * evaluate(right, x)
+        Expression.Negation(inner): -evaluate(inner, x)
+
+/// Returns `expression` with its operators simplified, bottom-up. The value is
+/// unchanged for every x.
+fn simplify(expression Expression) Expression
+    match expression
+        Expression.Sum(left, right): sum(simplify(left), simplify(right))
+        Expression.Difference(left, right): difference(simplify(left), simplify(right))
+        Expression.Product(left, right): product(simplify(left), simplify(right))
+        Expression.Negation(inner): negation(simplify(inner))
+        _: expression
+
+/// Returns the derivative of `expression` with respect to x, simplified as it is
+/// built. Every rule is the usual one: the sum, difference and product rules,
+/// and the derivative of x is 1.
+fn differentiate(expression Expression) Expression
+    match expression
+        Expression.Constant(_): Expression.Constant(0)
+        Expression.Variable: Expression.Constant(1)
+        Expression.Sum(left, right): sum(differentiate(left), differentiate(right))
+        Expression.Difference(left, right): difference(differentiate(left), differentiate(right))
+        Expression.Product(left, right)
+            sum(product(differentiate(left), right), product(left, differentiate(right)))
+        Expression.Negation(inner): negation(differentiate(inner))
+
+/// Returns the text of `expression`, with x written as "x".
+fn to_text(expression Expression) String
+    text_within(expression, 0)
+
+/// Returns `sum` of `left` and `right`, folded when both are constants and
+/// reduced when one is 0.
+fn sum(left Expression, right Expression) Expression
+    match (left, right)
+        (Expression.Constant(a), Expression.Constant(b)): Expression.Constant(a + b)
+        (Expression.Constant(0), _): right
+        (_, Expression.Constant(0)): left
+        _: Expression.Sum(left, right)
+
+/// Returns `left` minus `right`, folded when both are constants and reduced when
+/// one is 0. Zero minus an expression is its negation.
+fn difference(left Expression, right Expression) Expression
+    match (left, right)
+        (Expression.Constant(a), Expression.Constant(b)): Expression.Constant(a - b)
+        (_, Expression.Constant(0)): left
+        (Expression.Constant(0), _): negation(right)
+        _: Expression.Difference(left, right)
+
+/// Returns the product of `left` and `right`, folded when both are constants,
+/// zero when either is 0, and reduced when one is 1.
+fn product(left Expression, right Expression) Expression
+    match (left, right)
+        (Expression.Constant(a), Expression.Constant(b)): Expression.Constant(a * b)
+        (Expression.Constant(0), _): Expression.Constant(0)
+        (_, Expression.Constant(0)): Expression.Constant(0)
+        (Expression.Constant(1), _): right
+        (_, Expression.Constant(1)): left
+        _: Expression.Product(left, right)
+
+/// Returns the negation of `inner`: a constant is folded, and a double negation
+/// cancels.
+fn negation(inner Expression) Expression
+    match inner
+        Expression.Constant(value): Expression.Constant(-value)
+        Expression.Negation(original): original
+        _: Expression.Negation(inner)
+
+/// Returns the text of `expression` as an operand that binds at least as
+/// tightly as `binding`. An expression that binds more loosely is put in
+/// parentheses.
+fn text_within(expression Expression, binding int) String
+    let text = expression_text(expression)
+    if precedence(expression) < binding: return f"({text})"
+    text
+
+/// Returns the text of `expression` with its operands written at the level
+/// their operator needs.
+fn expression_text(expression Expression) String
+    match expression
+        Expression.Constant(value): f"{value}"
+        Expression.Variable: "x"
+        Expression.Sum(left, right): f"{text_within(left, SUM_LEVEL)} + {text_within(right, PRODUCT_LEVEL)}"
+        Expression.Difference(left, right): f"{text_within(left, SUM_LEVEL)} - {text_within(right, PRODUCT_LEVEL)}"
+        Expression.Product(left, right): f"{text_within(left, PRODUCT_LEVEL)} * {text_within(right, NEGATION_LEVEL)}"
+        Expression.Negation(inner): f"-{text_within(inner, ATOM_LEVEL)}"
+
+/// Returns how tightly the outermost operator of `expression` binds: a sum or
+/// difference loosest, then a product, a negation, and an atom.
+fn precedence(expression Expression) int
+    match expression
+        Expression.Sum(_, _): SUM_LEVEL
+        Expression.Difference(_, _): SUM_LEVEL
+        Expression.Product(_, _): PRODUCT_LEVEL
+        Expression.Negation(_): NEGATION_LEVEL
+        _: ATOM_LEVEL
