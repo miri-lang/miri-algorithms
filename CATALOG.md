@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-311 algorithms: 310 ready, 1 waiting on a compiler fix.
+311 algorithms: 311 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -354,7 +354,7 @@ Every algorithm and data structure in this library, written in the
 | [Floor and ceiling in a binary search tree](algorithms/trees/binary_search_tree_bounds) | O(h) for each operation, where h is the height of the tree. | O(h) recursion depth. | 16 | ready |
 | [Binary search tree deletion](algorithms/trees/binary_search_tree_delete) | O(h) for `insert`, `contains` and `delete`, where h is the height of the tree. | O(h) recursion depth; each operation builds O(h) new nodes. | 12 | ready |
 | [Balanced binary search tree from a sorted list](algorithms/trees/binary_search_tree_from_sorted_list) | O(n) to build from n keys, and O(n) for `in_order`. | O(n) for the tree; O(log n) recursion depth, since the tree is balanced. | 11 | ready |
-| [K-th smallest key in a binary search tree](algorithms/trees/binary_search_tree_kth_smallest) | O(h + k) for rank k in a tree of height h. | O(h) recursion depth. | 13 | [blocked](algorithms/trees/binary_search_tree_kth_smallest/BLOCKED.md) |
+| [K-th smallest key in a binary search tree](algorithms/trees/binary_search_tree_kth_smallest) | O(h + k) for rank k in a tree of height h. | O(h) recursion depth. | 13 | ready |
 | [Range query on a binary search tree](algorithms/trees/binary_search_tree_range_query) | O(h + k) for `keys_in_range` and `count_in_range`, where h is the height of the tree and k is the number of keys in the range. | O(h) recursion depth; `keys_in_range` also builds the list of k keys. | 12 | ready |
 | [Validating a binary search tree](algorithms/trees/binary_search_tree_validate) | O(n), each node is checked once. | O(h) recursion depth, where h is the height of the tree. | 13 | ready |
 | [Binomial heap](algorithms/trees/binomial_heap) | O(log n) for merge, insert, peek and pop; O(n log n) for from_list. | O(log n) for the list of trees and for the recursion of a merge. | 17 | ready |
