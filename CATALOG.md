@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-311 algorithms: 309 ready, 2 waiting on a compiler fix.
+311 algorithms: 310 ready, 1 waiting on a compiler fix.
 
 ## Arrays
 
@@ -364,7 +364,7 @@ Every algorithm and data structure in this library, written in the
 | [Leftist heap](algorithms/trees/leftist_heap) | O(log n) for merge, insert and pop; O(1) for peek; O(n log n) for from_list. | O(log n) recursion depth for a merge. | 14 | ready |
 | [Level-order traversal](algorithms/trees/level_order_traversal) | O(n) for a tree of n nodes; each subtree is queued and dequeued once. | O(w) for the queue, where w is the most nodes on one level, beyond the lists returned. | 9 | ready |
 | [Lowest common ancestor in a binary search tree](algorithms/trees/lowest_common_ancestor_in_search_tree) | O(h) for each key's search, where h is the height of the tree. | O(h) recursion depth. | 11 | ready |
-| [Maximum path sum](algorithms/trees/maximum_path_sum) | O(n) for a tree of n nodes; each node is visited once. | O(h) recursion depth, where h is the height of the tree. | 12 | [blocked](algorithms/trees/maximum_path_sum/BLOCKED.md) |
+| [Maximum path sum](algorithms/trees/maximum_path_sum) | O(n) for a tree of n nodes; each node is visited once. | O(h) recursion depth, where h is the height of the tree. | 12 | ready |
 | [Pairing heap](algorithms/trees/pairing_heap) | O(1) for merge, insert and peek; O(log n) amortized for pop; O(n) for from_list. | O(k) for a pop, where k is the number of children of the root removed. | 15 | ready |
 | [Red-black tree](algorithms/trees/red_black_tree) | O(log n) for insert and contains, for a tree of n keys. | O(log n) new nodes per insert, which is also the recursion depth. | 19 | ready |
 | [Root-to-leaf paths](algorithms/trees/root_to_leaf_paths) | O(n h) for a tree of n nodes and height h, since each node copies the path above it; the paths returned hold at most that many keys. | O(h) for the path being built, plus the paths returned. | 12 | ready |
