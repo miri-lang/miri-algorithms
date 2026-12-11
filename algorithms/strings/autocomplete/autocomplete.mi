@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+// Autocomplete in Miri: a trie of words that ranks the completions of a prefix
+// by weight. Each node stands for a prefix and keeps a map from each letter
+// that extends it to the node of the longer prefix. A word's weight is the sum
+// of the counts added for it, kept at the node where the word ends; a node with
+// weight 0 is not a word, since counts that are not positive are never added.
+//
+// A completion of a prefix is a word that begins with it. The top completions
+// are the first k of those words ranked by weight, heaviest first, and by
+// alphabetical order among words of equal weight. The completions are gathered
+// from the subtree of the prefix and sorted, so the cost grows with the number
+// of words beneath the prefix, not with the whole trie.
+//
+// Time: O(L) map lookups to add or find a word of L letters; O(S log S) to rank
+// the S words beneath a prefix, where the top k are then taken.
+// Space: O(L) recursion depth; an addition builds O(L) new nodes.
+
+use system.collections.list
+use system.collections.map
+
+/// A node of the trie. `weight` is the total count added for the word that ends
+/// at this node, and 0 when the prefix is not a word. `children` maps each
+/// letter that extends the prefix to its node.
+struct Node
+    weight int
+    children {String: Node}
+
+/// A word found under a prefix, with its weight.
+struct Completion
+    word String
+    weight int
+
+/// Returns a trie holding no words.
+fn empty_index() Node
+    Node(0, Map<String, Node>())
+
+/// Returns the letters of `word`, one-character strings in order.
+fn letters_of(word String) [String]
+    var letters = List<String>()
+    for letter in word
+        letters.push(letter)
+    letters
+
+/// Returns `node` with `count` added to the weight of the word spelled by the
+/// letters from `index` on. The maps on the way are copied, not changed.
+fn add_letters(node Node, letters [String], index int, count int) Node
+    if index == letters.length()
+        return Node(node.weight + count, node.children)
+    var children = node.children
+    let letter = letters[index]
+    let child = children.get(letter) ?? empty_index()
+    children.set(letter, add_letters(child, letters, index + 1, count))
+    Node(node.weight, children)
+
+/// Returns `index` with `count` added to the weight of `word`. A word added with
+/// a count of zero or less leaves the index as it was, so every word the index
+/// holds has a positive weight. The index passed in is not changed.
+fn add(index Node, word String, count int) Node
+    if count <= 0: return index
+    add_letters(index, letters_of(word), 0, count)
+
+/// Returns the node reached from `node` by the letters from `position` on, or
+/// `None` when the trie has no such path.
+fn node_at(node Node, letters [String], position int) Node?
+    if position == letters.length()
+        return Some(node)
+    match node.children.get(letters[position])
+        Some(child): node_at(child, letters, position + 1)
+        None: None
+
+/// Returns the weight of `word` in `index`, or `None` when the index does not
+/// hold it as a word. A prefix that is only the start of other words is absent.
+fn weight_of(index Node, word String) int?
+    match node_at(index, letters_of(word), 0)
+        Some(found): if found.weight > 0: Some(found.weight) else: None
+        None: None
+
+/// Adds to `found` every word below `node`, where `prefix` is the text of the
+/// path to `node`. The words come back in no particular order.
+fn collect_completions(node Node, prefix String, found [Completion]) [Completion]
+    var collected = found
+    if node.weight > 0
+        collected.push(Completion(prefix, node.weight))
+    for letter in node.children
+        if let Some(child) = node.children.get(letter)
+            collected = collect_completions(child, prefix.concat(letter), collected)
+    collected
+
+/// Orders two completions heaviest first, then alphabetically by word.
+fn heavier_first(a Completion, b Completion) int
+    if a.weight != b.weight: return b.weight - a.weight
+    a.word.compare(b.word)
+
+/// Returns up to `k` words that begin with `prefix`, the heaviest first and
+/// alphabetically among those of equal weight. The empty list when no word
+/// begins with `prefix` or when `k` is not positive.
+fn top_completions(index Node, prefix String, k int) [String]
+    var words = List<String>()
+    if k <= 0: return words
+    match node_at(index, letters_of(prefix), 0)
+        Some(found)
+            let ranked = collect_completions(found, prefix, List<Completion>()).sorted_by(heavier_first)
+            for completion in ranked.take(k)
+                words.push(completion.word)
+            words
+        None: words

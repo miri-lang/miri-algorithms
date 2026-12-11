@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.minimal_rotation
+
+/// Returns `text` turned so that it starts at `start`.
+fn rotation_at(text String, start int) String
+    text.substring(start, text.length()) + text.substring(0, start)
+
+/// Returns the index of the least rotation of `text` found by comparing every
+/// rotation, keeping the first of the equal least ones.
+fn brute_least_rotation_start(text String) int?
+    if text.is_empty(): return None
+    var best = 0
+    for start in 1..text.length()
+        if rotation_at(text, start) < rotation_at(text, best): best = start
+    Some(best)
+
+/// Returns `length` characters over the letters a and b, drawn from a linear
+/// congruential sequence started at `seed`.
+fn generated_text(seed int, length int) String
+    var state = seed
+    var text = ""
+    for position in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        text = text + "ab".element_at(state / 65536 % 2)
+    text
+
+@test
+fn the_least_rotation_starts_where_the_smallest_character_run_begins()
+    assert_eq(least_rotation_start("banana"), Some(5))
+    assert_eq(least_rotation("banana"), "abanan")
+
+@test
+fn the_text_already_least_gives_index_zero()
+    assert_eq(least_rotation_start("aab"), Some(0))
+    assert_eq(least_rotation("aab"), "aab")
+
+@test
+fn equal_rotations_resolve_to_the_least_index()
+    assert_eq(least_rotation_start("abab"), Some(0))
+    assert_eq(least_rotation("abab"), "abab")
+    assert_eq(least_rotation_start("cabcab"), Some(1))
+    assert_eq(least_rotation("cabcab"), "abcabc")
+
+@test
+fn a_rotation_can_start_at_the_last_character()
+    assert_eq(least_rotation_start("ba"), Some(1))
+    assert_eq(least_rotation("ba"), "ab")
+
+@test
+fn a_single_character_is_its_own_least_rotation()
+    assert_eq(least_rotation_start("x"), Some(0))
+    assert_eq(least_rotation("x"), "x")
+
+@test
+fn repeated_letters_are_their_own_least_rotation()
+    assert_eq(least_rotation_start("aaaa"), Some(0))
+    assert_eq(least_rotation("aaaa"), "aaaa")
+
+@test
+fn the_empty_text_has_no_rotation()
+    assert_eq(least_rotation_start(""), None)
+    assert_eq(least_rotation(""), "")
+
+@test
+fn accented_letters_are_compared_by_code_point()
+    assert_eq(least_rotation_start("éa"), Some(1))
+    assert_eq(least_rotation("éa"), "aé")
+
+@test
+fn cjk_characters_are_rotated_whole()
+    assert_eq(least_rotation("本日"), "日本")
+    assert_eq(least_rotation("日本"), "日本")
+
+@test
+fn emoji_are_rotated_whole()
+    assert_eq(least_rotation_start("🙃🙂"), Some(1))
+    assert_eq(least_rotation("🙃🙂"), "🙂🙃")
+
+@test
+fn agrees_with_comparing_every_rotation_on_generated_text()
+    for seed in 0..120
+        let text = generated_text(seed, seed % 31)
+        assert_eq(least_rotation_start(text), brute_least_rotation_start(text))
+        match brute_least_rotation_start(text)
+            Some(start): assert_eq(least_rotation(text), rotation_at(text, start))
+            None: assert_eq(least_rotation(text), "")

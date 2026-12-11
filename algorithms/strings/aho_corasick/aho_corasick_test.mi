@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert_eq}
+use local.aho_corasick
+
+// Returns the matches by checking every position against every pattern, the
+// independent answer the automaton is compared with.
+fn naive_matches(text String, patterns [String]) [(int, int)]
+    var found = List<(int, int)>()
+    for position in 0..=text.length()
+        for index in 0..patterns.length()
+            let pattern = patterns[index]
+            if position + pattern.length() <= text.length() and text.substring(position, position + pattern.length()) == pattern
+                found.push((position, index))
+    found
+
+// Returns `length` characters chosen from `alphabet` by stepping a linear
+// congruential generator from `seed`, so the text is the same on every run.
+fn generated_text(seed int, length int, alphabet [String]) String
+    var text = ""
+    var state = seed
+    for _ in 0..length
+        state = (state * 75 + 74) % 65537
+        text = text.concat(alphabet[state % alphabet.length()])
+    text
+
+@test
+fn finds_every_pattern_in_the_classic_example()
+    assert_eq(find_all("ushers", List(["he", "she", "his", "hers"])), List([(1, 1), (2, 0), (2, 3)]))
+
+@test
+fn a_pattern_inside_another_is_reported_through_the_output_links()
+    assert_eq(find_all("abcd", List(["abcd", "cd", "bcd"])), List([(0, 0), (1, 2), (2, 1)]))
+
+@test
+fn no_match_gives_an_empty_list()
+    assert_eq(find_all("abcdef", List(["xyz", "fed"])), List<(int, int)>())
+
+@test
+fn a_pattern_longer_than_the_text_is_not_found()
+    assert_eq(find_all("ab", List(["abc"])), List<(int, int)>())
+
+@test
+fn an_empty_text_matches_only_the_empty_pattern()
+    assert_eq(find_all("", List(["a", "bc"])), List<(int, int)>())
+    assert_eq(find_all("", List([""])), List([(0, 0)]))
+
+@test
+fn no_patterns_find_nothing()
+    assert_eq(find_all("abc", List<String>()), List<(int, int)>())
+
+@test
+fn an_empty_pattern_matches_at_every_position_including_the_end()
+    assert_eq(find_all("ab", List([""])), List([(0, 0), (1, 0), (2, 0)]))
+
+@test
+fn overlapping_occurrences_are_all_reported()
+    assert_eq(find_all("aaaa", List(["aa"])), List([(0, 0), (1, 0), (2, 0)]))
+
+@test
+fn a_repeated_pattern_is_reported_for_each_index()
+    assert_eq(find_all("ab", List(["a", "a"])), List([(0, 0), (0, 1)]))
+
+@test
+fn a_match_at_the_very_end_of_the_text_is_found()
+    assert_eq(find_all("xxab", List(["ab", "b"])), List([(2, 0), (3, 1)]))
+
+@test
+fn positions_count_characters_not_bytes()
+    assert_eq(find_all("日本語は日本", List(["日本"])), List([(0, 0), (4, 0)]))
+    assert_eq(find_all("héllo", List(["é", "llo"])), List([(1, 0), (2, 1)]))
+
+@test
+fn the_patterns_list_is_left_as_it_was()
+    let patterns = List(["he", "she"])
+    let _matches = find_all("ushers", patterns)
+    assert_eq(patterns, List(["he", "she"]))
+
+@test
+fn agrees_with_naive_search_on_generated_text()
+    for round in 0..40
+        var alphabet = List(["a", "b"])
+        if round % 3 == 2
+            alphabet = List(["a", "é", "日"])
+        let text = generated_text(round + 1, 150, alphabet)
+        var patterns = List<String>()
+        var state = round * 31 + 5
+        for _ in 0..5
+            state = (state * 75 + 74) % 65537
+            let start = state % text.length()
+            let end = min(start + 1 + state % 4, text.length())
+            patterns.push(text.substring(start, end))
+        patterns.push(generated_text(round + 99, 2, alphabet))
+        assert_eq(find_all(text, patterns), naive_matches(text, patterns))

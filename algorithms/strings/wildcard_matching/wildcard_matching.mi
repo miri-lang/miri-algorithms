@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: MIT
+
+// Wildcard matching in Miri. A pattern is matched against the whole text, where
+// `?` stands for any one character and `*` for any sequence of characters,
+// the empty one included. The matcher walks the text and the pattern together.
+// When a `*` is met it is remembered with the text position it started from,
+// and the match goes on past it. If the rest of the pattern then fails, the
+// last `*` is made to absorb one more character and the match starts again
+// from there. Only the most recent `*` ever needs to be revisited: an earlier
+// one that absorbs more text is never better than the latest one, so no stack
+// of choices is kept.
+//
+// Time: O(n * m) for a text of n characters and a pattern of m characters; the
+// worst case is a pattern full of `*` that keeps failing near the end.
+// Space: O(n + m) for the characters of the text and the pattern.
+
+use system.collections.list
+
+/// Returns whether the whole of `text` matches `pattern`, where `?` matches any
+/// one character and `*` any sequence of characters, the empty one included.
+/// Characters are whole, so an accented letter or an emoji counts as one. An
+/// empty pattern matches only the empty text.
+fn wildcard_match(text String, pattern String) bool
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    var wanted = List<String>()
+    for character in pattern
+        wanted.push(character)
+    let text_length = characters.length()
+    let pattern_length = wanted.length()
+    var text_index = 0
+    var pattern_index = 0
+    // The pattern position just after the latest `*`, and the text position
+    // that `*` has absorbed up to. There is no such `*` until one is met.
+    var star_pattern_index int? = None
+    var star_text_index = 0
+    while text_index < text_length
+        if pattern_index < pattern_length and (wanted[pattern_index] == "?" or wanted[pattern_index] == characters[text_index])
+            text_index += 1
+            pattern_index += 1
+        else if pattern_index < pattern_length and wanted[pattern_index] == "*"
+            star_pattern_index = Some(pattern_index + 1)
+            star_text_index = text_index
+            pattern_index += 1
+        else
+            match star_pattern_index
+                None: return false
+                Some(star)
+                    star_text_index += 1
+                    text_index = star_text_index
+                    pattern_index = star
+    while pattern_index < pattern_length and wanted[pattern_index] == "*"
+        pattern_index += 1
+    pattern_index == pattern_length

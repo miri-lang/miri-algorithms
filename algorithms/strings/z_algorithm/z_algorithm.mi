@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+
+// Z-algorithm string search in Miri. The Z-array of a text holds, at each
+// position, the length of the longest run of characters from that position
+// that equals the start of the text. It is built left to right, reusing a
+// window [left, right) that the most recent match reached furthest: inside
+// the window the text repeats its own start, so the Z value there is known
+// from an earlier position, and only the characters past the window are
+// compared again.
+//
+// A pattern is found by taking the Z-array of the pattern followed by the text.
+// At a text position the Z value is at least the pattern's length exactly when
+// the pattern occurs there, so the test is `>=` and no separator is needed to
+// keep the comparison inside the pattern. A separator would have to be a
+// character absent from both texts, which arbitrary text cannot promise.
+//
+// Time: O(n) for a text of n characters; O(m + n) for a search over a pattern
+// of m characters.
+// Space: O(n) for the Z-array and the characters of the text.
+
+use system.collections.list
+use system.math
+
+/// Returns the Z-array of `text`: entry `i` is the length of the longest text
+/// that starts at `i` and equals the start of `text`. Entry 0 is the length of
+/// `text` itself. An empty text has an empty Z-array.
+fn z_array(text String) [int]
+    let characters = characters_of(text)
+    let length = characters.length()
+    var z = List<int>()
+    z.resize(length, 0)
+    var left = 0
+    var right = 0
+    for index in 1..length
+        var reach = 0
+        if index < right
+            reach = min(z[index - left], right - index)
+        while index + reach < length and characters[reach] == characters[index + reach]
+            reach += 1
+        z[index] = reach
+        if index + reach > right
+            left = index
+            right = index + reach
+    if length > 0: z[0] = length
+    z
+
+/// Returns the character positions, in ascending order, at which `pattern`
+/// occurs in `text`. Occurrences may overlap. The empty pattern occurs at every
+/// position from 0 up to and including the length of `text`. A pattern longer
+/// than the text occurs nowhere.
+fn z_search(pattern String, text String) [int]
+    var found = List<int>()
+    if pattern.is_empty()
+        for position in 0..=text.length()
+            found.push(position)
+        return found
+    let pattern_length = pattern.length()
+    let z = z_array(pattern + text)
+    for position in 0..=text.length() - pattern_length
+        if z[pattern_length + position] >= pattern_length: found.push(position)
+    found
+
+/// Returns the characters of `text`, one string per character.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

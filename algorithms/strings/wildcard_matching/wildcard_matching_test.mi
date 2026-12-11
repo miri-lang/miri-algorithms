@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.wildcard_matching
+
+/// Matches `pattern` from `pattern_index` on against `text` from `text_index`
+/// on by trying every length a `*` can absorb. Exponential, but plainly right,
+/// so the matcher under test can be checked against it.
+fn naive_match(text [String], pattern [String], text_index int, pattern_index int) bool
+    if pattern_index == pattern.length(): return text_index == text.length()
+    if pattern[pattern_index] == "*"
+        for end in text_index..=text.length()
+            if naive_match(text, pattern, end, pattern_index + 1): return true
+        return false
+    let fits = text_index < text.length() and (pattern[pattern_index] == "?" or pattern[pattern_index] == text[text_index])
+    fits and naive_match(text, pattern, text_index + 1, pattern_index + 1)
+
+/// Returns a string of `length` characters picked from `alphabet` by a small
+/// linear congruential generator, so the same seed always gives the same text.
+fn generated_text(seed int, length int, alphabet [String]) String
+    var state = seed
+    var characters = List<String>()
+    for position in 0..length
+        state = (state * 75 + 74) % 65537
+        characters.push(alphabet[state % alphabet.length()])
+    "".join(characters)
+
+@test
+fn a_question_mark_matches_exactly_one_character()
+    assert(wildcard_match("cat", "c?t"))
+    assert(not wildcard_match("cart", "c?t"))
+    assert(not wildcard_match("ct", "c?t"))
+
+@test
+fn a_star_matches_any_sequence_including_the_empty_one()
+    assert(wildcard_match("cat", "c*t"))
+    assert(wildcard_match("cart", "c*t"))
+    assert(wildcard_match("ct", "c*t"))
+    assert(wildcard_match("", "*"))
+    assert(wildcard_match("anything at all", "*"))
+    assert(not wildcard_match("", "*a"))
+
+@test
+fn the_whole_text_must_match_the_whole_pattern()
+    assert(wildcard_match("cat", "cat"))
+    assert(not wildcard_match("cats", "cat"))
+    assert(not wildcard_match("cat", "cats"))
+    assert(not wildcard_match("ca", "cat"))
+
+@test
+fn the_empty_pattern_matches_only_the_empty_text()
+    assert(wildcard_match("", ""))
+    assert(not wildcard_match("a", ""))
+    assert(not wildcard_match("", "a"))
+    assert(not wildcard_match("", "?"))
+
+@test
+fn consecutive_stars_match_like_one_star()
+    assert(wildcard_match("abc", "a***c"))
+    assert(wildcard_match("abc", "***"))
+    assert(wildcard_match("", "**"))
+
+@test
+fn a_star_backtracks_to_the_latest_place_that_lets_the_rest_match()
+    assert(wildcard_match("aaab", "*ab"))
+    assert(wildcard_match("mississippi", "m*s*ppi"))
+    assert(not wildcard_match("mississippi", "m*iss*ipi"))
+    assert(wildcard_match("aaaaab", "a*a*b"))
+    assert(not wildcard_match("aaaaac", "a*a*b"))
+
+@test
+fn non_ascii_and_emoji_count_as_one_character()
+    assert(wildcard_match("héllo", "h?llo"))
+    assert(wildcard_match("日本語", "??語"))
+    assert(not wildcard_match("日本語", "?語"))
+    assert(wildcard_match("🙂🙃", "??"))
+    assert(not wildcard_match("🙂", "??"))
+    assert(wildcard_match("東京都", "*京*"))
+
+@test
+fn repeated_letters_match_every_way_they_can_be_split()
+    assert(wildcard_match("aaaa", "a*a"))
+    assert(wildcard_match("aaaa", "????"))
+    assert(not wildcard_match("aaaa", "?????"))
+    assert(wildcard_match("abab", "*ab*ab*"))
+
+@test
+fn agrees_with_the_naive_matcher_on_generated_patterns()
+    let text_alphabet = List(["a", "b"])
+    let pattern_alphabet = List(["a", "b", "?", "*"])
+    var matched = 0
+    for round in 0..400
+        let text = generated_text(round + 1, round % 9, text_alphabet)
+        let pattern = generated_text(round * 3 + 2, round % 7, pattern_alphabet)
+        let expected = naive_match(text_characters(text), text_characters(pattern), 0, 0)
+        if expected: matched += 1
+        assert_eq(wildcard_match(text, pattern), expected, f"text {text} pattern {pattern}")
+    assert(matched > 20)
+
+/// Returns the characters of `text`, one list entry each.
+fn text_characters(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

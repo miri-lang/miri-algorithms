@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq}
+use local.suffix_automaton
+
+// Returns `length` characters chosen from `alphabet` by stepping a linear
+// congruential generator from `seed`, so the text is the same on every run.
+fn generated_text(seed int, length int, alphabet [String]) String
+    var text = ""
+    var state = seed
+    for _ in 0..length
+        state = (state * 75 + 74) % 65537
+        text = text.concat(alphabet[state % alphabet.length()])
+    text
+
+// Returns the number of different non-empty substrings, found by collecting
+// every substring in a set.
+fn brute_force_distinct_count(text String) int
+    var seen = Set<String>()
+    let count = text.length()
+    for start in 0..count
+        for end in start + 1..=count
+            seen.add(text.substring(start, end))
+    seen.length()
+
+// Returns the longest substring of `first` that `second` contains, ending
+// earliest in `second` among those of the greatest length.
+fn brute_force_common(first String, second String) String
+    var best = ""
+    for end in 1..=second.length()
+        for start in 0..end
+            let candidate = second.substring(start, end)
+            if candidate.length() > best.length() and first.contains(candidate)
+                best = candidate
+    best
+
+@test
+fn a_pattern_inside_the_text_is_contained()
+    let automaton = suffix_automaton("banana")
+    assert(contains(automaton, "ban"))
+    assert(contains(automaton, "nan"))
+    assert(contains(automaton, "anana"))
+    assert(contains(automaton, "banana"))
+
+@test
+fn a_pattern_that_is_not_inside_the_text_is_not_contained()
+    let automaton = suffix_automaton("banana")
+    assert(not contains(automaton, "nab"))
+    assert(not contains(automaton, "bananas"))
+    assert(not contains(automaton, "x"))
+
+@test
+fn every_substring_is_contained_and_no_other_is()
+    let automaton = suffix_automaton("abab")
+    assert(contains(automaton, "bab"))
+    assert(contains(automaton, "aba"))
+    assert(not contains(automaton, "aa"))
+    assert(not contains(automaton, "bb"))
+
+@test
+fn the_empty_pattern_is_contained_in_every_text()
+    assert(contains(suffix_automaton("abc"), ""))
+    assert(contains(suffix_automaton(""), ""))
+
+@test
+fn an_empty_text_contains_no_character()
+    let automaton = suffix_automaton("")
+    assert(not contains(automaton, "a"))
+    assert_eq(distinct_substring_count(""), 0)
+
+@test
+fn a_single_character_has_one_substring()
+    assert_eq(distinct_substring_count("a"), 1)
+    assert(contains(suffix_automaton("a"), "a"))
+
+@test
+fn repeated_letters_have_one_substring_per_length()
+    assert_eq(distinct_substring_count("aaaa"), 4)
+    assert_eq(distinct_substring_count("aaaaaaaaaa"), 10)
+
+@test
+fn distinct_substrings_of_a_text_with_no_repeats()
+    assert_eq(distinct_substring_count("abc"), 6)
+
+@test
+fn distinct_substrings_of_banana()
+    assert_eq(distinct_substring_count("banana"), 15)
+
+@test
+fn distinct_substrings_count_characters_not_bytes()
+    assert_eq(distinct_substring_count("日本語"), 6)
+    assert_eq(distinct_substring_count("héllo"), 14)
+    assert(contains(suffix_automaton("héllo"), "éll"))
+
+@test
+fn the_longest_common_substring_of_two_words()
+    assert_eq(longest_common_substring("abcdef", "zcdem"), "cde")
+    assert_eq(longest_common_substring("interpreter", "printer"), "inter")
+
+@test
+fn texts_with_no_shared_character_share_the_empty_text()
+    assert_eq(longest_common_substring("abc", "xyz"), "")
+    assert_eq(longest_common_substring("", "abc"), "")
+    assert_eq(longest_common_substring("abc", ""), "")
+
+@test
+fn a_tie_is_broken_by_the_earliest_end_in_the_second_text()
+    assert_eq(longest_common_substring("ab", "ba"), "b")
+    assert_eq(longest_common_substring("xyzab", "abxy"), "ab")
+
+@test
+fn shared_substrings_compare_by_character()
+    assert_eq(longest_common_substring("今日は日本語です", "日本語を話す"), "日本語")
+    assert_eq(longest_common_substring("naïve café", "un café"), " café")
+
+@test
+fn distinct_count_agrees_with_a_set_of_all_substrings()
+    var alphabet = List(["a", "b"])
+    for round in 0..12
+        if round % 3 == 2
+            alphabet = List(["a", "é", "日"])
+        let text = generated_text(round + 3, 25 + round * 4, alphabet)
+        assert_eq(distinct_substring_count(text), brute_force_distinct_count(text))
+
+@test
+fn common_substring_agrees_with_a_brute_force_search()
+    var alphabet = List(["a", "b"])
+    for round in 0..30
+        if round % 3 == 2
+            alphabet = List(["a", "é", "日"])
+        let first = generated_text(round + 1, 20 + round % 7 * 3, alphabet)
+        let second = generated_text(round * 17 + 5, 15 + round % 5 * 4, alphabet)
+        assert_eq(longest_common_substring(first, second), brute_force_common(first, second))

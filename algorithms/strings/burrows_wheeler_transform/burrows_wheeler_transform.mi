@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MIT
+
+// Burrows–Wheeler transform in Miri. The text's rotations, every cyclic shift
+// of it, are sorted; the transform is the last character of each sorted
+// rotation, which groups equal characters into runs, and the row where the
+// text itself sits. No end marker is needed: the row is kept beside the
+// column, so any text is accepted, including one that holds the character a
+// marker would have used.
+//
+// The inverse walks the rows backwards. The first column is the last column
+// sorted, and the character at a row's position in the last column is the one
+// that precedes its rotation in the text. Counting equal characters gives, for
+// each row, the row of the rotation one step earlier, so the text is read off
+// from the end.
+//
+// Time: O(n^2 log n) for the forward transform, which compares rotations
+// character by character, and O(n log n) for the inverse, for n characters.
+// Space: O(n) for the characters, the rotations' order and the result.
+
+use system.collections.list
+use system.collections.map
+
+/// The last column of the sorted rotations of a text, and the row that holds
+/// the text itself.
+struct Transform
+    last_column String
+    origin int
+
+/// Returns the Burrows–Wheeler transform of `text`. The empty text has one
+/// empty column and origin 0.
+fn burrows_wheeler_transform(text String) Transform
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    let length = characters.length()
+    var starts = List<int>()
+    for start in 0..length
+        starts.push(start)
+    let sorted_starts = starts.sorted_by(fn(first int, second int) int: compare_rotations(characters, first, second))
+    var last_column = List<String>()
+    for start in sorted_starts
+        last_column.push(characters[(start + length - 1) % length])
+    Transform("".join(last_column), sorted_starts.index_of(0) ?? 0)
+
+/// Returns the text whose transform has `last_column` and `origin`. An origin
+/// that is not a row of the column is an error, and so is any origin other than
+/// 0 for the empty column.
+fn inverse_burrows_wheeler_transform(last_column String, origin int) Result<String, String>
+    var last = List<String>()
+    for character in last_column
+        last.push(character)
+    let length = last.length()
+    if length == 0 and origin == 0: return Result.Ok("")
+    if origin < 0 or origin >= length: return Result.Err(f"the origin {origin} is not a row of a column {length} characters long")
+    var sorted = last
+    sorted.sort()
+    // `first_row` is the row where each character's block starts in the sorted
+    // column, which is where its first rotation sits.
+    var first_row = Map<String, int>()
+    for character, row in sorted
+        if row == 0 or sorted[row - 1] != character: first_row[character] = row
+    // A character's rank among equal characters of the last column keeps the
+    // blocks in the same order as the rotations they came from.
+    var occurrences = Map<String, int>()
+    var next_row = List<int>()
+    for character in last
+        let rank = occurrences.get(character) ?? 0
+        occurrences[character] = rank + 1
+        next_row.push((first_row.get(character) ?? 0) + rank)
+    var reversed_text = List<String>()
+    var row = origin
+    for step in 0..length
+        reversed_text.push(last[row])
+        row = next_row[row]
+    reversed_text.reverse()
+    Result.Ok("".join(reversed_text))
+
+/// Compares the rotations that start at `first` and `second` in `characters`,
+/// character by character, wrapping at the end of the text.
+fn compare_rotations(characters [String], first int, second int) int
+    let length = characters.length()
+    for offset in 0..length
+        let order = characters[(first + offset) % length].compare(characters[(second + offset) % length])
+        if order != 0: return order
+    0

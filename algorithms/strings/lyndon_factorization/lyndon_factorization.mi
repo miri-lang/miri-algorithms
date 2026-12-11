@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+// Lyndon factorization in Miri (Duval's algorithm). A Lyndon word is a text
+// that is strictly smaller than each of its proper suffixes, such as "aab" or
+// "abb"; every text splits in exactly one way into Lyndon words that do not
+// increase from left to right. Duval scans from the start of each factor and
+// tracks the run it has seen as a Lyndon word repeated, `period` characters
+// long, with the scan position `end` and the position `repeat_point` that
+// matches the run's start. A character larger than the one it is compared with
+// stretches the Lyndon word, so the scan carries on; an equal one makes the
+// run repeat; a smaller one ends it, and the repeats it holds are cut off as
+// factors. Characters are compared whole, so an accented letter or an emoji is
+// one character.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the characters and the factors.
+
+use system.collections.list
+
+/// Returns the Lyndon factorization of `text`: the Lyndon words whose
+/// concatenation is `text`, in non-increasing order. The empty text has no
+/// factors.
+fn lyndon_factorization(text String) [String]
+    let characters = characters_of(text)
+    let length = characters.length()
+    var factors = List<String>()
+    var start = 0
+    while start < length
+        var end = start + 1
+        var repeat_point = start
+        while end < length and characters[repeat_point] <= characters[end]
+            if characters[repeat_point] < characters[end]
+                repeat_point = start
+            else
+                repeat_point += 1
+            end += 1
+        // The run from `start` is the Lyndon word of `period` characters
+        // repeated, with a shorter tail that starts the next factor.
+        let period = end - repeat_point
+        while start <= repeat_point
+            factors.push(text.substring(start, start + period))
+            start += period
+    factors
+
+/// Returns whether `word` is a Lyndon word: it is not empty, and it is strictly
+/// smaller than every proper suffix of itself. A single character is a Lyndon
+/// word; a word equal to one of its suffixes, or to a repetition of a shorter
+/// word, is not.
+fn is_lyndon_word(word String) bool
+    if word.is_empty(): return false
+    for start in 1..word.length()
+        if word.substring(start, word.length()) <= word: return false
+    true
+
+/// Returns the characters of `text`, one string each, in order.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

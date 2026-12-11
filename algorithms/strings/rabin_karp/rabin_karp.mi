@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+
+// Rabin–Karp string search in Miri. Each window of the text gets a polynomial
+// hash of its code points: the code points weighted by powers of a fixed base.
+// Sliding the window one character along takes out the character that leaves,
+// multiplies the rest by the base and adds the character that arrives, so a
+// window's hash costs O(1) to update. The arithmetic wraps at 64 bits, which is
+// part of the algorithm: the hash is only a fingerprint, so a window whose hash
+// equals the pattern's is still compared character by character before it is
+// reported. The collisions that wrapping allows are then rejected, never
+// reported.
+//
+// Time: O(n + m) expected for a text of n characters and a pattern of m
+// characters; O(n * m) in the worst case, when many windows collide.
+// Space: O(n + m) for the code points of both texts, held in lists.
+
+use system.collections.list
+use system.math
+
+const BASE int = 1000003
+
+/// Returns the character positions, in ascending order, at which `pattern`
+/// occurs in `text`. Occurrences may overlap. The empty pattern occurs at every
+/// position from 0 up to and including the length of `text`. A pattern longer
+/// than the text occurs nowhere.
+fn rabin_karp(pattern String, text String) [int]
+    var found = List<int>()
+    if pattern.is_empty()
+        for position in 0..=text.length()
+            found.push(position)
+        return found
+    let pattern_codes = code_points_of(pattern)
+    let text_codes = code_points_of(text)
+    let length = pattern_codes.length()
+    if length > text_codes.length(): return found
+    var pattern_hash = 0
+    var window_hash = 0
+    for index in 0..length
+        pattern_hash = wrapping_add(wrapping_mul(pattern_hash, BASE), pattern_codes[index])
+        window_hash = wrapping_add(wrapping_mul(window_hash, BASE), text_codes[index])
+    // The weight of the window's first code point, BASE to the power length - 1,
+    // which the window loses each time it slides one character along.
+    var leading_weight = 1
+    for _ in 1..length
+        leading_weight = wrapping_mul(leading_weight, BASE)
+    let last_start = text_codes.length() - length
+    for start in 0..=last_start
+        if window_hash == pattern_hash and occurs_at(pattern_codes, text_codes, start): found.push(start)
+        if start < last_start
+            let leaving = wrapping_mul(text_codes[start], leading_weight)
+            let remaining = wrapping_sub(window_hash, leaving)
+            window_hash = wrapping_add(wrapping_mul(remaining, BASE), text_codes[start + length])
+    found
+
+/// Returns whether `pattern` equals the code points of `text` that begin at
+/// `start`. The caller keeps `start + pattern.length()` within `text`.
+fn occurs_at(pattern [int], text [int], start int) bool
+    for offset in 0..pattern.length()
+        if text[start + offset] != pattern[offset]: return false
+    true
+
+/// Returns the code point of each character of `text`. The fallback never
+/// applies: a character is never empty, so it always has a code point.
+fn code_points_of(text String) [int]
+    var codes = List<int>()
+    for character in text
+        codes.push(character.code_at(0) ?? 0)
+    codes

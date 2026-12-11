@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert_eq}
+use local.longest_common_prefix_array
+
+// Returns `length` characters chosen from `alphabet` by stepping a linear
+// congruential generator from `seed`, so the text is the same on every run.
+fn generated_text(seed int, length int, alphabet [String]) String
+    var text = ""
+    var state = seed
+    for _ in 0..length
+        state = (state * 75 + 74) % 65537
+        text = text.concat(alphabet[state % alphabet.length()])
+    text
+
+// Returns the number of leading characters that `first` and `second` share,
+// found by comparing their prefixes one character longer at a time.
+fn shared_prefix_length(first String, second String) int
+    var length = 0
+    while length < min(first.length(), second.length()) and first.substring(0, length + 1) == second.substring(0, length + 1)
+        length += 1
+    length
+
+// Returns the array by sorting the suffixes themselves and comparing each one
+// with the one before it directly, with no suffix array or Kasai involved.
+fn direct_lcp_array(text String) [int]
+    var suffixes = List<String>()
+    let count = text.length()
+    for start in 0..count
+        suffixes.push(text.substring(start, count))
+    suffixes.sort()
+    var lcp = List<int>()
+    for position in 0..count
+        if position == 0
+            lcp.push(0)
+        else
+            lcp.push(shared_prefix_length(suffixes[position - 1], suffixes[position]))
+    lcp
+
+@test
+fn an_empty_text_has_an_empty_array()
+    assert_eq(lcp_array(""), List<int>())
+
+@test
+fn a_single_character_shares_nothing()
+    assert_eq(lcp_array("x"), List([0]))
+
+@test
+fn banana_matches_the_worked_example()
+    assert_eq(lcp_array("banana"), List([0, 1, 3, 0, 0, 2]))
+
+@test
+fn mississippi_matches_the_worked_example()
+    assert_eq(lcp_array("mississippi"), List([0, 1, 1, 4, 0, 0, 1, 0, 2, 1, 3]))
+
+@test
+fn repeated_letters_share_one_more_each_step()
+    assert_eq(lcp_array("aaaa"), List([0, 1, 2, 3]))
+
+@test
+fn texts_with_no_repeated_neighbours_share_nothing()
+    assert_eq(lcp_array("abc"), List([0, 0, 0]))
+
+@test
+fn a_shorter_suffix_shares_its_whole_length_with_the_longer_one()
+    assert_eq(lcp_array("abab"), List([0, 2, 0, 1]))
+
+@test
+fn characters_are_compared_whole()
+    assert_eq(lcp_array("héllo"), List([0, 0, 1, 0, 0]))
+    assert_eq(lcp_array("日本語日本"), List([0, 2, 0, 1, 0]))
+
+@test
+fn the_text_is_left_as_it_was()
+    let text = "banana"
+    let _lcp = lcp_array(text)
+    assert_eq(text, "banana")
+
+@test
+fn agrees_with_comparing_sorted_suffixes_directly_on_generated_text()
+    var alphabet = List(["a", "b"])
+    for round in 0..25
+        if round % 3 == 2
+            alphabet = List(["a", "é", "日"])
+        let text = generated_text(round + 4, 30 + round * 6, alphabet)
+        assert_eq(lcp_array(text), direct_lcp_array(text))

@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.naive_search
+
+/// Returns the positions at which `pattern` occurs in `text`, found by
+/// comparing whole substrings. This shares no code with the search under test.
+fn occurrences_by_substring(pattern String, text String) [int]
+    var found = List<int>()
+    for start in 0..=text.length() - pattern.length()
+        if text.substring(start, start + pattern.length()) == pattern: found.push(start)
+    found
+
+/// Returns `length` characters, each `a` or `b`, from a linear congruential
+/// generator started at `seed`. Two letters make matches frequent and overlapping.
+fn random_text(seed int, length int) String
+    let letters = List(["a", "b"])
+    var state = seed
+    var text = ""
+    for _ in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        text = text + letters[state / 65536 % 2]
+    text
+
+@test
+fn finds_every_position_where_the_pattern_occurs()
+    assert_eq(naive_search("ab", "abcab"), List([0, 3]))
+
+@test
+fn overlapping_occurrences_are_all_reported()
+    assert_eq(naive_search("aa", "aaaa"), List([0, 1, 2]))
+
+@test
+fn a_partial_match_that_breaks_off_is_not_reported()
+    assert_eq(naive_search("aab", "aaab"), List([1]))
+
+@test
+fn a_pattern_absent_from_the_text_finds_nothing()
+    assert_eq(naive_search("xyz", "abcabc"), List<int>())
+
+@test
+fn a_pattern_longer_than_the_text_is_never_found()
+    assert_eq(naive_search("abcd", "abc"), List<int>())
+
+@test
+fn the_empty_pattern_occurs_at_every_position_including_the_end()
+    assert_eq(naive_search("", "abc"), List([0, 1, 2, 3]))
+
+@test
+fn an_empty_text_holds_only_the_empty_pattern()
+    assert_eq(naive_search("", ""), List([0]))
+    assert_eq(naive_search("a", ""), List<int>())
+
+@test
+fn a_single_character_is_found_at_both_ends()
+    assert_eq(naive_search("a", "aba"), List([0, 2]))
+
+@test
+fn a_match_at_the_very_end_is_found()
+    assert_eq(naive_search("lo", "hello"), List([3]))
+
+@test
+fn repeated_letters_match_at_every_shift()
+    assert_eq(naive_search("aaa", "aaaaaa"), List([0, 1, 2, 3]))
+
+@test
+fn positions_count_characters_not_bytes()
+    assert_eq(naive_search("日本", "日本語日本"), List([0, 3]))
+    assert_eq(naive_search("é", "éaé"), List([0, 2]))
+
+@test
+fn emoji_are_matched_whole()
+    assert_eq(naive_search("🙂🙃", "🙂🙃🙂🙃🙂"), List([0, 2]))
+    assert_eq(naive_search("🙃", "🙂🙃"), List([1]))
+
+@test
+fn agrees_with_substring_comparison_on_generated_text()
+    let text = random_text(7, 400)
+    for length in 1..=5
+        for offset in 0..=40
+            let pattern = text.substring(offset * 9, offset * 9 + length)
+            assert_eq(naive_search(pattern, text), occurrences_by_substring(pattern, text))
+        let pattern = random_text(length * 31 + 5, length)
+        assert_eq(naive_search(pattern, text), occurrences_by_substring(pattern, text))

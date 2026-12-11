@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+
+// Manacher's algorithm in Miri. Finds the palindromes of a text in one pass by
+// keeping the palindrome that reaches furthest to the right seen so far, from
+// `left` to `right`. A centre inside it starts with the radius of its mirror
+// image across the middle of that palindrome, capped at the palindrome's edge,
+// so only the characters beyond the edge are compared again. Palindromes of
+// odd length are centred on a character and palindromes of even length between
+// two, so each kind has its own pass. Positions count characters, so an
+// accented letter or an emoji is one position.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the radii.
+
+use system.collections.list
+use system.math.{min}
+
+/// Returns, for each position `i` of `text`, the odd radius there: the largest
+/// `r` for which the 2r - 1 characters from `i - r + 1` to `i + r - 1` form a
+/// palindrome. Every radius is at least 1, so the empty text gives no radii.
+fn odd_radii(text String) [int]
+    let characters = characters_of(text)
+    let length = characters.length()
+    var radii = List<int>()
+    // The empty range before the text means no palindrome has been seen yet.
+    var left = 0
+    var right = -1
+    for centre in 0..length
+        var radius = 1
+        if centre <= right
+            radius = min(radii[left + right - centre], right - centre + 1)
+        while centre - radius >= 0 and centre + radius < length and characters[centre - radius] == characters[centre + radius]
+            radius += 1
+        radii.push(radius)
+        if centre + radius - 1 > right
+            left = centre - radius + 1
+            right = centre + radius - 1
+    radii
+
+/// Returns, for each position `i` of `text`, the even radius between `i - 1`
+/// and `i`: the largest `r` for which the 2r characters from `i - r` to
+/// `i + r - 1` form a palindrome, 0 when none does. Position 0 has no character
+/// before it, so its radius is 0.
+fn even_radii(text String) [int]
+    let characters = characters_of(text)
+    let length = characters.length()
+    var radii = List<int>()
+    var left = 0
+    var right = -1
+    for centre in 0..length
+        var radius = 0
+        if centre <= right
+            radius = min(radii[left + right - centre + 1], right - centre + 1)
+        while centre - radius - 1 >= 0 and centre + radius < length and characters[centre - radius - 1] == characters[centre + radius]
+            radius += 1
+        radii.push(radius)
+        if centre + radius - 1 > right
+            left = centre - radius
+            right = centre + radius - 1
+    radii
+
+/// Returns the longest palindromic substring of `text`. When several have the
+/// greatest length, the one that starts first is returned; the empty text
+/// gives the empty text.
+fn longest_palindrome(text String) String
+    let odd = odd_radii(text)
+    let even = even_radii(text)
+    var best_start = 0
+    var best_length = 0
+    for centre in 0..text.length()
+        let odd_start = centre - odd[centre] + 1
+        let odd_length = 2 * odd[centre] - 1
+        if beats(odd_start, odd_length, best_start, best_length)
+            best_start = odd_start
+            best_length = odd_length
+        let even_start = centre - even[centre]
+        let even_length = 2 * even[centre]
+        if beats(even_start, even_length, best_start, best_length)
+            best_start = even_start
+            best_length = even_length
+    text.substring(best_start, best_start + best_length)
+
+/// Returns how many palindromic substrings `text` has, counting each by its
+/// position: "aaa" has six, the three single characters, "aa" twice and "aaa".
+fn count_palindromes(text String) int
+    (odd_radii(text).sum() ?? 0) + (even_radii(text).sum() ?? 0)
+
+/// Returns whether a palindrome that starts at `start` and has `length`
+/// characters should replace the best one so far: it is longer, or as long and
+/// starts earlier.
+fn beats(start int, length int, best_start int, best_length int) bool
+    length > best_length or length == best_length and start < best_start
+
+/// Returns the characters of `text`, one string each, in order.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

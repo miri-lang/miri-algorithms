@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.suffix_array
+
+// Returns `length` characters chosen from `alphabet` by stepping a linear
+// congruential generator from `seed`, so the text is the same on every run.
+fn generated_text(seed int, length int, alphabet [String]) String
+    var text = ""
+    var state = seed
+    for _ in 0..length
+        state = (state * 75 + 74) % 65537
+        text = text.concat(alphabet[state % alphabet.length()])
+    text
+
+// Returns the suffix array by sorting the suffixes themselves: each suffix is
+// its text from some start on, so a start is the length of the text less the
+// length of the suffix.
+fn sorted_suffix_starts(text String) [int]
+    var suffixes = List<String>()
+    let count = text.length()
+    for start in 0..count
+        suffixes.push(text.substring(start, count))
+    suffixes.sort()
+    var starts = List<int>()
+    for suffix in suffixes
+        starts.push(count - suffix.length())
+    starts
+
+@test
+fn an_empty_text_has_no_suffixes()
+    assert_eq(suffix_array(""), List<int>())
+
+@test
+fn a_single_character_has_one_suffix()
+    assert_eq(suffix_array("x"), List([0]))
+
+@test
+fn banana_sorts_its_suffixes()
+    assert_eq(suffix_array("banana"), List([5, 3, 1, 0, 4, 2]))
+
+@test
+fn mississippi_matches_the_published_order()
+    assert_eq(suffix_array("mississippi"), List([10, 7, 4, 1, 0, 9, 8, 6, 3, 5, 2]))
+
+@test
+fn repeated_letters_put_the_shortest_suffix_first()
+    assert_eq(suffix_array("aaaa"), List([3, 2, 1, 0]))
+
+@test
+fn a_suffix_that_is_a_prefix_of_another_comes_first()
+    assert_eq(suffix_array("abab"), List([2, 0, 3, 1]))
+
+@test
+fn characters_are_ordered_by_code_point()
+    assert_eq(suffix_array("ba"), List([1, 0]))
+    assert_eq(suffix_array("héllo"), List([0, 2, 3, 4, 1]))
+
+@test
+fn cjk_text_counts_characters()
+    assert_eq(suffix_array("日本語"), List([0, 1, 2]))
+    assert_eq(suffix_array("語日本"), List([1, 2, 0]))
+
+@test
+fn the_text_is_left_as_it_was()
+    let text = "banana"
+    let _order = suffix_array(text)
+    assert_eq(text, "banana")
+
+@test
+fn agrees_with_sorting_every_suffix_on_generated_text()
+    var alphabet = List(["a", "b"])
+    for round in 0..25
+        if round % 3 == 2
+            alphabet = List(["a", "é", "日"])
+        let text = generated_text(round + 2, 40 + round * 5, alphabet)
+        assert_eq(suffix_array(text), sorted_suffix_starts(text))

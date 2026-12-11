@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+
+// Soundex in Miri. A name is reduced to its first letter and up to three
+// digits, so that names pronounced alike share a code: "Robert" and "Rupert"
+// are both R163. Each later letter codes to a digit; a letter that codes to the
+// same digit as the letter before it is dropped, and vowels separate two
+// letters with the same digit, so they are both written. H and W do not
+// separate them. The code is padded with zeros to four characters.
+//
+// Time: O(n) for a name of n characters.
+// Space: O(n) for the letters of the name.
+
+use system.collections.list
+
+/// Returns the American Soundex code of `name`: its first letter followed by
+/// three digits, padded with zeros. Only the letters A to Z count, in either
+/// case, so spaces, punctuation and accented letters are ignored. A name with
+/// no such letter has no code, and gives None.
+fn soundex(name String) String?
+    var letters = List<String>()
+    for character in name
+        if is_ascii_letter(character): letters.push(character.to_upper())
+    if letters.is_empty(): return None
+    var code = List<String>()
+    code.push(letters[0])
+    var last_digit = soundex_digit(letters[0])
+    for letter in letters.skip(1)
+        if letter == "H" or letter == "W": continue
+        match soundex_digit(letter)
+            None: last_digit = None
+            Some(digit)
+                if not repeats(last_digit, digit): code.push(f"{digit}")
+                last_digit = Some(digit)
+        if code.length() == 4: break
+    while code.length() < 4
+        code.push("0")
+    "".join(code)
+
+/// Returns the digit that an uppercase letter codes to: 1 for B, F, P and V, 2
+/// for C, G, J, K, Q, S, X and Z, 3 for D and T, 4 for L, 5 for M and N, 6 for
+/// R. The vowels, Y, H and W code to None: a vowel separates two letters that
+/// share a digit, and the caller skips H and W before asking.
+fn soundex_digit(letter String) int?
+    match letter
+        "B" | "F" | "P" | "V": Some(1)
+        "C" | "G" | "J" | "K" | "Q" | "S" | "X" | "Z": Some(2)
+        "D" | "T": Some(3)
+        "L": Some(4)
+        "M" | "N": Some(5)
+        "R": Some(6)
+        _: None
+
+/// Returns whether `digit` repeats the digit `previous` written before it, with
+/// no separating vowel between them.
+fn repeats(previous int?, digit int) bool
+    match previous
+        Some(last): last == digit
+        None: false
+
+/// Returns whether `character` is one of the English letters A to Z, in either
+/// case.
+fn is_ascii_letter(character String) bool
+    let code = character.code_at(0) ?? 0
+    code >= 65 and code <= 90 or code >= 97 and code <= 122

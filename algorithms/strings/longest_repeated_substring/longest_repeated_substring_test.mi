@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.longest_repeated_substring
+
+// Returns `length` characters chosen from `alphabet` by stepping a linear
+// congruential generator from `seed`, so the text is the same on every run.
+fn generated_text(seed int, length int, alphabet [String]) String
+    var text = ""
+    var state = seed
+    for _ in 0..length
+        state = (state * 75 + 74) % 65537
+        text = text.concat(alphabet[state % alphabet.length()])
+    text
+
+// Returns the longest substring that occurs at least twice, found by trying
+// every start and length from the longest down. A start is taken only when its
+// substring occurs again after it, so the first such start is the earliest
+// first occurrence among the substrings of that length.
+fn brute_force_repeated(text String) String?
+    let count = text.length()
+    var length = count - 1
+    while length >= 1
+        for start in 0..=count - length
+            let candidate = text.substring(start, start + length)
+            for later in start + 1..=count - length
+                if text.substring(later, later + length) == candidate
+                    return Some(candidate)
+        length -= 1
+    None
+
+@test
+fn an_empty_text_repeats_nothing()
+    assert_eq(longest_repeated_substring(""), None)
+
+@test
+fn a_single_character_repeats_nothing()
+    assert_eq(longest_repeated_substring("a"), None)
+
+@test
+fn text_with_no_repeated_character_has_no_repeat()
+    assert_eq(longest_repeated_substring("abcdef"), None)
+
+@test
+fn a_doubled_character_is_the_repeat()
+    assert_eq(longest_repeated_substring("aa"), Some("a"))
+
+@test
+fn banana_repeats_ana()
+    assert_eq(longest_repeated_substring("banana"), Some("ana"))
+
+@test
+fn overlapping_occurrences_count()
+    assert_eq(longest_repeated_substring("aaaa"), Some("aaa"))
+    assert_eq(longest_repeated_substring("abab"), Some("ab"))
+
+@test
+fn the_longest_repeat_is_found_among_several()
+    assert_eq(longest_repeated_substring("mississippi"), Some("issi"))
+    assert_eq(longest_repeated_substring("abcabc"), Some("abc"))
+
+@test
+fn a_tie_goes_to_the_substring_that_occurs_first()
+    // "ab" and "yz" both repeat; "yz" starts at 0 and "ab" at 2.
+    assert_eq(longest_repeated_substring("yzababyz"), Some("yz"))
+
+@test
+fn a_repeat_at_the_very_end_of_the_text_is_found()
+    assert_eq(longest_repeated_substring("xyzxy"), Some("xy"))
+
+@test
+fn characters_are_compared_whole()
+    assert_eq(longest_repeated_substring("日本語日本"), Some("日本"))
+    assert_eq(longest_repeated_substring("héllo"), Some("l"))
+    assert_eq(longest_repeated_substring("café é"), Some("é"))
+
+@test
+fn the_text_is_left_as_it_was()
+    let text = "banana"
+    let _repeat = longest_repeated_substring(text)
+    assert_eq(text, "banana")
+
+@test
+fn agrees_with_a_brute_force_search_on_generated_text()
+    var alphabet = List(["a", "b"])
+    for round in 0..30
+        if round % 3 == 2
+            alphabet = List(["a", "é", "日"])
+        let text = generated_text(round + 6, 12 + round % 6 * 3, alphabet)
+        assert_eq(longest_repeated_substring(text), brute_force_repeated(text))

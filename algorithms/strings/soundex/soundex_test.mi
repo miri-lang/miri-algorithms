@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.soundex
+
+@test
+fn matches_the_published_reference_codes()
+    assert_eq(soundex("Robert"), Some("R163"), "Robert")
+    assert_eq(soundex("Rupert"), Some("R163"), "Rupert")
+    assert_eq(soundex("Rubin"), Some("R150"), "Rubin")
+    assert_eq(soundex("Ashcraft"), Some("A261"), "Ashcraft")
+    assert_eq(soundex("Ashcroft"), Some("A261"), "Ashcroft")
+    assert_eq(soundex("Tymczak"), Some("T522"), "Tymczak")
+    assert_eq(soundex("Pfister"), Some("P236"), "Pfister")
+    assert_eq(soundex("Honeyman"), Some("H555"), "Honeyman")
+    assert_eq(soundex("Lee"), Some("L000"), "Lee")
+    assert_eq(soundex("Gutierrez"), Some("G362"), "Gutierrez")
+    assert_eq(soundex("Jackson"), Some("J250"), "Jackson")
+
+@test
+fn a_single_letter_is_padded_with_zeros()
+    assert_eq(soundex("A"), Some("A000"), "A")
+    assert_eq(soundex("Bo"), Some("B000"), "Bo")
+
+@test
+fn a_name_with_no_letters_has_no_code()
+    assert_eq(soundex(""), None)
+    assert_eq(soundex("1234"), None)
+    assert_eq(soundex(" - ' "), None)
+
+@test
+fn letters_case_does_not_change_the_code()
+    assert_eq(soundex("ROBERT"), soundex("robert"))
+    assert_eq(soundex("tymczak"), Some("T522"))
+
+@test
+fn spaces_and_punctuation_are_ignored()
+    assert_eq(soundex("Ro-bert"), Some("R163"))
+    assert_eq(soundex("  Robert!  "), Some("R163"))
+    assert_eq(soundex("O'Hara"), Some("O600"))
+    assert_eq(soundex("Smith Jones"), Some("S532"))
+
+@test
+fn accented_letters_are_not_letters_of_the_code()
+    assert_eq(soundex("José"), Some("J200"))
+    assert_eq(soundex("Zoë"), Some("Z000"))
+
+@test
+fn a_repeated_code_is_written_once()
+    assert_eq(soundex("Pfister"), Some("P236"))
+    assert_eq(soundex("Tymczak"), Some("T522"))
+
+@test
+fn h_and_w_do_not_separate_letters_with_the_same_code()
+    assert_eq(soundex("Ashcraft"), Some("A261"))
+    assert_eq(soundex("Ashcroft"), Some("A261"))
+
+@test
+fn a_vowel_separates_letters_with_the_same_code()
+    assert_eq(soundex("Gutierrez"), Some("G362"))
+    assert_eq(soundex("Tymczak"), Some("T522"))
+
+@test
+fn the_code_is_always_four_characters()
+    assert_eq(soundex("Christopherson"), Some("C623"))
+    let alphabet = List(["B", "a", "R", "t", "M", "n", "k", "o", "S", "d", "e", "L"])
+    for round in 0..60
+        var name = ""
+        for position in 0..round % 9 + 1
+            name = name + alphabet[(round * 5 + position * 7) % alphabet.length()]
+        let code = soundex(name) ?? ""
+        assert_eq(code.length(), 4, name)

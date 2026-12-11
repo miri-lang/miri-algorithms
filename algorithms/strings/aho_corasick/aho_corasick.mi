@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+
+// Aho–Corasick multi-pattern search in Miri. The patterns are merged into one
+// automaton: a trie of their characters, where every state stands for a prefix
+// of some pattern. A failure link from a state leads to the state for the
+// longest shorter suffix of its prefix that is also a prefix of some pattern,
+// so a mismatch falls back along those links instead of restarting the text.
+// Output links skip from a state to the nearest state along its failure chain
+// that ends a pattern, so every pattern found at a position is listed.
+//
+// Matches are reported by the position where they start, in characters, and
+// the pattern's index. An empty pattern matches at every position of the text,
+// the end included, as a naive search does.
+//
+// Time: O(M) to build for M characters over all patterns; O(N + Z log Z) to
+// search a text of N characters with Z matches, the sort putting the matches
+// in order.
+// Space: O(M) states for the automaton, and O(Z) for the matches.
+
+use system.collections.list
+use system.collections.map
+use system.collections.queue
+
+/// The automaton for a list of patterns. State 0 is the root, the state of the
+/// empty prefix. `transitions` gives the state reached on each character,
+/// `failures` the fallback state, `ends` the indices of the patterns that end
+/// exactly at a state, and `output_links` the nearest fallback state along the
+/// failure chain that ends a pattern, if there is one.
+struct Automaton
+    transitions [{String: int}]
+    failures [int]
+    ends [[int]]
+    output_links [int?]
+
+/// Returns the state reached from `state` on `character`. A character with no
+/// transition from `state` falls back along the failure links; at the root it
+/// stays at the root.
+fn next_state(transitions [{String: int}], failures [int], state int, character String) int
+    var current = state
+    while current != 0 and not transitions[current].contains_key(character)
+        current = failures[current]
+    transitions[current].get(character) ?? 0
+
+/// Returns the automaton for `patterns`. An empty pattern is left out of the
+/// automaton, since it is found at every position without any state.
+fn build_automaton(patterns [String]) Automaton
+    var transitions = List<{String: int}>()
+    var failures = List<int>()
+    var ends = List<[int]>()
+    var output_links = List<int?>()
+    transitions.push(Map<String, int>())
+    failures.push(0)
+    ends.push(List<int>())
+    output_links.push(None)
+    for index in 0..patterns.length()
+        if patterns[index].is_empty(): continue
+        var state = 0
+        for character in patterns[index]
+            let parent = state
+            match transitions[parent].get(character)
+                Some(next): state = next
+                None
+                    state = transitions.length()
+                    transitions[parent].set(character, state)
+                    transitions.push(Map<String, int>())
+                    failures.push(0)
+                    ends.push(List<int>())
+                    output_links.push(None)
+        ends[state].push(index)
+
+    // Breadth-first order makes every failure link point at a state that is
+    // one character shorter, so its own failure link is already set.
+    var queue = Queue<int>()
+    queue.enqueue(0)
+    while let Some(state) = queue.dequeue()
+        for character in transitions[state]
+            if let Some(child) = transitions[state].get(character)
+                if state != 0
+                    failures[child] = next_state(transitions, failures, failures[state], character)
+                let fallback = failures[child]
+                if ends[fallback].is_empty()
+                    output_links[child] = output_links[fallback]
+                else
+                    output_links[child] = Some(fallback)
+                queue.enqueue(child)
+    Automaton(transitions, failures, ends, output_links)
+
+/// Orders two matches by position, then by pattern index.
+fn by_position_then_pattern(a (int, int), b (int, int)) int
+    if a.0 != b.0: return a.0 - b.0
+    a.1 - b.1
+
+/// Returns every match of `patterns` in `text` as a pair of the position
+/// where it starts, counted in characters, and the index of the pattern. The
+/// matches come in ascending order of position, then of pattern index, and a
+/// pattern that occurs more than once, overlapping occurrences included, is
+/// reported at each of them. The empty list when nothing matches, including
+/// when `text` is empty and no pattern is empty. `patterns` is left as it was.
+fn find_all(text String, patterns [String]) [(int, int)]
+    let automaton = build_automaton(patterns)
+    var found = List<(int, int)>()
+    for index in 0..patterns.length()
+        if patterns[index].is_empty()
+            for position in 0..=text.length()
+                found.push((position, index))
+    var state = 0
+    for character, end in text
+        state = next_state(automaton.transitions, automaton.failures, state, character)
+        // Walk the output links from this state, reporting the patterns that
+        // end here: each one started `length - 1` characters before `end`.
+        var reporter int? = Some(state)
+        while let Some(current) = reporter
+            for index in automaton.ends[current]
+                found.push((end + 1 - patterns[index].length(), index))
+            reporter = automaton.output_links[current]
+    found.sorted_by(by_position_then_pattern)

@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: MIT
+
+// Naive string search in Miri. The pattern is compared with the text at every
+// starting position, one character at a time, and each comparison stops at the
+// first character that differs. It is the baseline the other string searches
+// are measured against: short and easy to check, and quadratic in the worst
+// case, when the text is a long run of one letter and the pattern nearly
+// matches everywhere.
+//
+// Time: O(n * m) comparisons in the worst case, for a text of n characters and
+// a pattern of m characters.
+// Space: O(n + m) for the characters of both, held in lists.
+
+use system.collections.list
+
+/// Returns the character positions, in ascending order, at which `pattern`
+/// occurs in `text`. Occurrences may overlap. The empty pattern occurs at every
+/// position from 0 up to and including the length of `text`. A pattern longer
+/// than the text occurs nowhere.
+fn naive_search(pattern String, text String) [int]
+    let pattern_characters = characters_of(pattern)
+    let text_characters = characters_of(text)
+    var found = List<int>()
+    for start in 0..=text_characters.length() - pattern_characters.length()
+        if occurs_at(pattern_characters, text_characters, start): found.push(start)
+    found
+
+/// Returns the characters of `text`, one string per character.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters
+
+/// Returns whether `pattern` equals the characters of `text` that begin at
+/// `start`. The caller keeps `start + pattern.length()` within `text`.
+fn occurs_at(pattern [String], text [String], start int) bool
+    for offset in 0..pattern.length()
+        if text[start + offset] != pattern[offset]: return false
+    true

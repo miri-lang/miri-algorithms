@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.longest_palindromic_substring
+
+/// Returns `text` read backwards, one character at a time.
+fn reversed_text(text String) String
+    var reversed = ""
+    for character in text
+        reversed = character + reversed
+    reversed
+
+/// Returns `length` characters chosen from `alphabet` by a linear congruential
+/// sequence started at `seed`, so the same arguments always give the same text.
+fn generated_text(seed int, length int, alphabet String) String
+    var state = seed
+    var text = ""
+    for position in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        text = text + alphabet.element_at(state / 65536 % alphabet.length())
+    text
+
+@test
+fn finds_the_longest_palindrome_around_a_centre()
+    assert_eq(longest_palindromic_substring("forgeeksskeegfor"), "geeksskeeg")
+
+@test
+fn finds_an_even_length_palindrome()
+    assert_eq(longest_palindromic_substring("cbbd"), "bb")
+    assert_eq(longest_palindromic_substring("abba"), "abba")
+
+@test
+fn a_palindrome_that_is_the_whole_text_is_returned_whole()
+    assert_eq(longest_palindromic_substring("racecar"), "racecar")
+
+@test
+fn equally_long_palindromes_resolve_to_the_earliest_start()
+    assert_eq(longest_palindromic_substring("babad"), "bab")
+    assert_eq(longest_palindromic_substring("cabab"), "aba")
+
+@test
+fn a_text_without_a_longer_palindrome_gives_its_first_character()
+    assert_eq(longest_palindromic_substring("abcab"), "a")
+
+@test
+fn the_empty_text_gives_the_empty_text()
+    assert_eq(longest_palindromic_substring(""), "")
+
+@test
+fn a_single_character_is_its_own_palindrome()
+    assert_eq(longest_palindromic_substring("x"), "x")
+
+@test
+fn repeated_letters_are_a_palindrome_as_a_whole()
+    assert_eq(longest_palindromic_substring("aaaaa"), "aaaaa")
+
+@test
+fn accented_letters_form_palindromes_by_character()
+    assert_eq(longest_palindromic_substring("àété"), "été")
+
+@test
+fn cjk_text_is_compared_by_character()
+    assert_eq(longest_palindromic_substring("日本本日語"), "日本本日")
+
+@test
+fn emoji_palindromes_keep_each_emoji_whole()
+    assert_eq(longest_palindromic_substring("🙂🙃🙃🙂🙁"), "🙂🙃🙃🙂")
+
+@test
+fn agrees_with_testing_every_substring_on_generated_text()
+    for seed in 0..60
+        let text = generated_text(seed, seed % 24, "abc")
+        var best = ""
+        for start in 0..text.length()
+            for end in start + 1..=text.length()
+                let piece = text.substring(start, end)
+                if piece == reversed_text(piece) and piece.length() > best.length(): best = piece
+        assert_eq(longest_palindromic_substring(text), best)

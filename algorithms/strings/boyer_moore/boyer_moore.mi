@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+
+// Boyer–Moore string search in Miri, with the bad-character rule and the
+// good-suffix rule of the textbook form (no Galil refinement). The pattern is
+// compared with the window of the text it is aligned with, from its last
+// character backwards. After a mismatch the window slides by the larger of two
+// shifts that are both safe. The bad-character shift lines the mismatched text
+// character up with its last occurrence in the pattern, if it has one to the
+// left. The good-suffix shift lines the part of the pattern that already matched
+// up with another copy of itself, one preceded by a different character, or
+// with a prefix of the pattern. After a full match the window slides by the
+// good-suffix shift of the whole pattern, which is the pattern's smallest period.
+//
+// Time: O(m) to build the tables; O(n * m) comparisons in the worst case, for a
+// text of n characters and a pattern of m characters, and far fewer on ordinary
+// text.
+// Space: O(m) for the tables and the characters of the pattern.
+
+use system.collections.list
+use system.collections.map
+use system.math
+
+/// Returns the index of the last occurrence of each character of `pattern`.
+/// The empty pattern gives an empty map.
+fn last_occurrences(pattern String) {String: int}
+    let characters = characters_of(pattern)
+    var last = Map<String, int>()
+    for index in 0..characters.length()
+        last[characters[index]] = index
+    last
+
+/// Returns the good-suffix shift for each position of `pattern`: entry `j` is
+/// how far the window slides when the character at `j` mismatches and the
+/// characters after `j` have matched. Entry 0 is the shift after a full match.
+/// The result has one entry per character; the empty pattern has none.
+fn good_suffix_shifts(pattern String) [int]
+    let characters = characters_of(pattern)
+    let length = characters.length()
+    let suffix = suffix_lengths(characters)
+    var shifts = List<int>()
+    shifts.resize(length, length)
+    // Shifts where the matched part reappears elsewhere in the pattern.
+    var position = 0
+    var index = length - 1
+    while index >= 0
+        if suffix[index] == index + 1
+            while position < length - 1 - index
+                if shifts[position] == length: shifts[position] = length - 1 - index
+                position += 1
+        index -= 1
+    // Shifts where a prefix of the pattern matches the end of the matched part.
+    for index in 0..length - 1
+        shifts[length - 1 - suffix[index]] = length - 1 - index
+    shifts
+
+/// Returns the character positions, in ascending order, at which `pattern`
+/// occurs in `text`. Occurrences may overlap. The empty pattern occurs at every
+/// position from 0 up to and including the length of `text`. A pattern longer
+/// than the text occurs nowhere.
+fn boyer_moore(pattern String, text String) [int]
+    var found = List<int>()
+    if pattern.is_empty()
+        for position in 0..=text.length()
+            found.push(position)
+        return found
+    let pattern_characters = characters_of(pattern)
+    let text_characters = characters_of(text)
+    let length = pattern_characters.length()
+    let good = good_suffix_shifts(pattern)
+    let last = last_occurrences(pattern)
+    var start = 0
+    while start <= text_characters.length() - length
+        var offset = length - 1
+        while offset >= 0 and pattern_characters[offset] == text_characters[start + offset]
+            offset -= 1
+        if offset < 0
+            found.push(start)
+            start += good[0]
+        else
+            let bad_character_shift = offset - (last.get(text_characters[start + offset]) ?? -1)
+            start += max(good[offset], bad_character_shift)
+    found
+
+/// Returns, for each position `i`, the length of the longest suffix of
+/// `characters` that ends at `i` and is also a suffix of the whole list.
+/// The empty list has no entries.
+fn suffix_lengths(characters [String]) [int]
+    let length = characters.length()
+    var suffix = List<int>()
+    suffix.resize(length, 0)
+    if length == 0: return suffix
+    suffix[length - 1] = length
+    // The window [left, right] is the stretch of the pattern's end that the
+    // latest comparison matched. Its mirror image earlier in the pattern is
+    // reused, and only the part beyond the window is compared again.
+    var left = length - 1
+    var right = length - 1
+    var index = length - 2
+    while index >= 0
+        if index > left and suffix[index + length - 1 - right] < index - left
+            suffix[index] = suffix[index + length - 1 - right]
+        else
+            if index < left: left = index
+            right = index
+            while left >= 0 and characters[left] == characters[left + length - 1 - right]
+                left -= 1
+            suffix[index] = right - left
+        index -= 1
+    suffix
+
+/// Returns the characters of `text`, one string per character.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+// Knuth–Morris–Pratt string search in Miri. The pattern is matched left to
+// right against the text, and a mismatch never moves the text position back.
+// The prefix function of the pattern says how far the pattern can slide after
+// a mismatch while keeping the part already matched: the longest proper prefix
+// of the matched text that is also a suffix of it. So every character of the
+// text is compared a constant number of times on average.
+//
+// Time: O(n + m) for a text of n characters and a pattern of m characters.
+// Space: O(m) for the prefix function and the characters of the pattern.
+
+use system.collections.list
+
+/// Returns, for each position `i` of `pattern`, the length of the longest
+/// proper prefix of `pattern[0..=i]` that is also a suffix of it. The result
+/// has one entry per character; the empty pattern has no entries.
+fn prefix_function(pattern String) [int]
+    let characters = characters_of(pattern)
+    var border = List<int>()
+    var matched = 0
+    for index in 0..characters.length()
+        // A single character has no proper prefix, so the first entry stays 0
+        // and the matching state starts from the second character.
+        if index > 0
+            while matched > 0 and characters[index] != characters[matched]
+                matched = border[matched - 1]
+            if characters[index] == characters[matched]: matched += 1
+        border.push(matched)
+    border
+
+/// Returns the character positions, in ascending order, at which `pattern`
+/// occurs in `text`. Occurrences may overlap. The empty pattern occurs at every
+/// position from 0 up to and including the length of `text`. A pattern longer
+/// than the text occurs nowhere.
+fn knuth_morris_pratt(pattern String, text String) [int]
+    var found = List<int>()
+    if pattern.is_empty()
+        for position in 0..=text.length()
+            found.push(position)
+        return found
+    let pattern_characters = characters_of(pattern)
+    let border = prefix_function(pattern)
+    let text_characters = characters_of(text)
+    var matched = 0
+    for index in 0..text_characters.length()
+        while matched > 0 and text_characters[index] != pattern_characters[matched]
+            matched = border[matched - 1]
+        if text_characters[index] == pattern_characters[matched]: matched += 1
+        if matched == pattern_characters.length()
+            found.push(index + 1 - matched)
+            matched = border[matched - 1]
+    found
+
+/// Returns the characters of `text`, one string per character.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: MIT
+
+// Suffix automaton in Miri. The automaton of a text is the smallest automaton
+// that accepts every suffix of the text. Its states group the substrings by the
+// set of positions where they end: each state stands for a run of substrings
+// that are all suffixes of its longest one, with lengths from the length of its
+// suffix link plus one up to its own. A transition reads one character and
+// leads to the state of the longer substring that is reached. The automaton of
+// a text of n characters has at most 2n states and 3n transitions, so
+// it is built in one pass, extending the automaton one character at a time.
+//
+// The three queries below use the same structure: whether a pattern is a
+// substring (follow its transitions from the root), how many distinct
+// substrings there are (add up the lengths each state adds), and the longest
+// substring two texts share (build over one, walk the other through it).
+//
+// Time: O(n) transitions and map copies to build for n characters, each
+// transition lookup costing one map access; a query walks its pattern once.
+// Space: O(n) states, each with its own map of transitions.
+
+use system.collections.list
+use system.collections.map
+
+/// The automaton of a text. State 0 is the root, the empty substring. For each
+/// state, `lengths` is the length of its longest substring, `links` the state
+/// of the longest suffix of it that is in a different state (the root has none),
+/// and `transitions` the state reached on each character.
+struct SuffixAutomaton
+    lengths [int]
+    links [int?]
+    transitions [{String: int}]
+
+/// Returns whether `edges` leads on `character` to `target`.
+fn leads_to(edges {String: int}, character String, target int) bool
+    match edges.get(character)
+        Some(state): state == target
+        None: false
+
+/// Returns the suffix automaton of `text`. An empty text gives the root alone.
+fn suffix_automaton(text String) SuffixAutomaton
+    var lengths = List<int>()
+    var links = List<int?>()
+    var transitions = List<{String: int}>()
+    lengths.push(0)
+    links.push(None)
+    transitions.push(Map<String, int>())
+    var last = 0
+    for character in text
+        let current = lengths.length()
+        lengths.push(lengths[last] + 1)
+        links.push(None)
+        transitions.push(Map<String, int>())
+        // Walk the suffix links of the previous longest state, giving each state
+        // that has no transition on `character` one, until a state has it.
+        var walker int? = Some(last)
+        while let Some(state) = walker
+            if transitions[state].contains_key(character): break
+            transitions[state].set(character, current)
+            walker = links[state]
+        match walker
+            None: links[current] = Some(0)
+            Some(state)
+                // The loop stopped at a state with this transition, so it is present.
+                let existing = transitions[state].get(character) ?? 0
+                if lengths[state] + 1 == lengths[existing]
+                    links[current] = Some(existing)
+                else
+                    // The longer state of `existing` is not the one new suffixes
+                    // need: split it, copying its transitions to a clone of
+                    // the length the new suffixes have.
+                    let clone = lengths.length()
+                    lengths.push(lengths[state] + 1)
+                    links.push(links[existing])
+                    transitions.push(transitions[existing])
+                    links[existing] = Some(clone)
+                    links[current] = Some(clone)
+                    var redirect int? = Some(state)
+                    while let Some(redirected) = redirect
+                        if not leads_to(transitions[redirected], character, existing): break
+                        transitions[redirected].set(character, clone)
+                        redirect = links[redirected]
+        last = current
+    SuffixAutomaton(lengths, links, transitions)
+
+/// Returns whether `pattern` is a substring of the text `automaton` was built
+/// from. The empty pattern is a substring of every text.
+fn contains(automaton SuffixAutomaton, pattern String) bool
+    var state = 0
+    for character in pattern
+        match automaton.transitions[state].get(character)
+            Some(next): state = next
+            None: return false
+    true
+
+/// Returns how many different non-empty substrings `text` has. Each state adds
+/// the substrings whose lengths run from its link's length plus one up to its
+/// own length, and the root adds none. Equal substrings count once.
+fn distinct_substring_count(text String) int
+    let automaton = suffix_automaton(text)
+    var total = 0
+    for state in 1..automaton.lengths.length()
+        total += automaton.lengths[state] - automaton.lengths[automaton.links[state] ?? 0]
+    total
+
+/// Returns the longest substring that `first` and `second` share. Where several
+/// shared substrings have the greatest length, the one that ends earliest in
+/// `second` is returned. The empty text when the two texts share no character.
+fn longest_common_substring(first String, second String) String
+    let automaton = suffix_automaton(first)
+    var state = 0
+    var length = 0
+    var best_length = 0
+    var best_end = 0
+    for character, index in second
+        // Drop to the longest suffix of the current match that the first text
+        // can extend with `character`; each drop shortens the match.
+        while state != 0 and not automaton.transitions[state].contains_key(character)
+            state = automaton.links[state] ?? 0
+            length = automaton.lengths[state]
+        match automaton.transitions[state].get(character)
+            Some(next)
+                state = next
+                length += 1
+            None
+                state = 0
+                length = 0
+        // Only a strictly longer match replaces the best one, so the first to
+        // reach the greatest length is kept.
+        if length > best_length
+            best_length = length
+            best_end = index + 1
+    second.substring(best_end - best_length, best_end)

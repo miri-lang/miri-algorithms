@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+
+// Longest repeated substring in Miri: the longest substring that occurs at
+// least twice in a text, the occurrences overlapping allowed. The suffixes are
+// sorted, so every repeated substring is the prefix shared by a run of
+// neighbouring suffixes. Two neighbours that share k characters both start with
+// the same k-character substring, and no longer substring is shared by all of
+// them, so the answer is the longest of those shared prefixes: the neighbour
+// pair with the greatest shared length, whose text starts the substring.
+//
+// A substring can be repeated more than once in the same stretch, so several
+// pairs can share the greatest length. A tie is settled by the substring whose
+// first occurrence starts earliest in the text: each pair's first occurrence is
+// the earlier start of the two suffixes, and the smallest of those wins.
+//
+// The suffix order is found by prefix doubling, and the shared lengths by
+// Kasai's scan over that order.
+//
+// Time: O(n log^2 n) for n characters, the suffix order dominating, plus O(n)
+// for the scan.
+// Space: O(n) for the order, the ranks and the shared lengths.
+
+use system.collections.list
+use system.math
+
+/// Returns the rank of the suffix `distance` characters after `index`, shifted
+/// up by one, or 0 when that suffix would start past the end of the text.
+fn second_rank(ranks [int], index int, distance int) int
+    if index + distance < ranks.length()
+        return ranks[index + distance] + 1
+    0
+
+/// Orders the suffixes starting at `a` and `b` by their first `2 * half`
+/// characters, given the ranks of their first `half` characters.
+fn compare_suffixes(ranks [int], half int, a int, b int) int
+    if ranks[a] != ranks[b]: return ranks[a] - ranks[b]
+    second_rank(ranks, a, half) - second_rank(ranks, b, half)
+
+/// Returns the start positions of the suffixes of `text`, in ascending order of
+/// the suffixes.
+fn suffix_array(text String) [int]
+    var ranks = List<int>()
+    for character in text
+        ranks.push(character.code_at(0) ?? 0)
+    let count = ranks.length()
+    var order = List<int>()
+    for index in 0..count
+        order.push(index)
+    var half = 1
+    while half < count
+        order = order.sorted_by(fn(a int, b int) int: compare_suffixes(ranks, half, a, b))
+        var next = List<int>()
+        next.resize(count, 0)
+        var rank = 0
+        for position in 0..count
+            if position > 0 and compare_suffixes(ranks, half, order[position - 1], order[position]) != 0
+                rank += 1
+            next.set(order[position], rank)
+        ranks = next
+        half *= 2
+    order
+
+/// Returns, for each entry of `order`, the number of characters that suffix
+/// shares with the one before it. The first entry is 0. Kasai's scan: a suffix
+/// shares one character fewer with its successor than with its predecessor.
+fn shared_lengths(characters [String], order [int]) [int]
+    let count = characters.length()
+    var rank = List<int>()
+    rank.resize(count, 0)
+    for position in 0..count
+        rank.set(order[position], position)
+    var lengths = List<int>()
+    lengths.resize(count, 0)
+    var matched = 0
+    for start in 0..count
+        if rank[start] == 0
+            matched = 0
+        else
+            let previous = order[rank[start] - 1]
+            while start + matched < count and previous + matched < count and characters[start + matched] == characters[previous + matched]
+                matched += 1
+            lengths.set(rank[start], matched)
+            if matched > 0: matched -= 1
+    lengths
+
+/// Returns the longest substring of `text` that occurs at least twice, where the
+/// occurrences may overlap. Where several substrings tie for the greatest
+/// length, the one whose first occurrence starts earliest is returned. The
+/// result is `None` when no character of the text occurs twice, which includes
+/// every text of fewer than two characters.
+fn longest_repeated_substring(text String) String?
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    let order = suffix_array(text)
+    let lengths = shared_lengths(characters, order)
+    var best_length = 0
+    var best_start = 0
+    for position in 1..characters.length()
+        let length = lengths[position]
+        let start = min(order[position - 1], order[position])
+        if length > best_length
+            best_length = length
+            best_start = start
+        else if length == best_length and length > 0 and start < best_start
+            best_start = start
+    if best_length == 0: return None
+    Some(text.substring(best_start, best_start + best_length))

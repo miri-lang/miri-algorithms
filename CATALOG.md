@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-311 algorithms: 311 ready, 0 waiting on a compiler fix.
+333 algorithms: 332 ready, 1 waiting on a compiler fix.
 
 ## Arrays
 
@@ -317,7 +317,12 @@ Every algorithm and data structure in this library, written in the
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
 | [Add binary strings](algorithms/strings/add_binary_strings) | O(m + n) for operands of m and n digits. | O(m + n) for the digits and the sum. | 10 | ready |
+| [Aho–Corasick string matching](algorithms/strings/aho_corasick) | O(M) to build for M characters over all patterns; O(N + Z log Z) to search a text of N characters with Z matches, the sort putting the matches in order. | O(M) states for the automaton, and O(Z) for the matches. | 13 | ready |
 | [Atbash cipher](algorithms/strings/atbash_cipher) | O(n) for a text of n characters. | O(n) for the result. | 9 | ready |
+| [Autocomplete](algorithms/strings/autocomplete) | O(L) map lookups to add or find a word of L letters; O(S log S) to rank the S words beneath a prefix, where the top k are then taken. | O(L) recursion depth; an addition builds O(L) new nodes. | 17 | ready |
+| [Boyer–Moore string search](algorithms/strings/boyer_moore) | O(m) to build the tables; O(n * m) comparisons in the worst case, for a text of n characters and a pattern of m characters, and far fewer on ordinary text. | O(m) for the tables and the characters of the pattern. | 17 | ready |
+| [Boyer–Moore–Horspool string search](algorithms/strings/boyer_moore_horspool) | O(m) to build the shift table; O(n * m) comparisons in the worst case, for a text of n characters and a pattern of m characters. | O(m) for the shift table and the characters of the pattern. | 13 | ready |
+| [Burrows–Wheeler transform](algorithms/strings/burrows_wheeler_transform) | O(n^2 log n) for the forward transform, which compares rotations character by character, and O(n log n) for the inverse, for n characters. | O(n) for the characters, the rotations' order and the result. | 10 | ready |
 | [Caesar cipher](algorithms/strings/caesar_cipher) | O(n) for a text of n characters. | O(n) for the result. | 11 | ready |
 | [Case conversion](algorithms/strings/case_conversion) | O(n) for a text of n characters. | O(n) for the characters, the words and the result. | 12 | ready |
 | [Character frequency](algorithms/strings/character_frequency) | O(n) map operations for a text of n characters. | O(k) for the counts of the k distinct characters. | 9 | ready |
@@ -331,19 +336,36 @@ Every algorithm and data structure in this library, written in the
 | [String rotation check](algorithms/strings/is_rotation) | O(n) to build the doubled text and one substring search, which the standard library does in linear time, for texts of n characters. | O(n) for the doubled text. | 10 | ready |
 | [Is subsequence](algorithms/strings/is_subsequence) | O(n + m) for a text of n characters and a candidate of m. | O(m) for the characters of the candidate. | 10 | ready |
 | [Isomorphic strings](algorithms/strings/isomorphic_strings) | O(n) map lookups and updates for texts of n characters. | O(n) for the characters of the second text, O(k) for the two maps, k the number of distinct characters. | 10 | ready |
+| [Knuth–Morris–Pratt string search](algorithms/strings/knuth_morris_pratt) | O(n + m) for a text of n characters and a pattern of m characters. | O(m) for the prefix function and the characters of the pattern. | 15 | ready |
 | [Longest common prefix](algorithms/strings/longest_common_prefix) | O(S) for words holding S characters in all. | O(m) for the characters of the first word, m of them. | 12 | ready |
+| [Longest common prefix array](algorithms/strings/longest_common_prefix_array) | O(n log^2 n) for the suffix order, which dominates, plus O(n) for the scan, for a text of n characters. | O(n) for the order, the ranks and the array. | 10 | ready |
+| [Longest palindromic substring](algorithms/strings/longest_palindromic_substring) | O(n^2) comparisons for a text of n characters, in the worst case. | O(n) for the characters of the text. | 12 | ready |
+| [Longest repeated substring](algorithms/strings/longest_repeated_substring) | O(n log^2 n) for n characters, the suffix order dominating, plus O(n) for the scan. | O(n) for the order, the ranks and the shared lengths. | 12 | ready |
 | [Longest substring without repeating characters](algorithms/strings/longest_substring_without_repeating) | O(n) map lookups and updates for a text of n characters. | O(k) for the map, k the number of distinct characters. | 11 | ready |
+| [Lyndon factorization](algorithms/strings/lyndon_factorization) | O(n) for a text of n characters. | O(n) for the characters and the factors. | 15 | ready |
+| [Manacher's algorithm](algorithms/strings/manacher) | O(n) for a text of n characters. | O(n) for the radii. | 18 | ready |
+| [Least rotation](algorithms/strings/minimal_rotation) | O(n) for a text of n characters. | O(n) for the doubled text and the failure table. | 11 | [blocked](algorithms/strings/minimal_rotation/BLOCKED.md) |
 | [Multiply decimal strings](algorithms/strings/multiply_decimal_strings) | O(m * n) for operands of m and n digits. | O(m + n) for the digits and the product. | 11 | ready |
+| [Naive string search](algorithms/strings/naive_search) | O(n * m) comparisons in the worst case, for a text of n characters and a pattern of m characters. | O(n + m) for the characters of both, held in lists. | 13 | ready |
+| [Rabin–Karp string search](algorithms/strings/rabin_karp) | O(n + m) expected for a text of n characters and a pattern of m characters; O(n * m) in the worst case, when many windows collide. | O(n + m) for the code points of both texts, held in lists. | 13 | ready |
+| [Regular expression matching](algorithms/strings/regular_expression_matching) | O(n * m) for a text of n characters and a pattern of m elements. | O(m) for the elements and the current row. | 11 | ready |
 | [Reverse a string](algorithms/strings/reverse_string) | O(n) for a text of n characters. | O(n) for the list of characters. | 10 | ready |
 | [Reverse words](algorithms/strings/reverse_words) | O(n) for a text of n characters. | O(n) for the words and the result. | 11 | ready |
 | [Roman numerals to integer](algorithms/strings/roman_to_integer) | O(n) for a text of n characters. | O(1). | 10 | ready |
 | [ROT13](algorithms/strings/rot13) | O(n) for a text of n characters. | O(n) for the result. | 9 | ready |
 | [Run-length encoding](algorithms/strings/run_length_encoding) | O(n) for a text of n characters, and O(n + m) to decode m characters. | O(n) for the runs and the result. | 12 | ready |
+| [Shortest palindrome](algorithms/strings/shortest_palindrome) | O(n) for a text of n characters. | O(n) for the prefix function and the characters. | 11 | ready |
+| [Soundex](algorithms/strings/soundex) | O(n) for a name of n characters. | O(n) for the letters of the name. | 10 | ready |
+| [String period](algorithms/strings/string_period) | O(n) for a text of n characters. | O(n) for the prefix function and the characters. | 14 | ready |
 | [String to integer](algorithms/strings/string_to_integer) | O(n) for a text of n characters. | O(1). | 11 | ready |
+| [Suffix array](algorithms/strings/suffix_array) | O(n log^2 n) for n characters: about log n rounds of a comparison sort. | O(n) for the order and the ranks. | 10 | ready |
+| [Suffix automaton](algorithms/strings/suffix_automaton) | O(n) transitions and map copies to build for n characters, each transition lookup costing one map access; a query walks its pattern once. | O(n) states, each with its own map of transitions. | 16 | ready |
 | [Valid parentheses](algorithms/strings/valid_parentheses) | O(n) for a text of n characters. | O(n) for the stack of brackets still open. | 11 | ready |
 | [Vigenère cipher](algorithms/strings/vigenere_cipher) | O(n + k) for a text of n characters and a key of k. | O(n + k) for the result and the key's shifts. | 11 | ready |
+| [Wildcard matching](algorithms/strings/wildcard_matching) | O(n * m) for a text of n characters and a pattern of m characters; the worst case is a pattern full of `*` that keeps failing near the end. | O(n + m) for the characters of the text and the pattern. | 9 | ready |
 | [Word count](algorithms/strings/word_count) | O(n) on average for a text of n characters, one map update per word. | O(n) for the map. | 12 | ready |
 | [Word wrap](algorithms/strings/word_wrap) | O(n) for a text of n characters. | O(n) for the lines. | 11 | ready |
+| [Z-algorithm string search](algorithms/strings/z_algorithm) | O(n) for a text of n characters; O(m + n) for a search over a pattern of m characters. | O(n) for the Z-array and the characters of the text. | 17 | ready |
 
 ## Trees
 

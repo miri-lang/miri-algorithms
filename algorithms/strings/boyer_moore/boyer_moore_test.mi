@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert_eq}
+use local.boyer_moore
+
+/// Returns the positions at which `pattern` occurs in `text`, found by
+/// comparing whole substrings. This shares no code with the search under test.
+fn occurrences_by_substring(pattern String, text String) [int]
+    var found = List<int>()
+    for start in 0..=text.length() - pattern.length()
+        if text.substring(start, start + pattern.length()) == pattern: found.push(start)
+    found
+
+/// Returns `length` characters, each `a` or `b`, from a linear congruential
+/// generator started at `seed`. Two letters make matches frequent and overlapping.
+fn random_text(seed int, length int) String
+    let letters = List(["a", "b"])
+    var state = seed
+    var text = ""
+    for _ in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        text = text + letters[state / 65536 % 2]
+    text
+
+@test
+fn finds_every_position_where_the_pattern_occurs()
+    assert_eq(boyer_moore("ab", "abcab"), List([0, 3]))
+
+@test
+fn overlapping_occurrences_are_all_reported()
+    assert_eq(boyer_moore("aa", "aaaa"), List([0, 1, 2]))
+
+@test
+fn a_pattern_absent_from_the_text_finds_nothing()
+    assert_eq(boyer_moore("xyz", "abcabc"), List<int>())
+
+@test
+fn a_pattern_longer_than_the_text_is_never_found()
+    assert_eq(boyer_moore("abcd", "abc"), List<int>())
+
+@test
+fn the_empty_pattern_occurs_at_every_position_including_the_end()
+    assert_eq(boyer_moore("", "abc"), List([0, 1, 2, 3]))
+
+@test
+fn an_empty_text_holds_only_the_empty_pattern()
+    assert_eq(boyer_moore("", ""), List([0]))
+    assert_eq(boyer_moore("a", ""), List<int>())
+
+@test
+fn a_single_character_is_found_at_both_ends()
+    assert_eq(boyer_moore("a", "aba"), List([0, 2]))
+
+@test
+fn a_match_at_the_very_end_is_found()
+    assert_eq(boyer_moore("needle", "haystack with needle"), List([14]))
+
+@test
+fn repeated_letters_match_at_every_shift()
+    assert_eq(boyer_moore("aaa", "aaaaaa"), List([0, 1, 2, 3]))
+
+@test
+fn a_pattern_with_a_border_keeps_matching_after_a_full_match()
+    assert_eq(boyer_moore("abab", "abababab"), List([0, 2, 4]))
+    assert_eq(boyer_moore("aabaa", "aabaabaa"), List([0, 3]))
+
+@test
+fn positions_count_characters_not_bytes()
+    assert_eq(boyer_moore("日本", "日本語日本"), List([0, 3]))
+    assert_eq(boyer_moore("é", "éaé"), List([0, 2]))
+
+@test
+fn emoji_are_matched_whole()
+    assert_eq(boyer_moore("🙂🙃", "🙂🙃🙂🙃🙂"), List([0, 2]))
+    assert_eq(boyer_moore("🙃", "🙂🙃"), List([1]))
+
+@test
+fn the_last_occurrence_table_holds_the_rightmost_index_of_each_character()
+    assert_eq(last_occurrences("abcab"), {"a": 3, "b": 4, "c": 2})
+    assert_eq(last_occurrences(""), Map<String, int>())
+
+@test
+fn the_good_suffix_table_matches_the_textbook_values()
+    assert_eq(good_suffix_shifts("abcab"), List([3, 3, 3, 5, 1]))
+    assert_eq(good_suffix_shifts("abab"), List([2, 2, 4, 1]))
+    assert_eq(good_suffix_shifts("a"), List([1]))
+    assert_eq(good_suffix_shifts(""), List<int>())
+
+@test
+fn the_shift_after_a_full_match_is_the_smallest_period()
+    assert_eq(good_suffix_shifts("aaaa")[0], 1)
+    assert_eq(good_suffix_shifts("abab")[0], 2)
+    assert_eq(good_suffix_shifts("aabaa")[0], 3)
+    assert_eq(good_suffix_shifts("abc")[0], 3)
+
+@test
+fn a_bad_character_that_is_absent_from_the_pattern_skips_it_whole()
+    assert_eq(boyer_moore("needle", "xxxxxxneedlexxxx"), List([6]))
+
+@test
+fn agrees_with_substring_comparison_on_generated_text()
+    let text = random_text(41, 400)
+    for length in 1..=6
+        for offset in 0..=40
+            let pattern = text.substring(offset * 9, offset * 9 + length)
+            assert_eq(boyer_moore(pattern, text), occurrences_by_substring(pattern, text))
+        let pattern = random_text(length * 53 + 2, length)
+        assert_eq(boyer_moore(pattern, text), occurrences_by_substring(pattern, text))
+    for length in 20..=30
+        let pattern = text.substring(length, length + 25)
+        assert_eq(boyer_moore(pattern, text), occurrences_by_substring(pattern, text))

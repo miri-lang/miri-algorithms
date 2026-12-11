@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.z_algorithm
+
+/// Returns the positions at which `pattern` occurs in `text`, found by
+/// comparing whole substrings. This shares no code with the search under test.
+fn occurrences_by_substring(pattern String, text String) [int]
+    var found = List<int>()
+    for start in 0..=text.length() - pattern.length()
+        if text.substring(start, start + pattern.length()) == pattern: found.push(start)
+    found
+
+/// Returns `length` characters, each `a` or `b`, from a linear congruential
+/// generator started at `seed`. Two letters make matches frequent and overlapping.
+fn random_text(seed int, length int) String
+    let letters = List(["a", "b"])
+    var state = seed
+    var text = ""
+    for _ in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        text = text + letters[state / 65536 % 2]
+    text
+
+@test
+fn the_z_array_of_a_repeated_letter_counts_down()
+    assert_eq(z_array("aaaa"), List([4, 3, 2, 1]))
+
+@test
+fn the_z_array_gives_the_match_length_at_every_position()
+    assert_eq(z_array("aabxaab"), List([7, 1, 0, 0, 3, 1, 0]))
+    assert_eq(z_array("abacaba"), List([7, 0, 1, 0, 3, 0, 1]))
+
+@test
+fn the_z_array_of_a_single_character_is_its_length()
+    assert_eq(z_array("a"), List([1]))
+
+@test
+fn the_z_array_of_the_empty_text_is_empty()
+    assert_eq(z_array(""), List<int>())
+
+@test
+fn the_z_array_compares_characters_not_bytes()
+    assert_eq(z_array("é日é"), List([3, 0, 1]))
+
+@test
+fn finds_every_position_where_the_pattern_occurs()
+    assert_eq(z_search("ab", "abcab"), List([0, 3]))
+
+@test
+fn overlapping_occurrences_are_all_reported()
+    assert_eq(z_search("aa", "aaaa"), List([0, 1, 2]))
+
+@test
+fn a_match_that_runs_past_the_pattern_still_counts_once()
+    assert_eq(z_search("aa", "aaa"), List([0, 1]))
+
+@test
+fn a_pattern_absent_from_the_text_finds_nothing()
+    assert_eq(z_search("xyz", "abcabc"), List<int>())
+
+@test
+fn a_pattern_longer_than_the_text_is_never_found()
+    assert_eq(z_search("abcd", "abc"), List<int>())
+
+@test
+fn the_empty_pattern_occurs_at_every_position_including_the_end()
+    assert_eq(z_search("", "abc"), List([0, 1, 2, 3]))
+
+@test
+fn an_empty_text_holds_only_the_empty_pattern()
+    assert_eq(z_search("", ""), List([0]))
+    assert_eq(z_search("a", ""), List<int>())
+
+@test
+fn a_single_character_is_found_at_both_ends()
+    assert_eq(z_search("a", "aba"), List([0, 2]))
+
+@test
+fn punctuation_in_the_text_does_not_disturb_the_match()
+    assert_eq(z_search("a|b", "xa|ba|b|"), List([1, 4]))
+
+@test
+fn positions_count_characters_not_bytes()
+    assert_eq(z_search("日本", "日本語日本"), List([0, 3]))
+    assert_eq(z_search("é", "éaé"), List([0, 2]))
+
+@test
+fn emoji_are_matched_whole()
+    assert_eq(z_search("🙂🙃", "🙂🙃🙂🙃🙂"), List([0, 2]))
+    assert_eq(z_search("🙃", "🙂🙃"), List([1]))
+
+@test
+fn agrees_with_substring_comparison_on_generated_text()
+    let text = random_text(19, 400)
+    for length in 1..=6
+        for offset in 0..=40
+            let pattern = text.substring(offset * 9, offset * 9 + length)
+            assert_eq(z_search(pattern, text), occurrences_by_substring(pattern, text))
+        let pattern = random_text(length * 41 + 7, length)
+        assert_eq(z_search(pattern, text), occurrences_by_substring(pattern, text))

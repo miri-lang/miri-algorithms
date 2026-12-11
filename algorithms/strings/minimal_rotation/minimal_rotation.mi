@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+
+// Least rotation in Miri (Booth's algorithm). A rotation of a text starts at
+// one of its characters and runs round to the end and back to the front. Booth
+// searches the text written twice, where every rotation is a window of the
+// text's length. It keeps the start of the least window seen so far and grows
+// a failure table over the current candidate, as the prefix function does in
+// substring search: a mismatch with a candidate that loses to the window at the
+// current position moves the start forward, and one that wins restarts it.
+// Characters are compared whole, so an accented letter or an emoji is one
+// character.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the doubled text and the failure table.
+
+use system.collections.list
+
+/// Returns the index at which the lexicographically least rotation of `text`
+/// starts. When several rotations are equal, the least index is returned. The
+/// empty text has no rotation, so it gives `None`.
+fn least_rotation_start(text String) int?
+    let characters = characters_of(text)
+    let length = characters.length()
+    if length == 0: return None
+    var doubled = List<String>()
+    for position in 0..2 * length
+        doubled.push(characters[position % length])
+    // failure[k] is -1 when no border is known; otherwise it is the length of
+    // the longest proper border of the candidate that begins at `start`.
+    var failure = List<int>()
+    failure.resize(2 * length, -1)
+    var start = 0
+    for position in 1..2 * length
+        let letter = doubled[position]
+        var border = failure[position - start - 1]
+        while border != -1 and letter != doubled[start + border + 1]
+            if letter < doubled[start + border + 1]: start = position - border - 1
+            border = failure[border]
+        if letter != doubled[start + border + 1]
+            if letter < doubled[start]: start = position
+            failure[position - start] = -1
+        else
+            failure[position - start] = border + 1
+    Some(start)
+
+/// Returns the lexicographically least rotation of `text`, or the empty text
+/// for the empty text.
+fn least_rotation(text String) String
+    match least_rotation_start(text)
+        Some(start): text.substring(start, text.length()) + text.substring(0, start)
+        None: ""
+
+/// Returns the characters of `text`, one string each, in order.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

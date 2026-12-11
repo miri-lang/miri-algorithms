@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+// Boyer–Moore–Horspool string search in Miri. The pattern is compared with the
+// window of the text it is aligned with, from its last character backwards. On
+// a mismatch, or after a full match, the window slides by a shift read from the
+// text character under the pattern's last position: the distance from that
+// character's last occurrence among the pattern's first m - 1 characters to
+// the end of the pattern, or m when it does not occur there. Characters the
+// shift passes over are never compared, which is why ordinary text is searched
+// with far fewer than n comparisons.
+//
+// Time: O(m) to build the shift table; O(n * m) comparisons in the worst case,
+// for a text of n characters and a pattern of m characters.
+// Space: O(m) for the shift table and the characters of the pattern.
+
+use system.collections.list
+use system.collections.map
+
+/// Returns the bad-character shift table of `pattern`: for each character that
+/// occurs among the first m - 1 characters of the pattern, the distance from
+/// its last such occurrence to the end of the pattern. A character that does
+/// not occur there has no entry. The empty and one-character patterns have an
+/// empty table.
+fn bad_character_shifts(pattern String) {String: int}
+    let characters = characters_of(pattern)
+    var shifts = Map<String, int>()
+    for index in 0..characters.length() - 1
+        shifts[characters[index]] = characters.length() - 1 - index
+    shifts
+
+/// Returns the character positions, in ascending order, at which `pattern`
+/// occurs in `text`. Occurrences may overlap. The empty pattern occurs at every
+/// position from 0 up to and including the length of `text`. A pattern longer
+/// than the text occurs nowhere.
+fn boyer_moore_horspool(pattern String, text String) [int]
+    var found = List<int>()
+    if pattern.is_empty()
+        for position in 0..=text.length()
+            found.push(position)
+        return found
+    let pattern_characters = characters_of(pattern)
+    let text_characters = characters_of(text)
+    let length = pattern_characters.length()
+    let shifts = bad_character_shifts(pattern)
+    var start = 0
+    while start <= text_characters.length() - length
+        var offset = length - 1
+        while offset >= 0 and pattern_characters[offset] == text_characters[start + offset]
+            offset -= 1
+        if offset < 0: found.push(start)
+        start += shifts.get(text_characters[start + length - 1]) ?? length
+    found
+
+/// Returns the characters of `text`, one string per character.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

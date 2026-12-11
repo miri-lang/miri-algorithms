@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+
+// Regular expression matching in Miri, in the small form with two operators: `.`
+// matches any one character and `*` makes the character before it match zero or
+// more times. The pattern is read into elements, each a character or `.` with a
+// flag for a following `*`. The text is then matched one character at a time
+// against a row of answers: row i says, for each number j of elements, whether
+// the first i characters of the text are matched by the first j elements. Row
+// i is worked out from row i - 1, so only two rows are kept.
+//
+// A `*` with no character or `.` before it, or one that follows another `*`,
+// has nothing to repeat and is refused.
+//
+// Time: O(n * m) for a text of n characters and a pattern of m elements.
+// Space: O(m) for the elements and the current row.
+
+use system.collections.list
+
+/// One element of a pattern: the character it matches, `.` for any character,
+/// and whether a `*` follows it.
+struct Element
+    symbol String
+    repeats bool
+
+/// Returns whether the whole of `text` matches `pattern`, where `.` matches any
+/// one character and `*` makes the character before it match zero or more
+/// times. An empty pattern matches only the empty text. Returns an error when a
+/// `*` does not follow a character or `.`, as at the start of the pattern or
+/// after another `*`.
+fn matches_regex(text String, pattern String) Result<bool, String>
+    match parse_pattern(pattern)
+        Result.Err(message): Result.Err(message)
+        Result.Ok(elements): Result.Ok(matches_elements(text, elements))
+
+/// Returns the elements of `pattern`, in order. A `*` marks the element before
+/// it; one with nothing to mark, or with a `*` already marking it, is an error
+/// naming its position in characters.
+fn parse_pattern(pattern String) Result<[Element], String>
+    var elements = List<Element>()
+    for character, index in pattern
+        if character != "*"
+            elements.push(Element(character, false))
+            continue
+        match elements.last()
+            None: return Result.Err(f"the * at position {index} must follow a character or .")
+            Some(last)
+                if last.repeats: return Result.Err(f"the * at position {index} must follow a character or .")
+                elements[elements.length() - 1] = Element(last.symbol, true)
+    Result.Ok(elements)
+
+/// Returns whether the whole of `text` is matched by `elements`, in order.
+fn matches_elements(text String, elements [Element]) bool
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    let count = elements.length()
+    // With no character read, the elements match only when each one can repeat
+    // zero times, so a `*` lets the element before it be skipped.
+    var row = List<bool>()
+    row.push(true)
+    for j in 0..count
+        row.push(elements[j].repeats and row[j])
+    for i in 1..=characters.length()
+        let character = characters[i - 1]
+        var next = List<bool>()
+        next.push(false)
+        for j in 0..count
+            let element = elements[j]
+            let consumes = element.symbol == "." or element.symbol == character
+            if element.repeats
+                // Either the element repeats zero more times, or it matches this
+                // character and the text before it still matched with the
+                // element in place.
+                next.push(next[j] or consumes and row[j + 1])
+            else
+                next.push(consumes and row[j])
+        row = next
+    row[count]

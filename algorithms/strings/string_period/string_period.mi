@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+
+// String period in Miri. A text has period p when each character equals the
+// one p places after it, so the text is laid out as repeats of its first p
+// characters, the last repeat possibly cut short. The prefix function gives
+// the longest border of every prefix, a border being a prefix that is also a
+// suffix. The text has period n - b for each border b, and the smallest period
+// comes from the longest border. A text is a repetition of a shorter block
+// exactly when its smallest period divides its length, and then that period
+// is the shortest such block: every block that tiles the text is a period, and
+// the smallest period divides each of them. Characters are compared whole, so
+// an accented letter or an emoji is one character.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the prefix function and the characters.
+
+use system.collections.list
+
+/// Returns the smallest period of `text`: the least `p` from 1 to the length
+/// for which each character equals the one `p` places after it. Every text has
+/// a period, the length itself at most; the empty text has period 0.
+fn smallest_period(text String) int
+    let characters = characters_of(text)
+    let length = characters.length()
+    if length == 0: return 0
+    length - prefix_function(characters)[length - 1]
+
+/// Returns every period of `text` in ascending order, the length of the text
+/// last. The empty text has no periods.
+fn all_periods(text String) [int]
+    let characters = characters_of(text)
+    let length = characters.length()
+    var periods = List<int>()
+    if length == 0: return periods
+    let borders = prefix_function(characters)
+    // Each border, taken from the longest down, gives a period, and the
+    // shorter borders give the longer periods.
+    var border = borders[length - 1]
+    while border > 0
+        periods.push(length - border)
+        border = borders[border - 1]
+    periods.push(length)
+    periods
+
+/// Returns the shortest block that `text` is made of two or more copies of, or
+/// `None` when the text is not such a repetition. The empty text, and a text
+/// that is one copy of anything, give `None`.
+fn repeated_block(text String) String?
+    let length = text.length()
+    if length == 0: return None
+    let period = smallest_period(text)
+    if period < length and length % period == 0: return Some(text.substring(0, period))
+    None
+
+/// Returns, for each position `i`, the length of the longest proper prefix of
+/// the characters up to `i` that is also a suffix of them.
+fn prefix_function(characters [String]) [int]
+    var borders = List<int>()
+    for position in 0..characters.length()
+        var border = 0
+        if position > 0
+            border = borders[position - 1]
+            while border > 0 and characters[position] != characters[border]
+                border = borders[border - 1]
+            if characters[position] == characters[border]: border += 1
+        borders.push(border)
+    borders
+
+/// Returns the characters of `text`, one string each, in order.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.regular_expression_matching
+
+/// Matches `pattern` from `pattern_index` on against `text` from `text_index`
+/// on, where a `*` in the pattern repeats the character before it. It tries
+/// every number of repeats, which is slow but plainly right, so the matcher
+/// under test can be checked against it. The pattern must be well formed.
+fn naive_match(text [String], pattern [String], text_index int, pattern_index int) bool
+    if pattern_index == pattern.length(): return text_index == text.length()
+    let starred = pattern_index + 1 < pattern.length() and pattern[pattern_index + 1] == "*"
+    let fits = text_index < text.length() and (pattern[pattern_index] == "." or pattern[pattern_index] == text[text_index])
+    if starred
+        if naive_match(text, pattern, text_index, pattern_index + 2): return true
+        return fits and naive_match(text, pattern, text_index + 1, pattern_index)
+    fits and naive_match(text, pattern, text_index + 1, pattern_index + 1)
+
+/// Returns the characters of `text`, one list entry each.
+fn text_characters(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters
+
+/// Returns a well-formed pattern built from `atoms` by a small linear
+/// congruential generator: each atom is followed by a `*` for about half of
+/// the picks, so the same seed always gives the same pattern.
+fn generated_pattern(seed int, atoms [String], atom_count int) String
+    var state = seed
+    var characters = List<String>()
+    for position in 0..atom_count
+        state = (state * 75 + 74) % 65537
+        characters.push(atoms[state % atoms.length()])
+        if state % 2 == 0: characters.push("*")
+    "".join(characters)
+
+@test
+fn a_literal_pattern_matches_only_itself()
+    assert_eq(matches_regex("aa", "a"), Result.Ok(false))
+    assert_eq(matches_regex("aa", "aa"), Result.Ok(true))
+    assert_eq(matches_regex("a", "ab"), Result.Ok(false))
+
+@test
+fn a_dot_matches_any_one_character()
+    assert_eq(matches_regex("ab", "."), Result.Ok(false))
+    assert_eq(matches_regex("ab", ".."), Result.Ok(true))
+    assert_eq(matches_regex("abc", ".b."), Result.Ok(true))
+
+@test
+fn a_star_repeats_the_character_before_it_zero_or_more_times()
+    assert_eq(matches_regex("aa", "a*"), Result.Ok(true))
+    assert_eq(matches_regex("", "a*"), Result.Ok(true))
+    assert_eq(matches_regex("aaa", "ab*a*c*a"), Result.Ok(true))
+    assert_eq(matches_regex("aab", "c*a*b"), Result.Ok(true))
+    assert_eq(matches_regex("ab", ".*"), Result.Ok(true))
+    assert_eq(matches_regex("ab", ".*c"), Result.Ok(false))
+
+@test
+fn the_empty_pattern_matches_only_the_empty_text()
+    assert_eq(matches_regex("", ""), Result.Ok(true))
+    assert_eq(matches_regex("a", ""), Result.Ok(false))
+    assert_eq(matches_regex("", "a"), Result.Ok(false))
+
+@test
+fn the_whole_text_must_match_the_whole_pattern()
+    assert_eq(matches_regex("mississippi", "mis*is*p*."), Result.Ok(false))
+    assert_eq(matches_regex("mississippi", "mis*is*p*.*"), Result.Ok(true))
+    assert_eq(matches_regex("mississippi", "mis*is*ppi"), Result.Ok(false))
+
+@test
+fn a_star_on_a_dot_matches_any_run()
+    assert_eq(matches_regex("", ".*"), Result.Ok(true))
+    assert_eq(matches_regex("anything", ".*"), Result.Ok(true))
+    assert_eq(matches_regex("abc", "a.*c"), Result.Ok(true))
+
+@test
+fn non_ascii_and_emoji_count_as_one_character()
+    assert_eq(matches_regex("héllo", "h.llo"), Result.Ok(true))
+    assert_eq(matches_regex("日本語", ".本."), Result.Ok(true))
+    assert_eq(matches_regex("日本語", "日*本語"), Result.Ok(true))
+    assert_eq(matches_regex("日本語", "日.*語"), Result.Ok(true))
+    assert_eq(matches_regex("🙂🙃", ".."), Result.Ok(true))
+    assert_eq(matches_regex("🙂", ".."), Result.Ok(false))
+
+@test
+fn a_pathological_pattern_of_repeated_letters_is_matched_without_backtracking_blowup()
+    assert_eq(matches_regex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaab", "a*a*a*a*a*a*a*a*c"), Result.Ok(false))
+    assert_eq(matches_regex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaab", "a*a*a*a*a*a*a*a*b"), Result.Ok(true))
+
+@test
+fn a_star_with_nothing_before_it_is_refused()
+    assert_eq(matches_regex("a", "*a"), Result.Err("the * at position 0 must follow a character or ."))
+    assert_eq(matches_regex("", "*"), Result.Err("the * at position 0 must follow a character or ."))
+
+@test
+fn a_star_after_another_star_is_refused()
+    assert_eq(matches_regex("a", "**"), Result.Err("the * at position 0 must follow a character or ."))
+    assert_eq(matches_regex("aa", "a**"), Result.Err("the * at position 2 must follow a character or ."))
+
+@test
+fn a_second_pattern_matches_the_naive_matcher_on_generated_patterns()
+    let text_alphabet = List(["a", "b"])
+    let atom_alphabet = List(["a", "b", "."])
+    var matched = 0
+    for round in 0..400
+        let text = generated_text(round + 1, round % 8, text_alphabet)
+        let pattern = generated_pattern(round * 3 + 2, atom_alphabet, round % 5 + 1)
+        let expected = naive_match(text_characters(text), text_characters(pattern), 0, 0)
+        if expected: matched += 1
+        assert_eq(matches_regex(text, pattern), Result.Ok(expected), f"text {text} pattern {pattern}")
+    assert(matched > 20)
+
+/// Returns a string of `length` characters picked from `alphabet` by a small
+/// linear congruential generator, so the same seed always gives the same text.
+fn generated_text(seed int, length int, alphabet [String]) String
+    var state = seed
+    var characters = List<String>()
+    for position in 0..length
+        state = (state * 75 + 74) % 65537
+        characters.push(alphabet[state % alphabet.length()])
+    "".join(characters)

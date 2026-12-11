@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+
+// Longest palindromic substring in Miri. A palindrome is symmetric about its
+// centre: a single character for an odd length, or the gap between two
+// characters for an even one. So each of the 2n - 1 centres is tried in turn,
+// and the palindrome around it is widened one character at a time on both
+// sides for as long as the two ends agree. The best palindrome seen so far is
+// kept, preferring the longer one and, for equal lengths, the one that starts
+// first. Characters are compared whole, so an accented letter or an emoji is
+// one character.
+//
+// Time: O(n^2) comparisons for a text of n characters, in the worst case.
+// Space: O(n) for the characters of the text.
+
+use system.collections.list
+
+/// Returns the longest palindromic substring of `text`. When several have the
+/// greatest length, the one that starts first is returned. The empty text
+/// gives the empty text, and a text without a longer palindrome gives its
+/// first character.
+fn longest_palindromic_substring(text String) String
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    let length = characters.length()
+    if length == 0: return ""
+    var best_start = 0
+    var best_length = 1
+    // Centres 0 to 2n - 2: even centre 2k is the character k, odd centre 2k + 1
+    // is the gap after character k. The last centre is the last character.
+    for centre in 0..2 * length - 1
+        var left = centre / 2
+        var right = left + centre % 2
+        while left >= 0 and right < length and characters[left] == characters[right]
+            left -= 1
+            right += 1
+        // The loop stops one step past the palindrome on each side.
+        let start = left + 1
+        let palindrome_length = right - start
+        if palindrome_length > best_length or palindrome_length == best_length and start < best_start
+            best_start = start
+            best_length = palindrome_length
+    text.substring(best_start, best_start + best_length)

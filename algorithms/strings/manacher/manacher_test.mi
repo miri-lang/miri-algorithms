@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{min}
+use system.testing.{assert_eq}
+use local.manacher
+
+/// Returns `text` read backwards, one character at a time.
+fn reversed_text(text String) String
+    var reversed = ""
+    for character in text
+        reversed = character + reversed
+    reversed
+
+/// Returns whether `text` reads the same backwards as forwards.
+fn is_palindrome(text String) bool
+    text == reversed_text(text)
+
+/// Returns `length` characters chosen from `alphabet` by a linear congruential
+/// sequence started at `seed`, so the same arguments always give the same text.
+fn generated_text(seed int, length int, alphabet String) String
+    var state = seed
+    var text = ""
+    for position in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        text = text + alphabet.element_at(state / 65536 % alphabet.length())
+    text
+
+/// Returns the largest odd radius at `centre` by testing every palindrome
+/// centred there, which is the brute-force answer.
+fn brute_odd_radius(text String, centre int) int
+    let limit = min(centre + 1, text.length() - centre)
+    var radius = 1
+    for candidate in 1..=limit
+        if is_palindrome(text.substring(centre - candidate + 1, centre + candidate)): radius = candidate
+    radius
+
+/// Returns the largest even radius between `position - 1` and `position` by
+/// testing every even palindrome there, which is the brute-force answer.
+fn brute_even_radius(text String, position int) int
+    let limit = min(position, text.length() - position)
+    var radius = 0
+    for candidate in 1..=limit
+        if is_palindrome(text.substring(position - candidate, position + candidate)): radius = candidate
+    radius
+
+@test
+fn odd_radii_give_the_radius_at_every_centre()
+    assert_eq(odd_radii("abacaba"), List([1, 2, 1, 4, 1, 2, 1]))
+    assert_eq(odd_radii("aaa"), List([1, 2, 1]))
+
+@test
+fn even_radii_give_the_radius_between_each_pair()
+    assert_eq(even_radii("abba"), List([0, 0, 2, 0]))
+    assert_eq(even_radii("aa"), List([0, 1]))
+    assert_eq(even_radii("ab"), List([0, 0]))
+
+@test
+fn a_single_character_has_odd_radius_one_and_no_even_palindrome()
+    assert_eq(odd_radii("a"), List([1]))
+    assert_eq(even_radii("a"), List([0]))
+
+@test
+fn the_empty_text_has_no_radii()
+    assert_eq(odd_radii(""), List<int>())
+    assert_eq(even_radii(""), List<int>())
+
+@test
+fn the_longest_palindrome_is_found_at_its_centre()
+    assert_eq(longest_palindrome("racecar"), "racecar")
+    assert_eq(longest_palindrome("forgeeksskeegfor"), "geeksskeeg")
+
+@test
+fn an_even_palindrome_can_be_the_longest()
+    assert_eq(longest_palindrome("cabbac"), "cabbac")
+    assert_eq(longest_palindrome("cbbd"), "bb")
+
+@test
+fn equally_long_palindromes_resolve_to_the_earliest_start()
+    assert_eq(longest_palindrome("babad"), "bab")
+    assert_eq(longest_palindrome("cabab"), "aba")
+
+@test
+fn text_without_a_palindrome_longer_than_one_gives_its_first_character()
+    assert_eq(longest_palindrome("abc"), "a")
+
+@test
+fn the_empty_text_has_the_empty_palindrome()
+    assert_eq(longest_palindrome(""), "")
+
+@test
+fn accented_and_cjk_palindromes_are_counted_by_character()
+    assert_eq(longest_palindrome("àété"), "été")
+    assert_eq(longest_palindrome("日本本日語"), "日本本日")
+
+@test
+fn emoji_palindromes_keep_each_emoji_whole()
+    assert_eq(longest_palindrome("🙂🙃🙃🙂🙁"), "🙂🙃🙃🙂")
+
+@test
+fn a_repeated_letter_is_a_palindrome_of_every_length()
+    assert_eq(longest_palindrome("aaaa"), "aaaa")
+    assert_eq(count_palindromes("aaaa"), 10)
+
+@test
+fn counts_every_palindromic_substring_once_per_position()
+    assert_eq(count_palindromes("aaa"), 6)
+    assert_eq(count_palindromes("abba"), 6)
+    assert_eq(count_palindromes("abacaba"), 12)
+
+@test
+fn distinct_characters_count_only_themselves()
+    assert_eq(count_palindromes("abc"), 3)
+    assert_eq(count_palindromes("a"), 1)
+
+@test
+fn the_empty_text_has_no_palindromic_substrings()
+    assert_eq(count_palindromes(""), 0)
+
+@test
+fn non_ascii_text_is_counted_by_character()
+    assert_eq(count_palindromes("日本本日"), 6)
+    assert_eq(count_palindromes("🙂🙃🙂"), 4)
+
+@test
+fn radii_agree_with_testing_every_palindrome_on_generated_text()
+    for seed in 0..40
+        let text = generated_text(seed, seed % 22, "ab")
+        for centre in 0..text.length()
+            assert_eq(odd_radii(text)[centre], brute_odd_radius(text, centre))
+            assert_eq(even_radii(text)[centre], brute_even_radius(text, centre))
+
+@test
+fn longest_and_count_agree_with_testing_every_substring_on_generated_text()
+    for seed in 0..40
+        let text = generated_text(seed + 100, seed % 20, "abc")
+        var best = ""
+        var count = 0
+        for start in 0..text.length()
+            for end in start + 1..=text.length()
+                let piece = text.substring(start, end)
+                if is_palindrome(piece)
+                    count += 1
+                    if piece.length() > best.length(): best = piece
+        assert_eq(longest_palindrome(text), best)
+        assert_eq(count_palindromes(text), count)

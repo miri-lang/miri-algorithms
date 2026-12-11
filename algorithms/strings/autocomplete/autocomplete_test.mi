@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert_eq}
+use local.autocomplete
+
+// Returns an index holding each (word, count) pair, in order.
+fn index_of(entries [(String, int)]) Node
+    var built = empty_index()
+    for entry in entries
+        built = add(built, entry.0, entry.1)
+    built
+
+// Returns a word from a seed: one to four letters from "abc", the letters
+// chosen by the digits of the seed in base three.
+fn word_from(seed int) String
+    let letters = ["a", "b", "c"]
+    var word = ""
+    var rest = seed
+    for _ in 0..1 + seed % 4
+        word = word.concat(letters[rest % 3])
+        rest = rest / 3
+    word
+
+// Orders two words heaviest first in `totals`, then alphabetically.
+fn ranks_before(totals {String: int}, a String, b String) int
+    let weight_a = totals.get(a) ?? 0
+    let weight_b = totals.get(b) ?? 0
+    if weight_a != weight_b: return weight_b - weight_a
+    a.compare(b)
+
+@test
+fn an_empty_index_has_no_completions()
+    assert_eq(top_completions(empty_index(), "", 5), List<String>())
+    assert_eq(top_completions(empty_index(), "c", 5), List<String>())
+
+@test
+fn the_heaviest_completions_come_first()
+    let index = index_of(List([("car", 5), ("cart", 3), ("care", 3), ("cat", 9), ("dog", 7)]))
+    assert_eq(top_completions(index, "ca", 4), List(["cat", "car", "care", "cart"]))
+
+@test
+fn words_of_equal_weight_come_in_alphabetical_order()
+    let index = index_of(List([("cart", 3), ("care", 3), ("cat", 3)]))
+    assert_eq(top_completions(index, "ca", 3), List(["care", "cart", "cat"]))
+
+@test
+fn only_the_top_k_are_returned()
+    let index = index_of(List([("car", 5), ("cart", 3), ("care", 3), ("cat", 9)]))
+    assert_eq(top_completions(index, "ca", 2), List(["cat", "car"]))
+    assert_eq(top_completions(index, "ca", 1), List(["cat"]))
+
+@test
+fn asking_for_more_than_there_are_returns_them_all()
+    let index = index_of(List([("dog", 7), ("cat", 9)]))
+    assert_eq(top_completions(index, "", 10), List(["cat", "dog"]))
+    assert_eq(top_completions(index, "do", 10), List(["dog"]))
+
+@test
+fn a_count_of_zero_or_less_is_never_an_index_entry()
+    let index = index_of(List([("zebra", 0), ("zoo", -4), ("zen", 2)]))
+    assert_eq(top_completions(index, "", 10), List(["zen"]))
+    assert_eq(weight_of(index, "zebra"), None)
+    assert_eq(weight_of(index, "zoo"), None)
+
+@test
+fn counts_for_the_same_word_add_up()
+    let index = index_of(List([("cart", 3), ("care", 4), ("cart", 4)]))
+    assert_eq(weight_of(index, "cart"), Some(7))
+    assert_eq(top_completions(index, "car", 2), List(["cart", "care"]))
+
+@test
+fn a_new_count_can_move_a_word_up_the_ranking()
+    let index = index_of(List([("cat", 9), ("car", 1), ("car", 20)]))
+    assert_eq(top_completions(index, "ca", 2), List(["car", "cat"]))
+
+@test
+fn an_empty_prefix_ranks_every_word()
+    let index = index_of(List([("b", 1), ("a", 2), ("ab", 2)]))
+    assert_eq(top_completions(index, "", 3), List(["a", "ab", "b"]))
+
+@test
+fn the_prefix_itself_is_a_completion_when_it_is_a_word()
+    let index = index_of(List([("ca", 4), ("cat", 9), ("car", 5), ("care", 3)]))
+    assert_eq(top_completions(index, "ca", 3), List(["cat", "car", "ca"]))
+
+@test
+fn a_prefix_that_no_word_begins_with_has_no_completions()
+    let index = index_of(List([("cat", 1), ("dog", 2)]))
+    assert_eq(top_completions(index, "cow", 3), List<String>())
+    assert_eq(top_completions(index, "catalog", 3), List<String>())
+
+@test
+fn a_prefix_that_is_only_part_of_a_word_is_not_a_word()
+    let index = index_of(List([("cart", 1)]))
+    assert_eq(weight_of(index, "car"), None)
+    assert_eq(weight_of(index, "cart"), Some(1))
+
+@test
+fn a_non_positive_k_returns_nothing()
+    let index = index_of(List([("cat", 1)]))
+    assert_eq(top_completions(index, "", 0), List<String>())
+    assert_eq(top_completions(index, "", -3), List<String>())
+
+@test
+fn an_absent_word_has_no_weight()
+    let index = index_of(List([("cat", 3)]))
+    assert_eq(weight_of(index, "dog"), None)
+    assert_eq(weight_of(index, "cats"), None)
+
+@test
+fn letters_are_compared_as_characters()
+    let index = index_of(List([("naïve", 2), ("naïf", 5), ("naive", 1)]))
+    assert_eq(top_completions(index, "naï", 5), List(["naïf", "naïve"]))
+    assert_eq(top_completions(index, "naive", 5), List(["naive"]))
+    assert_eq(weight_of(index, "naïve"), Some(2))
+
+@test
+fn adding_leaves_the_earlier_index_as_it_was()
+    let before = index_of(List([("cat", 3)]))
+    let after = add(before, "car", 4)
+    assert_eq(top_completions(before, "ca", 5), List(["cat"]))
+    assert_eq(top_completions(after, "ca", 5), List(["car", "cat"]))
+
+@test
+fn a_thousand_counts_match_a_sorted_oracle()
+    var entries = List<(String, int)>()
+    var seed = 17
+    for _ in 0..1000
+        seed = (seed * 43 + 19) % 7919
+        entries.push((word_from(seed), 1 + seed % 9))
+    let index = index_of(entries)
+
+    // The oracle totals the counts in a map and sorts the words by weight, then
+    // by word, with no trie involved.
+    var totals = Map<String, int>()
+    for entry in entries
+        totals.set(entry.0, (totals.get(entry.0) ?? 0) + entry.1)
+    var ranked = List<String>()
+    for word in totals
+        ranked.push(word)
+    ranked = ranked.sorted_by(fn(a String, b String) int: ranks_before(totals, a, b))
+    for prefix in List(["", "a", "ab", "c"])
+        let expected = ranked.filter(fn(word String) bool: word.starts_with(prefix))
+        assert_eq(top_completions(index, prefix, 7), expected.take(7))
+        assert_eq(top_completions(index, prefix, 1000), expected)

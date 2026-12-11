@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.lyndon_factorization
+
+/// Returns `length` characters over the letters a and b, drawn from a linear
+/// congruential sequence started at `seed`.
+fn generated_text(seed int, length int) String
+    var state = seed
+    var text = ""
+    for position in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        text = text + "ab".element_at(state / 65536 % 2)
+    text
+
+@test
+fn splits_a_text_into_its_lyndon_words()
+    assert_eq(lyndon_factorization("banana"), List(["b", "an", "an", "a"]))
+    assert_eq(lyndon_factorization("abaab"), List(["ab", "aab"]))
+    assert_eq(lyndon_factorization("abcab"), List(["abc", "ab"]))
+
+@test
+fn a_text_that_is_a_lyndon_word_is_its_own_factor()
+    assert_eq(lyndon_factorization("aabab"), List(["aabab"]))
+    assert_eq(lyndon_factorization("abb"), List(["abb"]))
+
+@test
+fn a_repeated_lyndon_word_gives_one_factor_per_repeat()
+    assert_eq(lyndon_factorization("abab"), List(["ab", "ab"]))
+    assert_eq(lyndon_factorization("aaaa"), List(["a", "a", "a", "a"]))
+
+@test
+fn a_decreasing_text_gives_one_factor_per_character()
+    assert_eq(lyndon_factorization("ba"), List(["b", "a"]))
+    assert_eq(lyndon_factorization("zyx"), List(["z", "y", "x"]))
+
+@test
+fn the_empty_text_has_no_factors()
+    assert_eq(lyndon_factorization(""), List<String>())
+
+@test
+fn a_single_character_is_its_own_factor()
+    assert_eq(lyndon_factorization("z"), List(["z"]))
+
+@test
+fn accented_letters_are_factors_by_character()
+    assert_eq(lyndon_factorization("éa"), List(["é", "a"]))
+
+@test
+fn cjk_characters_are_factors_whole()
+    assert_eq(lyndon_factorization("本日"), List(["本", "日"]))
+    assert_eq(lyndon_factorization("日本"), List(["日本"]))
+
+@test
+fn emoji_are_factors_whole()
+    assert_eq(lyndon_factorization("🙃🙂"), List(["🙃", "🙂"]))
+
+@test
+fn a_single_letter_is_a_lyndon_word()
+    assert(is_lyndon_word("a"))
+    assert(is_lyndon_word("é"))
+
+@test
+fn a_word_is_lyndon_when_it_is_smaller_than_all_its_suffixes()
+    assert(is_lyndon_word("ab"))
+    assert(is_lyndon_word("aab"))
+    assert(is_lyndon_word("aabab"))
+    assert(is_lyndon_word("日本"))
+
+@test
+fn a_word_is_not_lyndon_when_a_suffix_is_not_larger()
+    assert(not is_lyndon_word("ba"))
+    assert(not is_lyndon_word("aba"))
+    assert(not is_lyndon_word("éa"))
+    assert(not is_lyndon_word("本日"))
+
+@test
+fn a_repeated_word_is_not_lyndon()
+    assert(not is_lyndon_word("aa"))
+    assert(not is_lyndon_word("abab"))
+
+@test
+fn the_empty_word_is_not_lyndon()
+    assert(not is_lyndon_word(""))
+
+@test
+fn every_factor_is_lyndon_and_the_factors_never_increase_on_generated_text()
+    for seed in 0..80
+        let text = generated_text(seed, seed % 30)
+        let factors = lyndon_factorization(text)
+        for factor in factors
+            assert(is_lyndon_word(factor))
+        for index in 1..factors.length()
+            assert(factors[index - 1] >= factors[index])
+        assert_eq("".join(factors), text)

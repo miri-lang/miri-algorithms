@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.burrows_wheeler_transform
+
+/// Returns the transform of `text` and checks that its inverse restores it.
+fn round_trip_text(text String) String
+    let transform = burrows_wheeler_transform(text)
+    match inverse_burrows_wheeler_transform(transform.last_column, transform.origin)
+        Result.Ok(restored): restored
+        Result.Err(message): message
+
+@test
+fn banana_transforms_to_nnbaaa_with_the_text_in_row_3()
+    let transform = burrows_wheeler_transform("banana")
+    assert_eq(transform.last_column, "nnbaaa")
+    assert_eq(transform.origin, 3)
+
+@test
+fn the_inverse_restores_banana()
+    assert_eq(inverse_burrows_wheeler_transform("nnbaaa", 3), Result.Ok("banana"))
+
+@test
+fn the_empty_text_transforms_to_the_empty_column_at_origin_zero()
+    let transform = burrows_wheeler_transform("")
+    assert_eq(transform.last_column, "")
+    assert_eq(transform.origin, 0)
+    assert_eq(inverse_burrows_wheeler_transform("", 0), Result.Ok(""))
+
+@test
+fn a_single_character_is_its_own_transform()
+    let transform = burrows_wheeler_transform("x")
+    assert_eq(transform.last_column, "x")
+    assert_eq(transform.origin, 0)
+    assert_eq(inverse_burrows_wheeler_transform("x", 0), Result.Ok("x"))
+
+@test
+fn a_text_of_one_repeated_character_keeps_that_character()
+    let transform = burrows_wheeler_transform("aaaa")
+    assert_eq(transform.last_column, "aaaa")
+    assert_eq(round_trip_text("aaaa"), "aaaa")
+
+@test
+fn non_ascii_characters_sort_by_character_and_restore()
+    let transform = burrows_wheeler_transform("日本語")
+    assert_eq(transform.last_column, "語日本")
+    assert_eq(transform.origin, 0)
+    assert_eq(round_trip_text("héllo"), "héllo")
+    assert_eq(round_trip_text("日本語"), "日本語")
+    assert_eq(round_trip_text("🙂🙃🙂"), "🙂🙃🙂")
+
+@test
+fn periodic_texts_restore_without_a_marker()
+    assert_eq(round_trip_text("abab"), "abab")
+    assert_eq(round_trip_text("abcabcabc"), "abcabcabc")
+
+@test
+fn an_origin_outside_the_column_is_refused()
+    assert_eq(inverse_burrows_wheeler_transform("nnbaaa", 6), Result.Err("the origin 6 is not a row of a column 6 characters long"))
+    assert_eq(inverse_burrows_wheeler_transform("nnbaaa", -1), Result.Err("the origin -1 is not a row of a column 6 characters long"))
+    assert_eq(inverse_burrows_wheeler_transform("", 1), Result.Err("the origin 1 is not a row of a column 0 characters long"))
+
+@test
+fn the_text_restores_for_generated_texts_of_every_length()
+    let alphabet = List(["a", "b", "é"])
+    var state = 7
+    for length in 0..40
+        var text = ""
+        for position in 0..length
+            state = (state * 75 + 74) % 65537
+            text = text + alphabet[state % alphabet.length()]
+        assert_eq(round_trip_text(text), text)
+
+@test
+fn the_last_column_agrees_with_sorting_every_rotation()
+    let alphabet = List(["a", "b", "é", "日"])
+    var state = 11
+    for length in 1..30
+        var text = ""
+        for position in 0..length
+            state = (state * 75 + 74) % 65537
+            text = text + alphabet[state % alphabet.length()]
+        var rotations = List<String>()
+        for cut in 0..length
+            rotations.push(text.substring(cut, length) + text.substring(0, cut))
+        rotations.sort()
+        var expected_column = List<String>()
+        for rotation in rotations
+            expected_column.push(rotation.substring(length - 1, length))
+        let transform = burrows_wheeler_transform(text)
+        assert_eq(transform.last_column, "".join(expected_column))
+        if rotations.unique().length() == length
+            assert_eq(transform.origin, rotations.index_of(text) ?? -1)

@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.shortest_palindrome
+
+/// Returns `text` read backwards, one character at a time.
+fn reversed_text(text String) String
+    var reversed = ""
+    for character in text
+        reversed = character + reversed
+    reversed
+
+/// Returns whether `text` reads the same backwards as forwards.
+fn is_palindrome(text String) bool
+    text == reversed_text(text)
+
+/// Returns every text of `length` characters over the letters a and b.
+fn all_strings(length int) [String]
+    var found = List([""])
+    for step in 0..length
+        var extended = List<String>()
+        for word in found
+            extended.push(word + "a")
+            extended.push(word + "b")
+        found = extended
+    found
+
+/// Returns the fewest characters that must be added in front of `text` to make
+/// a palindrome, found by trying every prefix over a and b in turn.
+fn fewest_characters_to_add(text String) int
+    for added in 0..=text.length()
+        for prefix in all_strings(added)
+            if is_palindrome(prefix + text): return added
+    text.length()
+
+/// Returns `length` characters over the letters a and b, drawn from a linear
+/// congruential sequence started at `seed`.
+fn generated_text(seed int, length int) String
+    var state = seed
+    var text = ""
+    for position in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        text = text + "ab".element_at(state / 65536 % 2)
+    text
+
+@test
+fn adds_the_mirror_of_the_tail_in_front()
+    assert_eq(shortest_palindrome("abcd"), "dcbabcd")
+    assert_eq(shortest_palindrome("ab"), "bab")
+
+@test
+fn keeps_the_longest_palindromic_prefix_and_mirrors_the_rest()
+    assert_eq(shortest_palindrome("aacecaaa"), "aaacecaaa")
+
+@test
+fn the_text_is_always_the_end_of_the_answer()
+    assert(shortest_palindrome("abc").ends_with("abc"))
+    assert_eq(shortest_palindrome("abc"), "cbabc")
+
+@test
+fn a_palindrome_is_returned_unchanged()
+    assert_eq(shortest_palindrome("racecar"), "racecar")
+    assert_eq(shortest_palindrome("aa"), "aa")
+
+@test
+fn a_single_character_is_returned_unchanged()
+    assert_eq(shortest_palindrome("x"), "x")
+
+@test
+fn the_empty_text_gives_the_empty_text()
+    assert_eq(shortest_palindrome(""), "")
+
+@test
+fn repeated_letters_add_nothing()
+    assert_eq(shortest_palindrome("aaaa"), "aaaa")
+
+@test
+fn accented_letters_are_mirrored_by_character()
+    assert_eq(shortest_palindrome("éa"), "aéa")
+
+@test
+fn cjk_characters_are_mirrored_whole()
+    assert_eq(shortest_palindrome("日本"), "本日本")
+
+@test
+fn emoji_are_mirrored_whole()
+    assert_eq(shortest_palindrome("🙂🙃"), "🙃🙂🙃")
+
+@test
+fn agrees_with_trying_every_prefix_on_generated_text()
+    for seed in 0..80
+        let text = generated_text(seed, seed % 9)
+        let answer = shortest_palindrome(text)
+        assert(is_palindrome(answer))
+        assert(answer.ends_with(text))
+        assert_eq(answer.length() - text.length(), fewest_characters_to_add(text))

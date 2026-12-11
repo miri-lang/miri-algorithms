@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: MIT
+
+// Shortest palindrome in Miri. Adding characters in front of a text can only
+// make it a palindrome by mirroring the part at its end that does not already
+// read as a palindrome from the front. So the answer is the reverse of the
+// text's tail after its longest palindromic prefix, followed by the text.
+// That prefix is found with the prefix function: scanning the reversed text
+// through a matcher for the text itself leaves the matcher at the longest
+// prefix of the text that is also a suffix of the reversed text, which is the
+// longest prefix that reads the same both ways. Characters are compared whole,
+// so an accented letter or an emoji is one character.
+//
+// Time: O(n) for a text of n characters.
+// Space: O(n) for the prefix function and the characters.
+
+use system.collections.list
+
+/// Returns the shortest palindrome that starts with characters added in front
+/// of `text`, adding as few as possible; the shortest palindrome of the empty
+/// text is the empty text, and a palindrome is returned unchanged.
+fn shortest_palindrome(text String) String
+    let characters = characters_of(text)
+    let failure = prefix_function(characters)
+    // The matcher holds how many leading characters of the text currently
+    // agree with the reversed text read so far. It never reaches the length
+    // of the text before the last character, so it needs no fall back past it.
+    var matched = 0
+    for character in characters.reversed()
+        while matched > 0 and characters[matched] != character
+            matched = failure[matched - 1]
+        if characters[matched] == character: matched += 1
+    "".join(characters.skip(matched).reversed()) + text
+
+/// Returns, for each position `i`, the length of the longest proper prefix of
+/// the characters up to `i` that is also a suffix of them. Each entry is at
+/// most one more than the entry before it, which lets the scan step forward
+/// without going back over the text.
+fn prefix_function(characters [String]) [int]
+    var borders = List<int>()
+    for position in 0..characters.length()
+        var border = 0
+        if position > 0
+            border = borders[position - 1]
+            while border > 0 and characters[position] != characters[border]
+                border = borders[border - 1]
+            if characters[position] == characters[border]: border += 1
+        borders.push(border)
+    borders
+
+/// Returns the characters of `text`, one string each, in order.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters
