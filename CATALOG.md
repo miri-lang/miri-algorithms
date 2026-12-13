@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-333 algorithms: 332 ready, 1 waiting on a compiler fix.
+333 algorithms: 333 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -344,7 +344,7 @@ Every algorithm and data structure in this library, written in the
 | [Longest substring without repeating characters](algorithms/strings/longest_substring_without_repeating) | O(n) map lookups and updates for a text of n characters. | O(k) for the map, k the number of distinct characters. | 11 | ready |
 | [Lyndon factorization](algorithms/strings/lyndon_factorization) | O(n) for a text of n characters. | O(n) for the characters and the factors. | 15 | ready |
 | [Manacher's algorithm](algorithms/strings/manacher) | O(n) for a text of n characters. | O(n) for the radii. | 18 | ready |
-| [Least rotation](algorithms/strings/minimal_rotation) | O(n) for a text of n characters. | O(n) for the doubled text and the failure table. | 11 | [blocked](algorithms/strings/minimal_rotation/BLOCKED.md) |
+| [Least rotation](algorithms/strings/minimal_rotation) | O(n) for a text of n characters. | O(n) for the doubled text and the failure table. | 11 | ready |
 | [Multiply decimal strings](algorithms/strings/multiply_decimal_strings) | O(m * n) for operands of m and n digits. | O(m + n) for the digits and the product. | 11 | ready |
 | [Naive string search](algorithms/strings/naive_search) | O(n * m) comparisons in the worst case, for a text of n characters and a pattern of m characters. | O(n + m) for the characters of both, held in lists. | 13 | ready |
 | [Rabin–Karp string search](algorithms/strings/rabin_karp) | O(n + m) expected for a text of n characters and a pattern of m characters; O(n * m) in the worst case, when many windows collide. | O(n + m) for the code points of both texts, held in lists. | 13 | ready |
