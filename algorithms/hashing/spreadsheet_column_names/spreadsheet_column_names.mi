@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+
+// Spreadsheet column names in Miri: the names that spreadsheets give their
+// columns, A to Z, then AA to AZ, BA and onward to XFD. The naming is bijective
+// base 26. There is no zero letter, so A stands for 1 and Z for 26, and each
+// place counts from one: AA is 26 + 1 = 27. The name lists its letters with the
+// least significant one last, as the digits of a number are written.
+//
+// Time: O(log n) to name column n; O(k) to read a name of k letters.
+// Space: O(log n) for the letters of a name.
+
+use system.collections.list
+
+const LETTERS String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+// Thirteen letters is the longest name whose column number fits in a 64-bit int.
+const LONGEST_NAME int = 13
+
+/// Returns the name of column `number`, where column 1 is "A". Returns None for
+/// a number below 1, which names no column.
+fn column_name(number int) String?
+    if number < 1: return None
+    var letters = List<String>()
+    var remaining = number
+    while remaining > 0
+        // Each place counts from one, so the letter for a digit is taken from one less.
+        letters.push(LETTERS.element_at((remaining - 1) % 26))
+        remaining = (remaining - 1) / 26
+    letters.reverse()
+    Some("".join(letters))
+
+/// Returns the number of the column called `name`, counting from 1, with letters
+/// in either case. Returns None for an empty name, for a name with a character
+/// that is not a letter from A to Z, and for a name longer than thirteen letters,
+/// whose number does not fit in an int.
+fn column_number(name String) int?
+    if name.is_empty() or name.length() > LONGEST_NAME: return None
+    var number = 0
+    for character in name
+        match letter_value(character)
+            Some(value): number = number * 26 + value
+            None: return None
+    Some(number)
+
+/// Returns the place value of one letter, from 1 for A to 26 for Z, in either
+/// case, or None when `character` is not a letter from A to Z.
+fn letter_value(character String) int?
+    // A one-character text always has a code point, so the fallback never applies.
+    let code = character.code_at(0) ?? 0
+    if code >= 0x41 and code <= 0x5A: return Some(code - 0x41 + 1)
+    if code >= 0x61 and code <= 0x7A: return Some(code - 0x61 + 1)
+    None

@@ -68,7 +68,7 @@ memory use and its tests. The library is organised by topic:
 | [Data structures](algorithms/data_structures) | binary heap, priority queue |
 | [Greedy algorithms](algorithms/greedy) | activity selection, fractional knapsack, task scheduler |
 | [Backtracking](algorithms/backtracking) | permutations, N-queens, sudoku solver |
-| [Hashing](algorithms/hashing) | FNV-1a, UTF-8 encoding |
+| [Hashing](algorithms/hashing) | FNV-1a, Adler-32, Bloom filter, LZW compression |
 | [Mathematics](algorithms/math) | greatest common divisor, sieve of Eratosthenes |
 
 Every algorithm lives in its own directory:

@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: MIT
+
+// Adler-32 checksum in Miri: the checksum of RFC 1950, used by zlib. Two sums
+// run over the bytes. The first starts at 1 and adds each byte; the second adds
+// the first after every byte. Both are reduced modulo 65521, the largest prime
+// below 2^16, so each stays a 16-bit value. The checksum packs them as the
+// second sum times 65536 plus the first.
+//
+// Time: O(n) for n bytes.
+// Space: O(1) beyond the input.
+
+const MODULUS int = 65521
+
+/// Returns the Adler-32 checksum of `bytes`. The checksum of no bytes is 1.
+fn adler32(bytes [u8]) u32
+    var sum_of_bytes = 1
+    var sum_of_sums = 0
+    for byte in bytes
+        sum_of_bytes = (sum_of_bytes + byte as int) % MODULUS
+        sum_of_sums = (sum_of_sums + sum_of_bytes) % MODULUS
+    (sum_of_sums * 65536 + sum_of_bytes) as u32

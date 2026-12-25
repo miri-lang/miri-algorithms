@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.lzw
+
+/// Returns the bytes of `text`, one byte per character. Only ASCII text is meant
+/// here, since a character outside ASCII does not fit in one byte.
+fn ascii_bytes(text String) [u8]
+    var bytes = List<u8>()
+    for character in text
+        bytes.push((character.code_at(0) ?? 0) as u8)
+    bytes
+
+/// Returns `count` bytes, each one of the first `alphabet_size` values from 97 up,
+/// picked by a linear congruential generator started at `seed`. A small alphabet
+/// makes repeated sequences frequent.
+fn generated_bytes(seed int, count int, alphabet_size int) [u8]
+    var bytes = List<u8>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        bytes.push((97 + state / 65536 % alphabet_size) as u8)
+    bytes
+
+@test
+fn the_classic_example_compresses_to_the_published_codes()
+    // The worked example of the LZW article in Wikipedia, which follows Welch's 1984 paper.
+    let codes = lzw_compress(ascii_bytes("TOBEORNOTTOBEORTOBEORNOT"))
+    assert_eq(codes, List([84, 79, 66, 69, 79, 82, 78, 79, 84, 256, 258, 260, 265, 259, 261, 263]))
+
+@test
+fn the_classic_example_decompresses_to_its_text()
+    let codes = List([84, 79, 66, 69, 79, 82, 78, 79, 84, 256, 258, 260, 265, 259, 261, 263])
+    assert_eq(lzw_decompress(codes), Result.Ok(ascii_bytes("TOBEORNOTTOBEORTOBEORNOT")))
+
+@test
+fn empty_input_has_no_codes_and_no_codes_decode_to_nothing()
+    assert_eq(lzw_compress(List<u8>()), List<int>())
+    assert_eq(lzw_decompress(List<int>()), Result.Ok(List<u8>()))
+
+@test
+fn a_single_byte_is_its_own_code()
+    assert_eq(lzw_compress(ascii_bytes("A")), List([65]))
+    assert_eq(lzw_decompress(List([65])), Result.Ok(ascii_bytes("A")))
+
+@test
+fn the_kwkwk_case_decodes_a_code_not_yet_in_the_dictionary()
+    // "aaaaaa" compresses to 97, then 256 = "aa", then 257 = "aaa". When 257 is read,
+    // it is the code being learned at that moment: "aa" followed by its own first byte.
+    assert_eq(lzw_compress(ascii_bytes("aaaaaa")), List([97, 256, 257]))
+    assert_eq(lzw_decompress(List([97, 256, 257])), Result.Ok(ascii_bytes("aaaaaa")))
+
+@test
+fn alternating_text_reuses_a_code_learned_one_step_before()
+    // "ababab" compresses to 97, 98, then 256 ("ab") twice; the decoder learns 256 at the
+    // step before it reads the second 256.
+    assert_eq(lzw_compress(ascii_bytes("ababab")), List([97, 98, 256, 256]))
+    assert_eq(lzw_decompress(List([97, 98, 256, 256])), Result.Ok(ascii_bytes("ababab")))
+
+@test
+fn a_code_outside_the_dictionary_at_the_first_position_is_refused()
+    assert_eq(lzw_decompress(List([256])), Result.Err("code 256 at position 0 is not in the dictionary"))
+
+@test
+fn a_code_beyond_the_next_code_to_learn_is_refused()
+    // After 65, 66 the dictionary holds 256 only, so 300 is not yet known.
+    assert_eq(lzw_decompress(List([65, 66, 300])), Result.Err("code 300 at position 2 is not in the dictionary"))
+
+@test
+fn a_negative_code_is_refused()
+    assert_eq(lzw_decompress(List([65, -1])), Result.Err("code -1 at position 1 is not in the dictionary"))
+
+@test
+fn every_single_byte_value_round_trips_as_its_own_code()
+    var bytes = List<u8>()
+    for value in 0..256
+        bytes.push(value as u8)
+    let codes = lzw_compress(bytes)
+    assert_eq(codes.length(), 256)
+    assert_eq(lzw_decompress(codes), Result.Ok(bytes))
+
+@test
+fn repetitive_text_compresses_well()
+    var bytes = List<u8>()
+    for _ in 0..250
+        for byte in ascii_bytes("abcd")
+            bytes.push(byte)
+    let codes = lzw_compress(bytes)
+    assert(codes.length() < bytes.length() / 4)
+    assert_eq(lzw_decompress(codes), Result.Ok(bytes))
+
+@test
+fn a_generated_four_letter_input_round_trips()
+    let bytes = generated_bytes(7, 3000, 4)
+    let codes = lzw_compress(bytes)
+    assert(codes.length() < bytes.length())
+    assert_eq(lzw_decompress(codes), Result.Ok(bytes))
+
+@test
+fn a_generated_input_over_all_byte_values_round_trips()
+    var bytes = List<u8>()
+    var state = 41
+    for _ in 0..3000
+        state = (state * 1103515245 + 12345) % 2147483648
+        bytes.push((state / 65536 % 256) as u8)
+    assert_eq(lzw_decompress(lzw_compress(bytes)), Result.Ok(bytes))
+
+@test
+fn a_sentence_round_trips()
+    let bytes = ascii_bytes("it was the best of times, it was the worst of times, it was the age of wisdom")
+    assert_eq(lzw_decompress(lzw_compress(bytes)), Result.Ok(bytes))
+
+@test
+fn compressing_leaves_the_caller_bytes_as_they_were()
+    let bytes = ascii_bytes("abababab")
+    let expected = ascii_bytes("abababab")
+    let codes = lzw_compress(bytes)
+    assert_eq(bytes, expected)
+    assert_eq(lzw_decompress(codes), Result.Ok(expected))

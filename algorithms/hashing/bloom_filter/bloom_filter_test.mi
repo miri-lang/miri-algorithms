@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.bloom_filter
+
+/// Returns a filter holding `count` keys named `key-0` up to `key-(count - 1)`,
+/// sized for that many keys at a false-positive rate of one in a hundred.
+fn filter_of_keys(count int) BloomFilter
+    let bits = optimal_bit_count(count, 0.01)
+    let filter = BloomFilter(bits, optimal_hash_count(bits, count))
+    for index in 0..count
+        filter.add(f"key-{index}")
+    filter
+
+/// Starts a filter with a bit count that must be refused.
+fn start_with_bits(bit_count int, hash_count int)
+    let _filter = BloomFilter(bit_count, hash_count)
+
+@test
+fn the_textbook_size_for_a_thousand_keys_at_one_percent_is_9586_bits()
+    assert_eq(optimal_bit_count(1000, 0.01), 9586)
+
+@test
+fn the_textbook_size_for_a_thousand_keys_at_a_tenth_of_a_percent_is_14378_bits()
+    assert_eq(optimal_bit_count(1000, 0.001), 14378)
+
+@test
+fn the_textbook_hash_count_for_that_size_is_seven()
+    assert_eq(optimal_hash_count(9586, 1000), 7)
+
+@test
+fn the_hash_count_is_never_below_one()
+    assert_eq(optimal_hash_count(10, 1000), 1)
+
+@test
+fn the_closed_form_rate_for_the_textbook_size_is_one_percent()
+    let rate = expected_false_positive_rate(9586, 7, 1000)
+    assert(rate > 0.0099 and rate < 0.0101)
+
+@test
+fn the_fnv_core_matches_the_published_reference_vectors()
+    assert_eq(fnv1a_code_points("", 14695981039346656037), 0xcbf29ce484222325)
+    assert_eq(fnv1a_code_points("a", 14695981039346656037), 0xaf63dc4c8601ec8c)
+    assert_eq(fnv1a_code_points("foobar", 14695981039346656037), 0x85944171f73967e8)
+
+@test
+fn the_spread_hash_matches_an_independent_computation()
+    assert_eq(code_point_hash("a", 14695981039346656037), 2534102078933352800)
+    assert_eq(code_point_hash("foobar", 14695981039346656037), 5028221052614670528)
+
+@test
+fn an_empty_filter_contains_no_key()
+    let filter = BloomFilter(1024, 3)
+    for index in 0..1000
+        assert(not filter.might_contain(f"key-{index}"))
+
+@test
+fn every_added_key_is_still_found()
+    let filter = filter_of_keys(1000)
+    for index in 0..1000
+        assert(filter.might_contain(f"key-{index}"))
+
+@test
+fn a_key_added_once_is_found_after_adding_others()
+    let filter = BloomFilter(4096, 4)
+    filter.add("first")
+    for index in 0..500
+        filter.add(f"other-{index}")
+    assert(filter.might_contain("first"))
+
+@test
+fn the_empty_string_can_be_added_and_found()
+    let filter = BloomFilter(64, 2)
+    filter.add("")
+    assert(filter.might_contain(""))
+
+@test
+fn a_single_bit_filter_contains_everything_once_anything_is_added()
+    let filter = BloomFilter(1, 1)
+    filter.add("anything")
+    assert(filter.might_contain("something else"))
+
+@test
+fn non_ascii_keys_are_found_by_their_characters()
+    let filter = BloomFilter(2048, 4)
+    filter.add("café")
+    filter.add("日本語")
+    assert(filter.might_contain("café"))
+    assert(filter.might_contain("日本語"))
+
+@test
+fn a_filter_reports_its_bit_count()
+    assert_eq(BloomFilter(777, 2).bit_count(), 777)
+
+@test
+fn a_filter_needs_at_least_one_bit_and_one_hash()
+    assert_panics(fn(): start_with_bits(0, 3))
+    assert_panics(fn(): start_with_bits(64, 0))
+
+@test
+fn the_false_positive_rate_on_absent_keys_matches_the_theory()
+    let keys = 1000
+    let bits = optimal_bit_count(keys, 0.01)
+    let hashes = optimal_hash_count(bits, keys)
+    let filter = filter_of_keys(keys)
+    var false_positives = 0
+    for index in 0..10000
+        if filter.might_contain(f"absent-{index}"): false_positives += 1
+    let expected = expected_false_positive_rate(bits, hashes, keys) * 10000.0
+    let observed = false_positives as float
+    assert(observed > 0.5 * expected and observed < 1.5 * expected)

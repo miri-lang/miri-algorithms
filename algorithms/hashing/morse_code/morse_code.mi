@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: MIT
+
+// Morse code in Miri: International Morse code, the dots and dashes that stand
+// for capital letters, digits and common punctuation. Encoding folds letters to
+// capitals, so case makes no difference; decoding gives capitals back. Within a
+// word the codes of the letters are separated by one space, and the words by
+// " / ". Runs of spaces in the text count as one word break.
+//
+// Time: O(n) for n characters, since the table holds a fixed 58 symbols.
+// Space: O(n) for the codes held in lists before they are joined.
+
+use system.collections.list
+use system.collections.map
+
+/// Returns the Morse code of each supported character, keyed by the character:
+/// the capital letters, the digits 0 to 9 and common punctuation.
+fn morse_table() {String: String}
+    var table = Map<String, String>()
+    table["A"] = ".-"
+    table["B"] = "-..."
+    table["C"] = "-.-."
+    table["D"] = "-.."
+    table["E"] = "."
+    table["F"] = "..-."
+    table["G"] = "--."
+    table["H"] = "...."
+    table["I"] = ".."
+    table["J"] = ".---"
+    table["K"] = "-.-"
+    table["L"] = ".-.."
+    table["M"] = "--"
+    table["N"] = "-."
+    table["O"] = "---"
+    table["P"] = ".--."
+    table["Q"] = "--.-"
+    table["R"] = ".-."
+    table["S"] = "..."
+    table["T"] = "-"
+    table["U"] = "..-"
+    table["V"] = "...-"
+    table["W"] = ".--"
+    table["X"] = "-..-"
+    table["Y"] = "-.--"
+    table["Z"] = "--.."
+    table["0"] = "-----"
+    table["1"] = ".----"
+    table["2"] = "..---"
+    table["3"] = "...--"
+    table["4"] = "....-"
+    table["5"] = "....."
+    table["6"] = "-...."
+    table["7"] = "--..."
+    table["8"] = "---.."
+    table["9"] = "----."
+    table["."] = ".-.-.-"
+    table[","] = "--..--"
+    table["?"] = "..--.."
+    table["'"] = ".----."
+    table["!"] = "-.-.--"
+    table["/"] = "-..-."
+    table["("] = "-.--."
+    table[")"] = "-.--.-"
+    table["&"] = ".-..."
+    table[":"] = "---..."
+    table[";"] = "-.-.-."
+    table["="] = "-...-"
+    table["+"] = ".-.-."
+    table["-"] = "-....-"
+    table["_"] = "..--.-"
+    table["\""] = ".-..-."
+    table["$"] = "...-..-"
+    table["@"] = ".--.-."
+    table
+
+/// Returns the Morse text of `text`, or an error naming the first character that
+/// has no code. Letters are encoded in capitals, so "sos" and "SOS" agree.
+/// Words are joined by " / ", and the empty text encodes to the empty text.
+fn morse_encode(text String) Result<String, String>
+    let table = morse_table()
+    var words = List<String>()
+    for word in text.split(" ")
+        if not word.is_empty()
+            match encode_word(word, table)
+                Result.Ok(code): words.push(code)
+                Result.Err(message): return Result.Err(message)
+    Result.Ok(" / ".join(words))
+
+/// Returns the text that the Morse `code` stands for, in capitals, with one
+/// space between words. Letter codes are separated by single spaces and words by
+/// " / ". An unknown code is an error that names it.
+fn morse_decode(code String) Result<String, String>
+    let table = morse_table()
+    var words = List<String>()
+    for word_code in code.split(" / ")
+        if not word_code.is_empty()
+            match decode_word(word_code, table)
+                Result.Ok(word): words.push(word)
+                Result.Err(message): return Result.Err(message)
+    Result.Ok(" ".join(words))
+
+/// Returns the codes of the characters of one word, separated by single spaces.
+fn encode_word(word String, table {String: String}) Result<String, String>
+    var codes = List<String>()
+    for character in word
+        match table.get(character.to_upper())
+            Some(code): codes.push(code)
+            None: return Result.Err(f"'{character}' has no Morse code")
+    Result.Ok(" ".join(codes))
+
+/// Returns the characters that the codes of one word stand for, joined without
+/// separators.
+fn decode_word(word_code String, table {String: String}) Result<String, String>
+    var characters = List<String>()
+    for code in word_code.split(" ")
+        if not code.is_empty()
+            match character_for(code, table)
+                Some(character): characters.push(character)
+                None: return Result.Err(f"'{code}' is not a Morse code")
+    Result.Ok("".join(characters))
+
+/// Returns the character whose code is `code`, or None when no character in the
+/// table has that code.
+fn character_for(code String, table {String: String}) String?
+    for character in table
+        if table[character] == code: return Some(character)
+    None

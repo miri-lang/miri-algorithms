@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_ne}
+use local.djb2
+
+/// Returns one byte per character of `text`, the character's code point. Only
+/// ASCII text is meant here, so every code point fits in a byte.
+fn ascii_bytes(text String) [u8]
+    var bytes = List<u8>()
+    for character in text
+        bytes.push((character.code_at(0) ?? 0) as u8)
+    bytes
+
+/// Returns the djb2 hash of `bytes` computed in plain int arithmetic, reduced
+/// modulo 2^32 after every step. It shares no operation with the wrapping
+/// version under test.
+fn djb2_by_reduction(bytes [u8]) int
+    var hash = 5381
+    for byte in bytes
+        hash = (hash * 33 + byte as int) % 4294967296
+    hash
+
+/// Returns the xor variant of djb2 in plain int arithmetic, reduced modulo 2^32
+/// after every step.
+fn djb2_xor_by_reduction(bytes [u8]) int
+    var hash = 5381
+    for byte in bytes
+        hash = hash * 33 % 4294967296 ^ byte as int
+    hash
+
+@test
+fn no_bytes_hash_to_the_seed()
+    assert_eq(djb2(List<u8>()), 5381)
+
+@test
+fn a_single_letter_matches_the_definition()
+    assert_eq(djb2(ascii_bytes("a")), 177670)
+
+@test
+fn hello_matches_the_published_value()
+    assert_eq(djb2(ascii_bytes("hello")), 0x0f923099)
+
+@test
+fn the_xor_variant_of_hello_matches_its_published_value()
+    assert_eq(djb2_xor(ascii_bytes("hello")), 0x0a9cede7)
+
+@test
+fn the_xor_variant_of_no_bytes_is_the_seed()
+    assert_eq(djb2_xor(List<u8>()), 5381)
+
+@test
+fn the_two_variants_differ_on_hello()
+    assert_ne(djb2(ascii_bytes("hello")), djb2_xor(ascii_bytes("hello")))
+
+@test
+fn a_zero_byte_still_changes_the_hash()
+    let zero [u8] = List([0])
+    assert_eq(djb2(zero), 177573)
+
+@test
+fn the_order_of_bytes_matters()
+    assert_ne(djb2(ascii_bytes("ab")), djb2(ascii_bytes("ba")))
+
+@test
+fn a_long_run_of_high_bytes_wraps_at_32_bits()
+    var bytes = List<u8>()
+    for _ in 0..200
+        bytes.push(255)
+    assert_eq(djb2(bytes) as int, djb2_by_reduction(bytes))
+
+@test
+fn a_generated_input_matches_the_reduction_oracle()
+    var bytes = List<u8>()
+    for index in 0..4000
+        bytes.push(((index * 7919 + index * index * 31) % 256) as u8)
+    assert_eq(djb2(bytes) as int, djb2_by_reduction(bytes))
+    assert_eq(djb2_xor(bytes) as int, djb2_xor_by_reduction(bytes))
+
+@test
+fn the_caller_bytes_are_left_as_they_were()
+    let bytes [u8] = List([104, 101, 108, 108, 111])
+    assert_eq(djb2(bytes), 0x0f923099)
+    assert_eq(bytes, List([104, 101, 108, 108, 111]))

@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: MIT
+
+// ISBN validation in Miri: the check characters of the book numbers printed on
+// the back of books. An ISBN-10 has ten characters. Its digits are weighted 10
+// down to 1 and the weighted sum must be a multiple of 11; its last character
+// may be X, which stands for 10. An ISBN-13 has thirteen digits, weighted
+// alternately 1 and 3, and the weighted sum must be a multiple of 10. Hyphens
+// are ignored. The functions validate both forms, compute the check character
+// of a payload and convert an ISBN-10 to an ISBN-13.
+//
+// Time: O(n) for n characters.
+// Space: O(n) for the values, held in a list.
+
+use system.collections.list
+
+const X_VALUE int = 10
+
+/// Returns whether `isbn` is a valid ISBN-10. Hyphens are ignored, and the last
+/// character may be X or x. An error names a character that is not a digit, an X,
+/// or a hyphen, a length other than ten, or an X anywhere but the last place.
+fn isbn10_is_valid(isbn String) Result<bool, String>
+    match isbn10_values(isbn)
+        Result.Ok(values): Result.Ok(isbn10_weighted_sum(values) % 11 == 0)
+        Result.Err(message): Result.Err(message)
+
+/// Returns whether `isbn` is a valid ISBN-13. Hyphens are ignored. An error
+/// names a character that is not a digit or a hyphen, or a length other than
+/// thirteen digits.
+fn isbn13_is_valid(isbn String) Result<bool, String>
+    match digit_values(isbn, 13)
+        Result.Ok(values): Result.Ok(isbn13_weighted_sum(values) % 10 == 0)
+        Result.Err(message): Result.Err(message)
+
+/// Returns the check character of an ISBN-10 whose nine digits are `payload`,
+/// as "0" to "9" or "X". Hyphens are ignored. An error is returned unless the
+/// payload is exactly nine digits.
+fn isbn10_check_character(payload String) Result<String, String>
+    match digit_values(payload, 9)
+        Result.Ok(values)
+            let check = (11 - isbn10_weighted_sum(values) % 11) % 11
+            Result.Ok(check_character(check))
+        Result.Err(message): Result.Err(message)
+
+/// Returns the check digit of an ISBN-13 whose first twelve digits are `payload`.
+/// Hyphens are ignored. An error is returned unless the payload is exactly
+/// twelve digits.
+fn isbn13_check_digit(payload String) Result<int, String>
+    match digit_values(payload, 12)
+        Result.Ok(values): Result.Ok((10 - isbn13_weighted_sum(values) % 10) % 10)
+        Result.Err(message): Result.Err(message)
+
+/// Returns the ISBN-13 of the book with the valid ISBN-10 `isbn`, as thirteen
+/// digits with no hyphens: the prefix 978, the nine digits of the ISBN-10, and a
+/// new check digit. An error is returned if `isbn` is not a valid ISBN-10.
+fn isbn10_to_isbn13(isbn String) Result<String, String>
+    match isbn10_values(isbn)
+        Result.Ok(values)
+            if isbn10_weighted_sum(values) % 11 != 0
+                return Result.Err("not a valid ISBN-10: its check character does not match")
+            var thirteen = List([9, 7, 8])
+            for index in 0..9
+                thirteen.push(values[index])
+            thirteen.push((10 - isbn13_weighted_sum(thirteen) % 10) % 10)
+            var text = ""
+            for digit in thirteen
+                text = text + f"{digit}"
+            Result.Ok(text)
+        Result.Err(message): Result.Err(message)
+
+/// Returns the value of each character of `text` in order, hyphens skipped: a
+/// digit is its value and an X or x is 10. An error names the first character
+/// that is none of these, and its position counting every character from 1.
+fn symbol_values(text String) Result<[int], String>
+    var values = List<int>()
+    var position = 0
+    for character in text
+        position += 1
+        if character == "-": continue
+        let code = character.code_at(0) ?? 0
+        if code >= 48 and code <= 57
+            values.push(code - 48)
+        else if character == "X" or character == "x"
+            values.push(X_VALUE)
+        else
+            return Result.Err(f"'{character}' at character {position} is not a digit, X or hyphen")
+    Result.Ok(values)
+
+/// Returns the values of `text` when it has exactly `length` characters, all
+/// digits. The errors are those of `symbol_values`, and an X is an error.
+fn digit_values(text String, length int) Result<[int], String>
+    match symbol_values(text)
+        Result.Ok(values)
+            if values.length() != length
+                return Result.Err(f"expected {length} digits, found {values.length()}")
+            for value in values
+                if value == X_VALUE
+                    return Result.Err("only an ISBN-10 may end in X")
+            Result.Ok(values)
+        Result.Err(message): Result.Err(message)
+
+/// Returns the values of `isbn` when it is an ISBN-10: ten characters, where an
+/// X may only be the last. The errors are those of `symbol_values`.
+fn isbn10_values(isbn String) Result<[int], String>
+    match symbol_values(isbn)
+        Result.Ok(values)
+            if values.length() != 10
+                return Result.Err(f"an ISBN-10 has 10 characters, found {values.length()}")
+            for index in 0..9
+                if values[index] == X_VALUE
+                    return Result.Err("X is only allowed as the last character")
+            Result.Ok(values)
+        Result.Err(message): Result.Err(message)
+
+/// Returns the ISBN-10 weighted sum of `values`, the first weighted 10, the
+/// next 9, and so on down to 1 for a full ISBN-10.
+fn isbn10_weighted_sum(values [int]) int
+    var total = 0
+    for index in 0..values.length()
+        total += values[index] * (10 - index)
+    total
+
+/// Returns the ISBN-13 weighted sum of `values`, weighting the first digit 1,
+/// the second 3, and so on alternately.
+fn isbn13_weighted_sum(values [int]) int
+    var total = 0
+    for index in 0..values.length()
+        if index % 2 == 0
+            total += values[index]
+        else
+            total += values[index] * 3
+    total
+
+/// Returns the ISBN check character for `value`: "X" for 10, else the digit.
+fn check_character(value int) String
+    if value == X_VALUE: return "X"
+    f"{value}"

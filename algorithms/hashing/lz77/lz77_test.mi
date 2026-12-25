@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.lz77
+
+/// Returns the characters of `text`, one symbol each.
+fn characters_of(text String) [String]
+    var symbols = List<String>()
+    for character in text
+        symbols.push(character)
+    symbols
+
+/// Returns `count` symbols, each a letter from the first `alphabet_size` letters
+/// of the alphabet, picked by a linear congruential generator started at `seed`.
+/// A small alphabet makes repeated runs frequent.
+fn random_symbols(seed int, count int, alphabet_size int) [String]
+    let letters = "abcdefghijklmnopqrstuvwxyz"
+    var symbols = List<String>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        symbols.push(letters.element_at(state / 65536 % alphabet_size))
+    symbols
+
+@test
+fn the_worked_example_gives_the_hand_derived_tokens()
+    // "aabcaabc": a literal a, then a at offset 1, a literal c, and a run of three
+    // from offset 4 ("aab") that ends before the final c, which is the next symbol.
+    let tokens = lz77_compress(characters_of("aabcaabc"), 8, 8)
+    assert_eq(tokens, List([Token(0, 0, "a"), Token(1, 1, "b"), Token(0, 0, "c"), Token(4, 3, "c")]))
+
+@test
+fn the_worked_example_expands_back_to_its_input()
+    let tokens = lz77_compress(characters_of("aabcaabc"), 8, 8)
+    assert_eq(lz77_expand(tokens), Result.Ok(characters_of("aabcaabc")))
+
+@test
+fn no_symbols_give_no_tokens()
+    let none [String] = List<String>()
+    assert_eq(lz77_compress(none, 4, 4), List<Token<String>>())
+    assert_eq(lz77_expand(List<Token<String>>()), Result.Ok(List<String>()))
+
+@test
+fn a_single_symbol_is_one_literal_token()
+    assert_eq(lz77_compress(characters_of("x"), 4, 4), List([Token(0, 0, "x")]))
+
+@test
+fn a_run_that_overlaps_its_own_output_is_copied_symbol_by_symbol()
+    // Offset 1 and length 5 repeat the last written a five times.
+    let tokens = List([Token(0, 0, "a"), Token(1, 5, "b")])
+    assert_eq(lz77_expand(tokens), Result.Ok(characters_of("aaaaaab")))
+
+@test
+fn an_overlapping_run_with_a_longer_period_repeats_the_pattern()
+    // "ab" then offset 2 and length 4 copies "abab" from the output, giving "ababab".
+    let tokens = List([Token(0, 0, "a"), Token(0, 0, "b"), Token(2, 4, "c")])
+    assert_eq(lz77_expand(tokens), Result.Ok(characters_of("abababc")))
+
+@test
+fn a_token_with_offset_zero_and_no_length_writes_only_its_next_symbol()
+    assert_eq(lz77_expand(List([Token(0, 0, "q")])), Result.Ok(characters_of("q")))
+
+@test
+fn an_offset_beyond_the_written_output_is_refused()
+    let tokens = List([Token(0, 0, "a"), Token(2, 1, "b")])
+    assert_eq(lz77_expand(tokens), Result.Err("token 1 has offset 2, but only 1 symbols have been written"))
+
+@test
+fn a_run_from_offset_zero_is_refused()
+    let tokens = List([Token(0, 0, "a"), Token(0, 2, "b")])
+    assert_eq(lz77_expand(tokens), Result.Err("token 1 has length 2 but offset 0"))
+
+@test
+fn a_negative_length_is_refused()
+    let tokens = List([Token(0, 0, "a"), Token(1, -1, "b")])
+    assert_eq(lz77_expand(tokens), Result.Err("token 1 has a negative length"))
+
+@test
+fn a_zero_look_ahead_size_gives_only_literal_tokens()
+    let symbols = characters_of("abababababab")
+    let tokens = lz77_compress(symbols, 8, 0)
+    assert_eq(tokens.length(), symbols.length())
+    for token in tokens
+        assert_eq(token.offset, 0)
+        assert_eq(token.length, 0)
+
+@test
+fn a_zero_window_size_gives_only_literal_tokens()
+    let symbols = characters_of("abababababab")
+    let tokens = lz77_compress(symbols, 0, 8)
+    assert_eq(tokens.length(), symbols.length())
+    assert_eq(lz77_expand(tokens), Result.Ok(symbols))
+
+@test
+fn no_token_reaches_further_back_than_the_window()
+    let symbols = random_symbols(3, 600, 2)
+    let tokens = lz77_compress(symbols, 5, 12)
+    for token in tokens
+        assert(token.offset <= 5)
+    assert_eq(lz77_expand(tokens), Result.Ok(symbols))
+
+@test
+fn no_token_copies_more_than_the_look_ahead_size()
+    let symbols = characters_of("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    let tokens = lz77_compress(symbols, 16, 3)
+    for token in tokens
+        assert(token.length <= 3)
+    assert_eq(lz77_expand(tokens), Result.Ok(symbols))
+
+@test
+fn a_long_run_of_one_symbol_compresses_to_a_few_tokens()
+    let symbols = characters_of("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    let tokens = lz77_compress(symbols, 64, 64)
+    assert(tokens.length() < 8)
+    assert_eq(lz77_expand(tokens), Result.Ok(symbols))
+
+@test
+fn repetitive_text_takes_fewer_tokens_than_symbols()
+    let symbols = characters_of("the cat sat on the mat; the cat sat on the mat; the cat sat on the mat.")
+    let tokens = lz77_compress(symbols, 64, 32)
+    assert(tokens.length() < symbols.length() / 3)
+    assert_eq(lz77_expand(tokens), Result.Ok(symbols))
+
+@test
+fn a_repeated_word_list_round_trips_and_compresses()
+    var symbols = List<String>()
+    for _ in 0..200
+        for symbol in characters_of("lz77 ")
+            symbols.push(symbol)
+    let tokens = lz77_compress(symbols, 255, 64)
+    assert(tokens.length() < symbols.length() / 4)
+    assert_eq(lz77_expand(tokens), Result.Ok(symbols))
+
+@test
+fn two_symbol_input_from_a_generator_round_trips()
+    let symbols = random_symbols(11, 2000, 2)
+    let tokens = lz77_compress(symbols, 255, 64)
+    assert(tokens.length() < symbols.length())
+    assert_eq(lz77_expand(tokens), Result.Ok(symbols))
+
+@test
+fn twenty_six_symbol_input_from_a_generator_round_trips_for_small_windows()
+    let symbols = random_symbols(29, 1500, 26)
+    assert_eq(lz77_expand(lz77_compress(symbols, 16, 8)), Result.Ok(symbols))
+    assert_eq(lz77_expand(lz77_compress(symbols, 1, 1)), Result.Ok(symbols))
+    assert_eq(lz77_expand(lz77_compress(symbols, 300, 40)), Result.Ok(symbols))
+
+@test
+fn the_compressor_leaves_the_caller_symbols_as_they_were()
+    let symbols = characters_of("abracadabra")
+    let expected = characters_of("abracadabra")
+    let tokens = lz77_compress(symbols, 8, 8)
+    assert_eq(symbols, expected)
+    assert_eq(lz77_expand(tokens), Result.Ok(expected))
+
+@test
+fn integer_symbols_round_trip_through_the_same_code()
+    let numbers [int] = List([1, 1, 1, 2, 1, 1, 1, 2])
+    let tokens = lz77_compress(numbers, 8, 8)
+    assert(tokens.length() < numbers.length())
+    assert_eq(lz77_expand(tokens), Result.Ok(List([1, 1, 1, 2, 1, 1, 1, 2])))

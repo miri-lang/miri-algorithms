@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+
+// Fletcher-16 checksum in Miri: two running sums over the bytes, each reduced
+// modulo 255. The first adds each byte; the second adds the first after every
+// byte. The checksum packs them as the second sum times 256 plus the first. A
+// receiver can verify a message by appending the two check bytes that make both
+// sums zero: the checksum of the whole message is then zero.
+//
+// Time: O(n) for n bytes.
+// Space: O(1) beyond the input.
+
+use system.collections.list
+
+const MODULUS int = 255
+
+/// Returns the Fletcher-16 checksum of `bytes`. The checksum of no bytes is 0.
+fn fletcher16(bytes [u8]) u16
+    var sum_of_bytes = 0
+    var sum_of_sums = 0
+    for byte in bytes
+        sum_of_bytes = (sum_of_bytes + byte as int) % MODULUS
+        sum_of_sums = (sum_of_sums + sum_of_bytes) % MODULUS
+    (sum_of_sums * 256 + sum_of_bytes) as u16
+
+/// Returns the two check bytes that, appended to `bytes`, make the checksum of
+/// the whole message zero. The first check byte comes first in the list.
+fn check_bytes(bytes [u8]) [u8]
+    let checksum = fletcher16(bytes) as int
+    let sum_of_sums = checksum / 256
+    let sum_of_bytes = checksum % 256
+    // Appending `first` adds it to both sums; appending `second` then adds it to
+    // the first sum only. Zeroing the first sum, then the second, fixes both.
+    let first = (MODULUS - (sum_of_bytes + sum_of_sums) % MODULUS) % MODULUS
+    let second = (MODULUS - (sum_of_bytes + first) % MODULUS) % MODULUS
+    List([first as u8, second as u8])

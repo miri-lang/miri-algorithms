@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: MIT
+
+// Linear congruential generator in Miri, a pseudorandom number source. Each
+// state follows from the one before it: state' = (multiplier * state +
+// increment) mod modulus. The sequence is fixed by the seed and the three
+// constants, so a program that needs repeatable numbers gets the same ones on
+// every run. The Hull–Dobell theorem gives the constants under which every
+// state is visited once before the sequence repeats: the increment shares no
+// factor with the modulus, the multiplier minus one is divisible by every
+// prime factor of the modulus, and by four when the modulus is.
+//
+// The numbers are predictable from a few of them, so this is no source for
+// anything that must be secret. The shuffle at the end of the file is
+// Fisher–Yates, driven by the generator.
+//
+// Time: O(1) per value; O(n) for a shuffle of n elements.
+// Space: O(1) beyond the returned list.
+
+use system.collections.list
+
+/// Multiplier, increment and modulus of the generator in Numerical Recipes
+/// (Press et al., third edition, section 7.1). Its states are 32-bit integers.
+const NUMERICAL_RECIPES_MULTIPLIER int = 1664525
+const NUMERICAL_RECIPES_INCREMENT int = 1013904223
+const NUMERICAL_RECIPES_MODULUS int = 4294967296
+
+/// A linear congruential generator. Each call to `next_value` advances the
+/// state and returns it.
+class LinearCongruentialGenerator
+    private var state int
+    private var multiplier int
+    private var increment int
+    private var modulus int
+
+    /// Starts a generator at `seed`, which must be from 0 up to the modulus
+    /// minus one; any other seed stops the program. The product
+    /// `multiplier * (modulus - 1)` must fit in an int.
+    fn init(seed int, multiplier int, increment int, modulus int)
+        if seed < 0 or seed >= modulus: panic(f"seed {seed} is outside 0..{modulus}")
+        self.state = seed
+        self.multiplier = multiplier
+        self.increment = increment
+        self.modulus = modulus
+
+    /// Advances the generator and returns the new state, from 0 up to the
+    /// modulus minus one.
+    public fn next_value() int
+        self.state = (self.multiplier * self.state + self.increment) % self.modulus
+        self.state
+
+    /// Returns an integer from `low` up to, not including, `high`. The range
+    /// must be non-empty and no wider than the modulus, and at most 2^31 wide
+    /// so that the arithmetic fits in an int; any other range stops the program.
+    ///
+    /// The result is taken from where the state falls within the modulus
+    /// rather than from its remainder, because the low bits of a power-of-two
+    /// generator repeat quickly and a remainder would use them. Each result
+    /// is as likely as any other, to within a relative difference of the
+    /// range's width over the modulus.
+    public fn next_in_range(low int, high int) int
+        let width = high - low
+        if width <= 0 or width > self.modulus: panic(f"range {low}..{high} is empty or wider than the modulus {self.modulus}")
+        low + self.next_value() * width / self.modulus
+
+/// Returns a generator with the Numerical Recipes constants, started at
+/// `seed`, which must be from 0 up to 2^32 minus one.
+fn numerical_recipes(seed int) LinearCongruentialGenerator
+    LinearCongruentialGenerator(seed, NUMERICAL_RECIPES_MULTIPLIER, NUMERICAL_RECIPES_INCREMENT, NUMERICAL_RECIPES_MODULUS)
+
+/// Returns the elements of `items` in an order fixed by `seed`: the same seed
+/// always gives the same order, and `items` is left as it was. The seed must
+/// suit `numerical_recipes`.
+///
+/// Works from the last position down, swapping each position with one drawn
+/// from the positions up to and including it, so that every order is equally
+/// likely, to within the bias of `next_in_range`.
+fn shuffled_order<T>(items [T], seed int) [T]
+    let generator = numerical_recipes(seed)
+    var shuffled = items
+    for offset in 1..shuffled.length()
+        let position = shuffled.length() - offset
+        let chosen = generator.next_in_range(0, position + 1)
+        let held = shuffled[position]
+        shuffled[position] = shuffled[chosen]
+        shuffled[chosen] = held
+    shuffled

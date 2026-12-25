@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.isbn_validation
+
+/// Returns the ISBN-10 weighted sum of `digits`, the first weighted 10 and the
+/// last 1, found by a running total of prefix sums instead of weights, so that
+/// it shares no arithmetic with the solution.
+fn isbn10_sum_by_prefixes(digits [int]) int
+    var prefix = 0
+    var total = 0
+    for digit in digits
+        prefix += digit
+        total += prefix
+    total
+
+/// Returns the ISBN-13 weighted sum of `digits`, weighting from the right: the
+/// last digit 1, the one before it 3, and so on alternately.
+fn isbn13_sum_from_the_right(digits [int]) int
+    var total = 0
+    for position in 0..digits.length()
+        let digit = digits[digits.length() - 1 - position]
+        if position % 2 == 0
+            total += digit
+        else
+            total += digit * 3
+    total
+
+/// Returns the check value, 0 to 10, that makes `payload` followed by it a valid
+/// ISBN-10, found by trying every value in turn: slow and obviously correct.
+fn isbn10_check_by_search(payload [int]) int
+    var found = 0
+    for candidate in 0..11
+        var numbered = payload
+        numbered.push(candidate)
+        if isbn10_sum_by_prefixes(numbered) % 11 == 0: found = candidate
+    found
+
+/// Returns the check digit, 0 to 9, that makes `payload` followed by it a valid
+/// ISBN-13, found by trying every digit in turn.
+fn isbn13_check_by_search(payload [int]) int
+    var found = 0
+    for candidate in 0..10
+        var numbered = payload
+        numbered.push(candidate)
+        if isbn13_sum_from_the_right(numbered) % 10 == 0: found = candidate
+    found
+
+/// Returns the string for a check value: "X" for 10, else the digit.
+fn symbol_of(value int) String
+    if value == 10: return "X"
+    f"{value}"
+
+/// Returns `digits` written as a string of digits.
+fn text_of(digits [int]) String
+    var text = ""
+    for digit in digits
+        text = text + f"{digit}"
+    text
+
+/// Returns `length` digits generated from `seed` by a small polynomial, so that
+/// every payload is deterministic and mixes its digits.
+fn generated_digits(seed int, length int) [int]
+    var digits = List<int>()
+    for position in 0..length
+        digits.push((seed * 37 + position * position * 11 + position * 5) % 10)
+    digits
+
+@test
+fn the_isbn10_example_0_306_40615_2_is_valid()
+    assert_eq(isbn10_is_valid("0-306-40615-2"), Result.Ok(true))
+
+@test
+fn a_changed_isbn10_check_digit_is_invalid()
+    assert_eq(isbn10_is_valid("0-306-40615-3"), Result.Ok(false))
+
+@test
+fn an_isbn10_without_hyphens_is_valid()
+    assert_eq(isbn10_is_valid("0306406152"), Result.Ok(true))
+
+@test
+fn an_isbn10_ending_in_x_is_valid_in_either_case()
+    assert_eq(isbn10_is_valid("0-8044-2957-X"), Result.Ok(true))
+    assert_eq(isbn10_is_valid("080442957x"), Result.Ok(true))
+
+@test
+fn an_x_that_is_not_the_last_character_is_an_error()
+    assert_eq(isbn10_is_valid("0-8X44-2957-3"), Result.Err("X is only allowed as the last character"))
+
+@test
+fn an_isbn10_of_the_wrong_length_is_an_error()
+    assert_eq(isbn10_is_valid("0-306-40615"), Result.Err("an ISBN-10 has 10 characters, found 9"))
+
+@test
+fn a_letter_in_an_isbn10_is_an_error_that_names_its_position()
+    assert_eq(isbn10_is_valid("0-306-4O615-2"), Result.Err("'O' at character 8 is not a digit, X or hyphen"))
+
+@test
+fn the_isbn13_example_978_0_306_40615_7_is_valid()
+    assert_eq(isbn13_is_valid("978-0-306-40615-7"), Result.Ok(true))
+
+@test
+fn a_changed_isbn13_check_digit_is_invalid()
+    assert_eq(isbn13_is_valid("978-0-306-40615-8"), Result.Ok(false))
+
+@test
+fn a_published_isbn13_example_is_valid()
+    assert_eq(isbn13_is_valid("978-3-16-148410-0"), Result.Ok(true))
+
+@test
+fn an_isbn13_with_an_x_is_an_error()
+    assert_eq(isbn13_is_valid("978030640615X"), Result.Err("only an ISBN-10 may end in X"))
+
+@test
+fn an_isbn13_of_the_wrong_length_is_an_error()
+    assert_eq(isbn13_is_valid("978-0-306-40615"), Result.Err("expected 13 digits, found 12"))
+
+@test
+fn the_check_character_of_030640615_is_2()
+    assert_eq(isbn10_check_character("030640615"), Result.Ok("2"))
+
+@test
+fn the_check_character_of_080442957_is_x()
+    assert_eq(isbn10_check_character("0-8044-2957"), Result.Ok("X"))
+
+@test
+fn the_check_character_of_032114653_is_0()
+    assert_eq(isbn10_check_character("032114653"), Result.Ok("0"))
+
+@test
+fn an_isbn10_payload_of_the_wrong_length_is_an_error()
+    assert_eq(isbn10_check_character("03064061"), Result.Err("expected 9 digits, found 8"))
+
+@test
+fn the_check_digit_of_978030640615_is_7()
+    assert_eq(isbn13_check_digit("978-0-306-40615"), Result.Ok(7))
+
+@test
+fn the_check_digit_of_978316148410_is_0()
+    assert_eq(isbn13_check_digit("978316148410"), Result.Ok(0))
+
+@test
+fn an_isbn13_payload_with_an_x_is_an_error()
+    assert_eq(isbn13_check_digit("97803064061X"), Result.Err("only an ISBN-10 may end in X"))
+
+@test
+fn the_isbn10_0_306_40615_2_converts_to_9780306406157()
+    assert_eq(isbn10_to_isbn13("0-306-40615-2"), Result.Ok("9780306406157"))
+
+@test
+fn an_isbn10_ending_in_x_converts_to_an_isbn13()
+    assert_eq(isbn10_to_isbn13("0-8044-2957-X"), Result.Ok("9780804429573"))
+
+@test
+fn a_converted_isbn13_is_valid()
+    let converted = isbn10_to_isbn13("0-321-14653-0")
+    assert_eq(converted, Result.Ok("9780321146533"))
+    assert_eq(isbn13_is_valid("9780321146533"), Result.Ok(true))
+
+@test
+fn an_invalid_isbn10_does_not_convert()
+    assert_eq(isbn10_to_isbn13("0-306-40615-3"), Result.Err("not a valid ISBN-10: its check character does not match"))
+
+@test
+fn every_generated_isbn10_payload_gets_the_check_character_the_search_finds()
+    for seed in 0..200
+        let payload = generated_digits(seed, 9)
+        let expected = symbol_of(isbn10_check_by_search(payload))
+        assert_eq(isbn10_check_character(text_of(payload)), Result.Ok(expected))
+
+@test
+fn every_generated_isbn13_payload_gets_the_check_digit_the_search_finds()
+    for seed in 0..200
+        let payload = generated_digits(seed, 12)
+        assert_eq(isbn13_check_digit(text_of(payload)), Result.Ok(isbn13_check_by_search(payload)))
+
+@test
+fn every_generated_isbn10_with_its_check_character_is_valid()
+    for seed in 0..200
+        let payload = generated_digits(seed, 9)
+        let check = symbol_of(isbn10_check_by_search(payload))
+        assert_eq(isbn10_is_valid(text_of(payload) + check), Result.Ok(true))
+
+@test
+fn every_generated_isbn10_converts_to_a_valid_isbn13()
+    for seed in 0..200
+        let payload = generated_digits(seed, 9)
+        let check = symbol_of(isbn10_check_by_search(payload))
+        match isbn10_to_isbn13(text_of(payload) + check)
+            Result.Ok(thirteen): assert_eq(isbn13_is_valid(thirteen), Result.Ok(true))
+            Result.Err(message): assert_eq(message, "")
+
+@test
+fn the_caller_text_is_left_as_it_was()
+    let isbn = "0-306-40615-2"
+    assert_eq(isbn10_is_valid(isbn), Result.Ok(true))
+    assert_eq(isbn, "0-306-40615-2")

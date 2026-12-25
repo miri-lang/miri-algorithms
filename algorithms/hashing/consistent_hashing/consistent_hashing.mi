@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+// Consistent hashing in Miri, a ring that spreads keys over nodes so that
+// adding or removing a node moves only the keys on the arc it takes over. Every
+// position on the ring is a 64-bit hash. Each node is placed at several
+// virtual points, `replicas` of them, one per hash of "node#i"; a key belongs
+// to the first point at or after its own position, going clockwise and
+// wrapping from the last point back to the first. Many virtual points per
+// node give each node many small arcs instead of one large one, which evens
+// out the load.
+//
+// The ring is a value: adding and removing a node return a new ring, and the
+// ring that was passed in is unchanged.
+//
+// Time: O(log p) per lookup for p points, by binary search; O(p * replicas)
+// to add a node and O(p) to remove one.
+// Space: O(p) points.
+
+use system.collections.list
+use system.math.{wrapping_mul}
+
+/// Offset basis of FNV-1a, the first step of every ring position.
+const FNV_BASIS u64 = 14695981039346656037
+const FNV_PRIME u64 = 1099511628211
+/// Multipliers of the final spreading step, the constants of SplitMix64.
+const SPREAD_FIRST u64 = 0x9E3779B97F4A7C15
+const SPREAD_SECOND u64 = 0xBF58476D1CE4E5B9
+
+/// A position on the ring, and the node placed there.
+struct RingPoint
+    position u64
+    node String
+
+/// A ring of nodes, each placed at `replicas` virtual points.
+struct Ring
+    replicas int
+    points [RingPoint]
+
+/// Returns an empty ring whose nodes each take `replicas` points. `replicas`
+/// must be at least 1; otherwise the program stops.
+fn empty_ring(replicas int) Ring
+    if replicas < 1: panic(f"a node needs at least one point, not {replicas}")
+    Ring(replicas, List<RingPoint>())
+
+/// Returns `ring` with `node` added. A node already on the ring is not added
+/// twice, and the ring comes back unchanged.
+fn with_node(ring Ring, node String) Ring
+    if has_node(ring, node): return ring
+    var points = ring.points
+    for replica in 0..ring.replicas
+        let point = RingPoint(ring_hash(f"{node}#{replica}"), node)
+        points.insert(first_at_or_after(points, point.position), point)
+    Ring(ring.replicas, points)
+
+/// Returns `ring` with every point of `node` removed. A node that is not on the
+/// ring leaves it unchanged.
+fn without_node(ring Ring, node String) Ring
+    Ring(ring.replicas, ring.points.filter(fn(point RingPoint) bool: point.node != node))
+
+/// Returns the node that owns `key`: the node of the first point at or after
+/// the key's position, wrapping to the first point. Returns None on an empty ring.
+fn node_for(ring Ring, key String) String?
+    if ring.points.is_empty(): return None
+    var index = first_at_or_after(ring.points, ring_hash(key))
+    if index == ring.points.length(): index = 0
+    Some(ring.points[index].node)
+
+/// Returns true if `node` has points on the ring.
+fn has_node(ring Ring, node String) bool
+    for point in ring.points
+        if point.node == node: return true
+    false
+
+/// Returns the index of the first point in `points`, sorted by position, whose
+/// position is at least `position`, or the length of `points` if there is none.
+fn first_at_or_after(points [RingPoint], position u64) int
+    var low = 0
+    var high = points.length()
+    while low < high
+        let middle = (low + high) / 2
+        if points[middle].position < position
+            low = middle + 1
+        else
+            high = middle
+    low
+
+/// Returns the ring position of `text`: FNV-1a over its code points, then spread.
+fn ring_hash(text String) u64
+    spread(fnv1a_code_points(text, FNV_BASIS))
+
+/// Returns the FNV-1a hash of the code points of `text`, starting from `basis`.
+/// Each code point is folded in whole, so a character outside ASCII hashes as
+/// its code point and not as its UTF-8 bytes.
+fn fnv1a_code_points(text String, basis u64) u64
+    var hash = basis
+    for character in text
+        let code = character.code_at(0) ?? 0
+        hash = wrapping_mul(hash ^ code as u64, FNV_PRIME)
+    hash
+
+/// Spreads `hash` with two multiplications folded in with an exclusive or.
+/// FNV-1a alone leaves the high bits of similar names too alike, so that
+/// "node-1#0" and "node-1#1" land near one another; the multiplications carry
+/// the low bits upward and the points spread evenly.
+fn spread(hash u64) u64
+    let first = wrapping_mul(hash, SPREAD_FIRST)
+    wrapping_mul(first ^ wrapping_mul(first, SPREAD_SECOND), SPREAD_FIRST)

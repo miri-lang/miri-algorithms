@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_ne}
+use local.fletcher16
+
+/// Returns one byte per character of `text`, the character's code point. Only
+/// ASCII text is meant here, so every code point fits in a byte.
+fn ascii_bytes(text String) [u8]
+    var bytes = List<u8>()
+    for character in text
+        bytes.push((character.code_at(0) ?? 0) as u8)
+    bytes
+
+/// Returns `bytes` followed by `tail`.
+fn with_tail(bytes [u8], tail [u8]) [u8]
+    var joined = List<u8>()
+    for byte in bytes
+        joined.push(byte)
+    for byte in tail
+        joined.push(byte)
+    joined
+
+/// Returns the Fletcher-16 checksum of `bytes` with both sums kept unreduced
+/// until the end. Plain int arithmetic holds them for inputs of this size, so
+/// this shares no reduction step with the version under test.
+fn fletcher16_unreduced(bytes [u8]) int
+    var sum_of_bytes = 0
+    var sum_of_sums = 0
+    for byte in bytes
+        sum_of_bytes += byte as int
+        sum_of_sums += sum_of_bytes
+    sum_of_sums % 255 * 256 + sum_of_bytes % 255
+
+@test
+fn no_bytes_checksum_to_zero()
+    assert_eq(fletcher16(List<u8>()), 0)
+
+@test
+fn abcde_matches_the_published_example()
+    assert_eq(fletcher16(ascii_bytes("abcde")), 0xc8f0)
+
+@test
+fn abcdef_matches_the_published_example()
+    assert_eq(fletcher16(ascii_bytes("abcdef")), 0x2057)
+
+@test
+fn abcdefgh_matches_the_published_example()
+    assert_eq(fletcher16(ascii_bytes("abcdefgh")), 0x0627)
+
+@test
+fn a_single_byte_of_one_checksums_to_one_and_one()
+    let one [u8] = List([1])
+    assert_eq(fletcher16(one), 0x0101)
+
+@test
+fn a_byte_of_255_is_indistinguishable_from_a_zero_byte()
+    let high [u8] = List([255])
+    let zero [u8] = List([0])
+    assert_eq(fletcher16(high), fletcher16(zero))
+    assert_eq(fletcher16(high), 0)
+
+@test
+fn the_order_of_bytes_matters()
+    assert_ne(fletcher16(ascii_bytes("ab")), fletcher16(ascii_bytes("ba")))
+
+@test
+fn an_empty_message_needs_two_zero_check_bytes()
+    let zeros [u8] = List([0, 0])
+    assert_eq(check_bytes(List<u8>()), zeros)
+
+@test
+fn the_check_bytes_of_abcde_are_70_and_200()
+    let expected [u8] = List([70, 200])
+    assert_eq(check_bytes(ascii_bytes("abcde")), expected)
+
+@test
+fn appending_the_check_bytes_makes_abcde_sum_to_zero()
+    let message = ascii_bytes("abcde")
+    assert_eq(fletcher16(with_tail(message, check_bytes(message))), 0)
+
+@test
+fn appending_the_check_bytes_makes_every_message_sum_to_zero()
+    let messages = List(["", "a", "abcdef", "abcdefgh", "Wikipedia"])
+    for text in messages
+        let message = ascii_bytes(text)
+        assert_eq(fletcher16(with_tail(message, check_bytes(message))), 0)
+
+@test
+fn a_generated_input_matches_the_unreduced_sums()
+    var bytes = List<u8>()
+    for index in 0..100000
+        bytes.push(((index * 7919 + index * index * 31) % 256) as u8)
+    assert_eq(fletcher16(bytes) as int, fletcher16_unreduced(bytes))
+
+@test
+fn the_caller_bytes_are_left_as_they_were()
+    let bytes [u8] = List([97, 98, 99, 100, 101])
+    assert_eq(fletcher16(bytes), 0xc8f0)
+    assert_eq(bytes, List([97, 98, 99, 100, 101]))

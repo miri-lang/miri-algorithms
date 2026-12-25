@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+
+// LZW compression in Miri, over bytes. The dictionary starts with the 256
+// single bytes, coded 0 to 255, and learns a new code for each sequence it
+// meets. The compressor holds the longest sequence it knows and extends it by
+// one byte at a time; when the extension is not known, it emits the code of
+// the known sequence, learns the extension, and starts again from that byte.
+// The decompressor rebuilds the same dictionary from the codes alone. It meets
+// one case the compressor can produce before it has learned the code: a code
+// equal to the next code to learn, which stands for the previous sequence
+// followed by its own first byte.
+//
+// Time: O(n) for n bytes, with one map lookup per byte.
+// Space: O(n) for the dictionary and the codes. The dictionary is not bounded,
+// so the codes are unbounded integers rather than fixed-width ones.
+
+use system.collections.list
+use system.collections.map
+
+const FIRST_LEARNED_CODE int = 256
+
+/// Returns the LZW codes of `bytes`. A code from 0 to 255 stands for one byte and
+/// a code from 256 up for a sequence learned from the input. The empty input gives
+/// no codes.
+fn lzw_compress(bytes [u8]) [int]
+    var codes = List<int>()
+    if bytes.is_empty(): return codes
+    // A key is the code of the known sequence times 256 plus the next byte. Each
+    // key is unique, so it names a learned sequence without storing its bytes.
+    var learned = Map<int, int>()
+    var next_code = FIRST_LEARNED_CODE
+    var current = bytes[0] as int
+    for index in 1..bytes.length()
+        let byte = bytes[index] as int
+        let key = current * 256 + byte
+        match learned.get(key)
+            Some(code)
+                current = code
+            None
+                codes.push(current)
+                learned.set(key, next_code)
+                next_code += 1
+                current = byte
+    codes.push(current)
+    codes
+
+/// Returns the bytes that `codes` stand for. An error names the first code that is
+/// not in the dictionary at its position: one below the next code to learn, or the
+/// next code itself after the first, whose meaning is the previous sequence and its
+/// own first byte. The empty list decodes to no bytes.
+fn lzw_decompress(codes [int]) Result<[u8], String>
+    var entries = List<[u8]>()
+    for value in 0..256
+        entries.push(List([value as u8]))
+    var output = List<u8>()
+    var previous = List<u8>()
+    for code, index in codes
+        var entry = List<u8>()
+        if code >= 0 and code < entries.length()
+            entry = entries[code]
+        else if code == entries.length() and index > 0
+            entry = previous.clone()
+            entry.push(previous[0])
+        else
+            return Result.Err(f"code {code} at position {index} is not in the dictionary")
+        for byte in entry
+            output.push(byte)
+        // The dictionary learns one sequence per code after the first: the previous
+        // sequence followed by the first byte of the one just decoded.
+        if index > 0
+            var learned = previous.clone()
+            learned.push(entry[0])
+            entries.push(learned)
+        previous = entry
+    Result.Ok(output)

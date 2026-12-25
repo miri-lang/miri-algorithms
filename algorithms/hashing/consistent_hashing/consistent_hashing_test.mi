@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.math.{wrapping_sub}
+use system.testing.{assert, assert_eq, assert_ne, assert_panics}
+use local.consistent_hashing
+
+/// Returns the names "node-0" up to "node-(count - 1)".
+fn node_names(count int) [String]
+    var names = List<String>()
+    for index in 0..count
+        names.push(f"node-{index}")
+    names
+
+/// Returns a ring of `replicas` points per node, with the nodes in `names` added in order.
+fn ring_of(names [String], replicas int) Ring
+    var ring = empty_ring(replicas)
+    for name in names
+        ring = with_node(ring, name)
+    ring
+
+/// Returns the owner of each of the keys "key-0" up to "key-(count - 1)".
+/// Every key has an owner in these tests, so the empty default is never used.
+fn owners(ring Ring, count int) [String]
+    var found = List<String>()
+    for index in 0..count
+        found.push(node_for(ring, f"key-{index}") ?? "")
+    found
+
+/// Returns the owner of `key` found by a scan of every point, not by binary
+/// search: the point nearest clockwise, which is the one with the least
+/// wrapping distance from the key's position.
+fn owner_by_scan(ring Ring, key String) String
+    let position = ring_hash(key)
+    var owner = ring.points[0].node
+    var nearest = wrapping_sub(ring.points[0].position, position)
+    for point in ring.points
+        let distance = wrapping_sub(point.position, position)
+        if distance < nearest
+            nearest = distance
+            owner = point.node
+    owner
+
+/// Starts an empty ring that must be refused.
+fn start_empty(replicas int)
+    let _ring = empty_ring(replicas)
+
+@test
+fn the_fnv_core_matches_the_published_reference_vectors()
+    assert_eq(fnv1a_code_points("", 14695981039346656037), 0xcbf29ce484222325)
+    assert_eq(fnv1a_code_points("a", 14695981039346656037), 0xaf63dc4c8601ec8c)
+    assert_eq(fnv1a_code_points("foobar", 14695981039346656037), 0x85944171f73967e8)
+
+@test
+fn a_character_outside_ascii_hashes_as_its_code_point()
+    // U+00E9 is the single code point 233; its UTF-8 bytes are 0xC3 0xA9.
+    assert_eq(fnv1a_code_points("é", 14695981039346656037), 12638336734137078692)
+    assert_ne(fnv1a_code_points("é", 14695981039346656037), 0x0ac21707b7181e01)
+
+@test
+fn the_spread_step_matches_an_independent_computation()
+    assert_eq(ring_hash("a"), 2534102078933352800)
+    assert_eq(ring_hash("foobar"), 5028221052614670528)
+
+@test
+fn an_empty_ring_has_no_owner_for_any_key()
+    assert_eq(node_for(empty_ring(3), "key"), None)
+
+@test
+fn a_ring_of_one_node_owns_every_key()
+    let ring = ring_of(List(["only"]), 10)
+    for owner in owners(ring, 500)
+        assert_eq(owner, "only")
+
+@test
+fn every_key_belongs_to_a_node_on_the_ring()
+    let names = node_names(10)
+    let ring = ring_of(names, 50)
+    for owner in owners(ring, 1000)
+        assert(names.contains(owner))
+
+@test
+fn the_owner_is_the_first_point_clockwise_as_a_scan_finds_it()
+    let ring = ring_of(node_names(4), 25)
+    var wrapped = 0
+    for index in 0..2000
+        let key = f"key-{index}"
+        assert_eq(node_for(ring, key), Some(owner_by_scan(ring, key)))
+        if ring.points.all(fn(point RingPoint) bool: point.position < ring_hash(key)): wrapped += 1
+    // Keys past the last point wrap to the first one; some must do so here.
+    assert(wrapped > 0)
+
+@test
+fn removing_a_node_moves_only_the_keys_it_held()
+    let before = ring_of(node_names(5), 50)
+    let after = without_node(before, "node-2")
+    for index in 0..2000
+        let key = f"key-{index}"
+        let owner_before = node_for(before, key) ?? ""
+        let owner_after = node_for(after, key) ?? ""
+        if owner_before == "node-2"
+            assert(owner_after != "node-2")
+        else
+            assert_eq(owner_after, owner_before)
+
+@test
+fn adding_a_node_takes_keys_only_onto_itself()
+    let before = ring_of(node_names(5), 50)
+    let after = with_node(before, "node-5")
+    for index in 0..2000
+        let key = f"key-{index}"
+        let owner_before = node_for(before, key) ?? ""
+        let owner_after = node_for(after, key) ?? ""
+        assert(owner_after == owner_before or owner_after == "node-5")
+
+@test
+fn adding_a_node_already_on_the_ring_changes_nothing()
+    let before = ring_of(node_names(3), 20)
+    assert_eq(owners(with_node(before, "node-1"), 500), owners(before, 500))
+
+@test
+fn removing_a_node_not_on_the_ring_changes_nothing()
+    let before = ring_of(node_names(3), 20)
+    assert_eq(owners(without_node(before, "absent"), 500), owners(before, 500))
+
+@test
+fn removing_every_node_leaves_no_owner()
+    var ring = ring_of(node_names(3), 20)
+    for name in node_names(3)
+        ring = without_node(ring, name)
+    assert_eq(node_for(ring, "key-1"), None)
+
+@test
+fn the_order_in_which_nodes_join_does_not_change_the_owners()
+    let forward = ring_of(List(["a", "b", "c", "d"]), 30)
+    let backward = ring_of(List(["d", "c", "b", "a"]), 30)
+    assert_eq(owners(forward, 1000), owners(backward, 1000))
+
+@test
+fn the_ring_passed_in_is_left_unchanged()
+    let before = ring_of(node_names(3), 20)
+    let _after = with_node(before, "extra")
+    let _shrunk = without_node(before, "node-0")
+    for owner in owners(before, 500)
+        assert(owner != "extra")
+    assert_eq(owners(before, 500), owners(ring_of(node_names(3), 20), 500))
+
+@test
+fn the_load_spreads_across_ten_nodes_within_a_tolerance()
+    let names = node_names(10)
+    let ring = ring_of(names, 100)
+    var counts = Map<String, int>()
+    for owner in owners(ring, 10000)
+        counts.set(owner, (counts.get(owner) ?? 0) + 1)
+    for name in names
+        let count = counts.get(name) ?? 0
+        assert(count > 500 and count < 1500)
+
+@test
+fn replicas_below_one_stop_the_program()
+    assert_panics(fn(): start_empty(0))

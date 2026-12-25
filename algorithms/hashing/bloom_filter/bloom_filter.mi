@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+
+// Bloom filter in Miri, a set of strings that answers "possibly present" or
+// "certainly absent". Adding a string sets k of the m bits, at positions
+// derived from two hashes of it: the i-th position is (h1 + i * h2) mod m, the
+// double hashing of Kirsch and Mitzenmacher, which needs two hashes instead of
+// k. A string whose k bits are all set may have been added; one with a clear
+// bit certainly was not. A filter never forgets a string, but it sometimes
+// says yes to one it never saw. For n strings in m bits with k hashes that
+// rate is about (1 - e^(-k n / m))^k, and m and k can be chosen from the
+// number of strings and the rate wanted.
+//
+// The filter is a class, not a value: a value would copy its m bits on every
+// add, and the bits are the whole point of the structure.
+//
+// Time: O(length + k) per add or lookup, for a string of `length` characters:
+// hashing it takes O(length) and the filter then visits k positions.
+// Space: O(m) for the bits, one bool each.
+
+use system.collections.list
+use system.math
+
+/// Offset basis of the first base hash, and of the second, which starts from
+/// a different state so that the two hashes are unrelated.
+const STANDARD_BASIS u64 = 14695981039346656037
+const ALTERNATE_BASIS u64 = 2166136261
+const FNV_PRIME u64 = 1099511628211
+/// Multipliers of the final spreading step, the constants of SplitMix64.
+const SPREAD_FIRST u64 = 0x9E3779B97F4A7C15
+const SPREAD_SECOND u64 = 0xBF58476D1CE4E5B9
+
+/// A set of strings held as `bit_count` bits, each string setting `hash_count`
+/// of them. Strings are added and tested through the one name.
+class BloomFilter
+    private var bits [bool]
+    private var hash_count int
+
+    /// Starts an empty filter of `bit_count` bits, each string setting
+    /// `hash_count` of them. Both must be at least 1; otherwise the program stops.
+    fn init(bit_count int, hash_count int)
+        if bit_count < 1 or hash_count < 1: panic(f"a filter needs at least one bit and one hash, not {bit_count} and {hash_count}")
+        self.bits = List<bool>()
+        self.bits.resize(bit_count, false)
+        self.hash_count = hash_count
+
+    /// Adds `key` to the set. Adding a string twice is the same as adding it once.
+    public fn add(key String)
+        for position in positions(key, self.bits.length(), self.hash_count)
+            self.bits[position] = true
+
+    /// Returns false if `key` was certainly never added, and true if it was
+    /// added or is a false positive. An empty filter contains nothing.
+    public fn might_contain(key String) bool
+        for position in positions(key, self.bits.length(), self.hash_count)
+            if not self.bits[position]: return false
+        true
+
+    /// Returns the number of bits the filter holds.
+    public fn bit_count() int
+        self.bits.length()
+
+/// Returns the number of bits that hold `expected_keys` strings at a false-positive
+/// rate of `rate`: ceil(-n ln p / (ln 2)^2). `expected_keys` must be at least 1
+/// and `rate` must lie strictly between 0 and 1.
+fn optimal_bit_count(expected_keys int, rate float) int
+    ceil(-expected_keys as float * log(rate) / (log(2.0) * log(2.0))) as int
+
+/// Returns the number of hashes that suits `bit_count` bits holding
+/// `expected_keys` strings: round(m / n * ln 2), and at least 1.
+fn optimal_hash_count(bit_count int, expected_keys int) int
+    let count = round(bit_count as float / expected_keys as float * log(2.0)) as int
+    if count < 1: return 1
+    count
+
+/// Returns the false-positive rate that `keys` strings give in a filter of
+/// `bit_count` bits with `hash_count` hashes: (1 - e^(-k n / m))^k.
+fn expected_false_positive_rate(bit_count int, hash_count int, keys int) float
+    let filled = 1.0 - exp(-hash_count as float * keys as float / bit_count as float)
+    pow(filled, hash_count as float)
+
+/// Returns the `hash_count` positions, each below `bit_count`, that `key` sets in a filter.
+fn positions(key String, bit_count int, hash_count int) [int]
+    let first = code_point_hash(key, STANDARD_BASIS)
+    let second = code_point_hash(key, ALTERNATE_BASIS) | 1
+    let modulus = bit_count as u64
+    var found = List<int>()
+    for index in 0..hash_count
+        let position = wrapping_add(first, wrapping_mul(index as u64, second)) % modulus
+        found.push(position as int)
+    found
+
+/// Hashes `text` by its code points, starting from `basis`: FNV-1a, then the
+/// spreading step. The spreading step matters: FNV-1a alone leaves similar
+/// strings too alike in their high bits.
+fn code_point_hash(text String, basis u64) u64
+    spread(fnv1a_code_points(text, basis))
+
+/// Returns the FNV-1a hash of the code points of `text`, starting from `basis`.
+/// Each code point is folded in whole, so a character outside ASCII hashes as
+/// its code point and not as its UTF-8 bytes.
+fn fnv1a_code_points(text String, basis u64) u64
+    var hash = basis
+    for character in text
+        let code = character.code_at(0) ?? 0
+        hash = wrapping_mul(hash ^ code as u64, FNV_PRIME)
+    hash
+
+/// Spreads `hash` with two multiplications folded in with an exclusive or,
+/// which carry the low bits upward so that the high bits depend on every bit.
+fn spread(hash u64) u64
+    let first = wrapping_mul(hash, SPREAD_FIRST)
+    wrapping_mul(first ^ wrapping_mul(first, SPREAD_SECOND), SPREAD_FIRST)

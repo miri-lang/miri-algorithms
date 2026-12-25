@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_ne}
+use local.adler32
+
+/// Returns one byte per character of `text`, the character's code point. Only
+/// ASCII text is meant here, so every code point fits in a byte.
+fn ascii_bytes(text String) [u8]
+    var bytes = List<u8>()
+    for character in text
+        bytes.push((character.code_at(0) ?? 0) as u8)
+    bytes
+
+/// Returns the Adler-32 checksum of `bytes` with both sums kept unreduced until
+/// the end. Plain int arithmetic holds them for inputs of this size, so this
+/// shares no reduction step with the version under test.
+fn adler32_unreduced(bytes [u8]) int
+    var sum_of_bytes = 1
+    var sum_of_sums = 0
+    for byte in bytes
+        sum_of_bytes += byte as int
+        sum_of_sums += sum_of_bytes
+    sum_of_sums % 65521 * 65536 + sum_of_bytes % 65521
+
+@test
+fn no_bytes_checksum_to_one()
+    assert_eq(adler32(List<u8>()), 1)
+
+@test
+fn a_single_letter_matches_the_known_value()
+    assert_eq(adler32(ascii_bytes("a")), 0x00620062)
+
+@test
+fn abc_matches_the_known_value()
+    assert_eq(adler32(ascii_bytes("abc")), 0x024d0127)
+
+@test
+fn wikipedia_matches_the_published_example()
+    assert_eq(adler32(ascii_bytes("Wikipedia")), 0x11e60398)
+
+@test
+fn a_zero_byte_checksums_to_one_and_one()
+    let zero [u8] = List([0])
+    assert_eq(adler32(zero), 0x00010001)
+
+@test
+fn a_byte_of_255_checksums_to_256_and_256()
+    let high [u8] = List([255])
+    assert_eq(adler32(high), 0x01000100)
+
+@test
+fn the_order_of_bytes_matters()
+    assert_ne(adler32(ascii_bytes("ab")), adler32(ascii_bytes("ba")))
+
+@test
+fn a_run_longer_than_the_modulus_matches_the_unreduced_sums()
+    var bytes = List<u8>()
+    for _ in 0..70000
+        bytes.push(255)
+    assert_eq(adler32(bytes) as int, adler32_unreduced(bytes))
+
+@test
+fn a_generated_input_matches_the_unreduced_sums()
+    var bytes = List<u8>()
+    for index in 0..50000
+        bytes.push(((index * 7919 + index * index * 31) % 256) as u8)
+    assert_eq(adler32(bytes) as int, adler32_unreduced(bytes))
+
+@test
+fn the_caller_bytes_are_left_as_they_were()
+    let bytes [u8] = List([87, 105, 107, 105])
+    assert_eq(adler32(bytes), 0x03da0195)
+    assert_eq(bytes, List([87, 105, 107, 105]))

@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+
+// Luhn checksum in Miri (mod 10): the check digit that ends payment card
+// numbers and many other identifiers. Counting from the right, every second
+// digit is doubled, and a doubled digit above 9 has 9 taken away, which is the
+// same as adding its two digits. A number is valid when the total is a multiple
+// of 10. The check digit is the digit that makes the total a multiple of 10 once
+// it is appended. Spaces may separate the digits and are skipped; any other
+// character is an error.
+//
+// Time: O(n) for n characters.
+// Space: O(n) for the digits, held in a list.
+
+use system.collections.list
+
+/// Returns whether `number` passes the Luhn check. Spaces are skipped. An error
+/// names the first character that is neither a digit nor a space, and a text
+/// with no digits is an error too.
+fn luhn_is_valid(number String) Result<bool, String>
+    match digits_of(number)
+        Result.Ok(digits): Result.Ok(luhn_sum(digits) % 10 == 0)
+        Result.Err(message): Result.Err(message)
+
+/// Returns the check digit that, appended to `payload`, makes the number pass
+/// the Luhn check. Spaces are skipped. The errors are those of `luhn_is_valid`.
+fn luhn_check_digit(payload String) Result<int, String>
+    match digits_of(payload)
+        Result.Ok(digits)
+            // A zero stands where the check digit will go, so the payload's own
+            // digits are doubled in the places they will occupy once it is added.
+            var numbered = digits
+            numbered.push(0)
+            Result.Ok((10 - luhn_sum(numbered) % 10) % 10)
+        Result.Err(message): Result.Err(message)
+
+/// Returns the digits of `text` in order, most significant first, skipping
+/// spaces. An error names the first character that is neither a digit nor a
+/// space, and a text with no digits is an error.
+fn digits_of(text String) Result<[int], String>
+    var digits = List<int>()
+    var position = 0
+    for character in text
+        position += 1
+        if character == " ": continue
+        let code = character.code_at(0) ?? 0
+        if code < 48 or code > 57
+            return Result.Err(f"'{character}' at character {position} is not a digit or a space")
+        digits.push(code - 48)
+    if digits.is_empty(): return Result.Err("there are no digits")
+    Result.Ok(digits)
+
+/// Returns the Luhn sum of `digits`, written most significant first. Counting
+/// from the right, every second digit is doubled, and a doubled digit above 9
+/// has 9 taken away.
+fn luhn_sum(digits [int]) int
+    var total = 0
+    for position in 0..digits.length()
+        var value = digits[digits.length() - 1 - position]
+        if position % 2 == 1
+            value = value * 2
+            if value > 9: value -= 9
+        total += value
+    total

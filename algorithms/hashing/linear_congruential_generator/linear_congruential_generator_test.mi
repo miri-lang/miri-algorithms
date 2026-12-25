@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq, assert_ne, assert_panics}
+use local.linear_congruential_generator
+
+/// Returns the first `count` states of the Numerical Recipes generator started at `seed`.
+fn first_values(seed int, count int) [int]
+    let generator = numerical_recipes(seed)
+    var values = List<int>()
+    for _ in 0..count
+        values.push(generator.next_value())
+    values
+
+/// Returns how many different states the generator visits in the `modulus`
+/// steps after `seed`. A generator of full period visits every state.
+fn distinct_states_visited(multiplier int, increment int, modulus int, seed int) int
+    let generator = LinearCongruentialGenerator(seed, multiplier, increment, modulus)
+    var visited = Set<int>()
+    for _ in 0..modulus
+        visited.add(generator.next_value())
+    visited.length()
+
+/// Starts the generator at `seed`, which is then expected to be refused.
+fn start_at(seed int)
+    let _generator = numerical_recipes(seed)
+
+/// Draws one value from `low` up to, not including, `high`, which is then expected to be refused.
+fn draw_from(low int, high int)
+    let generator = numerical_recipes(1)
+    let _value = generator.next_in_range(low, high)
+
+// The first five values from seed 1 under the Numerical Recipes constants, as the
+// recurrence gives them when worked out by hand from those constants.
+@test
+fn the_numerical_recipes_generator_gives_its_sequence_from_seed_one()
+    assert_eq(first_values(1, 5), List([1015568748, 1586005467, 2165703038, 3027450565, 217083232]))
+
+@test
+fn a_seed_of_zero_starts_at_the_increment()
+    assert_eq(first_values(0, 1), List([1013904223]))
+
+@test
+fn the_same_seed_gives_the_same_sequence()
+    assert_eq(first_values(42, 100), first_values(42, 100))
+
+@test
+fn different_seeds_give_different_first_values()
+    assert_ne(first_values(1, 1), first_values(2, 1))
+
+@test
+fn every_value_stays_below_the_modulus()
+    for value in first_values(7, 10000)
+        assert(value >= 0 and value < 4294967296)
+
+@test
+fn a_seed_outside_the_modulus_stops_the_program()
+    assert_panics(fn(): start_at(-1))
+    assert_panics(fn(): start_at(4294967296))
+
+@test
+fn a_full_period_generator_visits_every_state_of_a_small_modulus()
+    assert_eq(distinct_states_visited(5, 3, 16, 0), 16)
+    assert_eq(distinct_states_visited(13, 5, 36, 7), 36)
+
+@test
+fn an_increment_sharing_a_factor_with_the_modulus_repeats_early()
+    assert_ne(distinct_states_visited(5, 2, 16, 0), 16)
+
+@test
+fn a_range_stays_within_its_bounds_and_reaches_both_ends()
+    let generator = numerical_recipes(1)
+    var seen = Set<int>()
+    for _ in 0..10000
+        let value = generator.next_in_range(3, 10)
+        assert(value >= 3 and value < 10)
+        seen.add(value)
+    assert_eq(seen.length(), 7)
+
+@test
+fn a_range_of_one_value_always_gives_that_value()
+    let generator = numerical_recipes(9)
+    for _ in 0..100
+        assert_eq(generator.next_in_range(7, 8), 7)
+
+@test
+fn the_draws_are_spread_evenly_over_the_range()
+    let generator = numerical_recipes(5)
+    var counts = List([0, 0, 0, 0])
+    for _ in 0..40000
+        let value = generator.next_in_range(0, 4)
+        counts.set(value, counts[value] + 1)
+    for count in counts
+        assert(count > 9000 and count < 11000)
+
+@test
+fn an_empty_range_stops_the_program()
+    assert_panics(fn(): draw_from(5, 5))
+    assert_panics(fn(): draw_from(5, 4))
+
+@test
+fn a_range_wider_than_the_modulus_stops_the_program()
+    assert_panics(fn(): draw_from(0, 4294967297))
+
+@test
+fn a_shuffle_is_a_permutation_of_its_input()
+    var input = List<int>()
+    for value in 0..50
+        input.push(value)
+    var ordered = shuffled_order(input, 11)
+    ordered.sort()
+    assert_eq(ordered, input)
+
+@test
+fn the_same_seed_gives_the_same_order()
+    let items = List(["a", "b", "c", "d", "e", "f"])
+    assert_eq(shuffled_order(items, 3), shuffled_order(items, 3))
+
+@test
+fn a_different_seed_usually_gives_another_order()
+    var items = List<int>()
+    for value in 0..20
+        items.push(value)
+    assert_ne(shuffled_order(items, 1), shuffled_order(items, 2))
+
+@test
+fn a_shuffle_of_strings_is_a_permutation_too()
+    var ordered = shuffled_order(List(["delta", "alpha", "charlie", "bravo"]), 8)
+    ordered.sort()
+    assert_eq(ordered, List(["alpha", "bravo", "charlie", "delta"]))
+
+@test
+fn an_empty_or_single_element_list_comes_back_unchanged()
+    assert_eq(shuffled_order(List<int>(), 4), List<int>())
+    assert_eq(shuffled_order(List([9]), 4), List([9]))
+
+@test
+fn the_shuffled_input_is_left_as_it_was()
+    let items = List([1, 2, 3, 4, 5])
+    let _ordered = shuffled_order(items, 6)
+    assert_eq(items, List([1, 2, 3, 4, 5]))

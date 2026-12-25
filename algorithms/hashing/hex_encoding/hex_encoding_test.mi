@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.hex_encoding
+
+/// Returns the bytes of `text`, one byte per character. Only ASCII text is meant
+/// here, since a character outside ASCII does not fit in one byte.
+fn ascii_bytes(text String) [u8]
+    var bytes = List<u8>()
+    for character in text
+        bytes.push((character.code_at(0) ?? 0) as u8)
+    bytes
+
+/// Returns `count` bytes from a linear congruential generator started at `seed`.
+fn generated_bytes(seed int, count int) [u8]
+    var bytes = List<u8>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        bytes.push((state / 65536 % 256) as u8)
+    bytes
+
+/// Returns the hex text of `bytes` through the f-string format spec `02x`, a
+/// route that shares no code with the encoder under test.
+fn hex_by_format(bytes [u8]) String
+    var text = ""
+    for byte in bytes
+        let value = byte as int
+        text = text + f"{value:02x}"
+    text
+
+@test
+fn empty_bytes_encode_to_empty_text()
+    assert_eq(hex_encode(List<u8>()), "")
+
+@test
+fn empty_text_decodes_to_no_bytes()
+    assert_eq(hex_decode(""), Result.Ok(List<u8>()))
+
+@test
+fn each_byte_becomes_two_lowercase_digits()
+    let bytes [u8] = List([0, 255, 171, 16])
+    assert_eq(hex_encode(bytes), "00ffab10")
+
+@test
+fn a_single_byte_keeps_its_leading_zero()
+    let bytes [u8] = List([10])
+    assert_eq(hex_encode(bytes), "0a")
+
+@test
+fn the_rfc_4648_base16_vectors_encode_and_decode()
+    // RFC 4648, section 10. The RFC writes uppercase; this encoder writes lowercase.
+    assert_eq(hex_encode(ascii_bytes("f")), "66")
+    assert_eq(hex_encode(ascii_bytes("foo")), "666f6f")
+    assert_eq(hex_encode(ascii_bytes("foobar")), "666f6f626172")
+    assert_eq(hex_decode("666F6F626172"), Result.Ok(ascii_bytes("foobar")))
+
+@test
+fn decoding_accepts_either_case_in_any_mix()
+    let expected [u8] = List([222, 173, 190, 239])
+    assert_eq(hex_decode("DeadBEEF"), Result.Ok(expected))
+    assert_eq(hex_decode("deadbeef"), Result.Ok(expected))
+    assert_eq(hex_decode("DEADbeef"), Result.Ok(expected))
+
+@test
+fn an_odd_number_of_digits_is_refused_at_the_last_character()
+    assert_eq(hex_decode("abc"), Result.Err("character 2 has no partner digit: hex digits come in pairs"))
+    assert_eq(hex_decode("f"), Result.Err("character 0 has no partner digit: hex digits come in pairs"))
+
+@test
+fn a_character_that_is_not_a_hex_digit_is_refused_at_its_position()
+    assert_eq(hex_decode("0g"), Result.Err("character 1 is not a hex digit: 'g'"))
+    assert_eq(hex_decode("zz"), Result.Err("character 0 is not a hex digit: 'z'"))
+    assert_eq(hex_decode("ab "), Result.Err("character 2 is not a hex digit: ' '"))
+
+@test
+fn positions_count_characters_not_bytes()
+    assert_eq(hex_decode("é0"), Result.Err("character 0 is not a hex digit: 'é'"))
+    assert_eq(hex_decode("00é"), Result.Err("character 2 is not a hex digit: 'é'"))
+
+@test
+fn a_bad_character_is_reported_before_an_odd_length()
+    assert_eq(hex_decode("0g1"), Result.Err("character 1 is not a hex digit: 'g'"))
+
+@test
+fn every_byte_value_round_trips()
+    var bytes = List<u8>()
+    for value in 0..256
+        bytes.push(value as u8)
+    let text = hex_encode(bytes)
+    assert_eq(text, hex_by_format(bytes))
+    assert_eq(hex_decode(text), Result.Ok(bytes))
+
+@test
+fn generated_bytes_match_the_format_oracle_and_round_trip()
+    let bytes = generated_bytes(7, 5000)
+    let text = hex_encode(bytes)
+    assert_eq(text.length(), 10000)
+    assert_eq(text, hex_by_format(bytes))
+    assert_eq(hex_decode(text), Result.Ok(bytes))
+
+@test
+fn the_uppercase_text_of_generated_bytes_decodes_to_them()
+    let bytes = generated_bytes(31, 2000)
+    assert_eq(hex_decode(hex_encode(bytes).to_upper()), Result.Ok(bytes))
+
+@test
+fn encoding_leaves_the_caller_bytes_as_they_were()
+    let bytes [u8] = List([1, 2, 3])
+    let expected [u8] = List([1, 2, 3])
+    let text = hex_encode(bytes)
+    assert_eq(text, "010203")
+    assert_eq(bytes, expected)

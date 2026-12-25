@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+
+// djb2 hash in Miri: Daniel J. Bernstein's byte hash. It starts from 5381 and,
+// for each byte, multiplies the hash by 33 and adds the byte. The hash is kept
+// to 32 bits at every step, wrapping, which is part of the algorithm: the
+// result is a 32-bit value however long the input. The xor variant, which
+// exclusive-ors the byte in instead of adding it, is offered beside it.
+//
+// Time: O(n) for n bytes.
+// Space: O(1) beyond the input.
+
+use system.math
+
+const SEED u32 = 5381
+const MULTIPLIER u32 = 33
+
+/// Returns the djb2 hash of `bytes`. The hash of no bytes is 5381.
+fn djb2(bytes [u8]) u32
+    var hash = SEED
+    for byte in bytes
+        hash = wrapping_add(wrapping_mul(hash, MULTIPLIER), byte as u32)
+    hash
+
+/// Returns the xor variant of djb2 for `bytes`: each byte is exclusive-ored into
+/// the hash after the hash is multiplied by 33. The hash of no bytes is 5381.
+fn djb2_xor(bytes [u8]) u32
+    var hash = SEED
+    for byte in bytes
+        hash = wrapping_mul(hash, MULTIPLIER) ^ byte as u32
+    hash

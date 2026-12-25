@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+
+// Count-min sketch in Miri, approximate counts of the keys in a stream, in
+// fixed space. It holds `depth` rows of `width` counters, and each row hashes
+// a key to one of its counters. Adding a key adds its count to one counter in
+// every row; the estimate of a key is the least of its counters. A counter a
+// key shares with other keys can only hold too much, so an estimate never
+// falls below the true count. With width = ceil(e / epsilon) and depth =
+// ceil(ln(1 / delta)), an estimate exceeds the true count by more than
+// epsilon times the total of all counts with probability at most delta
+// (Cormode and Muthukrishnan, 2005).
+//
+// The rows take their columns from two base hashes by double hashing, so
+// one pair of hashes serves every row. The sketch is a class: `add` changes
+// its counters in place.
+//
+// Time: O(depth) per add or estimate, plus the hashing of the key.
+// Space: O(width * depth) counters.
+
+use system.collections.list
+use system.math.{E, ceil, log, wrapping_add, wrapping_mul}
+
+/// Offset basis of the first base hash, and of the second, which starts from
+/// a different state so that the two hashes are unrelated.
+const STANDARD_BASIS u64 = 14695981039346656037
+const ALTERNATE_BASIS u64 = 2166136261
+const FNV_PRIME u64 = 1099511628211
+/// Multipliers of the final spreading step, the constants of SplitMix64.
+const SPREAD_FIRST u64 = 0x9E3779B97F4A7C15
+const SPREAD_SECOND u64 = 0xBF58476D1CE4E5B9
+
+/// Approximate counts of the keys added to it.
+class CountMinSketch
+    private var counters [int]
+    private var width int
+    private var depth int
+
+    /// Starts an empty sketch of `depth` rows of `width` counters. Both must be
+    /// at least 1; otherwise the program stops.
+    fn init(width int, depth int)
+        if width < 1 or depth < 1: panic(f"a sketch needs at least one column and one row, not {width} and {depth}")
+        self.counters = List<int>()
+        self.counters.resize(width * depth, 0)
+        self.width = width
+        self.depth = depth
+
+    /// Adds `count` to the count of `key`. The count must not be negative: a
+    /// negative count would let an estimate fall below the true count, so it
+    /// stops the program.
+    public fn add(key String, count int)
+        if count < 0: panic(f"a count cannot be negative, not {count}")
+        let first = code_point_hash(key, STANDARD_BASIS)
+        let second = code_point_hash(key, ALTERNATE_BASIS) | 1
+        for row in 0..self.depth
+            self.counters[self.slot(first, second, row)] += count
+
+    /// Returns the estimated count of `key`: never below the count added for
+    /// it, and zero for a key never added unless others share its counters.
+    public fn estimate(key String) int
+        let first = code_point_hash(key, STANDARD_BASIS)
+        let second = code_point_hash(key, ALTERNATE_BASIS) | 1
+        var least = self.counters[self.slot(first, second, 0)]
+        for row in 1..self.depth
+            let counter = self.counters[self.slot(first, second, row)]
+            if counter < least: least = counter
+        least
+
+    /// Returns the index in `counters` of the counter that `key` uses in `row`.
+    fn slot(first u64, second u64, row int) int
+        let width = self.width as u64
+        let column = wrapping_add(first, wrapping_mul(row as u64, second)) % width
+        row * self.width + column as int
+
+/// Returns the width that keeps the error within `epsilon` of the total:
+/// ceil(e / epsilon). `epsilon` must be above zero.
+fn width_for(epsilon float) int
+    ceil(E / epsilon) as int
+
+/// Returns the depth that makes the failure probability at most `delta`:
+/// ceil(ln(1 / delta)). `delta` must lie strictly between 0 and 1.
+fn depth_for(delta float) int
+    ceil(log(1.0 / delta)) as int
+
+/// Hashes `text` by its code points, starting from `basis`: FNV-1a, then the
+/// spreading step. The spreading step matters: FNV-1a alone leaves similar
+/// strings too alike in their high bits.
+fn code_point_hash(text String, basis u64) u64
+    spread(fnv1a_code_points(text, basis))
+
+/// Returns the FNV-1a hash of the code points of `text`, starting from `basis`.
+/// Each code point is folded in whole, so a character outside ASCII hashes as
+/// its code point and not as its UTF-8 bytes.
+fn fnv1a_code_points(text String, basis u64) u64
+    var hash = basis
+    for character in text
+        let code = character.code_at(0) ?? 0
+        hash = wrapping_mul(hash ^ code as u64, FNV_PRIME)
+    hash
+
+/// Spreads `hash` with two multiplications folded in with an exclusive or,
+/// which carry the low bits upward so that the high bits depend on every bit.
+fn spread(hash u64) u64
+    let first = wrapping_mul(hash, SPREAD_FIRST)
+    wrapping_mul(first ^ wrapping_mul(first, SPREAD_SECOND), SPREAD_FIRST)

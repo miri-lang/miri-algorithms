@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+
+// Hex encoding in Miri: each byte becomes two hexadecimal digits, the high
+// nibble first, so the byte 0xAB reads "ab". Encoding always writes lowercase;
+// decoding accepts either case. A digit's value is found by arithmetic on its
+// character code, so no lookup table is needed.
+//
+// Time: O(n) for n bytes or n characters.
+// Space: O(n) for the digits held in a list before they are joined.
+
+use system.collections.list
+
+const DIGITS String = "0123456789abcdef"
+
+/// Returns the lowercase hexadecimal text of `bytes`: two digits per byte, with
+/// no separators. The empty list encodes to the empty text.
+fn hex_encode(bytes [u8]) String
+    var digits = List<String>()
+    for byte in bytes
+        let value = byte as int
+        digits.push(DIGITS.element_at(value / 16))
+        digits.push(DIGITS.element_at(value % 16))
+    "".join(digits)
+
+/// Returns the bytes that `text` encodes, reading each pair of digits as one
+/// byte, in either case. On failure the error names the position of the first
+/// character that is not a hex digit, or of the last character when the text
+/// has an odd number of digits and so leaves one digit without a partner.
+/// Positions count characters.
+fn hex_decode(text String) Result<[u8], String>
+    var values = List<int>()
+    for character, position in text
+        match digit_value(character)
+            Some(value): values.push(value)
+            None: return Result.Err(f"character {position} is not a hex digit: '{character}'")
+    if values.length() % 2 == 1
+        return Result.Err(f"character {values.length() - 1} has no partner digit: hex digits come in pairs")
+    let pairs = values.length() / 2
+    var bytes = List<u8>()
+    for index in 0..pairs
+        bytes.push((values[2 * index] * 16 + values[2 * index + 1]) as u8)
+    Result.Ok(bytes)
+
+/// Returns the value of one hex digit, from 0 to 15, or None when `character`
+/// is not one of 0-9, a-f or A-F.
+fn digit_value(character String) int?
+    // A one-character text always has a code point, so the fallback never applies.
+    let code = character.code_at(0) ?? 0
+    if code >= 0x30 and code <= 0x39: return Some(code - 0x30)
+    if code >= 0x61 and code <= 0x66: return Some(code - 0x61 + 10)
+    if code >= 0x41 and code <= 0x46: return Some(code - 0x41 + 10)
+    None

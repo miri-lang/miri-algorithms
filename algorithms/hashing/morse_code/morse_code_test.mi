@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use local.morse_code
+
+/// Returns `count` characters from the capitals, digits and punctuation, picked
+/// by a linear congruential generator started at `seed`. A space follows about
+/// one character in seven, but never two in a row, and never leads.
+fn random_text(seed int, count int) String
+    let symbols = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,?'!/()&:;=+-_\"$@"
+    var state = seed
+    var text = ""
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        if state / 65536 % 7 == 0 and not text.is_empty() and not text.ends_with(" ")
+            text = text + " "
+        text = text + symbols.element_at(state / 65536 % symbols.length())
+    text
+
+@test
+fn sos_encodes_to_the_distress_signal()
+    assert_eq(morse_encode("SOS"), Result.Ok("... --- ..."))
+
+@test
+fn words_are_separated_by_a_slash()
+    assert_eq(morse_encode("HELLO WORLD"), Result.Ok(".... . .-.. .-.. --- / .-- --- .-. .-.. -.."))
+
+@test
+fn letters_are_encoded_in_either_case()
+    assert_eq(morse_encode("sos"), morse_encode("SOS"))
+    assert_eq(morse_encode("Hello"), Result.Ok(".... . .-.. .-.. ---"))
+
+@test
+fn a_single_letter_is_one_symbol()
+    assert_eq(morse_encode("E"), Result.Ok("."))
+    assert_eq(morse_encode("T"), Result.Ok("-"))
+
+@test
+fn digits_have_five_symbol_codes()
+    assert_eq(morse_encode("0123456789"), Result.Ok("----- .---- ..--- ...-- ....- ..... -.... --... ---.. ----."))
+
+@test
+fn common_punctuation_has_its_codes()
+    assert_eq(morse_encode("Hi!"), Result.Ok(".... .. -.-.--"))
+    assert_eq(morse_encode(".,?"), Result.Ok(".-.-.- --..-- ..--.."))
+    assert_eq(morse_encode("\"$@"), Result.Ok(".-..-. ...-..- .--.-."))
+
+@test
+fn the_empty_text_encodes_and_decodes_to_the_empty_text()
+    assert_eq(morse_encode(""), Result.Ok(""))
+    assert_eq(morse_decode(""), Result.Ok(""))
+
+@test
+fn runs_of_spaces_count_as_one_word_break()
+    assert_eq(morse_encode("  a   b  "), Result.Ok(".- / -..."))
+
+@test
+fn an_unknown_character_is_refused_by_name()
+    assert_eq(morse_encode("50%"), Result.Err("'%' has no Morse code"))
+    assert_eq(morse_encode("é"), Result.Err("'é' has no Morse code"))
+
+@test
+fn decoding_sos_gives_capitals()
+    assert_eq(morse_decode("... --- ..."), Result.Ok("SOS"))
+    assert_eq(morse_decode(".... . .-.. .-.. ---"), Result.Ok("HELLO"))
+
+@test
+fn a_slash_between_codes_starts_a_new_word()
+    assert_eq(morse_decode(".- / -..."), Result.Ok("A B"))
+
+@test
+fn an_unknown_code_is_refused_by_name()
+    assert_eq(morse_decode("... --.-- ..."), Result.Err("'--.--' is not a Morse code"))
+
+@test
+fn every_letter_and_digit_round_trips()
+    for character in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        assert_eq(morse_decode(morse_encode(character).unwrap_or("")), Result.Ok(character))
+
+@test
+fn every_punctuation_mark_round_trips()
+    for character in ".,?'!/()&:;=+-_\"$@"
+        assert_eq(morse_decode(morse_encode(character).unwrap_or("")), Result.Ok(character))
+
+@test
+fn generated_text_round_trips_to_its_capitals()
+    let source = random_text(5, 400).trim()
+    assert(source.length() > 300)
+    let code = morse_encode(source).unwrap_or("")
+    assert_eq(morse_decode(code), Result.Ok(source.to_upper()))
+
+@test
+fn generated_text_in_lower_case_decodes_to_the_same_capitals()
+    let source = random_text(19, 300).trim()
+    assert_eq(morse_decode(morse_encode(source.to_lower()).unwrap_or("")), Result.Ok(source.to_upper()))

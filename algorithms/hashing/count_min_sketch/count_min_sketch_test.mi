@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq, assert_panics}
+use local.count_min_sketch
+
+/// Returns `length` words from a skewed stream: a linear congruential
+/// generator started at `seed` draws a value from 0 to 999 and cubes it, so
+/// small words come far more often than large ones.
+fn skewed_stream(seed int, length int) [String]
+    var state = seed
+    var words = List<String>()
+    for _ in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        let draw = state / 65536 % 1000
+        words.push(f"word-{draw * draw * draw / 1000000}")
+    words
+
+/// Returns the exact number of times each word occurs in `words`.
+fn exact_counts(words [String]) {String: int}
+    var counts = Map<String, int>()
+    for word in words
+        counts.set(word, (counts.get(word) ?? 0) + 1)
+    counts
+
+/// Starts a sketch with dimensions that must be refused.
+fn start_with(width int, depth int)
+    let _sketch = CountMinSketch(width, depth)
+
+/// Adds a negative count, which must be refused.
+fn add_negative(sketch CountMinSketch)
+    sketch.add("key", -1)
+
+@test
+fn the_fnv_core_matches_the_published_reference_vectors()
+    assert_eq(fnv1a_code_points("", 14695981039346656037), 0xcbf29ce484222325)
+    assert_eq(fnv1a_code_points("a", 14695981039346656037), 0xaf63dc4c8601ec8c)
+    assert_eq(fnv1a_code_points("foobar", 14695981039346656037), 0x85944171f73967e8)
+
+@test
+fn the_spread_hash_matches_an_independent_computation()
+    assert_eq(code_point_hash("a", 14695981039346656037), 2534102078933352800)
+    assert_eq(code_point_hash("foobar", 14695981039346656037), 5028221052614670528)
+
+@test
+fn an_unseen_key_estimates_zero_in_an_empty_sketch()
+    assert_eq(CountMinSketch(100, 4).estimate("never added"), 0)
+
+@test
+fn a_key_added_alone_is_counted_exactly()
+    let sketch = CountMinSketch(100, 4)
+    sketch.add("alpha", 3)
+    sketch.add("alpha", 4)
+    assert_eq(sketch.estimate("alpha"), 7)
+
+@test
+fn adding_zero_leaves_the_count_unchanged()
+    let sketch = CountMinSketch(100, 4)
+    sketch.add("alpha", 0)
+    assert_eq(sketch.estimate("alpha"), 0)
+
+@test
+fn a_negative_count_stops_the_program()
+    assert_panics(fn(): add_negative(CountMinSketch(100, 4)))
+
+@test
+fn a_sketch_needs_at_least_one_column_and_one_row()
+    assert_panics(fn(): start_with(0, 4))
+    assert_panics(fn(): start_with(100, 0))
+
+@test
+fn the_dimensions_follow_the_formulas()
+    assert_eq(width_for(0.01), 272)
+    assert_eq(depth_for(0.01), 5)
+    assert_eq(depth_for(0.001), 7)
+
+@test
+fn non_ascii_keys_are_counted_by_their_characters()
+    let sketch = CountMinSketch(500, 4)
+    sketch.add("日本", 2)
+    sketch.add("café", 5)
+    assert_eq(sketch.estimate("日本"), 2)
+    assert_eq(sketch.estimate("café"), 5)
+
+@test
+fn estimates_never_fall_below_the_true_counts_on_a_skewed_stream()
+    let words = skewed_stream(17, 20000)
+    let exact = exact_counts(words)
+    let sketch = CountMinSketch(width_for(0.001), depth_for(0.01))
+    for word in words
+        sketch.add(word, 1)
+    for word in exact
+        assert(sketch.estimate(word) >= (exact.get(word) ?? 0))
+
+@test
+fn estimates_exceed_the_truth_by_at_most_epsilon_times_the_total_for_nearly_all_words()
+    let words = skewed_stream(17, 20000)
+    let exact = exact_counts(words)
+    let sketch = CountMinSketch(width_for(0.001), depth_for(0.01))
+    for word in words
+        sketch.add(word, 1)
+    assert(exact.length() > 100)
+    let allowed = 0.001 * words.length() as float
+    var too_high = 0
+    for word in exact
+        let excess = sketch.estimate(word) - (exact.get(word) ?? 0)
+        if excess as float > allowed: too_high += 1
+    // The bound holds for each word with probability at least 1 - delta, so at
+    // most about one word in a hundred may break it.
+    assert(too_high * 100 <= exact.length())
+
+@test
+fn adding_a_key_in_one_batch_matches_adding_it_one_at_a_time()
+    let words = skewed_stream(5, 2000)
+    let one_at_a_time = CountMinSketch(400, 4)
+    let batched = CountMinSketch(400, 4)
+    for word in words
+        one_at_a_time.add(word, 1)
+    for word, count in exact_counts(words)
+        batched.add(word, count)
+    for word in exact_counts(words)
+        assert_eq(batched.estimate(word), one_at_a_time.estimate(word))

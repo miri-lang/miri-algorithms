@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-333 algorithms: 333 ready, 0 waiting on a compiler fix.
+349 algorithms: 349 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -213,7 +213,23 @@ Every algorithm and data structure in this library, written in the
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
+| [Adler-32 checksum](algorithms/hashing/adler32) | O(n) for n bytes. | O(1) beyond the input. | 10 | ready |
+| [Bloom filter](algorithms/hashing/bloom_filter) | O(length + k) per add or lookup, for a string of `length` characters: hashing it takes O(length) and the filter then visits k positions. | O(m) for the bits, one bool each. | 16 | ready |
+| [Consistent hashing](algorithms/hashing/consistent_hashing) | O(log p) per lookup for p points, by binary search; O(p * replicas) to add a node and O(p) to remove one. | O(p) points. | 16 | ready |
+| [Count-min sketch](algorithms/hashing/count_min_sketch) | O(depth) per add or estimate, plus the hashing of the key. | O(width * depth) counters. | 12 | ready |
+| [djb2 hash](algorithms/hashing/djb2) | O(n) for n bytes. | O(1) beyond the input. | 11 | ready |
+| [Fletcher-16 checksum](algorithms/hashing/fletcher16) | O(n) for n bytes. | O(1) beyond the input. | 13 | ready |
 | [FNV-1a hash](algorithms/hashing/fnv1a) | O(n) for n bytes. | O(1) for bytes; O(n) to encode text first. | 14 | ready |
+| [Hex encoding](algorithms/hashing/hex_encoding) | O(n) for n bytes or n characters. | O(n) for the digits held in a list before they are joined. | 14 | ready |
+| [ISBN validation](algorithms/hashing/isbn_validation) | O(n) for n characters. | O(n) for the values, held in a list. | 28 | ready |
+| [Linear congruential generator](algorithms/hashing/linear_congruential_generator) | O(1) per value; O(n) for a shuffle of n elements. | O(1) beyond the returned list. | 19 | ready |
+| [Luhn checksum](algorithms/hashing/luhn_checksum) | O(n) for n characters. | O(n) for the digits, held in a list. | 19 | ready |
+| [LZ77 compression](algorithms/hashing/lz77) | O(n * window_size * look_ahead_size) to compress n symbols, by direct search; O(n) to expand. | O(n) for the tokens and for the output. | 21 | ready |
+| [LZW compression](algorithms/hashing/lzw) | O(n) for n bytes, with one map lookup per byte. | O(n) for the dictionary and the codes. The dictionary is not bounded, so the codes are unbounded integers rather than fixed-width ones. | 15 | ready |
+| [Morse code](algorithms/hashing/morse_code) | O(n) for n characters, since the table holds a fixed 58 symbols. | O(n) for the codes held in lists before they are joined. | 16 | ready |
+| [Polynomial rolling hash](algorithms/hashing/polynomial_rolling_hash) | O(n) for n values and any window length; O(n + k) to hash one window. | O(n) for the list of window hashes. | 16 | ready |
+| [Spreadsheet column names](algorithms/hashing/spreadsheet_column_names) | O(log n) to name column n; O(k) to read a name of k letters. | O(log n) for the letters of a name. | 16 | ready |
+| [UTF-8 decoding](algorithms/hashing/utf8_decoding) | O(n) for n bytes. | O(n) for the characters held in a list until they are joined. | 21 | ready |
 
 ## Math
 

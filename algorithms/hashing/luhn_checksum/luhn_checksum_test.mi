@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.luhn_checksum
+
+/// Returns whether the digits, most significant first, pass the Luhn check. It
+/// doubles the digits in odd places from the right by a lookup table, not by
+/// the subtraction the solution uses.
+fn valid_by_table(digits [int]) bool
+    let doubled [int] = List([0, 2, 4, 6, 8, 1, 3, 5, 7, 9])
+    var total = 0
+    for position in 0..digits.length()
+        let digit = digits[digits.length() - 1 - position]
+        if position % 2 == 0
+            total += digit
+        else
+            total += doubled[digit]
+    total % 10 == 0
+
+/// Returns the check digit for `payload` found by trying every digit in turn
+/// with the table check. It is slow and obviously correct.
+fn check_digit_by_search(payload [int]) int
+    var found = 0
+    for candidate in 0..10
+        var numbered = payload
+        numbered.push(candidate)
+        if valid_by_table(numbered): found = candidate
+    found
+
+/// Returns `digits` written as a string of digits.
+fn text_of(digits [int]) String
+    var text = ""
+    for digit in digits
+        text = text + f"{digit}"
+    text
+
+/// Returns `length` digits generated from `seed` by a small polynomial, so that
+/// every payload is deterministic and mixes its digits.
+fn generated_digits(seed int, length int) [int]
+    var digits = List<int>()
+    for position in 0..length
+        digits.push((seed * 31 + position * position * 7 + position * 3) % 10)
+    digits
+
+@test
+fn the_reference_number_79927398713_is_valid()
+    assert_eq(luhn_is_valid("79927398713"), Result.Ok(true))
+
+@test
+fn a_changed_last_digit_makes_the_reference_number_invalid()
+    assert_eq(luhn_is_valid("79927398710"), Result.Ok(false))
+
+@test
+fn published_test_card_numbers_pass_the_check()
+    assert_eq(luhn_is_valid("4111111111111111"), Result.Ok(true))
+    assert_eq(luhn_is_valid("5555555555554444"), Result.Ok(true))
+    assert_eq(luhn_is_valid("378282246310005"), Result.Ok(true))
+    assert_eq(luhn_is_valid("6011111111111117"), Result.Ok(true))
+
+@test
+fn a_published_test_card_number_with_a_wrong_check_digit_fails()
+    assert_eq(luhn_is_valid("4111111111111112"), Result.Ok(false))
+
+@test
+fn spaces_between_the_digits_are_skipped()
+    assert_eq(luhn_is_valid("4539 1488 0343 6467"), Result.Ok(true))
+    assert_eq(luhn_is_valid("4539148803436467"), Result.Ok(true))
+
+@test
+fn a_non_digit_is_an_error_that_names_its_position()
+    assert_eq(luhn_is_valid("12a4"), Result.Err("'a' at character 3 is not a digit or a space"))
+
+@test
+fn a_hyphen_is_an_error()
+    assert_eq(luhn_is_valid("4111-1111"), Result.Err("'-' at character 5 is not a digit or a space"))
+
+@test
+fn text_with_no_digits_is_an_error()
+    assert_eq(luhn_is_valid(""), Result.Err("there are no digits"))
+    assert_eq(luhn_is_valid("   "), Result.Err("there are no digits"))
+
+@test
+fn a_single_nonzero_digit_is_invalid()
+    assert_eq(luhn_is_valid("5"), Result.Ok(false))
+
+@test
+fn a_doubled_digit_above_nine_has_nine_taken_away()
+    assert_eq(luhn_is_valid("91"), Result.Ok(true))
+
+@test
+fn doubling_starts_from_the_rightmost_digit()
+    assert_eq(luhn_is_valid("18"), Result.Ok(true))
+    assert_eq(luhn_is_valid("81"), Result.Ok(false))
+
+@test
+fn the_check_digit_of_the_reference_payload_is_3()
+    assert_eq(luhn_check_digit("7992739871"), Result.Ok(3))
+
+@test
+fn the_check_digits_of_published_payloads_are_found()
+    assert_eq(luhn_check_digit("453914880343646"), Result.Ok(7))
+    assert_eq(luhn_check_digit("411111111111111"), Result.Ok(1))
+    assert_eq(luhn_check_digit("37828224631000"), Result.Ok(5))
+
+@test
+fn appending_the_check_digit_makes_the_number_valid()
+    let payload = "453914880343646"
+    let check = luhn_check_digit(payload)
+    assert_eq(check, Result.Ok(7))
+    assert_eq(luhn_is_valid(f"{payload}7"), Result.Ok(true))
+
+@test
+fn a_check_digit_of_text_with_a_letter_is_an_error()
+    assert_eq(luhn_check_digit("79x27"), Result.Err("'x' at character 3 is not a digit or a space"))
+
+@test
+fn a_check_digit_of_an_empty_payload_is_an_error()
+    assert_eq(luhn_check_digit(""), Result.Err("there are no digits"))
+
+@test
+fn every_generated_payload_gets_the_check_digit_the_search_finds()
+    for seed in 0..200
+        let payload = generated_digits(seed, 15)
+        let expected = check_digit_by_search(payload)
+        assert_eq(luhn_check_digit(text_of(payload)), Result.Ok(expected))
+
+@test
+fn every_generated_number_with_its_check_digit_is_valid()
+    for seed in 0..200
+        let payload = generated_digits(seed, 15)
+        var numbered = payload
+        numbered.push(check_digit_by_search(payload))
+        assert_eq(luhn_is_valid(text_of(numbered)), Result.Ok(true))
+        assert_eq(valid_by_table(numbered), true)
+
+@test
+fn the_caller_text_is_left_as_it_was()
+    let number = "4539 1488 0343 6467"
+    assert_eq(luhn_is_valid(number), Result.Ok(true))
+    assert_eq(number, "4539 1488 0343 6467")

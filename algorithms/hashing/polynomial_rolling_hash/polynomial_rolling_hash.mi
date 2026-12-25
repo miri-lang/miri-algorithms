@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+
+// Polynomial rolling hash in Miri: a sequence of values is hashed as a
+// polynomial in a fixed base, with the first value weighted by the base to the
+// power length - 1 and the last by 1, all reduced modulo a prime. The hash of
+// every window of a fixed length is found in one pass: when the window slides
+// one place, the value that leaves is taken out, the rest is multiplied by the
+// base, and the value that arrives is added. Equal windows always hash alike.
+// Different windows can collide, so a matching hash is a fingerprint to check,
+// not proof of equality.
+//
+// The base is 131 and the modulus is 1000000007, the prime 10^9 + 7. Products of
+// two residues stay below 10^18, inside a 64-bit int, so no step overflows.
+//
+// Time: O(n) for n values and any window length; O(n + k) to hash one window.
+// Space: O(n) for the list of window hashes.
+
+use system.collections.list
+
+const BASE int = 131
+const MODULUS int = 1000000007
+
+/// Returns the polynomial hash of `values`, the hash of no values being 0. Each
+/// value must be non-negative; a value of MODULUS or more hashes as its
+/// remainder.
+fn polynomial_hash(values [int]) int
+    var hash = 0
+    for value in values
+        hash = (hash * BASE + value % MODULUS) % MODULUS
+    hash
+
+/// Returns the polynomial hash of every window of `window` consecutive values,
+/// in order of the window's first position. There are `values.length() - window
+/// + 1` windows, so that many hashes, and the list is empty when the window is
+/// longer than `values`. A window below 1 is a caller error and stops the program.
+fn rolling_hashes(values [int], window int) [int]
+    if window < 1: panic("the window must be at least 1")
+    var hashes = List<int>()
+    if window > values.length(): return hashes
+    // BASE to the power window - 1: the weight of the value that leaves the window
+    // each time it slides one place.
+    var leaving_weight = 1
+    for _ in 1..window
+        leaving_weight = leaving_weight * BASE % MODULUS
+    var hash = 0
+    for index in 0..window
+        hash = (hash * BASE + values[index] % MODULUS) % MODULUS
+    hashes.push(hash)
+    for start in 1..=values.length() - window
+        let leaving = values[start - 1] % MODULUS * leaving_weight % MODULUS
+        let remaining = (hash - leaving + MODULUS) % MODULUS
+        hash = (remaining * BASE + values[start + window - 1] % MODULUS) % MODULUS
+        hashes.push(hash)
+    hashes

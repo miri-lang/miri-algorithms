@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_ne, assert_panics}
+use local.polynomial_rolling_hash
+
+/// Returns the code point of each character of `text`. Only ASCII text is meant
+/// here, so each character is one value below 128.
+fn codes_of(text String) [int]
+    var codes = List<int>()
+    for character in text
+        codes.push(character.code_at(0) ?? 0)
+    codes
+
+/// Returns the `length` values of `values` that begin at `start`.
+fn window_of(values [int], start int, length int) [int]
+    var window = List<int>()
+    for offset in 0..length
+        window.push(values[start + offset])
+    window
+
+/// Returns the polynomial hash of the `length` values from `start`, found by
+/// giving each value the weight BASE to the power of its distance from the end
+/// of the window. The weights grow from the last value backwards, which is a
+/// different route from the Horner loop under test. Base 131, modulus 1000000007.
+fn weighted_window_hash(values [int], start int, length int) int
+    var total = 0
+    var weight = 1
+    for offset in 0..length
+        let position = start + length - 1 - offset
+        total = (total + values[position] % 1000000007 * weight) % 1000000007
+        weight = weight * 131 % 1000000007
+    total
+
+/// Returns the hash of every window of `length` values, one at a time, with
+/// no rolling. It is the reference the rolling version is checked against.
+fn hashes_of_each_window(values [int], length int) [int]
+    var hashes = List<int>()
+    for start in 0..=values.length() - length
+        hashes.push(polynomial_hash(window_of(values, start, length)))
+    hashes
+
+@test
+fn no_values_hash_to_zero()
+    assert_eq(polynomial_hash(List<int>()), 0)
+
+@test
+fn a_single_value_hashes_to_itself()
+    assert_eq(polynomial_hash(List([97])), 97)
+
+@test
+fn two_letters_match_the_hand_computed_hash()
+    assert_eq(polynomial_hash(codes_of("ab")), 12805)
+
+@test
+fn three_letters_match_the_hand_computed_hash()
+    assert_eq(polynomial_hash(codes_of("abc")), 1677554)
+
+@test
+fn a_value_of_the_modulus_hashes_as_zero()
+    assert_eq(polynomial_hash(List([1000000007])), 0)
+    assert_eq(polynomial_hash(List([1000000007, 5])), polynomial_hash(List([0, 5])))
+
+@test
+fn the_order_of_values_matters()
+    assert_ne(polynomial_hash(codes_of("ab")), polynomial_hash(codes_of("ba")))
+
+@test
+fn rolling_hashes_agree_with_hashing_each_window_directly()
+    let values = codes_of("abcabcab")
+    assert_eq(rolling_hashes(values, 3), hashes_of_each_window(values, 3))
+
+@test
+fn equal_windows_hash_alike()
+    let hashes = rolling_hashes(codes_of("abcabcabc"), 3)
+    assert_eq(hashes[0], hashes[3])
+    assert_eq(hashes[0], hashes[6])
+
+@test
+fn the_window_at_each_position_is_hashed()
+    let hashes = rolling_hashes(codes_of("xabc"), 3)
+    assert_eq(hashes.length(), 2)
+    assert_eq(hashes[1], 1677554)
+
+@test
+fn windows_of_one_value_are_the_values_themselves()
+    assert_eq(rolling_hashes(codes_of("hi"), 1), List([104, 105]))
+
+@test
+fn a_window_equal_to_the_length_gives_one_hash()
+    assert_eq(rolling_hashes(codes_of("abc"), 3), List([1677554]))
+
+@test
+fn a_window_longer_than_the_values_gives_no_hashes()
+    assert_eq(rolling_hashes(codes_of("ab"), 3), List<int>())
+
+@test
+fn no_values_give_no_windows()
+    assert_eq(rolling_hashes(List<int>(), 2), List<int>())
+
+@test
+fn a_window_below_one_stops_the_program()
+    assert_panics(fn(): rolling_hashes(codes_of("ab"), 0))
+
+@test
+fn a_generated_input_matches_the_weighted_oracle()
+    var values = List<int>()
+    for index in 0..3000
+        values.push((index * index * 7 + index * 3 + 11) % 256)
+    let hashes = rolling_hashes(values, 37)
+    assert_eq(hashes.length(), 3000 - 37 + 1)
+    for start in 0..hashes.length()
+        assert_eq(hashes[start], weighted_window_hash(values, start, 37))
+
+@test
+fn the_caller_values_are_left_as_they_were()
+    let values [int] = List([97, 98, 99, 97])
+    assert_eq(rolling_hashes(values, 2).length(), 3)
+    assert_eq(values, List([97, 98, 99, 97]))

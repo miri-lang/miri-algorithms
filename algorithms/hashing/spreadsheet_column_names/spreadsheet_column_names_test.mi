@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.spreadsheet_column_names
+
+/// Returns the letter for `position`, counted from 1, as an independent table
+/// lookup for the two-letter tests.
+fn letter(position int) String
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ".element_at(position - 1)
+
+@test
+fn the_first_column_is_a()
+    assert_eq(column_name(1), Some("A"))
+    assert_eq(column_number("A"), Some(1))
+
+@test
+fn the_last_single_letter_column_is_z()
+    assert_eq(column_name(26), Some("Z"))
+    assert_eq(column_number("Z"), Some(26))
+
+@test
+fn the_column_after_z_is_aa()
+    assert_eq(column_name(27), Some("AA"))
+    assert_eq(column_name(28), Some("AB"))
+    assert_eq(column_name(53), Some("BA"))
+    assert_eq(column_number("AA"), Some(27))
+
+@test
+fn the_last_two_letter_column_is_zz()
+    assert_eq(column_name(702), Some("ZZ"))
+    assert_eq(column_number("ZZ"), Some(702))
+
+@test
+fn the_first_three_letter_column_is_aaa()
+    assert_eq(column_name(703), Some("AAA"))
+    assert_eq(column_number("AAA"), Some(703))
+
+@test
+fn the_last_three_letter_column_is_zzz()
+    assert_eq(column_name(18278), Some("ZZZ"))
+    assert_eq(column_number("ZZZ"), Some(18278))
+    assert_eq(column_name(18279), Some("AAAA"))
+
+@test
+fn the_last_column_of_a_spreadsheet_is_xfd()
+    // Excel's last column, 16384 = 24 * 26 * 26 + 6 * 26 + 4.
+    assert_eq(column_name(16384), Some("XFD"))
+    assert_eq(column_number("XFD"), Some(16384))
+    assert_eq(column_name(16385), Some("XFE"))
+
+@test
+fn a_number_below_one_names_no_column()
+    assert_eq(column_name(0), None)
+    assert_eq(column_name(-1), None)
+    assert_eq(column_name(-26), None)
+
+@test
+fn an_empty_name_is_no_column()
+    assert_eq(column_number(""), None)
+
+@test
+fn a_name_with_a_character_that_is_not_a_letter_is_no_column()
+    assert_eq(column_number("A1"), None)
+    assert_eq(column_number("A B"), None)
+    assert_eq(column_number("-A"), None)
+    assert_eq(column_number("AA!"), None)
+    assert_eq(column_number("é"), None)
+    assert_eq(column_number("ß"), None)
+
+@test
+fn letters_in_lower_case_name_the_same_columns()
+    assert_eq(column_number("aa"), Some(27))
+    assert_eq(column_number("xfd"), Some(16384))
+    assert_eq(column_number("Xfd"), Some(16384))
+
+@test
+fn two_letter_names_follow_the_place_values()
+    // The name of two letters is 26 times the first letter plus the second, counting from one.
+    for first in 1..27
+        for second in 1..27
+            let name = letter(first) + letter(second)
+            assert_eq(column_number(name), Some(first * 26 + second))
+            assert_eq(column_name(first * 26 + second), Some(name))
+
+@test
+fn the_names_of_one_and_two_letters_come_in_order()
+    // Enumerated directly: all single letters, then every pair from AA in order.
+    var number = 0
+    for first in 1..27
+        number += 1
+        assert_eq(column_name(number), Some(letter(first)))
+    for first in 1..27
+        for second in 1..27
+            number += 1
+            assert_eq(column_name(number), Some(letter(first) + letter(second)))
+
+@test
+fn every_column_from_one_to_twenty_thousand_round_trips()
+    for number in 1..=20000
+        assert_eq(column_number(column_name(number) ?? ""), Some(number))
+
+@test
+fn thirteen_letters_is_the_widest_name_that_fits()
+    // 13 letters: the largest name is ZZZZZZZZZZZZZ and the smallest AAAAAAAAAAAAA.
+    assert_eq(column_number("ZZZZZZZZZZZZZ"), Some(2580398988131886038))
+    assert_eq(column_number("AAAAAAAAAAAAA"), Some(99246114928149463))
+    assert_eq(column_name(2580398988131886038), Some("ZZZZZZZZZZZZZ"))
+
+@test
+fn a_name_wider_than_an_int_is_no_column()
+    assert_eq(column_number("AAAAAAAAAAAAAA"), None)
+    assert_eq(column_number("ZZZZZZZZZZZZZZZZZZZZ"), None)

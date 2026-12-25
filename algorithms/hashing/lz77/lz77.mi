@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+
+// LZ77 compression in Miri: replaces repeated runs of symbols with references
+// back into the data already seen. The encoder reads the input left to right.
+// At each position it looks back through a window of the last `window_size`
+// symbols for the longest run that matches the input from there, up to
+// `look_ahead_size` symbols, and emits a token: how far back the run starts,
+// how long it is, and the symbol that follows it. The run never covers the
+// final symbol, so every token has a next symbol. Expansion copies one symbol
+// at a time, so a run may overlap the output it is writing: offset 1 and
+// length 5 repeats the last symbol five times.
+//
+// Time: O(n * window_size * look_ahead_size) to compress n symbols, by direct
+// search; O(n) to expand.
+// Space: O(n) for the tokens and for the output.
+
+use system.collections.list
+use system.math
+
+/// One LZ77 token: copy `length` symbols that start `offset` symbols back, then
+/// write `next`.
+struct Token<T>
+    offset int
+    length int
+    next T
+
+/// Returns the tokens that encode `items`. `window_size` is how far back a run may
+/// start, and `look_ahead_size` is the longest run one token may copy. A size of 0
+/// allows no references, so every token is a literal with offset and length 0.
+/// The empty input has no tokens.
+fn lz77_compress<T>(items [T], window_size int >= 0, look_ahead_size int >= 0) [Token<T>]
+    var tokens = List<Token<T>>()
+    var position = 0
+    while position < items.length()
+        var best_offset = 0
+        var best_length = 0
+        // Nearer offsets come first, so on a tie the nearer run is kept.
+        for offset in 1..=min(window_size, position)
+            var length = 0
+            // The run must stop before the final symbol, which is left for `next`.
+            while length < look_ahead_size and position + length < items.length() - 1 and items[position - offset + length] == items[position + length]
+                length += 1
+            if length > best_length
+                best_offset = offset
+                best_length = length
+        tokens.push(Token(best_offset, best_length, items[position + best_length]))
+        position += best_length + 1
+    tokens
+
+/// Returns the symbols that `tokens` encode. An error names the first token that
+/// cannot be expanded: a negative length, an offset of 0 with a length, or an
+/// offset that reaches back past the symbols written so far.
+fn lz77_expand<T>(tokens [Token<T>]) Result<[T], String>
+    var output = List<T>()
+    for token, index in tokens
+        if token.length < 0
+            return Result.Err(f"token {index} has a negative length")
+        if token.offset == 0 and token.length > 0
+            return Result.Err(f"token {index} has length {token.length} but offset 0")
+        if token.offset < 0 or token.offset > output.length()
+            return Result.Err(f"token {index} has offset {token.offset}, but only {output.length()} symbols have been written")
+        // Each copied symbol is written before the next is read, so a run that
+        // overlaps its own output repeats the symbols it has just written.
+        let start = output.length() - token.offset
+        for step in 0..token.length
+            output.push(output[start + step])
+        output.push(token.next)
+    Result.Ok(output)

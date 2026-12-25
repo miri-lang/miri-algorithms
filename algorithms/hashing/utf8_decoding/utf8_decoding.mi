@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+
+// UTF-8 decoding in Miri: turns bytes into text one character at a time. The
+// lead byte says how many bytes a character takes, one to four, and each byte
+// after it must be a continuation byte, 0x80 to 0xBF, carrying six bits of the
+// code point. The decoder accepts only the well-formed sequences of the Unicode
+// standard: no overlong forms, no surrogates, nothing above U+10FFFF, and no
+// sequence cut short. Every error names the byte offset of the fault.
+//
+// Time: O(n) for n bytes.
+// Space: O(n) for the characters held in a list until they are joined.
+
+use system.collections.list
+
+/// Returns the text that `bytes` encodes in UTF-8, or an error naming the byte
+/// offset of the first fault. The empty list decodes to the empty text.
+fn utf8_decode(bytes [u8]) Result<String, String>
+    var pieces = List<String>()
+    var offset = 0
+    while offset < bytes.length()
+        match decode_at(bytes, offset)
+            Result.Ok(code)
+                // decode_at has already ruled out every code point that
+                // from_code_point refuses, so its fallback never applies.
+                pieces.push(String.from_code_point(code) ?? "")
+            Result.Err(message): return Result.Err(message)
+        offset += sequence_length(bytes[offset] as int)
+    Result.Ok("".join(pieces))
+
+/// Returns the code point of the character that starts at `offset`, or an error
+/// describing why no well-formed character starts there.
+fn decode_at(bytes [u8], offset int) Result<int, String>
+    let lead = bytes[offset] as int
+    if lead < 0x80: return Result.Ok(lead)
+    if lead < 0xC0: return Result.Err(f"byte {offset} is a continuation byte with no character before it")
+    if lead < 0xC2: return Result.Err(f"byte {offset} starts an overlong form, which UTF-8 does not allow")
+    if lead > 0xF4: return Result.Err(f"byte {offset} cannot begin a UTF-8 sequence")
+    // The lead byte keeps the bits of the code point that the continuation bytes do not carry.
+    if lead < 0xE0: return decode_tail(bytes, offset, 2, lead & 0x1F)
+    if lead < 0xF0: return decode_tail(bytes, offset, 3, lead & 0x0F)
+    decode_tail(bytes, offset, 4, lead & 0x07)
+
+/// Joins the continuation bytes that follow the lead byte at `offset` into one
+/// code point. `length` is the byte count of the sequence and `bits` the bits its
+/// lead byte carries. The result is then checked against the smallest code point
+/// the length may hold, the surrogates and the top of the range.
+fn decode_tail(bytes [u8], offset int, length int, bits int) Result<int, String>
+    var code = bits
+    for position in offset + 1..offset + length
+        if position >= bytes.length()
+            return Result.Err(f"the sequence at byte {offset} is cut short: it needs {length} bytes")
+        let byte = bytes[position] as int
+        if byte < 0x80 or byte > 0xBF
+            return Result.Err(f"byte {position} should be a continuation byte, but is {byte:02x}")
+        code = code * 64 + (byte & 0x3F)
+    if code < smallest_for_length(length)
+        return Result.Err(f"the sequence at byte {offset} is overlong: U+{code:04X} needs fewer than {length} bytes")
+    if code >= 0xD800 and code <= 0xDFFF
+        return Result.Err(f"the sequence at byte {offset} encodes the surrogate U+{code:04X}")
+    if code > 0x10FFFF
+        return Result.Err(f"the sequence at byte {offset} encodes U+{code:04X}, above U+10FFFF")
+    Result.Ok(code)
+
+/// Returns the smallest code point that a sequence of `length` bytes may encode.
+/// A smaller code point written in that many bytes is an overlong form.
+fn smallest_for_length(length int) int
+    if length == 2: return 0x80
+    if length == 3: return 0x800
+    0x10000
+
+/// Returns how many bytes the character that starts with `lead` occupies. It is
+/// only asked of a lead byte that decode_at has accepted.
+fn sequence_length(lead int) int
+    if lead < 0x80: return 1
+    if lead < 0xE0: return 2
+    if lead < 0xF0: return 3
+    4

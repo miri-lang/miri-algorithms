@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.utf8_decoding
+
+/// Returns the one-character text of the code point `code`.
+fn character(code int) String
+    String.from_code_point(code) ?? ""
+
+/// Returns the bytes of `values` decoded as UTF-8, so that each test lists its
+/// bytes as written in the standard.
+fn decode(values [int]) Result<String, String>
+    var bytes = List<u8>()
+    for value in values
+        bytes.push(value as u8)
+    utf8_decode(bytes)
+
+/// Returns the UTF-8 bytes of the code point `code`, written from the bit layout
+/// of the standard. It is the test's own encoder, used to build larger inputs.
+fn encode(code int) [u8]
+    if code < 0x80: return List([code as u8])
+    if code < 0x800: return List([(0xC0 + code / 64) as u8, (0x80 + code % 64) as u8])
+    if code < 0x10000: return List([(0xE0 + code / 4096) as u8, (0x80 + code / 64 % 64) as u8, (0x80 + code % 64) as u8])
+    List([(0xF0 + code / 262144) as u8, (0x80 + code / 4096 % 64) as u8, (0x80 + code / 64 % 64) as u8, (0x80 + code % 64) as u8])
+
+@test
+fn empty_bytes_decode_to_empty_text()
+    assert_eq(decode(List<int>()), Result.Ok(""))
+
+@test
+fn ascii_bytes_decode_to_themselves()
+    assert_eq(decode(List([72, 105])), Result.Ok("Hi"))
+
+@test
+fn the_first_and_last_ascii_code_points_decode()
+    assert_eq(decode(List([0x00, 0x7F])), Result.Ok(character(0) + character(0x7F)))
+
+@test
+fn the_smallest_and_largest_two_byte_characters_decode()
+    // Unicode Standard, Table 3-7, well-formed byte sequences: U+0080 and U+07FF.
+    assert_eq(decode(List([0xC2, 0x80])), Result.Ok(character(0x80)))
+    assert_eq(decode(List([0xDF, 0xBF])), Result.Ok(character(0x7FF)))
+
+@test
+fn the_boundaries_of_the_three_byte_rows_decode()
+    // Unicode Standard, Table 3-7: U+0800, U+0FFF, U+1000, U+CFFF, U+D000, U+D7FF, U+E000, U+FFFF.
+    assert_eq(decode(List([0xE0, 0xA0, 0x80])), Result.Ok(character(0x800)))
+    assert_eq(decode(List([0xE0, 0xBF, 0xBF])), Result.Ok(character(0xFFF)))
+    assert_eq(decode(List([0xE1, 0x80, 0x80])), Result.Ok(character(0x1000)))
+    assert_eq(decode(List([0xEC, 0xBF, 0xBF])), Result.Ok(character(0xCFFF)))
+    assert_eq(decode(List([0xED, 0x80, 0x80])), Result.Ok(character(0xD000)))
+    assert_eq(decode(List([0xED, 0x9F, 0xBF])), Result.Ok(character(0xD7FF)))
+    assert_eq(decode(List([0xEE, 0x80, 0x80])), Result.Ok(character(0xE000)))
+    assert_eq(decode(List([0xEF, 0xBF, 0xBF])), Result.Ok(character(0xFFFF)))
+
+@test
+fn the_boundaries_of_the_four_byte_rows_decode()
+    // Unicode Standard, Table 3-7: U+10000, U+3FFFF, U+40000, U+FFFFF, U+100000, U+10FFFF.
+    assert_eq(decode(List([0xF0, 0x90, 0x80, 0x80])), Result.Ok(character(0x10000)))
+    assert_eq(decode(List([0xF0, 0xBF, 0xBF, 0xBF])), Result.Ok(character(0x3FFFF)))
+    assert_eq(decode(List([0xF1, 0x80, 0x80, 0x80])), Result.Ok(character(0x40000)))
+    assert_eq(decode(List([0xF3, 0xBF, 0xBF, 0xBF])), Result.Ok(character(0xFFFFF)))
+    assert_eq(decode(List([0xF4, 0x80, 0x80, 0x80])), Result.Ok(character(0x100000)))
+    assert_eq(decode(List([0xF4, 0x8F, 0xBF, 0xBF])), Result.Ok(character(0x10FFFF)))
+
+@test
+fn a_mixed_sentence_decodes_character_by_character()
+    // The Greek word "κόσμε" from Markus Kuhn's UTF-8 decoder test file, where the
+    // accented omicron is U+1F79, then "世界" and an emoji, which take three and four bytes.
+    let greek = List([0xCE, 0xBA, 0xE1, 0xBD, 0xB9, 0xCF, 0x83, 0xCE, 0xBC, 0xCE, 0xB5])
+    let kosme = character(0x3BA) + character(0x1F79) + character(0x3C3) + character(0x3BC) + character(0x3B5)
+    assert_eq(decode(greek), Result.Ok(kosme))
+    assert_eq(decode(List([0xE4, 0xB8, 0x96, 0xE7, 0x95, 0x8C, 0xF0, 0x9F, 0x99, 0x82])), Result.Ok("世界🙂"))
+
+@test
+fn an_overlong_two_byte_form_is_refused_at_its_lead_byte()
+    assert_eq(decode(List([0xC0, 0xAF])), Result.Err("byte 0 starts an overlong form, which UTF-8 does not allow"))
+    assert_eq(decode(List([0xC1, 0xBF])), Result.Err("byte 0 starts an overlong form, which UTF-8 does not allow"))
+
+@test
+fn an_overlong_three_byte_form_is_refused()
+    // Kuhn's overlong slash, and the largest code point written in three bytes that fits in two.
+    assert_eq(decode(List([0xE0, 0x80, 0xAF])), Result.Err("the sequence at byte 0 is overlong: U+002F needs fewer than 3 bytes"))
+    assert_eq(decode(List([0xE0, 0x9F, 0xBF])), Result.Err("the sequence at byte 0 is overlong: U+07FF needs fewer than 3 bytes"))
+
+@test
+fn an_overlong_four_byte_form_is_refused()
+    assert_eq(decode(List([0xF0, 0x80, 0x80, 0xAF])), Result.Err("the sequence at byte 0 is overlong: U+002F needs fewer than 4 bytes"))
+    assert_eq(decode(List([0xF0, 0x8F, 0xBF, 0xBF])), Result.Err("the sequence at byte 0 is overlong: U+FFFF needs fewer than 4 bytes"))
+
+@test
+fn surrogates_are_refused()
+    // Unicode Standard, Table 3-7: U+D800 to U+DFFF are not scalar values.
+    assert_eq(decode(List([0xED, 0xA0, 0x80])), Result.Err("the sequence at byte 0 encodes the surrogate U+D800"))
+    assert_eq(decode(List([0xED, 0xB2, 0x80])), Result.Err("the sequence at byte 0 encodes the surrogate U+DC80"))
+    assert_eq(decode(List([0xED, 0xBF, 0xBF])), Result.Err("the sequence at byte 0 encodes the surrogate U+DFFF"))
+
+@test
+fn code_points_above_the_unicode_maximum_are_refused()
+    assert_eq(decode(List([0xF4, 0x90, 0x80, 0x80])), Result.Err("the sequence at byte 0 encodes U+110000, above U+10FFFF"))
+    assert_eq(decode(List([0xF4, 0xBF, 0xBF, 0xBF])), Result.Err("the sequence at byte 0 encodes U+13FFFF, above U+10FFFF"))
+
+@test
+fn lead_bytes_that_never_begin_a_character_are_refused()
+    assert_eq(decode(List([0xF5, 0x80, 0x80, 0x80])), Result.Err("byte 0 cannot begin a UTF-8 sequence"))
+    assert_eq(decode(List([0xF7, 0xBF, 0xBF, 0xBF])), Result.Err("byte 0 cannot begin a UTF-8 sequence"))
+    assert_eq(decode(List([0xFE])), Result.Err("byte 0 cannot begin a UTF-8 sequence"))
+    assert_eq(decode(List([0xFF])), Result.Err("byte 0 cannot begin a UTF-8 sequence"))
+
+@test
+fn a_stray_continuation_byte_is_refused_at_its_offset()
+    assert_eq(decode(List([0x80])), Result.Err("byte 0 is a continuation byte with no character before it"))
+    assert_eq(decode(List([0xBF])), Result.Err("byte 0 is a continuation byte with no character before it"))
+    assert_eq(decode(List([0x61, 0x80])), Result.Err("byte 1 is a continuation byte with no character before it"))
+
+@test
+fn a_sequence_cut_short_at_the_end_is_refused()
+    assert_eq(decode(List([0xC2])), Result.Err("the sequence at byte 0 is cut short: it needs 2 bytes"))
+    assert_eq(decode(List([0xE2, 0x82])), Result.Err("the sequence at byte 0 is cut short: it needs 3 bytes"))
+    assert_eq(decode(List([0xF0, 0x9F, 0x99])), Result.Err("the sequence at byte 0 is cut short: it needs 4 bytes"))
+    assert_eq(decode(List([0x61, 0xE2, 0x82])), Result.Err("the sequence at byte 1 is cut short: it needs 3 bytes"))
+
+@test
+fn a_lead_byte_followed_by_a_non_continuation_byte_is_refused()
+    // The classic invalid pairs: C3 followed by ASCII 28, and E2 followed by 28.
+    assert_eq(decode(List([0xC3, 0x28])), Result.Err("byte 1 should be a continuation byte, but is 28"))
+    assert_eq(decode(List([0xE2, 0x28, 0xA1])), Result.Err("byte 1 should be a continuation byte, but is 28"))
+    assert_eq(decode(List([0xE2, 0x82, 0x41])), Result.Err("byte 2 should be a continuation byte, but is 41"))
+
+@test
+fn an_error_names_the_offset_after_valid_characters()
+    assert_eq(decode(List([0x61, 0x62, 0xFF])), Result.Err("byte 2 cannot begin a UTF-8 sequence"))
+    assert_eq(decode(List([0xC3, 0xA9, 0x80])), Result.Err("byte 2 is a continuation byte with no character before it"))
+    assert_eq(decode(List([0xC3, 0xA9, 0xC0, 0xAF])), Result.Err("byte 2 starts an overlong form, which UTF-8 does not allow"))
+
+@test
+fn the_first_fault_is_reported_when_there_are_several()
+    assert_eq(decode(List([0x80, 0xFF])), Result.Err("byte 0 is a continuation byte with no character before it"))
+
+@test
+fn sampled_code_points_round_trip_through_the_encoder()
+    // Steps of 997 cover the whole range, the surrogates excepted, in about 1100 characters.
+    for step in 0..1113
+        let code = step * 997
+        if code < 0xD800 or code > 0xDFFF
+            assert_eq(utf8_decode(encode(code)), Result.Ok(character(code)))
+
+@test
+fn generated_text_round_trips_through_its_encoding()
+    var text = ""
+    var encoded = List<u8>()
+    var state = 12345
+    for _ in 0..500
+        state = (state * 1103515245 + 12345) % 2147483648
+        var code = state % 0xD800
+        if state % 3 == 0
+            code = 0x10000 + state % 0xF0000
+        text = text + character(code)
+        for byte in encode(code)
+            encoded.push(byte)
+    assert_eq(text.length(), 500)
+    assert_eq(utf8_decode(encoded), Result.Ok(text))
+
+@test
+fn decoding_leaves_the_caller_bytes_as_they_were()
+    let bytes [u8] = List([0xC3, 0xA9])
+    let expected [u8] = List([0xC3, 0xA9])
+    assert_eq(utf8_decode(bytes), Result.Ok("é"))
+    assert_eq(bytes, expected)
