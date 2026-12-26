@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.swap_without_temporary
+
+@test
+fn the_xor_swap_exchanges_two_different_values()
+    assert_eq(xor_swap(1, 2), (2, 1))
+    assert_eq(xor_swap(40, 7), (7, 40))
+
+@test
+fn the_xor_swap_of_equal_values_gives_the_same_pair()
+    assert_eq(xor_swap(7, 7), (7, 7))
+    assert_eq(xor_swap(0, 0), (0, 0))
+    assert_eq(xor_swap(0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF), (0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF))
+
+@test
+fn the_xor_swap_handles_zero_and_the_largest_word()
+    assert_eq(xor_swap(0, 0xFFFFFFFFFFFFFFFF), (0xFFFFFFFFFFFFFFFF, 0))
+    assert_eq(xor_swap(0x8000000000000000, 1), (1, 0x8000000000000000))
+
+@test
+fn the_xor_swap_of_a_swapped_pair_gives_the_original_pair()
+    for first in List<u64>([0, 1, 2, 255, 0x8000000000000000, 0xFFFFFFFFFFFFFFFF])
+        for second in List<u64>([0, 3, 1024, 0x7FFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFE])
+            let swapped = xor_swap(first, second)
+            assert_eq(xor_swap(swapped[0], swapped[1]), (first, second))
+
+@test
+fn the_xor_swap_leaves_the_arguments_as_they_were()
+    let first u64 = 11
+    let second u64 = 22
+    let swapped = xor_swap(first, second)
+    assert_eq(swapped, (22, 11))
+    assert_eq(first, 11)
+    assert_eq(second, 22)
+
+@test
+fn the_add_subtract_swap_exchanges_two_values()
+    assert_eq(add_subtract_swap(1, 2), (2, 1))
+    assert_eq(add_subtract_swap(-3, 10), (10, -3))
+    assert_eq(add_subtract_swap(0, 42), (42, 0))
+
+@test
+fn the_add_subtract_swap_of_equal_values_gives_the_same_pair()
+    assert_eq(add_subtract_swap(5, 5), (5, 5))
+    assert_eq(add_subtract_swap(0, 0), (0, 0))
+    assert_eq(add_subtract_swap(-9, -9), (-9, -9))
+
+@test
+fn the_add_subtract_swap_handles_the_extremes_when_the_sum_fits()
+    let smallest int = -9223372036854775807 - 1
+    let largest = 9223372036854775807
+    // The sum of the smallest and largest int is -1, which fits, so no step overflows.
+    assert_eq(add_subtract_swap(smallest, largest), (largest, smallest))
+    assert_eq(add_subtract_swap(largest, smallest), (smallest, largest))
+    assert_eq(add_subtract_swap(smallest, 0), (0, smallest))
+    assert_eq(add_subtract_swap(largest, 0), (0, largest))
+
+@test
+fn the_add_subtract_swap_returns_the_second_then_the_first_on_a_grid_of_values()
+    for first in -40..40
+        for second in -40..40
+            let swapped = add_subtract_swap(first, second)
+            assert_eq(swapped, (second, first))

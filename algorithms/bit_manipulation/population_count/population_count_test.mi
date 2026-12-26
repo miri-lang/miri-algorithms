@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{wrapping_mul}
+use system.testing.{assert_eq}
+use local.population_count
+
+// The 64 single-bit words, built by doubling from 1.
+fn powers_of_two() [u64]
+    var powers = List<u64>()
+    var power u64 = 1
+    for _ in 0..63
+        powers.push(power)
+        power *= 2
+    powers.push(power)
+    powers
+
+// The number of 1 bits in `word`, found by testing each bit against the table.
+fn bits_set_by_table(word u64) int
+    var count = 0
+    for power in powers_of_two()
+        if word & power != 0
+            count += 1
+    count
+
+@test
+fn zero_has_no_set_bits()
+    assert_eq(population_count(0), 0)
+
+@test
+fn one_has_a_single_set_bit()
+    assert_eq(population_count(1), 1)
+
+@test
+fn each_power_of_two_has_exactly_one_set_bit()
+    for power in powers_of_two()
+        assert_eq(population_count(power), 1)
+
+@test
+fn a_run_of_low_ones_has_one_set_bit_per_one()
+    var word u64 = 0
+    for count in 1..=64
+        word = word * 2 + 1
+        assert_eq(population_count(word), count)
+
+@test
+fn all_bits_set_has_sixty_four_set_bits()
+    assert_eq(population_count(0xFFFFFFFFFFFFFFFF), 64)
+
+@test
+fn textbook_words_are_counted()
+    assert_eq(population_count(0b1011), 3)
+    assert_eq(population_count(0xF0F0), 8)
+    assert_eq(population_count(0x8000000000000001), 2)
+    assert_eq(population_count(0x5555555555555555), 32)
+
+@test
+fn the_highest_bit_alone_is_counted()
+    assert_eq(population_count(0x8000000000000000), 1)
+
+@test
+fn a_negative_number_counts_its_sixty_four_bit_pattern()
+    let minus_one int = -1
+    let minus_two int = -2
+    let smallest int = -9223372036854775807 - 1
+    assert_eq(population_count(minus_one as u64), 64)
+    assert_eq(population_count(minus_two as u64), 63)
+    assert_eq(population_count(smallest as u64), 1)
+
+@test
+fn clearing_the_lowest_set_bit_lowers_the_count_by_one()
+    for word in List<u64>([12, 40, 0x8000000000000000, 0xFFFFFFFFFFFFFFFF])
+        assert_eq(population_count(word & (word - 1)), population_count(word) - 1)
+
+@test
+fn a_word_and_its_complement_have_sixty_four_set_bits_between_them()
+    for seed in 0..2000
+        let word = wrapping_mul(seed as u64, 0x9E3779B97F4A7C15)
+        assert_eq(population_count(word) + population_count(~word), 64)
+
+@test
+fn agrees_with_testing_each_bit_on_generated_words()
+    for seed in 0..5000
+        let word = wrapping_mul(seed as u64 + 1, 0xD1B54A32D192ED03)
+        assert_eq(population_count(word), bits_set_by_table(word))

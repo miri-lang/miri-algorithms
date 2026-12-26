@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert_eq}
+use local.single_number
+
+@test
+fn an_empty_list_has_no_single_number()
+    assert_eq(single_number(List<int>()), None)
+
+@test
+fn a_list_of_one_value_returns_that_value()
+    assert_eq(single_number(List([7])), Some(7))
+
+@test
+fn the_single_value_is_found_at_the_start_the_middle_and_the_end()
+    assert_eq(single_number(List([4, 1, 1, 2, 2])), Some(4))
+    assert_eq(single_number(List([1, 1, 4, 2, 2])), Some(4))
+    assert_eq(single_number(List([1, 1, 2, 2, 4])), Some(4))
+
+@test
+fn the_textbook_example_returns_four()
+    assert_eq(single_number(List([4, 1, 2, 1, 2])), Some(4))
+
+@test
+fn zero_can_be_the_single_value()
+    assert_eq(single_number(List([0, 4, 4])), Some(0))
+
+@test
+fn negative_values_pair_up_and_the_single_one_is_returned()
+    assert_eq(single_number(List([-3, 5, 5, -3, -8])), Some(-8))
+
+@test
+fn the_smallest_and_largest_int_are_found()
+    let smallest int = -9223372036854775807 - 1
+    assert_eq(single_number(List([smallest, 1, 1])), Some(smallest))
+    assert_eq(single_number(List([9223372036854775807, 9223372036854775807, smallest])), Some(smallest))
+
+@test
+fn the_order_of_the_values_does_not_change_the_answer()
+    let numbers = List([9, 3, 9, 6, 3])
+    assert_eq(single_number(numbers), Some(6))
+    assert_eq(single_number(numbers.reversed()), Some(6))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let numbers = List([2, 5, 2])
+    assert_eq(single_number(numbers), Some(5))
+    assert_eq(numbers, List([2, 5, 2]))
+
+@test
+fn agrees_with_counting_occurrences_on_a_large_list()
+    // Pairs of distinct values, with one value appearing once among them.
+    var numbers = List<int>()
+    for index in 0..1500
+        let value = index * 7919 - 5000000
+        numbers.push(value)
+        numbers.push(value)
+    let single = 123456789
+    numbers.push(single)
+    var counts = Map<int, int>()
+    for number in numbers
+        counts[number] = (counts.get(number) ?? 0) + 1
+    var expected = 0
+    for number in numbers
+        if counts[number] == 1
+            expected = number
+    assert_eq(single_number(numbers), Some(single))
+    assert_eq(single_number(numbers), Some(expected))

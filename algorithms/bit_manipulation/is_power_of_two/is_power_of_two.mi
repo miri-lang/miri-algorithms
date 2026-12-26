@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: MIT
+
+// Is power of two in Miri: a test for whether an integer is 1, 2, 4, 8 and so
+// on. A power of two has exactly one set bit, and subtracting one from it
+// clears that bit and sets every bit below it, so the two numbers share no
+// bit. Any other positive number keeps at least one set bit in common with its
+// predecessor, and zero and the negative numbers are excluded up front.
+//
+// Time: O(1).
+// Space: O(1).
+
+/// Returns whether `value` is a power of two: 1, 2, 4, and so on up to 2^62,
+/// the largest power of two an `int` holds. Zero and every negative number are
+/// not powers of two.
+fn is_power_of_two(value int) bool
+    // `and` stops at the first false operand, so `value - 1` is only computed
+    // for a positive value and cannot overflow at the smallest `int`.
+    value > 0 and value & (value - 1) == 0

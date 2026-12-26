@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: MIT
+
+// Single number by exclusive or in Miri: finds the one value that appears once
+// when every other value appears exactly twice. Exclusive or cancels a value
+// with itself (x ^ x is 0) and leaves any value unchanged against zero (0 ^ x
+// is x), so folding the whole list with it removes every pair and leaves the
+// single value, in whatever order the values come.
+//
+// Time: O(n) for n values.
+// Space: O(1) beyond the input.
+
+/// Returns the value that appears once in `numbers`, when every other value
+/// appears exactly twice, or None for an empty list. Any other shape of list
+/// is a precondition violation: the result is then not the answer wanted.
+fn single_number(numbers [int]) int?
+    if numbers.is_empty()
+        return None
+    var single = 0
+    for number in numbers
+        single = single ^ number
+    Some(single)

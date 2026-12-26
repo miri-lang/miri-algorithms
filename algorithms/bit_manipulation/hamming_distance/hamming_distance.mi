@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+
+// Hamming distance between integers in Miri: the number of bit positions in
+// which two 64-bit words differ. The differing positions are the set bits of
+// `first ^ second`, and they are counted with Kernighan's loop, which clears
+// the lowest set bit on each pass.
+//
+// The total over a list, the sum of the distance of every pair, is counted per
+// bit position instead of per pair. For a bit that is set in `ones` of the `n`
+// words, exactly `ones * (n - ones)` pairs differ in it, so one pass over the
+// list for each of the 64 bit positions gives the total without comparing pairs.
+//
+// Time: O(k) for one distance with k differing bits; O(64 n) for a total of n words.
+// Space: O(1) beyond the input and the table of 64 powers of two.
+
+use system.collections.list
+
+/// Returns the number of bit positions in which `first` and `second` differ,
+/// from 0 for equal words to 64 for a word and its complement. A signed value
+/// is compared through its 64-bit two's complement pattern: convert it with
+/// `as u64` first.
+fn hamming_distance(first u64, second u64) int
+    var difference = first ^ second
+    var count = 0
+    while difference != 0
+        difference = difference & (difference - 1)
+        count += 1
+    count
+
+/// Returns the sum of `hamming_distance` over every pair of words in `values`.
+/// A list of fewer than two words has no pairs, so the total is 0.
+fn total_hamming_distance(values [u64]) int
+    var total = 0
+    for power in powers_of_two()
+        var ones = 0
+        for value in values
+            if value & power != 0
+                ones += 1
+        total += ones * (values.length() - ones)
+    total
+
+/// Returns the 64 single-bit words, 1, 2, 4 and so on up to 2^63, built by
+/// doubling.
+fn powers_of_two() [u64]
+    var powers = List<u64>()
+    var power u64 = 1
+    for _ in 0..63
+        powers.push(power)
+        power *= 2
+    powers.push(power)
+    powers

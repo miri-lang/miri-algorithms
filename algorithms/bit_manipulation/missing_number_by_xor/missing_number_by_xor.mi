@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT
+
+// Missing number by exclusive or in Miri: finds the one number absent from a
+// list of distinct numbers taken from 0 to n, where the list holds n of the
+// n + 1 numbers. Exclusive-or the indices 0 to n - 1 and the list's values
+// together with n: every number that is present appears twice, once as an
+// index and once as a value, so it cancels, and only the missing number is left.
+//
+// No sum is taken, so the method cannot overflow on a long list, unlike
+// subtracting the sum of the values from n * (n + 1) / 2.
+//
+// Time: O(n) for n values.
+// Space: O(1) beyond the input.
+
+/// Returns the number missing from 0 to `numbers.length()`, where `numbers`
+/// holds distinct numbers taken from that range. The empty list returns 0, the
+/// only number in the range 0 to 0. Distinctness and range are required: a
+/// repeated number or one outside the range is not checked and gives no answer.
+fn missing_number(numbers [int]) int
+    // The loop visits the indices 0 to n - 1, so the starting value supplies
+    // the index n, which completes the range 0 to n for the pairing.
+    var missing = numbers.length()
+    for index in 0..numbers.length()
+        missing = missing ^ index ^ numbers[index]
+    missing

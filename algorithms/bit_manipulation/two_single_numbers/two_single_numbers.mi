@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+
+// Two single numbers in Miri: finds the two values that appear once when every
+// other value appears exactly twice. Folding the list with exclusive or leaves
+// the exclusive or of the two singles, since every pair cancels. The two singles
+// differ, so that result has a set bit where they differ. Splitting the list by
+// that bit puts each single alone into a group, and every pair into one group
+// together, so folding each group again finds one single apiece.
+//
+// The bit used is the lowest set bit of the result. Its value is
+// `difference & -difference`, but the negation of the smallest `int` overflows,
+// so the negation is written as a wrapping subtraction from zero, which is the
+// same two's complement value for every `int`.
+//
+// Time: O(n) for n values.
+// Space: O(1) beyond the input.
+
+use system.math.{wrapping_sub}
+
+/// Returns the two values that appear once in `numbers`, in ascending order,
+/// when every other value appears exactly twice. The list must have that shape;
+/// for any other list the pair returned is not meaningful, and it is not checked.
+fn two_single_numbers(numbers [int]) (int, int)
+    var difference = 0
+    for number in numbers
+        difference = difference ^ number
+    // The singles differ, so `difference` is not zero and has a set bit.
+    let differing_bit = difference & wrapping_sub(0, difference)
+    var without_bit = 0
+    var with_bit = 0
+    for number in numbers
+        if number & differing_bit == 0
+            without_bit = without_bit ^ number
+        else
+            with_bit = with_bit ^ number
+    if without_bit < with_bit
+        (without_bit, with_bit)
+    else
+        (with_bit, without_bit)

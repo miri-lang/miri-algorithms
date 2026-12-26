@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: MIT
+
+// Swap without a temporary in Miri: exchanges two values with no third variable
+// to hold one of them while the other is written. Two variants are given. The
+// exclusive-or swap works for every value, because x ^ x is 0 and xor is its
+// own inverse. The add-and-subtract swap is the same idea with sums: it works
+// whenever the sum of the two values fits in the type, and stops the program
+// when it does not, since Miri does not wrap on overflow.
+//
+// Time: O(1).
+// Space: O(1).
+
+/// Returns `second` and `first` as a pair, the two values exchanged, by three
+/// exclusive-or steps. Equal values swap to themselves and the extremes of the
+/// type are handled like any other value.
+fn xor_swap(first u64, second u64) (u64, u64)
+    var a = first
+    var b = second
+    a = a ^ b
+    // `a` now holds both values combined, so xor with `b` recovers `first`.
+    b = a ^ b
+    // Xor with the recovered `first` leaves `second` in `a`.
+    a = a ^ b
+    (a, b)
+
+/// Returns `second` and `first` as a pair, the two values exchanged, by three
+/// additions and subtractions. The sum `first + second` must fit in `int`:
+/// a larger sum stops the program with an overflow, so this variant is for
+/// values whose sum is in range. `xor_swap` has no such limit.
+fn add_subtract_swap(first int, second int) (int, int)
+    var a = first + second
+    var b = a - second
+    a = a - b
+    (a, b)

@@ -73,6 +73,7 @@ memory use and its tests. The library is organised by topic:
 | [Mathematics](algorithms/math) | greatest common divisor, sieve of Eratosthenes, big integers |
 | [Numerical methods](algorithms/numerical) | Newton's method, Simpson's rule, fast Fourier transform |
 | [Combinatorics](algorithms/combinatorics) | Catalan numbers, integer partitions, Gray code |
+| [Bit manipulation](algorithms/bit_manipulation) | population count, single number by exclusive or, power of two |
 | [Geometry](algorithms/geometry) | convex hull, point in polygon, closest pair of points |
 | [Matrices](algorithms/matrices) | Strassen multiplication, spiral order, maximal rectangle |
 | [Simulations and interpreters](algorithms/simulation) | Game of Life, expression parser, stack machine, Turing machine |

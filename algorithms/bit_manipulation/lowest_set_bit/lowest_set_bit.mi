@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MIT
+
+// Lowest set bit in Miri: the value of the lowest 1 bit of a 64-bit word, such
+// as 4 for 0b10100, and its position counted from 0 at the ones place. The
+// value is `word & -word`. On an unsigned word the negation overflows for every
+// non-zero word, so it is written as `wrapping_sub(0, word)`, the two's
+// complement negation. Clearing the bit is `word & (word - 1)`.
+//
+// Time: O(1) for the value; O(p) for a position p, found by doubling a power.
+// Space: O(1).
+
+use system.math.{wrapping_sub}
+
+/// Returns the value of the lowest set bit of `word`, such as 4 for 0b10100,
+/// or None for zero, which has no set bit.
+fn lowest_set_bit(word u64) u64?
+    if word == 0
+        return None
+    // The negation -word has the same bits as word up to and including the
+    // lowest set bit, and the complement above it. The `and` keeps only that
+    // lowest bit.
+    Some(word & wrapping_sub(0, word))
+
+/// Returns the position of the lowest set bit of `word`, counting from 0 at
+/// the ones place, or None for zero.
+fn lowest_set_bit_position(word u64) int?
+    if word == 0
+        return None
+    // Each step tests the next power of two; the loop stops at the first set
+    // bit, which is at most bit 63, so the power never overflows.
+    var power u64 = 1
+    var position = 0
+    while word & power == 0
+        power *= 2
+        position += 1
+    Some(position)
+
+/// Returns `word` with its lowest set bit cleared, so 0b10100 becomes 0b10000.
+/// Zero has no set bit to clear and is returned as it is.
+fn clear_lowest_set_bit(word u64) u64
+    if word == 0
+        return 0
+    // Subtracting one turns the lowest set bit off and sets the zeros below it,
+    // so the `and` removes that bit and nothing else.
+    word & (word - 1)

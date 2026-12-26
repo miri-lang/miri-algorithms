@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-518 algorithms: 518 ready, 0 waiting on a compiler fix.
+526 algorithms: 526 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -68,6 +68,19 @@ Every algorithm and data structure in this library, written in the
 | [Sudoku solver](algorithms/backtracking/sudoku_solver) | O(9^e) in the worst case for e empty cells; in practice the rows, columns and boxes rule out most digits early. | O(1) for a 9 by 9 grid: the grid, the tables and a call stack at most 81 deep. | 9 | ready |
 | [Tower of Hanoi](algorithms/backtracking/tower_of_hanoi) | O(2^n) for the 2^n - 1 moves of n disks. | O(2^n) for the returned moves, plus O(n) of call stack. | 12 | ready |
 | [Word search](algorithms/backtracking/word_search) | O(r * c * 3^k) for r rows, c columns and a word of k letters: after the first step each cell has at most three neighbours not just left. | O(r * c + k) for the marks, the letters and the trail, plus O(k) of call stack. | 12 | ready |
+
+## Bit manipulation
+
+| Algorithm | Time | Space | Tests | Status |
+|---|---|---|---|---|
+| [Hamming distance between integers](algorithms/bit_manipulation/hamming_distance) | O(k) for one distance with k differing bits; O(64 n) for a total of n words. | O(1) beyond the input and the table of 64 powers of two. | 19 | ready |
+| [Is power of two](algorithms/bit_manipulation/is_power_of_two) | O(1). | O(1). | 10 | ready |
+| [Lowest set bit](algorithms/bit_manipulation/lowest_set_bit) | O(1) for the value; O(p) for a position p, found by doubling a power. | O(1). | 12 | ready |
+| [Missing number by exclusive or](algorithms/bit_manipulation/missing_number_by_xor) | O(n) for n values. | O(1) beyond the input. | 12 | ready |
+| [Population count](algorithms/bit_manipulation/population_count) | O(k) for a word with k set bits, so at most 64 passes. | O(1). | 11 | ready |
+| [Single number by exclusive or](algorithms/bit_manipulation/single_number) | O(n) for n values. | O(1) beyond the input. | 10 | ready |
+| [Swap without a temporary](algorithms/bit_manipulation/swap_without_temporary) | O(1). | O(1). | 9 | ready |
+| [Two single numbers](algorithms/bit_manipulation/two_single_numbers) | O(n) for n values. | O(1) beyond the input. | 10 | ready |
 
 ## Combinatorics
 

@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{wrapping_mul}
+use system.testing.{assert, assert_eq}
+use local.lowest_set_bit
+
+// The 64 single-bit words, built by doubling from 1.
+fn powers_of_two() [u64]
+    var powers = List<u64>()
+    var power u64 = 1
+    for _ in 0..63
+        powers.push(power)
+        power *= 2
+    powers.push(power)
+    powers
+
+@test
+fn zero_has_no_lowest_set_bit()
+    assert_eq(lowest_set_bit(0), None)
+    assert_eq(lowest_set_bit_position(0), None)
+
+@test
+fn one_is_its_own_lowest_set_bit_at_position_zero()
+    assert_eq(lowest_set_bit(1), Some(1))
+    assert_eq(lowest_set_bit_position(1), Some(0))
+
+@test
+fn textbook_words_give_their_lowest_bit_and_position()
+    assert_eq(lowest_set_bit(12), Some(4))
+    assert_eq(lowest_set_bit_position(12), Some(2))
+    assert_eq(lowest_set_bit(40), Some(8))
+    assert_eq(lowest_set_bit_position(40), Some(3))
+    assert_eq(lowest_set_bit(0b10100000), Some(32))
+    assert_eq(lowest_set_bit_position(0b10100000), Some(5))
+
+@test
+fn all_bits_set_has_the_ones_place_as_its_lowest_bit()
+    assert_eq(lowest_set_bit(0xFFFFFFFFFFFFFFFF), Some(1))
+    assert_eq(lowest_set_bit_position(0xFFFFFFFFFFFFFFFF), Some(0))
+
+@test
+fn the_highest_bit_alone_is_at_position_sixty_three()
+    assert_eq(lowest_set_bit(0x8000000000000000), Some(0x8000000000000000))
+    assert_eq(lowest_set_bit_position(0x8000000000000000), Some(63))
+
+@test
+fn each_power_of_two_is_its_own_lowest_set_bit()
+    var position = 0
+    for power in powers_of_two()
+        assert_eq(lowest_set_bit(power), Some(power))
+        assert_eq(lowest_set_bit_position(power), Some(position))
+        position += 1
+
+@test
+fn clearing_the_lowest_set_bit_of_a_textbook_word()
+    assert_eq(clear_lowest_set_bit(12), 8)
+    assert_eq(clear_lowest_set_bit(40), 32)
+    assert_eq(clear_lowest_set_bit(0b10100000), 0b10000000)
+
+@test
+fn clearing_a_single_bit_leaves_zero()
+    assert_eq(clear_lowest_set_bit(1), 0)
+    assert_eq(clear_lowest_set_bit(0x8000000000000000), 0)
+
+@test
+fn clearing_zero_leaves_zero()
+    assert_eq(clear_lowest_set_bit(0), 0)
+
+@test
+fn clearing_the_lowest_bit_of_all_ones_leaves_all_but_the_ones_place()
+    assert_eq(clear_lowest_set_bit(0xFFFFFFFFFFFFFFFF), 0xFFFFFFFFFFFFFFFE)
+
+@test
+fn the_lowest_bit_is_the_difference_between_a_word_and_its_cleared_form()
+    for seed in 1..3000
+        let word = wrapping_mul(seed as u64, 0x9E3779B97F4A7C15)
+        let lowest = lowest_set_bit(word) ?? 0
+        assert_eq(word - clear_lowest_set_bit(word), lowest)
+        assert_eq(word & lowest, lowest)
+        assert_eq(word & (lowest - 1), 0)
+
+@test
+fn the_position_names_the_power_of_two_that_is_the_lowest_bit()
+    let powers = powers_of_two()
+    for seed in 1..3000
+        let word = wrapping_mul(seed as u64, 0x9E3779B97F4A7C15)
+        let position = lowest_set_bit_position(word) ?? 0
+        assert_eq(lowest_set_bit(word), Some(powers[position]))
+        assert(word & powers[position] != 0)
