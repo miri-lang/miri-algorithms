@@ -72,6 +72,7 @@ memory use and its tests. The library is organised by topic:
 | [Hashing](algorithms/hashing) | FNV-1a, Adler-32, Bloom filter, LZW compression |
 | [Mathematics](algorithms/math) | greatest common divisor, sieve of Eratosthenes |
 | [Combinatorics](algorithms/combinatorics) | Catalan numbers, integer partitions, Gray code |
+| [Geometry](algorithms/geometry) | convex hull, point in polygon, closest pair of points |
 
 Every algorithm lives in its own directory:
 

@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+
+// Line intersection in Miri. Each line is given by two distinct points on it.
+// Writing the first line as start + t * direction, the second line is met at
+// the t where the cross product of the offset from the first line's start with
+// the second direction vanishes. Solving that linear equation is Cramer's rule,
+// and its two cross products are the numerator and denominator of t. The
+// denominator is zero exactly when the lines are parallel, and that is decided
+// on the integer coordinates, so it is exact. Only the point itself is a float.
+//
+// Time: O(1).
+// Space: O(1).
+
+/// A point in the plane with integer coordinates.
+struct Point
+    x int
+    y int
+
+/// A point in the plane with float coordinates, where an intersection can fall
+/// between grid points.
+struct FloatPoint
+    x float
+    y float
+
+/// A line through two distinct points, `start` and `finish`. The line runs
+/// without end in both directions, so it is not the segment between them.
+struct Line
+    start Point
+    finish Point
+
+/// Returns the vector from `start` to `finish`.
+fn between(start Point, finish Point) Point
+    Point(finish.x - start.x, finish.y - start.y)
+
+/// Returns the cross product of two vectors, positive when `second` lies
+/// counter-clockwise from `first`.
+fn cross(first Point, second Point) int
+    first.x * second.y - first.y * second.x
+
+/// Returns the point where `first` and `second` meet, or `None` when they are
+/// parallel or coincide: parallel lines share no point, and coincident lines
+/// share all of them, so neither has a single intersection. Stops the program
+/// when either line is given by two equal points, which do not determine a
+/// line. The coordinates must lie within a billion of zero so that the cross
+/// products fit in `int`.
+fn line_intersection(first Line, second Line) FloatPoint?
+    if first.start == first.finish or second.start == second.finish: panic("a line needs two distinct points")
+    let along_first = between(first.start, first.finish)
+    let along_second = between(second.start, second.finish)
+    let denominator = cross(along_first, along_second)
+    if denominator == 0: return None
+    let numerator = cross(between(first.start, second.start), along_second)
+    let fraction = numerator as float / denominator as float
+    Some(FloatPoint(first.start.x as float + fraction * along_first.x as float, first.start.y as float + fraction * along_first.y as float))

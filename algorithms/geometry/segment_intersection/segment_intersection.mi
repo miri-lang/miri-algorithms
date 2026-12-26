@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+// Segment intersection in Miri (also called the segment crossing test). Two
+// closed segments meet in one of four ways: they cross at a point interior to
+// both, they touch at a single point that is an endpoint of at least one of
+// them, they overlap along a stretch of their common line, or they are
+// disjoint. Segments that are not collinear are classified by the sides of each
+// line on which the other segment's endpoints fall: they cross exactly when
+// each segment's endpoints lie strictly on opposite sides of the other's line.
+// Collinear segments are classified by their bounding boxes: on one line, the
+// boxes overlap in a box of positive width or height exactly when the segments
+// share more than one point.
+//
+// Time: O(1).
+// Space: O(1).
+
+use system.math
+
+/// A point in the plane.
+struct Point
+    x int
+    y int
+
+/// A closed segment from `start` to `finish`. Equal endpoints make a single
+/// point.
+struct Segment
+    start Point
+    finish Point
+
+/// How two closed segments meet. `Touching` is a single common point that is an
+/// endpoint of at least one of the segments; `Overlapping` is a common stretch
+/// of positive length.
+enum Contact
+    Disjoint
+    Touching
+    Crossing
+    Overlapping
+
+/// The ranges of x and y that a segment covers.
+struct Extent
+    low_x int
+    high_x int
+    low_y int
+    high_y int
+
+/// Returns the sign of the turn from `start` to `finish` seen at `point`: 1 when
+/// `point` lies to the left of the directed line, -1 when it lies to the right,
+/// and 0 when it lies on the line. A segment that is a single point has no
+/// direction, so every point is on its line. The coordinates must lie within a
+/// billion of zero so that the cross product fits in `int`.
+fn side(start Point, finish Point, point Point) int
+    let turn = (finish.x - start.x) * (point.y - start.y) - (finish.y - start.y) * (point.x - start.x)
+    if turn > 0: return 1
+    if turn < 0: return -1
+    0
+
+/// Returns the box of x and y that `segment` covers.
+fn extent(segment Segment) Extent
+    Extent(min(segment.start.x, segment.finish.x), max(segment.start.x, segment.finish.x), min(segment.start.y, segment.finish.y), max(segment.start.y, segment.finish.y))
+
+/// Returns the contact between two segments that lie on one line. Their
+/// boxes meet in a box whose width or height is positive when they share a
+/// stretch, in a single point when the boxes touch only at an edge or corner,
+/// and not at all when they are apart.
+fn collinear_contact(first Segment, second Segment) Contact
+    let first_box = extent(first)
+    let second_box = extent(second)
+    let low_x = max(first_box.low_x, second_box.low_x)
+    let high_x = min(first_box.high_x, second_box.high_x)
+    let low_y = max(first_box.low_y, second_box.low_y)
+    let high_y = min(first_box.high_y, second_box.high_y)
+    if low_x > high_x or low_y > high_y: return Contact.Disjoint
+    if low_x < high_x or low_y < high_y: return Contact.Overlapping
+    Contact.Touching
+
+/// Returns whether `point` lies on `segment`, given that it lies on the
+/// segment's line: it is on the segment exactly when it is within the segment's
+/// box.
+fn within_extent(segment Segment, point Point) bool
+    let box = extent(segment)
+    point.x >= box.low_x and point.x <= box.high_x and point.y >= box.low_y and point.y <= box.high_y
+
+/// Returns how the closed segments `first` and `second` meet. The coordinates
+/// must lie within a billion of zero, so that every cross product fits in
+/// `int`.
+fn segment_contact(first Segment, second Segment) Contact
+    // Each endpoint's side of the other segment's line. A zero means the
+    // endpoint lies on that line.
+    let first_start_side = side(second.start, second.finish, first.start)
+    let first_finish_side = side(second.start, second.finish, first.finish)
+    let second_start_side = side(first.start, first.finish, second.start)
+    let second_finish_side = side(first.start, first.finish, second.finish)
+    let collinear = first_start_side == 0 and first_finish_side == 0 and second_start_side == 0 and second_finish_side == 0
+    if collinear: return collinear_contact(first, second)
+    // Strict opposite sides at both tests is a crossing: no endpoint lies on the
+    // other line, so the common point is interior to both segments.
+    if first_start_side * first_finish_side < 0 and second_start_side * second_finish_side < 0: return Contact.Crossing
+    // Otherwise they can meet only where an endpoint lies on the other segment.
+    let touches = second_start_side == 0 and within_extent(first, second.start) or second_finish_side == 0 and within_extent(first, second.finish) or first_start_side == 0 and within_extent(second, first.start) or first_finish_side == 0 and within_extent(second, first.finish)
+    if touches: return Contact.Touching
+    Contact.Disjoint
+
+/// Returns whether the closed segments `first` and `second` have a point in
+/// common, which includes touching at an endpoint and overlapping. Equal
+/// endpoints make a point, and a point on a segment intersects it.
+fn segments_intersect(first Segment, second Segment) bool
+    segment_contact(first, second) != Contact.Disjoint

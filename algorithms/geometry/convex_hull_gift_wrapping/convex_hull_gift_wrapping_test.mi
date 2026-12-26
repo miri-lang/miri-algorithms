@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{min, max}
+use system.testing.{assert, assert_eq}
+use local.convex_hull_gift_wrapping
+
+// Twice the area of the triangle: positive when `third` lies left of the
+// directed line from `first` to `second`. Written here again so the oracle
+// does not share code with the solution.
+fn turn(first Point, second Point, third Point) int
+    (second.x - first.x) * (third.y - first.y) - (second.y - first.y) * (third.x - first.x)
+
+// True when `point` lies on the closed segment from `first` to `second`.
+fn on_segment(point Point, first Point, second Point) bool
+    if turn(first, second, point) != 0: return false
+    point.x >= min(first.x, second.x) and point.x <= max(first.x, second.x) and point.y >= min(first.y, second.y) and point.y <= max(first.y, second.y)
+
+// True when `point` lies in the closed triangle, a triangle that is not flat.
+fn in_triangle(point Point, first Point, second Point, third Point) bool
+    if turn(first, second, third) == 0: return false
+    let side_one = turn(first, second, point)
+    let side_two = turn(second, third, point)
+    let side_three = turn(third, first, point)
+    if turn(first, second, third) > 0: return side_one >= 0 and side_two >= 0 and side_three >= 0
+    side_one <= 0 and side_two <= 0 and side_three <= 0
+
+// True when `point` lies in the closed convex hull of `others`. By Caratheodory's
+// theorem in the plane, that holds exactly when the point is one of the others,
+// lies on a segment between two of them, or lies in a triangle of three of them.
+fn in_closed_hull(point Point, others [Point]) bool
+    for first in 0..others.length()
+        if point == others[first]: return true
+        for second in first + 1..others.length()
+            if on_segment(point, others[first], others[second]): return true
+            for third in second + 1..others.length()
+                if in_triangle(point, others[first], others[second], others[third]): return true
+    false
+
+// The corners of the hull of `points` by brute force: the points that are not
+// in the hull of the other points. Each corner is listed once.
+fn corners(points [Point]) [Point]
+    var found = List<Point>()
+    for point in points
+        if found.contains(point): continue
+        var others = List<Point>()
+        for other in points
+            if other != point: others.push(other)
+        if not in_closed_hull(point, others): found.push(point)
+    found
+
+// True when `hull` is the convex hull of `points` in the required form: it
+// holds exactly the corners, it starts at the lowest point, it turns strictly
+// counter-clockwise at every corner, and every point lies on or left of every edge.
+fn is_hull_of(points [Point], hull [Point]) bool
+    let expected = corners(points)
+    if hull.length() != expected.length(): return false
+    for corner in expected
+        if not hull.contains(corner): return false
+    if hull.is_empty(): return true
+    let start = hull[0]
+    for other in hull
+        if other.y < start.y or other.y == start.y and other.x < start.x: return false
+    if hull.length() < 3: return true
+    for index in 0..hull.length()
+        let first = hull[index]
+        let second = hull[(index + 1) % hull.length()]
+        let third = hull[(index + 2) % hull.length()]
+        if turn(first, second, third) <= 0: return false
+        for point in points
+            if turn(first, second, point) < 0: return false
+    true
+
+// True when `second` is `first` read from some starting point: the same
+// cycle of points, in the same direction.
+fn same_cycle(first [Point], second [Point]) bool
+    if first.length() != second.length(): return false
+    if first.is_empty(): return true
+    if let Some(offset) = second.index_of(first[0])
+        for index in 0..first.length()
+            if first[index] != second[(offset + index) % second.length()]: return false
+        return true
+    false
+
+// Pseudo-random points from a linear congruential generator, with coordinates
+// from -range to range. Small ranges make collinear and repeated points common.
+fn generated_points(count int, range int, seed int) [Point]
+    var points = List<Point>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        let x = state / 65536 % (2 * range + 1) - range
+        state = (state * 1103515245 + 12345) % 2147483648
+        let y = state / 65536 % (2 * range + 1) - range
+        points.push(Point(x, y))
+    points
+
+@test
+fn a_square_with_points_on_its_edges_and_inside_gives_its_four_corners()
+    let points = List([Point(2, 0), Point(4, 4), Point(2, 2), Point(0, 0), Point(4, 0), Point(0, 2), Point(1, 1), Point(0, 4), Point(4, 2)])
+    assert_eq(convex_hull(points), List([Point(0, 0), Point(4, 0), Point(4, 4), Point(0, 4)]))
+
+@test
+fn a_clockwise_triangle_comes_back_counter_clockwise_from_its_lowest_corner()
+    let points = List([Point(0, 0), Point(0, 4), Point(4, 0)])
+    assert_eq(convex_hull(points), List([Point(0, 0), Point(4, 0), Point(0, 4)]))
+
+@test
+fn a_tie_for_lowest_starts_at_the_leftmost_of_them()
+    let points = List([Point(3, 0), Point(2, 5), Point(1, 0)])
+    assert_eq(convex_hull(points), List([Point(1, 0), Point(3, 0), Point(2, 5)]))
+
+@test
+fn collinear_points_on_a_diagonal_give_only_the_two_ends()
+    let points = List([Point(0, 0), Point(1, 1), Point(3, 3), Point(2, 2), Point(-1, -1)])
+    assert_eq(convex_hull(points), List([Point(-1, -1), Point(3, 3)]))
+
+@test
+fn collinear_points_on_a_vertical_line_give_only_the_two_ends()
+    let points = List([Point(2, 3), Point(2, -1), Point(2, 5), Point(2, 0)])
+    assert_eq(convex_hull(points), List([Point(2, -1), Point(2, 5)]))
+
+@test
+fn repeated_points_count_once()
+    let points = List([Point(0, 0), Point(2, 0), Point(1, 3), Point(0, 0), Point(1, 3), Point(2, 0), Point(1, 3)])
+    assert_eq(convex_hull(points), List([Point(0, 0), Point(2, 0), Point(1, 3)]))
+
+@test
+fn an_empty_list_has_an_empty_hull()
+    assert_eq(convex_hull(List<Point>()), List<Point>())
+
+@test
+fn a_single_point_is_its_own_hull()
+    assert_eq(convex_hull(List([Point(-4, 9)])), List([Point(-4, 9)]))
+
+@test
+fn copies_of_one_point_give_that_point_alone()
+    assert_eq(convex_hull(List([Point(7, -3), Point(7, -3), Point(7, -3)])), List([Point(7, -3)]))
+
+@test
+fn two_points_are_both_corners_from_the_lower_one()
+    assert_eq(convex_hull(List([Point(2, 4), Point(5, 1)])), List([Point(5, 1), Point(2, 4)]))
+
+@test
+fn the_order_of_the_input_does_not_change_the_hull()
+    let points = generated_points(18, 6, 7)
+    assert_eq(convex_hull(points), convex_hull(points.reversed()))
+
+@test
+fn a_translation_and_a_quarter_turn_move_the_hull_with_the_points()
+    let points = generated_points(20, 8, 11)
+    let moved = points.map(fn(point Point) Point: Point(-point.y + 7, point.x - 3))
+    assert(same_cycle(convex_hull(moved), convex_hull(points).map(fn(point Point) Point: Point(-point.y + 7, point.x - 3))), "the hull moves with its points")
+
+@test
+fn the_input_is_left_as_it_was()
+    var points = generated_points(12, 4, 3)
+    let before = points.clone()
+    let hull = convex_hull(points)
+    assert_eq(points, before)
+    assert(is_hull_of(points, hull), "the hull of the points is returned")
+
+@test
+fn the_hull_of_small_generated_sets_matches_brute_force()
+    for seed in 1..=30
+        let points = generated_points(14, 3, seed)
+        assert(is_hull_of(points, convex_hull(points)), f"seed {seed} with many repeats and collinear points")
+
+@test
+fn the_hull_of_larger_generated_sets_matches_brute_force()
+    for seed in 1..=6
+        let points = generated_points(24, 1000, seed)
+        assert(is_hull_of(points, convex_hull(points)), f"seed {seed} with a wide range")
+
+@test
+fn a_polygon_with_eight_corners_keeps_all_of_them()
+    // Points near a circle of radius 10, and two inside it.
+    let points = List([Point(0, 0), Point(7, 7), Point(-7, -7), Point(10, 0), Point(0, 10), Point(-10, 0), Point(0, -10), Point(-7, 7), Point(7, -7), Point(1, 2)])
+    assert_eq(convex_hull(points), List([Point(0, -10), Point(7, -7), Point(10, 0), Point(7, 7), Point(0, 10), Point(-7, 7), Point(-10, 0), Point(-7, -7)]))

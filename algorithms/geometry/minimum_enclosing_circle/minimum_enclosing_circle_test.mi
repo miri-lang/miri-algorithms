@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.minimum_enclosing_circle
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000001
+
+// The circle of a set that is known to have one, stopping the test if it has none.
+fn circle_of(points [Point]) Circle
+    match minimum_enclosing_circle(points)
+        Some(circle): circle
+        None: panic("the points have a circle")
+
+// Whether `circle` holds every point, within the tolerance the solution allows.
+fn encloses(circle Circle, points [Point]) bool
+    for point in points
+        let dx = point.x as float - circle.centre_x
+        let dy = point.y as float - circle.centre_y
+        if sqrt(dx * dx + dy * dy) > circle.radius + 0.000001: return false
+    true
+
+// The circle through three points, found by solving the two bisector equations
+// with the first point at the origin. None when the points lie on one line.
+fn circumcircle(first Point, second Point, third Point) Circle?
+    let bx = (second.x - first.x) as float
+    let by = (second.y - first.y) as float
+    let cx = (third.x - first.x) as float
+    let cy = (third.y - first.y) as float
+    let determinant = 2.0 * (bx * cy - by * cx)
+    if determinant == 0.0: return None
+    let b_squared = bx * bx + by * by
+    let c_squared = cx * cx + cy * cy
+    let ux = (cy * b_squared - by * c_squared) / determinant
+    let uy = (bx * c_squared - cx * b_squared) / determinant
+    Some(Circle(first.x as float + ux, first.y as float + uy, sqrt(ux * ux + uy * uy)))
+
+// The smallest radius of a circle that encloses every point. The smallest such
+// circle has two or three points on its boundary, so trying every circle through
+// two points and every circle through three finds it. That is O(n^4) in the
+// number of points, so only for small sets.
+fn brute_force_radius(points [Point]) float
+    // Larger than any radius a test can produce.
+    var best = 1e300
+    for first in 0..points.length()
+        for second in first + 1..points.length()
+            let diameter = diameter_of(points[first], points[second])
+            if encloses(diameter, points): best = min(best, diameter.radius)
+            for third in second + 1..points.length()
+                match circumcircle(points[first], points[second], points[third])
+                    Some(circle)
+                        if encloses(circle, points): best = min(best, circle.radius)
+                    None: continue
+    best
+
+fn diameter_of(first Point, second Point) Circle
+    let dx = (second.x - first.x) as float
+    let dy = (second.y - first.y) as float
+    Circle((first.x + second.x) as float / 2.0, (first.y + second.y) as float / 2.0, sqrt(dx * dx + dy * dy) / 2.0)
+
+// The next state of a linear congruential generator with a 31-bit modulus.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648
+
+// `count` points with coordinates from -(span / 2) up to span / 2, drawn from
+// the generator started at `seed`. A small span gives many repeated and
+// collinear points.
+fn generated_points(seed int, count int, span int) [Point]
+    var points = List<Point>()
+    var state = seed
+    for _ in 0..count
+        state = next_state(state)
+        let x = state / 65536 % span - span / 2
+        state = next_state(state)
+        let y = state / 65536 % span - span / 2
+        points.push(Point(x, y))
+    points
+
+// The points moved by (dx, dy).
+fn translated(points [Point], dx int, dy int) [Point]
+    var moved = List<Point>()
+    for point in points
+        moved.push(Point(point.x + dx, point.y + dy))
+    moved
+
+// The points turned a quarter turn about the origin, which keeps distances.
+fn quarter_turned(points [Point]) [Point]
+    var turned = List<Point>()
+    for point in points
+        turned.push(Point(-point.y, point.x))
+    turned
+
+@test
+fn no_points_have_no_circle()
+    match minimum_enclosing_circle(List<Point>())
+        Some(_): assert(false, "an empty set has no circle")
+        None: assert(true)
+
+@test
+fn a_single_point_is_a_circle_of_radius_zero_on_that_point()
+    let circle = circle_of(List([Point(4, -3)]))
+    assert(close_to(circle.centre_x, 4.0) and close_to(circle.centre_y, -3.0) and close_to(circle.radius, 0.0))
+
+@test
+fn two_points_have_the_segment_between_them_as_a_diameter()
+    let circle = circle_of(List([Point(0, 0), Point(6, 8)]))
+    assert(close_to(circle.centre_x, 3.0) and close_to(circle.centre_y, 4.0) and close_to(circle.radius, 5.0))
+
+@test
+fn an_acute_triangle_is_enclosed_by_its_circumcircle()
+    // The circumcentre of (0, 0), (4, 0) and (1, 3) is (2, 1), at distance sqrt(5).
+    let circle = circle_of(List([Point(0, 0), Point(4, 0), Point(1, 3)]))
+    assert(close_to(circle.centre_x, 2.0) and close_to(circle.centre_y, 1.0) and close_to(circle.radius, 2.2360679775))
+
+@test
+fn an_obtuse_triangle_is_enclosed_by_the_circle_on_its_longest_side()
+    // The point (5, 1) lies inside the circle on the side from (0, 0) to (10, 0).
+    let circle = circle_of(List([Point(0, 0), Point(10, 0), Point(5, 1)]))
+    assert(close_to(circle.centre_x, 5.0) and close_to(circle.centre_y, 0.0) and close_to(circle.radius, 5.0))
+
+@test
+fn a_right_triangle_is_enclosed_by_the_circle_on_its_hypotenuse()
+    let circle = circle_of(List([Point(0, 0), Point(6, 0), Point(0, 8)]))
+    assert(close_to(circle.centre_x, 3.0) and close_to(circle.centre_y, 4.0) and close_to(circle.radius, 5.0))
+
+@test
+fn points_inside_the_circle_of_a_square_do_not_change_it()
+    // The corners of the square are on the circle centred at (1, 1). The
+    // points on its edges and at its centre lie inside.
+    let circle = circle_of(List([Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2), Point(1, 1), Point(0, 1), Point(2, 1)]))
+    assert(close_to(circle.centre_x, 1.0) and close_to(circle.centre_y, 1.0) and close_to(circle.radius, 1.4142135624))
+
+@test
+fn collinear_points_are_enclosed_by_the_segment_between_the_extremes()
+    // The extremes are (0, 0) and (7, 7), so the circle has radius sqrt(98) / 2.
+    let circle = circle_of(List([Point(0, 0), Point(1, 1), Point(7, 7), Point(3, 3)]))
+    assert(close_to(circle.centre_x, 3.5) and close_to(circle.centre_y, 3.5) and close_to(circle.radius, 4.9497474684))
+
+@test
+fn repeated_points_that_are_all_equal_have_radius_zero()
+    let circle = circle_of(List([Point(2, 2), Point(2, 2), Point(2, 2)]))
+    assert(close_to(circle.centre_x, 2.0) and close_to(circle.centre_y, 2.0) and close_to(circle.radius, 0.0))
+
+@test
+fn repeated_points_do_not_change_the_circle()
+    let circle = circle_of(List([Point(0, 0), Point(6, 8), Point(6, 8), Point(0, 0), Point(3, 4)]))
+    assert(close_to(circle.centre_x, 3.0) and close_to(circle.centre_y, 4.0) and close_to(circle.radius, 5.0))
+
+@test
+fn the_order_of_the_points_does_not_change_the_radius()
+    let points = List([Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2), Point(1, 1), Point(5, -1), Point(-3, 4)])
+    var reversed = List<Point>()
+    for point in points
+        reversed.push(point)
+    reversed.reverse()
+    assert(close_to(circle_of(points).radius, circle_of(reversed).radius))
+    assert(close_to(circle_of(points).centre_x, circle_of(reversed).centre_x))
+
+@test
+fn moving_the_points_moves_the_circle_by_the_same_offset()
+    let points = List([Point(0, 0), Point(6, 8), Point(1, 2), Point(-4, 5)])
+    let original = circle_of(points)
+    let moved = circle_of(translated(points, 1000, -500))
+    assert(close_to(moved.centre_x - original.centre_x, 1000.0) and close_to(moved.centre_y - original.centre_y, -500.0) and close_to(moved.radius, original.radius))
+
+@test
+fn a_quarter_turn_keeps_the_radius()
+    let points = List([Point(0, 0), Point(6, 8), Point(1, 2), Point(-4, 5)])
+    assert(close_to(circle_of(quarter_turned(points)).radius, circle_of(points).radius))
+
+@test
+fn the_points_passed_in_are_not_changed()
+    let points = List([Point(0, 0), Point(6, 8), Point(3, -2)])
+    let circle = circle_of(points)
+    assert_eq(points.length(), 3)
+    assert_eq(points[0].x, 0)
+    assert_eq(points[1].y, 8)
+    assert_eq(points[2].x, 3)
+    assert(close_to(circle.radius, circle_of(points).radius))
+
+@test
+fn a_far_point_stretches_the_circle_to_reach_it()
+    // The extremes are (-1, 0) and (1000, 0), so the centre is (499.5, 0) and the radius 500.5.
+    let circle = circle_of(List([Point(0, 0), Point(1, 0), Point(-1, 0), Point(1000, 0)]))
+    assert(close_to(circle.centre_x, 499.5) and close_to(circle.centre_y, 0.0) and close_to(circle.radius, 500.5))
+
+@test
+fn the_circle_matches_the_brute_force_radius_on_generated_sets()
+    var checked = 0
+    for seed in 1..=40
+        let points = generated_points(seed * 7919, 2 + seed % 10, 101)
+        let circle = circle_of(points)
+        assert(encloses(circle, points))
+        assert(close_to(circle.radius, brute_force_radius(points)))
+        checked += 1
+    assert_eq(checked, 40)
+
+@test
+fn the_circle_matches_the_brute_force_radius_on_sets_of_repeated_and_collinear_points()
+    // A span of 4 puts the points on a 4 by 4 grid: many repeats and many lines of three or more.
+    var checked = 0
+    for seed in 1..=40
+        let points = generated_points(seed * 104729, 3 + seed % 9, 4)
+        let circle = circle_of(points)
+        assert(encloses(circle, points))
+        assert(close_to(circle.radius, brute_force_radius(points)))
+        checked += 1
+    assert_eq(checked, 40)
+
+@test
+@test
+fn a_larger_set_is_enclosed_by_a_circle_between_half_its_diameter_and_its_bounding_box()
+    // The circle holds the two farthest points, so its radius is at least half
+    // their distance. The circle on the bounding box's diagonal holds every
+    // point, so the smallest circle is no wider than that.
+    let points = generated_points(31337, 300, 201)
+    let circle = circle_of(points)
+    assert(encloses(circle, points))
+    var on_boundary = 0
+    for point in points
+        let dx = point.x as float - circle.centre_x
+        let dy = point.y as float - circle.centre_y
+        if close_to(sqrt(dx * dx + dy * dy), circle.radius): on_boundary += 1
+    assert(on_boundary >= 2)
+    var farthest_squared = 0
+    for first in 0..points.length()
+        for second in first + 1..points.length()
+            let dx = points[second].x - points[first].x
+            let dy = points[second].y - points[first].y
+            farthest_squared = max(farthest_squared, dx * dx + dy * dy)
+    assert(circle.radius >= sqrt(farthest_squared as float) / 2.0 - 0.000001)
+    var least_x = points[0].x
+    var greatest_x = points[0].x
+    var least_y = points[0].y
+    var greatest_y = points[0].y
+    for point in points
+        least_x = min(least_x, point.x)
+        greatest_x = max(greatest_x, point.x)
+        least_y = min(least_y, point.y)
+        greatest_y = max(greatest_y, point.y)
+    let width = (greatest_x - least_x) as float
+    let height = (greatest_y - least_y) as float
+    assert(circle.radius <= sqrt(width * width + height * height) / 2.0 + 0.000001)

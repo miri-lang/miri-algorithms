@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+
+// Triangle properties in Miri: for a triangle whose corners are three points
+// with integer coordinates, its twice-area, its perimeter, and its shape by
+// sides and by angles. Everything except the perimeter is exact integer
+// arithmetic, so no rounding can call a right angle obtuse.
+//
+// The twice-area is the absolute value of the cross product of two sides. It
+// is zero exactly when the three points lie on one line, and such points make
+// no triangle. The shapes come from the squared side lengths: the largest is
+// compared with the sum of the other two, as the law of cosines does, so right,
+// acute and obtuse are decided without square roots.
+//
+// Time: O(1).
+// Space: O(1).
+
+use system.math
+
+/// A point in the plane with integer coordinates.
+struct Point
+    x int
+    y int
+
+/// The shape of a triangle by its sides. Isosceles has two sides of equal
+/// length, scalene has none. A lattice triangle is never equilateral: its area
+/// would be a multiple of the square root of 3, which an integer twice-area
+/// cannot be, so there is no variant for it.
+enum SideShape
+    Isosceles
+    Scalene
+
+/// The shape of a triangle by its angles: its largest angle is less than, equal
+/// to or more than a right angle.
+enum AngleShape
+    Acute
+    Right
+    Obtuse
+
+/// The properties of a triangle. `twice_area` is exactly twice its area.
+/// `perimeter` is the sum of its three side lengths.
+struct TriangleProperties
+    twice_area int
+    perimeter float
+    side_shape SideShape
+    angle_shape AngleShape
+
+/// Returns the properties of the triangle whose corners are `first`, `second`
+/// and `third`, or `None` when the corners lie on one line, which includes two
+/// of them coinciding, since such points enclose no area. Every coordinate must
+/// lie within 10^8 of zero, so that squared lengths and their sums fit in `int`.
+fn triangle_properties(first Point, second Point, third Point) TriangleProperties?
+    let second_x = second.x - first.x
+    let second_y = second.y - first.y
+    let third_x = third.x - first.x
+    let third_y = third.y - first.y
+    let twice_area = magnitude(second_x * third_y - second_y * third_x)
+    if twice_area == 0: return None
+    // Each squared side is the one opposite the corner it skips.
+    let opposite_first = squared_length(second, third)
+    let opposite_second = squared_length(first, third)
+    let opposite_third = squared_length(first, second)
+    let perimeter = sqrt(opposite_first as float) + sqrt(opposite_second as float) + sqrt(opposite_third as float)
+    Some(TriangleProperties(twice_area, perimeter, side_shape(opposite_first, opposite_second, opposite_third), angle_shape(opposite_first, opposite_second, opposite_third)))
+
+/// Returns the shape by sides of a triangle with the given squared side lengths.
+fn side_shape(first_squared int, second_squared int, third_squared int) SideShape
+    if first_squared == second_squared or second_squared == third_squared or first_squared == third_squared: SideShape.Isosceles
+    else: SideShape.Scalene
+
+/// Returns the shape by angles of a non-degenerate triangle with the given
+/// squared side lengths. The largest angle is opposite the longest side: it is
+/// obtuse when that squared side exceeds the other two together, right when
+/// they are equal, and acute when it is less.
+fn angle_shape(first_squared int, second_squared int, third_squared int) AngleShape
+    let longest = larger(first_squared, larger(second_squared, third_squared))
+    let others = first_squared + second_squared + third_squared - longest
+    var shape = AngleShape.Acute
+    if longest == others: shape = AngleShape.Right
+    if longest > others: shape = AngleShape.Obtuse
+    shape
+
+/// Returns the squared distance between `first` and `second`.
+fn squared_length(first Point, second Point) int
+    let dx = second.x - first.x
+    let dy = second.y - first.y
+    dx * dx + dy * dy
+
+/// Returns the absolute value of `value`.
+fn magnitude(value int) int
+    if value < 0: -value
+    else: value
+
+/// Returns the larger of two integers.
+fn larger(first int, second int) int
+    if first > second: first
+    else: second

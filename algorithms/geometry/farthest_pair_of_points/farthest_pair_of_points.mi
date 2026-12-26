@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+
+// Farthest pair of points in Miri, the diameter of a point set, by rotating
+// calipers. The farthest pair is always two corners of the convex hull, so the
+// hull is built first, by Andrew's monotone chain. Then one edge of the hull is
+// taken at a time, counter-clockwise, and the corner farthest from that edge is
+// found by a pointer that only moves forward around the hull as the edge turns.
+// Each edge is paired with that corner, and each of its two ends is measured
+// against it. Between them, the edges and the pointer visit every pair of
+// corners that face each other across the hull, which covers the farthest pair.
+//
+// Distances are compared squared, so every test is in whole numbers.
+//
+// Time: O(n log n): the sort for the hull, then O(h) for the calipers, where h
+// is the number of corners and never more than n.
+// Space: O(n) beyond the result.
+
+use system.collections.list
+
+/// A point in the plane.
+struct Point
+    x int
+    y int
+
+/// A pair of points and the squared distance between them.
+struct FarthestPair
+    first Point
+    second Point
+    squared_distance int
+
+/// Returns twice the signed area of the triangle `first`, `second`, `third`.
+/// It is positive when `third` lies left of the directed line from `first` to
+/// `second`, zero when the three points are collinear, and negative when it
+/// lies to the right. The coordinates must lie within a billion of zero so
+/// that the products fit in `int`.
+fn cross(first Point, second Point, third Point) int
+    let along_x = second.x - first.x
+    let along_y = second.y - first.y
+    let to_third_x = third.x - first.x
+    let to_third_y = third.y - first.y
+    along_x * to_third_y - along_y * to_third_x
+
+/// Returns the squared distance between `first` and `second`.
+fn squared_distance(first Point, second Point) int
+    let dx = first.x - second.x
+    let dy = first.y - second.y
+    dx * dx + dy * dy
+
+/// Returns the pair of `first` and `second` with its squared distance.
+fn pair_of(first Point, second Point) FarthestPair
+    FarthestPair(first, second, squared_distance(first, second))
+
+/// Returns whichever of the two pairs is farther apart. On a tie, the first.
+fn farther(first FarthestPair, second FarthestPair) FarthestPair
+    if second.squared_distance > first.squared_distance: second
+    else: first
+
+/// Returns the points of one monotone chain: `ordered` is sorted, and the chain
+/// keeps the points that turn strictly counter-clockwise from one to the next.
+fn chain(ordered [Point]) [Point]
+    var stack = List<Point>()
+    for point in ordered
+        while stack.length() >= 2 and cross(stack[stack.length() - 2], stack[stack.length() - 1], point) <= 0
+            stack.pop()
+        stack.push(point)
+    stack
+
+/// Returns the convex hull of `points`: its corners, counter-clockwise, starting
+/// at the leftmost point. Repeated points count once, and points on an edge
+/// between two corners are left out. An empty list gives an empty hull, and one
+/// point, or copies of one point, gives that point alone.
+fn convex_hull(points [Point]) [Point]
+    let sorted = points.sorted_by(fn(first Point, second Point) int: first.y - second.y if first.x == second.x else first.x - second.x)
+    var distinct = List<Point>()
+    for point in sorted
+        // Equal points sort next to each other, so one look back removes them all.
+        if distinct.is_empty() or distinct[distinct.length() - 1] != point: distinct.push(point)
+    if distinct.length() <= 1: return distinct
+    let lower = chain(distinct)
+    let upper = chain(distinct.reversed())
+    var hull = List<Point>()
+    // The last point of each chain is the first point of the other, so it is dropped.
+    for index in 0..lower.length() - 1
+        hull.push(lower[index])
+    for index in 0..upper.length() - 1
+        hull.push(upper[index])
+    hull
+
+/// Returns the farthest pair of `points`, with its squared distance, or `None`
+/// when there are fewer than two points. When several pairs are equally far
+/// apart, one of them is returned. Copies of one point give a pair at distance
+/// 0. `points` is not changed.
+fn farthest_pair(points [Point]) FarthestPair?
+    if points.length() < 2: return None
+    let corners = convex_hull(points)
+    // Copies of one point, or two corners, leave nothing for the calipers to turn.
+    if corners.length() <= 2: return Some(pair_of(corners[0], corners[corners.length() - 1]))
+    let count = corners.length()
+    var best = pair_of(corners[0], corners[1])
+    // `far` is the corner farthest from the current edge. It starts past the
+    // edge's end and only moves forward, since the farthest corner turns with the edge.
+    var far = 1
+    for edge in 0..count
+        let origin = corners[edge]
+        let target = corners[(edge + 1) % count]
+        // Corners lie left of each edge, and the twice-area of the triangle with
+        // the edge grows with the distance from it. The pointer moves while the
+        // next corner is strictly farther, so it stops at the first farthest one.
+        while cross(origin, target, corners[(far + 1) % count]) > cross(origin, target, corners[far])
+            far = (far + 1) % count
+        best = farther(best, pair_of(origin, corners[far]))
+        best = farther(best, pair_of(target, corners[far]))
+    Some(best)

@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: MIT
+
+use system.math
+use system.testing.{assert, assert_eq, assert_panics}
+use local.line_intersection
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000000001
+
+fn close_points(actual FloatPoint, expected FloatPoint) bool
+    close_to(actual.x, expected.x) and close_to(actual.y, expected.y)
+
+// The intersection of two lines that are known to meet at one point.
+fn known_point(line_result FloatPoint?) FloatPoint
+    match line_result
+        Some(point): point
+        None: panic("the lines were expected to meet")
+
+// Whether the lines meet at `expected`, or do not meet when `expected` is None.
+fn meets_at(actual FloatPoint?, expected FloatPoint?) bool
+    match expected
+        Some(point): close_points(known_point(actual), point)
+        None: actual == None
+
+// The intersection of two lines as a line equation a x + b y = c, solved by
+// Cramer's rule on those equations. Here a = dy, b = -dx and c = a x0 + b y0 for
+// a line through (x0, y0) with direction (dx, dy). This is a different
+// arrangement of the same arithmetic, so it is an independent check.
+fn oracle_intersection(first Line, second Line) FloatPoint?
+    let first_a = first.finish.y - first.start.y
+    let first_b = first.start.x - first.finish.x
+    let first_c = first_a * first.start.x + first_b * first.start.y
+    let second_a = second.finish.y - second.start.y
+    let second_b = second.start.x - second.finish.x
+    let second_c = second_a * second.start.x + second_b * second.start.y
+    let determinant = first_a * second_b - second_a * first_b
+    if determinant == 0: return None
+    Some(FloatPoint((first_c * second_b - second_c * first_b) as float / determinant as float, (first_a * second_c - second_a * first_c) as float / determinant as float))
+
+// A point on a small grid chosen by a linear congruence, with both coordinates
+// between -50 and 50.
+fn grid_point(index int) Point
+    let seed = (index * 1103515245 + 12345) % 2147483648
+    Point(seed / 7 % 101 - 50, seed / 707 % 101 - 50)
+
+// The `index`th line of the generated set, through two distinct grid points.
+fn grid_line(index int) Line
+    Line(grid_point(index), grid_point(index + 3000))
+
+// The line turned a quarter turn counter-clockwise about the origin.
+fn quarter_turn(line Line) Line
+    Line(Point(-line.start.y, line.start.x), Point(-line.finish.y, line.finish.x))
+
+fn moved(line Line) Line
+    Line(Point(line.start.x + 1000, line.start.y - 700), Point(line.finish.x + 1000, line.finish.y - 700))
+
+fn reversed(line Line) Line
+    Line(line.finish, line.start)
+
+@test
+fn crossing_diagonal_lines_meet_at_a_whole_point()
+    // y = x and y = 2x - 3 meet where x = 2x - 3, at (3, 3).
+    let meeting = line_intersection(Line(Point(0, 0), Point(1, 1)), Line(Point(0, -3), Point(3, 3)))
+    assert(close_points(known_point(meeting), FloatPoint(3.0, 3.0)))
+
+@test
+fn a_fractional_intersection_is_within_tolerance()
+    // y = x and y = 1 - x / 2 meet where x = 2 / 3.
+    let meeting = known_point(line_intersection(Line(Point(0, 0), Point(1, 1)), Line(Point(0, 1), Point(2, 0))))
+    assert(close_to(meeting.x, 2.0 / 3.0))
+    assert(close_to(meeting.y, 2.0 / 3.0))
+
+@test
+fn a_vertical_and_a_horizontal_line_meet_at_their_cross()
+    let meeting = line_intersection(Line(Point(2, 0), Point(2, 5)), Line(Point(0, 3), Point(4, 3)))
+    assert(close_points(known_point(meeting), FloatPoint(2.0, 3.0)))
+
+@test
+fn a_vertical_line_meets_a_slanted_line()
+    // x = 1 meets y = 3x - 1 at (1, 2).
+    let meeting = line_intersection(Line(Point(1, -2), Point(1, 7)), Line(Point(0, -1), Point(2, 5)))
+    assert(close_points(known_point(meeting), FloatPoint(1.0, 2.0)))
+
+@test
+fn the_order_of_the_points_does_not_change_the_intersection()
+    let first = Line(Point(0, 0), Point(1, 1))
+    let second = Line(Point(0, 1), Point(2, 0))
+    let expected = known_point(line_intersection(first, second))
+    assert(close_points(known_point(line_intersection(reversed(first), second)), expected))
+    assert(close_points(known_point(line_intersection(first, reversed(second))), expected))
+    assert(close_points(known_point(line_intersection(second, first)), expected))
+
+@test
+fn parallel_lines_have_no_intersection()
+    assert_eq(line_intersection(Line(Point(0, 0), Point(4, 2)), Line(Point(0, 1), Point(2, 2))), None)
+    assert_eq(line_intersection(Line(Point(0, 0), Point(0, 5)), Line(Point(3, 1), Point(3, 9))), None)
+    assert_eq(line_intersection(Line(Point(0, 0), Point(4, 0)), Line(Point(0, 7), Point(-9, 7))), None)
+
+@test
+fn coincident_lines_have_no_single_intersection()
+    // Both lines are y = x, so every point of one is on the other.
+    assert_eq(line_intersection(Line(Point(0, 0), Point(1, 1)), Line(Point(2, 2), Point(3, 3))), None)
+    assert_eq(line_intersection(Line(Point(0, 0), Point(1, 1)), Line(Point(-4, -4), Point(0, 0))), None)
+
+@test
+fn lines_meet_even_where_their_segments_do_not()
+    // The segment from (0, 0) to (1, 0) ends long before x = 5, but the lines meet at (5, 0).
+    let meeting = line_intersection(Line(Point(0, 0), Point(1, 0)), Line(Point(5, -1), Point(5, 1)))
+    assert(close_points(known_point(meeting), FloatPoint(5.0, 0.0)))
+
+@test
+fn a_line_needs_two_distinct_points()
+    assert_panics(fn(): line_intersection(Line(Point(1, 1), Point(1, 1)), Line(Point(0, 0), Point(1, 2))))
+    assert_panics(fn(): line_intersection(Line(Point(0, 0), Point(1, 2)), Line(Point(3, 3), Point(3, 3))))
+
+@test
+fn lines_at_the_coordinate_bound_meet_exactly()
+    // y = x and y = -x meet at the origin, though their points are a billion away.
+    let meeting = line_intersection(Line(Point(-1000000000, -1000000000), Point(1000000000, 1000000000)), Line(Point(-1000000000, 1000000000), Point(1000000000, -1000000000)))
+    assert(close_points(known_point(meeting), FloatPoint(0.0, 0.0)))
+
+@test
+fn translating_both_lines_translates_the_intersection()
+    let first = Line(Point(0, 0), Point(1, 1))
+    let second = Line(Point(0, 1), Point(2, 0))
+    let expected = known_point(line_intersection(first, second))
+    let shifted = known_point(line_intersection(moved(first), moved(second)))
+    assert(close_points(shifted, FloatPoint(expected.x + 1000.0, expected.y - 700.0)))
+
+@test
+fn a_quarter_turn_turns_the_intersection()
+    let first = Line(Point(0, 0), Point(3, 1))
+    let second = Line(Point(0, 2), Point(4, 0))
+    let meeting = known_point(line_intersection(first, second))
+    let turned = known_point(line_intersection(quarter_turn(first), quarter_turn(second)))
+    assert(close_points(turned, FloatPoint(-meeting.y, meeting.x)))
+
+@test
+fn generated_lines_match_the_cramer_oracle()
+    var meetings = 0
+    var parallels = 0
+    for index in 0..400
+        let first = grid_line(index)
+        let second = grid_line(index * 5 + 1)
+        if first.start == first.finish or second.start == second.finish: continue
+        let expected = oracle_intersection(first, second)
+        assert(meets_at(line_intersection(first, second), expected))
+        if expected == None
+            parallels += 1
+        else
+            meetings += 1
+    // The set must hold both kinds of pair, or the parallel case goes untested.
+    assert(meetings > 0)
+    assert(parallels > 0)
+
+// The distance from `point` to the line through `line`'s two points.
+fn distance_to_line(point FloatPoint, line Line) float
+    let along_x = (line.finish.x - line.start.x) as float
+    let along_y = (line.finish.y - line.start.y) as float
+    let offset_x = point.x - line.start.x as float
+    let offset_y = point.y - line.start.y as float
+    abs(offset_x * along_y - offset_y * along_x) / sqrt(along_x * along_x + along_y * along_y)
+
+@test
+fn an_intersection_lies_on_both_lines_within_rounding()
+    var meetings = 0
+    for index in 0..400
+        let first = grid_line(index)
+        let second = grid_line(index * 5 + 1)
+        if first.start == first.finish or second.start == second.finish: continue
+        match line_intersection(first, second)
+            Some(point)
+                meetings += 1
+                assert(distance_to_line(point, first) < 0.000001)
+                assert(distance_to_line(point, second) < 0.000001)
+            None: continue
+    assert(meetings > 0)

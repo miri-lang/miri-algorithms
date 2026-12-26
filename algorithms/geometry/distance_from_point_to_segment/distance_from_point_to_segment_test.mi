@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: MIT
+
+use system.math
+use system.testing.{assert, assert_eq}
+use local.distance_from_point_to_segment
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000000001
+
+fn close_points(actual FloatPoint, expected FloatPoint) bool
+    close_to(actual.x, expected.x) and close_to(actual.y, expected.y)
+
+fn float_distance(point Point, location FloatPoint) float
+    let gap_x = point.x as float - location.x
+    let gap_y = point.y as float - location.y
+    sqrt(gap_x * gap_x + gap_y * gap_y)
+
+// The distance from `point` to `segment` by sampling the segment at `samples`
+// steps plus its two ends, and keeping the least distance. A sample is never
+// nearer than the true nearest point, and the nearest sample is within half a
+// step of it, so the sampled value lies within one step of the true distance.
+fn sampled_distance(point Point, segment Segment, samples int) float
+    let dx = (segment.finish.x - segment.start.x) as float
+    let dy = (segment.finish.y - segment.start.y) as float
+    var best = float_distance(point, FloatPoint(segment.start.x as float, segment.start.y as float))
+    for step in 0..=samples
+        let fraction = step as float / samples as float
+        let location = FloatPoint(segment.start.x as float + fraction * dx, segment.start.y as float + fraction * dy)
+        let candidate = float_distance(point, location)
+        if candidate < best: best = candidate
+    best
+
+// A point on a small grid chosen by a linear congruence, with both coordinates
+// between -20 and 20.
+fn grid_point(index int) Point
+    let seed = (index * 1103515245 + 12345) % 2147483648
+    Point(seed / 7 % 41 - 20, seed / 287 % 41 - 20)
+
+// The `index`th segment of the generated set, with equal endpoints when the
+// two grid points coincide.
+fn grid_segment(index int) Segment
+    Segment(grid_point(index), grid_point(index + 3000))
+
+// The segment with its ends exchanged.
+fn reversed(segment Segment) Segment
+    Segment(segment.finish, segment.start)
+
+fn moved(segment Segment) Segment
+    Segment(Point(segment.start.x - 500, segment.start.y + 250), Point(segment.finish.x - 500, segment.finish.y + 250))
+
+@test
+fn a_point_above_the_middle_of_a_segment_is_nearest_the_middle()
+    let segment = Segment(Point(0, 0), Point(4, 0))
+    assert(close_to(distance_to_segment(Point(2, 3), segment), 3.0))
+    assert(close_points(closest_point(Point(2, 3), segment), FloatPoint(2.0, 0.0)))
+
+@test
+fn a_point_beyond_the_finish_is_nearest_the_finish()
+    // The perpendicular foot is at x = 7, past the end at x = 4: the gap is (3, 4).
+    let segment = Segment(Point(0, 0), Point(4, 0))
+    assert(close_to(distance_to_segment(Point(7, 4), segment), 5.0))
+    assert(close_points(closest_point(Point(7, 4), segment), FloatPoint(4.0, 0.0)))
+
+@test
+fn a_point_before_the_start_is_nearest_the_start()
+    let segment = Segment(Point(0, 0), Point(4, 0))
+    assert(close_to(distance_to_segment(Point(-3, 4), segment), 5.0))
+    assert(close_points(closest_point(Point(-3, 4), segment), FloatPoint(0.0, 0.0)))
+
+@test
+fn a_zero_length_segment_is_its_one_point()
+    let point_segment = Segment(Point(0, 0), Point(0, 0))
+    assert(close_to(distance_to_segment(Point(3, 4), point_segment), 5.0))
+    assert(close_points(closest_point(Point(3, 4), point_segment), FloatPoint(0.0, 0.0)))
+    assert(close_to(distance_to_segment(Point(2, 2), Segment(Point(2, 2), Point(2, 2))), 0.0))
+    assert(close_points(closest_point(Point(-6, 8), Segment(Point(-1, 1), Point(-1, 1))), FloatPoint(-1.0, 1.0)))
+
+@test
+fn a_point_on_the_segment_is_at_distance_zero()
+    let segment = Segment(Point(0, 0), Point(4, 0))
+    assert(close_to(distance_to_segment(Point(1, 0), segment), 0.0))
+    assert(close_points(closest_point(Point(1, 0), segment), FloatPoint(1.0, 0.0)))
+    // Both ends are on the segment too.
+    assert(close_to(distance_to_segment(Point(0, 0), segment), 0.0))
+    assert(close_to(distance_to_segment(Point(4, 0), segment), 0.0))
+
+@test
+fn a_diagonal_segment_is_measured_perpendicularly()
+    // The foot of the perpendicular from (2, 0) to y = x is (1, 1), at distance sqrt(2).
+    let segment = Segment(Point(0, 0), Point(2, 2))
+    assert(close_to(distance_to_segment(Point(2, 0), segment), sqrt(2.0)))
+    assert(close_points(closest_point(Point(2, 0), segment), FloatPoint(1.0, 1.0)))
+    // A point off a diagonal segment beyond its end is nearest the end.
+    assert(close_points(closest_point(Point(5, 1), segment), FloatPoint(2.0, 2.0)))
+
+@test
+fn a_vertical_segment_is_measured_horizontally()
+    let segment = Segment(Point(3, -2), Point(3, 5))
+    assert(close_to(distance_to_segment(Point(0, 1), segment), 3.0))
+    assert(close_points(closest_point(Point(0, 1), segment), FloatPoint(3.0, 1.0)))
+    assert(close_to(distance_to_segment(Point(0, 9), segment), 5.0))
+    assert(close_points(closest_point(Point(0, 9), segment), FloatPoint(3.0, 5.0)))
+
+@test
+fn the_distance_does_not_depend_on_the_direction_of_the_segment()
+    for index in 0..200
+        let point = grid_point(index)
+        let segment = grid_segment(index * 3 + 1)
+        assert(close_to(distance_to_segment(point, segment), distance_to_segment(point, reversed(segment))))
+        assert(close_points(closest_point(point, segment), closest_point(point, reversed(segment))))
+
+@test
+fn translating_the_point_and_the_segment_keeps_the_distance()
+    for index in 0..200
+        let point = grid_point(index)
+        let segment = grid_segment(index * 3 + 1)
+        let shifted_point = Point(point.x - 500, point.y + 250)
+        assert(close_to(distance_to_segment(shifted_point, moved(segment)), distance_to_segment(point, segment)))
+    // The moved segment's ends are the old ends shifted by the same vector.
+    assert_eq(moved(Segment(Point(1, 2), Point(3, 4))), Segment(Point(-499, 252), Point(-497, 254)))
+
+@test
+fn a_point_a_billion_away_is_measured_exactly_at_the_coordinate_bound()
+    let segment = Segment(Point(-1000000000, 0), Point(1000000000, 0))
+    assert(close_to(distance_to_segment(Point(0, 1000000000), segment), 1000000000.0))
+    assert(close_points(closest_point(Point(0, 1000000000), segment), FloatPoint(0.0, 0.0)))
+    assert(close_points(closest_point(Point(1000000000, -1000000000), segment), FloatPoint(1000000000.0, 0.0)))
+
+@test
+fn distances_match_dense_sampling_of_the_segment()
+    // The sampled least distance can overshoot the true one by no more than one
+    // sample step, and it can never undershoot it.
+    let samples = 1000
+    for index in 0..40
+        let point = grid_point(index * 11 + 2)
+        let segment = grid_segment(index * 7 + 5)
+        let exact = distance_to_segment(point, segment)
+        let sampled = sampled_distance(point, segment, samples)
+        let length = sqrt(((segment.finish.x - segment.start.x) * (segment.finish.x - segment.start.x) + (segment.finish.y - segment.start.y) * (segment.finish.y - segment.start.y)) as float)
+        assert(sampled >= exact - 0.000000001)
+        assert(sampled <= exact + length / samples as float + 0.000000001)

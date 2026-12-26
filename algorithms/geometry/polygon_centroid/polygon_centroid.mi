@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+// Polygon centroid in Miri: the centre of mass of the region a polygon
+// encloses, as if the region were a flat plate of uniform density. It is the
+// average of the centroids of the triangles that fan from the first vertex,
+// each weighted by its signed area. A triangle's centroid is the mean of its
+// three corners, and the signed areas of the fan add up to the polygon's area
+// even when the polygon is not convex: a triangle whose signed area is negative
+// is subtracted where it overlaps the part of the plane already counted. Each
+// triangle's signed area is an exact integer; the weighted sums and the final
+// averages are floats.
+//
+// Time: O(n) for n vertices.
+// Space: O(1) beyond the input.
+
+/// A point in the plane, or a vertex of a polygon.
+struct Point
+    x int
+    y int
+
+/// The centre of mass of a region, in floating-point coordinates.
+struct Centroid
+    x float
+    y float
+
+/// Returns the cross product of the vectors from `origin` to `first` and from
+/// `origin` to `second`: positive when `second` lies counter-clockwise of
+/// `first` as seen from `origin`, and twice the signed area of the triangle
+/// they span. The coordinates must lie within 10^9 of zero so that the result
+/// fits in `int`.
+fn cross(origin Point, first Point, second Point) int
+    (first.x - origin.x) * (second.y - origin.y) - (first.y - origin.y) * (second.x - origin.x)
+
+/// Returns twice the signed area of the polygon whose corners are `vertices`,
+/// taken in order and closed back to the first: positive for counter-clockwise
+/// corners, negative for clockwise, and 0 for fewer than three corners.
+fn twice_signed_area(vertices [Point]) int
+    if vertices.length() < 3: return 0
+    let origin = vertices[0]
+    var sum = 0
+    for index in 1..vertices.length() - 1
+        sum += cross(origin, vertices[index], vertices[index + 1])
+    sum
+
+/// Returns the centroid of the region enclosed by the polygon whose corners are
+/// `vertices`, taken in order and closed back to the first, or `None` when the
+/// polygon has no area: fewer than three corners, or corners that are collinear
+/// or that cross to cancel out. Repeated and collinear corners do not change the
+/// result. The polygon must not cross itself: for a self-crossing polygon the
+/// result is the average over the signed fan, which is not the centre of any
+/// region. The coordinates must lie within 10^9 of zero. `vertices` is not
+/// changed.
+fn polygon_centroid(vertices [Point]) Centroid?
+    let total = twice_signed_area(vertices)
+    if total == 0: return None
+    let origin = vertices[0]
+    // Each fan triangle is measured from the first vertex, so its centroid is
+    // origin plus a third of the sum of the two offsets to its other corners.
+    // Summing offsets rather than absolute positions keeps the weighted sums
+    // near zero when the polygon lies far from the origin.
+    var weighted_x = 0.0
+    var weighted_y = 0.0
+    for index in 1..vertices.length() - 1
+        let first = vertices[index]
+        let second = vertices[index + 1]
+        let weight = cross(origin, first, second) as float
+        weighted_x += weight * (first.x - origin.x + second.x - origin.x) as float
+        weighted_y += weight * (first.y - origin.y + second.y - origin.y) as float
+    let scale = 3.0 * total as float
+    Some(Centroid(origin.x as float + weighted_x / scale, origin.y as float + weighted_y / scale))

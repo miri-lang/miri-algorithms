@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+
+// Convex hull (monotone chain) in Miri, also called Andrew's algorithm. The
+// points are sorted by x then y, and two chains are built with a stack: the
+// lower hull from left to right, and the upper hull from right to left. Before a
+// point is pushed, the stack is popped while its last two points and the new one
+// do not turn strictly counter-clockwise, which leaves only the corners. The
+// hull is returned counter-clockwise, starting at the lowest point (the least y,
+// ties to the least x). Points on the boundary between two corners are not
+// vertices and are left out.
+//
+// Time: O(n log n), dominated by the sort.
+// Space: O(n) beyond the returned hull.
+
+use system.collections.list
+
+/// A point in the plane.
+struct Point
+    x int
+    y int
+
+/// Returns twice the signed area of the triangle `first`, `second`, `third`.
+/// It is positive when `third` lies left of the directed line from `first` to
+/// `second`, zero when the three points are collinear, and negative when it
+/// lies to the right. The coordinates must lie within a billion of zero so
+/// that the products fit in `int`.
+fn cross(first Point, second Point, third Point) int
+    let along_x = second.x - first.x
+    let along_y = second.y - first.y
+    let to_third_x = third.x - first.x
+    let to_third_y = third.y - first.y
+    along_x * to_third_y - along_y * to_third_x
+
+/// Returns the index of the lowest point, the one with the least y and, among
+/// those, the least x. `points` must not be empty.
+fn lowest_index(points [Point]) int
+    var lowest = 0
+    for index in 1..points.length()
+        let point = points[index]
+        let best = points[lowest]
+        if point.y < best.y or point.y == best.y and point.x < best.x: lowest = index
+    lowest
+
+/// Returns the convex hull of `points`: its corners, counter-clockwise,
+/// starting at the lowest point. Repeated points count once, and points on an
+/// edge between two corners are left out, so all the points on a line give
+/// its two ends. An empty list gives an empty hull, and one point, or copies
+/// of one point, gives that point alone. `points` is not changed.
+fn convex_hull(points [Point]) [Point]
+    let sorted = points.sorted_by(fn(first Point, second Point) int: first.y - second.y if first.x == second.x else first.x - second.x)
+    var distinct = List<Point>()
+    for point in sorted
+        // Equal points sort next to each other, so one look back removes them all.
+        if distinct.is_empty() or distinct[distinct.length() - 1] != point: distinct.push(point)
+    if distinct.length() <= 1: return distinct
+    let lower = chain(distinct)
+    let upper = chain(distinct.reversed())
+    var corners = List<Point>()
+    // The last point of each chain is the first point of the other, so it is dropped.
+    for index in 0..lower.length() - 1
+        corners.push(lower[index])
+    for index in 0..upper.length() - 1
+        corners.push(upper[index])
+    let start = lowest_index(corners)
+    var hull = List<Point>()
+    for offset in 0..corners.length()
+        hull.push(corners[(start + offset) % corners.length()])
+    hull
+
+/// Returns the points of one monotone chain: `ordered` is sorted, and the chain
+/// keeps the points that turn strictly counter-clockwise from one to the next.
+fn chain(ordered [Point]) [Point]
+    var stack = List<Point>()
+    for point in ordered
+        while stack.length() >= 2 and cross(stack[stack.length() - 2], stack[stack.length() - 1], point) <= 0
+            stack.pop()
+        stack.push(point)
+    stack

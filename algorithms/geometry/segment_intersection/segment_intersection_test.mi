@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.segment_intersection
+
+// The vector from `origin` to `target`.
+fn vector_between(origin Point, target Point) Point
+    Point(target.x - origin.x, target.y - origin.y)
+
+// The cross product of two vectors, written here as a separate formula.
+fn oracle_cross(first Point, second Point) int
+    first.x * second.y - first.y * second.x
+
+// The coordinate that orders points along a line: y on a vertical line, x
+// otherwise, since a non-vertical line is ordered by x alone.
+fn along_line(point Point, vertical bool) int
+    if vertical: point.y
+    else: point.x
+
+// The contact of two segments that lie on one line, by their overlap along it.
+fn oracle_collinear_contact(first Segment, second Segment) Contact
+    let vertical = first.start.x == first.finish.x
+    let first_low = min(along_line(first.start, vertical), along_line(first.finish, vertical))
+    let first_high = max(along_line(first.start, vertical), along_line(first.finish, vertical))
+    let second_low = min(along_line(second.start, vertical), along_line(second.finish, vertical))
+    let second_high = max(along_line(second.start, vertical), along_line(second.finish, vertical))
+    let overlap = min(first_high, second_high) - max(first_low, second_low)
+    if overlap < 0: return Contact.Disjoint
+    if overlap == 0: return Contact.Touching
+    Contact.Overlapping
+
+// The contact of two segments with distinct endpoints, found without the
+// sides of the solution. The lines meet at t along the first segment and u
+// along the second, with t = cross(c - a, d - c) / cross(b - a, d - c) and
+// u = cross(c - a, b - a) / cross(b - a, d - c). The segments meet exactly
+// when both fractions lie in [0, 1], and cross where both lie strictly
+// inside it; the fractions are compared as numerators over a positive
+// denominator, so the answer is exact.
+fn oracle_contact(first Segment, second Segment) Contact
+    let along_first = vector_between(first.start, first.finish)
+    let along_second = vector_between(second.start, second.finish)
+    let from_first_to_second = vector_between(first.start, second.start)
+    var denominator = oracle_cross(along_first, along_second)
+    if denominator == 0
+        if oracle_cross(along_first, from_first_to_second) != 0: return Contact.Disjoint
+        return oracle_collinear_contact(first, second)
+    var t_numerator = oracle_cross(from_first_to_second, along_second)
+    var u_numerator = oracle_cross(from_first_to_second, along_first)
+    if denominator < 0
+        denominator = -denominator
+        t_numerator = -t_numerator
+        u_numerator = -u_numerator
+    if t_numerator < 0 or t_numerator > denominator or u_numerator < 0 or u_numerator > denominator: return Contact.Disjoint
+    if t_numerator > 0 and t_numerator < denominator and u_numerator > 0 and u_numerator < denominator: return Contact.Crossing
+    Contact.Touching
+
+// A point on a small grid, scattered by a linear congruence so that segments
+// cross, touch and miss one another in every way.
+fn grid_point(index int) Point
+    let seed = (index * 1103515245 + 12345) % 2147483648
+    Point(seed / 7 % 7 - 3, seed / 49 % 7 - 3)
+
+// The `index`th segment on the grid.
+fn grid_segment(index int) Segment
+    Segment(grid_point(index), grid_point(index + 5000))
+
+// The point `steps` of `direction` away from `origin`.
+fn along(origin Point, direction Point, steps int) Point
+    Point(origin.x + direction.x * steps, origin.y + direction.y * steps)
+
+// A segment on the line of `first`, so that the pair is collinear: its ends sit
+// at steps from -2 to 2 along the direction of `first`, which makes overlaps,
+// touches and gaps all occur.
+fn collinear_partner(first Segment, index int) Segment
+    let direction = Point(first.finish.x - first.start.x, first.finish.y - first.start.y)
+    Segment(along(first.start, direction, index % 5 - 2), along(first.start, direction, index / 5 % 5 - 2))
+
+// The second segment of the `index`th pair: collinear with `first` for even
+// indices, and an independent grid segment for odd ones.
+fn partner(first Segment, index int) Segment
+    if index % 2 == 0: collinear_partner(first, index)
+    else: grid_segment(index * 3 + 7)
+
+// Whether a pair has a segment with equal endpoints, which the oracle does not
+// cover.
+fn has_a_point_segment(first Segment, second Segment) bool
+    first.start == first.finish or second.start == second.finish
+
+// A point turned a quarter turn counter-clockwise about the origin.
+fn quarter_turn(point Point) Point
+    Point(-point.y, point.x)
+
+fn turned(segment Segment) Segment
+    Segment(quarter_turn(segment.start), quarter_turn(segment.finish))
+
+fn moved(segment Segment) Segment
+    Segment(Point(segment.start.x + 9, segment.start.y - 4), Point(segment.finish.x + 9, segment.finish.y - 4))
+
+@test
+fn a_proper_crossing_is_a_crossing()
+    let first = Segment(Point(0, 0), Point(2, 2))
+    let second = Segment(Point(0, 2), Point(2, 0))
+    assert_eq(segment_contact(first, second), Contact.Crossing)
+    assert(segments_intersect(first, second))
+
+@test
+fn a_t_junction_touches_at_the_interior_of_one_segment()
+    let first = Segment(Point(0, 0), Point(4, 0))
+    let second = Segment(Point(2, 0), Point(2, 3))
+    assert_eq(segment_contact(first, second), Contact.Touching)
+    assert(segments_intersect(first, second))
+
+@test
+fn segments_meeting_at_an_endpoint_touch()
+    let first = Segment(Point(0, 0), Point(1, 1))
+    let second = Segment(Point(1, 1), Point(2, 0))
+    assert_eq(segment_contact(first, second), Contact.Touching)
+    assert_eq(segment_contact(second, first), Contact.Touching)
+
+@test
+fn collinear_segments_sharing_a_stretch_overlap()
+    assert_eq(segment_contact(Segment(Point(0, 0), Point(4, 0)), Segment(Point(2, 0), Point(6, 0))), Contact.Overlapping)
+    assert_eq(segment_contact(Segment(Point(0, 0), Point(10, 0)), Segment(Point(3, 0), Point(4, 0))), Contact.Overlapping)
+    assert_eq(segment_contact(Segment(Point(4, 0), Point(0, 0)), Segment(Point(6, 0), Point(2, 0))), Contact.Overlapping)
+
+@test
+fn collinear_segments_meeting_at_one_end_touch()
+    assert_eq(segment_contact(Segment(Point(0, 0), Point(2, 0)), Segment(Point(2, 0), Point(4, 0))), Contact.Touching)
+    assert_eq(segment_contact(Segment(Point(0, 0), Point(2, 2)), Segment(Point(-3, -3), Point(0, 0))), Contact.Touching)
+
+@test
+fn collinear_disjoint_segments_do_not_intersect()
+    let first = Segment(Point(0, 0), Point(1, 0))
+    let second = Segment(Point(2, 0), Point(3, 0))
+    assert_eq(segment_contact(first, second), Contact.Disjoint)
+    assert(not segments_intersect(first, second))
+
+@test
+fn vertical_collinear_segments_overlap_along_their_length()
+    assert_eq(segment_contact(Segment(Point(0, 0), Point(0, 4)), Segment(Point(0, 2), Point(0, 6))), Contact.Overlapping)
+    assert_eq(segment_contact(Segment(Point(0, 0), Point(0, 1)), Segment(Point(0, 3), Point(0, 5))), Contact.Disjoint)
+    assert_eq(segment_contact(Segment(Point(0, 0), Point(0, 2)), Segment(Point(0, 2), Point(0, 5))), Contact.Touching)
+
+@test
+fn parallel_segments_one_unit_apart_do_not_intersect()
+    assert_eq(segment_contact(Segment(Point(0, 0), Point(2, 0)), Segment(Point(0, 1), Point(2, 1))), Contact.Disjoint)
+    assert_eq(segment_contact(Segment(Point(0, 0), Point(2, 2)), Segment(Point(1, 0), Point(3, 2))), Contact.Disjoint)
+
+@test
+fn segments_on_lines_that_meet_outside_both_segments_do_not_intersect()
+    // The lines meet at (2, 2), which lies beyond the end of the first segment.
+    assert_eq(segment_contact(Segment(Point(0, 0), Point(1, 1)), Segment(Point(2, 2), Point(3, 0))), Contact.Disjoint)
+    assert(not segments_intersect(Segment(Point(0, 0), Point(1, 1)), Segment(Point(2, 2), Point(3, 0))))
+
+@test
+fn a_point_on_a_segment_touches_it()
+    let segment = Segment(Point(0, 0), Point(2, 2))
+    assert_eq(segment_contact(Segment(Point(1, 1), Point(1, 1)), segment), Contact.Touching)
+    assert_eq(segment_contact(segment, Segment(Point(0, 0), Point(0, 0))), Contact.Touching)
+
+@test
+fn a_point_off_a_segment_is_disjoint_from_it()
+    let segment = Segment(Point(0, 0), Point(2, 2))
+    assert_eq(segment_contact(Segment(Point(1, 0), Point(1, 0)), segment), Contact.Disjoint)
+    // Collinear with the segment but beyond its end.
+    assert_eq(segment_contact(Segment(Point(3, 3), Point(3, 3)), segment), Contact.Disjoint)
+
+@test
+fn two_equal_points_touch()
+    assert_eq(segment_contact(Segment(Point(5, -2), Point(5, -2)), Segment(Point(5, -2), Point(5, -2))), Contact.Touching)
+    assert_eq(segment_contact(Segment(Point(5, -2), Point(5, -2)), Segment(Point(5, -3), Point(5, -2))), Contact.Touching)
+
+@test
+fn a_crossing_at_the_coordinate_bound_is_found()
+    let first = Segment(Point(-1000000000, -1000000000), Point(1000000000, 1000000000))
+    let second = Segment(Point(-1000000000, 1000000000), Point(1000000000, -1000000000))
+    assert_eq(segment_contact(first, second), Contact.Crossing)
+    assert_eq(segment_contact(first, Segment(Point(1000000000, 1000000000), Point(1000000000, -1000000000))), Contact.Touching)
+
+@test
+fn a_near_miss_at_the_coordinate_bound_is_disjoint()
+    // The second segment lies wholly above the first one's line, one unit of
+    // the billion-scale grid away at its start, so the exact sign test must
+    // see that they never meet.
+    let first = Segment(Point(0, 0), Point(1000000000, 999999999))
+    let second = Segment(Point(999999999, 999999999), Point(1000000000, 1000000000))
+    assert_eq(segment_contact(first, second), Contact.Disjoint)
+    assert_eq(segment_contact(first, Segment(Point(999999999, 999999998), Point(1000000000, 999999999))), Contact.Touching)
+
+@test
+fn the_contact_does_not_depend_on_the_order_of_the_segments_or_their_ends()
+    for index in 0..300
+        let first = grid_segment(index)
+        let second = partner(first, index)
+        if has_a_point_segment(first, second): continue
+        let contact = segment_contact(first, second)
+        assert_eq(segment_contact(second, first), contact)
+        assert_eq(segment_contact(Segment(first.finish, first.start), second), contact)
+        assert_eq(segment_contact(first, Segment(second.finish, second.start)), contact)
+
+@test
+fn a_quarter_turn_and_a_translation_keep_the_contact()
+    for index in 0..300
+        let first = grid_segment(index)
+        let second = partner(first, index)
+        if has_a_point_segment(first, second): continue
+        let contact = segment_contact(first, second)
+        assert_eq(segment_contact(turned(first), turned(second)), contact)
+        assert_eq(segment_contact(moved(first), moved(second)), contact)
+
+@test
+fn grid_pairs_match_the_rational_oracle()
+    for index in 0..500
+        let first = grid_segment(index)
+        let second = partner(first, index)
+        if has_a_point_segment(first, second): continue
+        let expected = oracle_contact(first, second)
+        assert_eq(segment_contact(first, second), expected)
+        assert_eq(segments_intersect(first, second), expected != Contact.Disjoint)
+
+@test
+fn all_four_contacts_occur_among_the_grid_pairs()
+    var seen = List<Contact>()
+    for index in 0..500
+        let first = grid_segment(index)
+        let second = partner(first, index)
+        if has_a_point_segment(first, second): continue
+        let contact = segment_contact(first, second)
+        if not seen.contains(contact): seen.push(contact)
+    // The set must reach every outcome, or the oracle check tests too little.
+    assert_eq(seen.length(), 4)

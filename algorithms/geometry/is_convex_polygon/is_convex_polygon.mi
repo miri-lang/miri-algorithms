@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+
+// Convex polygon test in Miri. A polygon is convex when it turns the same way
+// at every corner. The turn at a corner is the sign of the cross product of the
+// two edges that meet there: positive for a left turn, negative for a right
+// turn. A corner that continues straight has cross product zero and is not a
+// turn at all, so it is skipped. Repeated points are removed first, so that a
+// repeated point does not hide the real turn at its corner. The corners are
+// convex when the turns that remain are all on one side.
+//
+// Time: O(n) for n vertices.
+// Space: O(n) for the corners without repeats.
+
+use system.collections.list
+
+/// A point in the plane, or a vertex of a polygon.
+struct Point
+    x int
+    y int
+
+/// Returns the cross product of the vectors from `origin` to `first` and from
+/// `origin` to `second`: positive when `second` lies counter-clockwise of
+/// `first` as seen from `origin`, negative when it lies clockwise, and zero when
+/// the three points are collinear. The coordinates must lie within 10^9 of zero
+/// so that the result fits in `int`.
+fn cross(origin Point, first Point, second Point) int
+    (first.x - origin.x) * (second.y - origin.y) - (first.y - origin.y) * (second.x - origin.x)
+
+/// Returns `vertices` with every point that equals the one before it removed,
+/// and the last point removed if it equals the first, so a polygon's closing
+/// edge is not counted twice.
+fn without_repeats(vertices [Point]) [Point]
+    var corners = List<Point>()
+    for vertex in vertices
+        if corners.is_empty() or vertex != corners[corners.length() - 1]: corners.push(vertex)
+    if corners.length() > 1 and corners[0] == corners[corners.length() - 1]
+        return corners.take(corners.length() - 1)
+    corners
+
+/// Returns whether `vertices`, taken in order around a polygon, form a convex
+/// polygon, in either direction of travel. Corners that lie on a straight run of
+/// the boundary are allowed, and repeated points are ignored. The result is
+/// false for fewer than three distinct points and for points that all lie on one
+/// line, since those enclose no area. The vertices must form a simple polygon,
+/// one whose edges do not cross: a star polygon turns the same way at every
+/// corner and is reported as convex. `vertices` is not changed.
+fn is_convex_polygon(vertices [Point]) bool
+    let corners = without_repeats(vertices)
+    let count = corners.length()
+    if count < 3: return false
+    var turns_left = false
+    var turns_right = false
+    for index in 0..count
+        let turn = cross(corners[index], corners[(index + 1) % count], corners[(index + 2) % count])
+        if turn > 0: turns_left = true
+        if turn < 0: turns_right = true
+    // Convex when the polygon turned at least once and never the other way.
+    turns_left != turns_right

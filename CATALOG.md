@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-410 algorithms: 410 ready, 0 waiting on a compiler fix.
+432 algorithms: 432 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -176,6 +176,33 @@ Every algorithm and data structure in this library, written in the
 | [Unique paths](algorithms/dynamic_programming/unique_paths) | O(rows * columns). | O(columns) for one row of counts. | 12 | ready |
 | [Weighted job scheduling](algorithms/dynamic_programming/weighted_job_scheduling) | O(n log n) for n jobs, dominated by the sort and the searches. | O(n) for the table and the sorted copy of the jobs. | 13 | ready |
 | [Word break](algorithms/dynamic_programming/word_break) | O(n * w^2) for a text of n characters and words of at most w characters, for the w candidate words at each position and the time to look one up. | O(n) for the row of starts and the characters. | 10 | ready |
+
+## Geometry
+
+| Algorithm | Time | Space | Tests | Status |
+|---|---|---|---|---|
+| [Bounding box](algorithms/geometry/bounding_box) | O(n) to build the box of n points; O(1) for every other operation. | O(1) beyond the input. | 21 | ready |
+| [Circumcircle of three points](algorithms/geometry/circle_through_three_points) | O(1). | O(1). | 13 | ready |
+| [Closest pair of points](algorithms/geometry/closest_pair_of_points) | O(n log n): one sort by x, then a merge by y on the way back up. | O(n) beyond the result. | 12 | ready |
+| [Convex hull (gift wrapping)](algorithms/geometry/convex_hull_gift_wrapping) | O(nh) for n points and h corners: one pass over the points per corner. | O(1) beyond the returned hull. | 16 | ready |
+| [Convex hull (Graham scan)](algorithms/geometry/convex_hull_graham_scan) | O(n log n), dominated by the sort. | O(n) beyond the returned hull. | 16 | ready |
+| [Convex hull (monotone chain)](algorithms/geometry/convex_hull_monotone_chain) | O(n log n), dominated by the sort. | O(n) beyond the returned hull. | 15 | ready |
+| [Distance from a point to a segment](algorithms/geometry/distance_from_point_to_segment) | O(1). | O(1). | 11 | ready |
+| [Farthest pair of points](algorithms/geometry/farthest_pair_of_points) | O(n log n): the sort for the hull, then O(h) for the calipers, where h is the number of corners and never more than n. | O(n) beyond the result. | 13 | ready |
+| [Convex polygon test](algorithms/geometry/is_convex_polygon) | O(n) for n vertices. | O(n) for the corners without repeats. | 14 | ready |
+| [Line intersection](algorithms/geometry/line_intersection) | O(1). | O(1). | 14 | ready |
+| [Minimum enclosing circle](algorithms/geometry/minimum_enclosing_circle) | O(n) expected, over the shuffle. | O(n) for the shuffled copy. | 19 | ready |
+| [Orientation test](algorithms/geometry/orientation) | O(1). | O(1). | 13 | ready |
+| [Pick's theorem](algorithms/geometry/picks_theorem) | O(n log C) for n corners with coordinates up to C, for the gcd of each edge. | O(1) beyond the input. | 13 | ready |
+| [Point in convex polygon](algorithms/geometry/point_in_convex_polygon) | O(n) to prepare the polygon; O(log n) per query for the search. | O(n) for the polygon kept. | 14 | ready |
+| [Point in polygon](algorithms/geometry/point_in_polygon) | O(n) for n vertices. | O(1) beyond the input. | 12 | ready |
+| [Polygon area](algorithms/geometry/polygon_area) | O(n) for n vertices. | O(1) beyond the input. | 13 | ready |
+| [Polygon centroid](algorithms/geometry/polygon_centroid) | O(n) for n vertices. | O(1) beyond the input. | 11 | ready |
+| [Polygon clipping](algorithms/geometry/polygon_clipping) | O(n * m) for a subject of n vertices and a clip of m vertices. | O(n + m) for a convex subject; otherwise the intermediate polygons can grow beyond that. | 17 | ready |
+| [Area of a union of rectangles](algorithms/geometry/rectangle_union_area) | O(n^2) for n rectangles: sorting takes O(n log n), and each of the 2n stops updates and scans O(n) stretches. | O(n). | 22 | ready |
+| [Segment intersection](algorithms/geometry/segment_intersection) | O(1). | O(1). | 18 | ready |
+| [Triangle properties](algorithms/geometry/triangle_properties) | O(1). | O(1). | 13 | ready |
+| [Vector operations](algorithms/geometry/vector_operations) | O(1) for each operation. | O(1). | 15 | ready |
 
 ## Graphs
 

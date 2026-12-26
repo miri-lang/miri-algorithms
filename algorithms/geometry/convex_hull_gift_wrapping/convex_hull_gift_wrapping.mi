@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+
+// Convex hull (gift wrapping) in Miri, also called Jarvis's march. The walk
+// starts at the lowest point, which is a corner of the hull. From each corner it
+// looks for the next one: the point that every other point lies left of or on,
+// when the edge is drawn from the corner to it. A point that lies right of the
+// current candidate replaces it, and a point level with the candidate and
+// farther away replaces it too, so the walk skips the points on an edge. The
+// walk stops when it returns to the start.
+//
+// Time: O(nh) for n points and h corners: one pass over the points per corner.
+// Space: O(1) beyond the returned hull.
+
+use system.collections.list
+
+/// A point in the plane.
+struct Point
+    x int
+    y int
+
+/// Returns twice the signed area of the triangle `first`, `second`, `third`.
+/// It is positive when `third` lies left of the directed line from `first` to
+/// `second`, zero when the three points are collinear, and negative when it
+/// lies to the right. The coordinates must lie within a billion of zero so
+/// that the products fit in `int`.
+fn cross(first Point, second Point, third Point) int
+    let along_x = second.x - first.x
+    let along_y = second.y - first.y
+    let to_third_x = third.x - first.x
+    let to_third_y = third.y - first.y
+    along_x * to_third_y - along_y * to_third_x
+
+/// Returns the squared distance between `first` and `second`.
+fn squared_distance(first Point, second Point) int
+    let dx = first.x - second.x
+    let dy = first.y - second.y
+    dx * dx + dy * dy
+
+/// Returns the index of the lowest point, the one with the least y and, among
+/// those, the least x. `points` must not be empty.
+fn lowest_index(points [Point]) int
+    var lowest = 0
+    for index in 1..points.length()
+        let point = points[index]
+        let best = points[lowest]
+        if point.y < best.y or point.y == best.y and point.x < best.x: lowest = index
+    lowest
+
+/// Returns the corner that follows `current` counter-clockwise on the hull of
+/// `points`, where `current` is a corner of that hull. When every point equals
+/// `current`, the result is `current`.
+fn next_corner(points [Point], current Point) Point
+    // `current` itself stands for "no candidate yet": its distance is 0, so the
+    // first point that differs from it takes its place.
+    var candidate = current
+    for point in points
+        let side = cross(current, candidate, point)
+        if side < 0 or side == 0 and squared_distance(current, point) > squared_distance(current, candidate)
+            candidate = point
+    candidate
+
+/// Returns the convex hull of `points`: its corners, counter-clockwise,
+/// starting at the lowest point (ties to the leftmost). Repeated points count
+/// once, and points on an edge between two corners are left out, so all the
+/// points on a line give its two ends. An empty list gives an empty hull, and
+/// one point, or copies of one point, gives that point alone. `points` is not
+/// changed.
+fn convex_hull(points [Point]) [Point]
+    if points.is_empty(): return List<Point>()
+    let start = points[lowest_index(points)]
+    var hull = List<Point>()
+    hull.push(start)
+    var current = next_corner(points, start)
+    while current != start
+        hull.push(current)
+        current = next_corner(points, current)
+    hull

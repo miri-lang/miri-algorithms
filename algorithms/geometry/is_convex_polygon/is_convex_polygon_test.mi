@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.is_convex_polygon
+
+// The side of `corner` relative to the directed line from `start` to `end`:
+// positive on the left, negative on the right, zero on the line.
+fn side_of(start Point, end Point, corner Point) int
+    (end.x - start.x) * (corner.y - start.y) - (end.y - start.y) * (corner.x - start.x)
+
+// The defining property of a convex polygon, checked directly: for every edge,
+// all the corners lie on one side of the line through it. Corners on the line
+// are allowed on either side. This is the independent oracle for the test.
+fn every_edge_keeps_the_polygon_on_one_side(vertices [Point]) bool
+    let count = vertices.length()
+    for edge in 0..count
+        let start = vertices[edge]
+        let end = vertices[(edge + 1) % count]
+        var left = false
+        var right = false
+        for corner in vertices
+            let side = side_of(start, end, corner)
+            if side > 0: left = true
+            if side < 0: right = true
+        if left and right: return false
+    true
+
+fn quarter_turned(vertices [Point]) [Point]
+    vertices.map(fn(corner Point) Point: Point(-corner.y, corner.x))
+
+fn translated(vertices [Point], dx int, dy int) [Point]
+    vertices.map(fn(corner Point) Point: Point(corner.x + dx, corner.y + dy))
+
+// A chain of points, one per x from 0 up to the number of heights, closed by
+// dropping straight down to a floor far below every height. Its top chain runs
+// left to right, so the polygon never crosses itself.
+fn ridge(heights [int]) [Point]
+    var corners = List<Point>()
+    for index in 0..heights.length()
+        corners.push(Point(index, heights[index]))
+    let last = heights.length() - 1
+    corners.push(Point(last, -1000))
+    corners.push(Point(0, -1000))
+    corners
+
+@test
+fn a_triangle_is_convex_in_either_direction()
+    let counter_clockwise = List([Point(0, 0), Point(4, 0), Point(1, 3)])
+    assert(is_convex_polygon(counter_clockwise))
+    assert(is_convex_polygon(List([Point(0, 0), Point(1, 3), Point(4, 0)])))
+
+@test
+fn a_square_is_convex_in_either_direction()
+    assert(is_convex_polygon(List([Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2)])))
+    assert(is_convex_polygon(List([Point(0, 0), Point(0, 2), Point(2, 2), Point(2, 0)])))
+
+@test
+fn a_pentagon_with_no_dent_is_convex()
+    assert(is_convex_polygon(List([Point(0, 0), Point(4, 0), Point(5, 3), Point(2, 5), Point(-1, 3)])))
+
+@test
+fn a_dart_with_a_dent_is_not_convex_in_either_direction()
+    // The corner at (2, 1) bends inward, so the turns on the two sides disagree.
+    let dart = List([Point(0, 0), Point(4, 0), Point(2, 1), Point(0, 4)])
+    assert(not is_convex_polygon(dart))
+    assert(not is_convex_polygon(List([Point(0, 4), Point(2, 1), Point(4, 0), Point(0, 0)])))
+
+@test
+fn a_bowtie_is_not_convex()
+    assert(not is_convex_polygon(List([Point(0, 0), Point(2, 2), Point(2, 0), Point(0, 2)])))
+
+@test
+fn a_corner_on_a_straight_edge_is_allowed()
+    // The point (1, 0) lies on the bottom edge: the turn there is zero.
+    assert(is_convex_polygon(List([Point(0, 0), Point(1, 0), Point(2, 0), Point(2, 2), Point(0, 2)])))
+
+@test
+fn a_repeated_point_does_not_hide_its_corner()
+    assert(is_convex_polygon(List([Point(0, 0), Point(0, 0), Point(2, 0), Point(2, 0), Point(2, 2), Point(0, 2), Point(0, 2)])))
+    assert(not is_convex_polygon(List([Point(0, 0), Point(4, 0), Point(2, 1), Point(2, 1), Point(0, 4)])))
+
+@test
+fn fewer_than_three_distinct_points_are_not_convex()
+    assert(not is_convex_polygon(List<Point>()))
+    assert(not is_convex_polygon(List([Point(3, 3)])))
+    assert(not is_convex_polygon(List([Point(0, 0), Point(5, 5)])))
+    assert(not is_convex_polygon(List([Point(1, 1), Point(1, 1), Point(1, 1)])))
+
+@test
+fn points_on_one_line_are_not_convex()
+    assert(not is_convex_polygon(List([Point(0, 0), Point(1, 1), Point(2, 2), Point(3, 3)])))
+
+@test
+fn the_answer_does_not_change_under_translation_or_a_quarter_turn()
+    let dart = List([Point(0, 0), Point(4, 0), Point(2, 1), Point(0, 4)])
+    assert(not is_convex_polygon(quarter_turned(translated(dart, 999999000, -999999000))))
+    let pentagon = List([Point(0, 0), Point(4, 0), Point(5, 3), Point(2, 5), Point(-1, 3)])
+    assert(is_convex_polygon(quarter_turned(translated(pentagon, -7, 9))))
+
+@test
+fn a_large_convex_chain_is_convex()
+    // Heights on a downward parabola form a convex chain with about sixty corners.
+    var heights = List<int>()
+    for index in 0..61
+        heights.push(1000 - (index - 30) * (index - 30))
+    assert(is_convex_polygon(ridge(heights)))
+    assert(every_edge_keeps_the_polygon_on_one_side(ridge(heights)))
+
+@test
+fn a_dent_in_a_large_chain_is_not_convex()
+    var heights = List<int>()
+    for index in 0..61
+        heights.push(1000 - (index - 30) * (index - 30))
+    heights[30] = 0
+    assert(not is_convex_polygon(ridge(heights)))
+    assert(not every_edge_keeps_the_polygon_on_one_side(ridge(heights)))
+
+@test
+fn generated_ridges_agree_with_the_edge_oracle()
+    // Heights from a linear congruential generator, between -3 and 3, so that
+    // collinear corners and both answers occur.
+    var seed = 11
+    var convex_seen = 0
+    var not_convex_seen = 0
+    for _ in 0..400
+        var heights = List<int>()
+        for _ in 0..6
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            heights.push(seed % 7 - 3)
+        let polygon = ridge(heights)
+        let expected = every_edge_keeps_the_polygon_on_one_side(polygon)
+        assert_eq(is_convex_polygon(polygon), expected)
+        if expected: convex_seen += 1
+        else: not_convex_seen += 1
+    assert(convex_seen > 0 and not_convex_seen > 0)
+
+@test
+fn the_vertices_are_left_as_they_were()
+    let dart = List([Point(0, 0), Point(4, 0), Point(2, 1), Point(0, 4)])
+    is_convex_polygon(dart)
+    assert_eq(dart, List([Point(0, 0), Point(4, 0), Point(2, 1), Point(0, 4)]))

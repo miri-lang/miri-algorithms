@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.rectangle_union_area
+
+// The number of unit cells of a width by height grid that some rectangle covers.
+// A cell covers the points from x to x + 1 and from y to y + 1, so it is covered
+// when a rectangle's edges enclose it. This counts the same area, one cell at a
+// time, with no sweep and no sorting.
+fn covered_cells(rectangles [Rectangle], width int, height int) int
+    var count = 0
+    for x in 0..width
+        for y in 0..height
+            if covered_cell(rectangles, x, y): count += 1
+    count
+
+// Whether the unit cell whose corner is (x, y) lies inside some rectangle.
+fn covered_cell(rectangles [Rectangle], x int, y int) bool
+    for rectangle in rectangles
+        if rectangle.left <= x and x < rectangle.right and rectangle.bottom <= y and y < rectangle.top: return true
+    false
+
+// The next state of a linear congruential generator with a 31-bit modulus.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648
+
+// `count` rectangles with left edges below `span`, widths and heights from 0 to
+// 6 (so some have no area), drawn from the generator started at `seed`.
+fn generated_rectangles(seed int, count int, span int) [Rectangle]
+    var rectangles = List<Rectangle>()
+    var state = seed
+    for _ in 0..count
+        state = next_state(state)
+        let left = state / 65536 % span
+        state = next_state(state)
+        let width = state / 65536 % 7
+        state = next_state(state)
+        let bottom = state / 65536 % span
+        state = next_state(state)
+        let height = state / 65536 % 7
+        rectangles.push(Rectangle(left, bottom, left + width, bottom + height))
+    rectangles
+
+// The rectangles moved by (dx, dy).
+fn translated(rectangles [Rectangle], dx int, dy int) [Rectangle]
+    var moved = List<Rectangle>()
+    for rectangle in rectangles
+        moved.push(Rectangle(rectangle.left + dx, rectangle.bottom + dy, rectangle.right + dx, rectangle.top + dy))
+    moved
+
+// The rectangles turned a quarter turn about the origin, (x, y) to (-y, x).
+// Each rectangle stays a rectangle with its edges in order.
+fn quarter_turned(rectangles [Rectangle]) [Rectangle]
+    var turned = List<Rectangle>()
+    for rectangle in rectangles
+        turned.push(Rectangle(-rectangle.top, rectangle.left, -rectangle.bottom, rectangle.right))
+    turned
+
+@test
+fn no_rectangles_cover_no_area()
+    assert_eq(rectangle_union_area(List<Rectangle>()), 0)
+
+@test
+fn a_single_rectangle_covers_its_own_area()
+    assert_eq(rectangle_union_area(List([Rectangle(1, 2, 4, 7)])), 15)
+
+@test
+fn disjoint_rectangles_add_their_areas()
+    assert_eq(rectangle_union_area(List([Rectangle(0, 0, 2, 2), Rectangle(5, 5, 8, 6)])), 7)
+
+@test
+fn overlapping_rectangles_count_the_shared_part_once()
+    // Two 4 by 4 squares overlap in a 2 by 2 square: 16 + 16 - 4.
+    assert_eq(rectangle_union_area(List([Rectangle(0, 0, 4, 4), Rectangle(2, 2, 6, 6)])), 28)
+
+@test
+fn a_rectangle_nested_inside_another_adds_nothing()
+    assert_eq(rectangle_union_area(List([Rectangle(0, 0, 10, 6), Rectangle(2, 1, 5, 4)])), 60)
+
+@test
+fn rectangles_touching_along_an_edge_add_their_areas()
+    assert_eq(rectangle_union_area(List([Rectangle(0, 0, 2, 3), Rectangle(2, 0, 5, 3)])), 15)
+
+@test
+fn rectangles_touching_only_at_a_corner_add_their_areas()
+    assert_eq(rectangle_union_area(List([Rectangle(0, 0, 1, 1), Rectangle(1, 1, 2, 2)])), 2)
+
+@test
+fn identical_rectangles_count_once()
+    assert_eq(rectangle_union_area(List([Rectangle(1, 1, 3, 4), Rectangle(1, 1, 3, 4), Rectangle(1, 1, 3, 4)])), 6)
+
+@test
+fn a_cross_of_two_rectangles_counts_the_centre_once()
+    // A horizontal bar of 12 and a vertical bar of 12 share their 2 by 2 centre.
+    assert_eq(rectangle_union_area(List([Rectangle(0, 2, 6, 4), Rectangle(2, 0, 4, 6)])), 20)
+
+@test
+fn rectangles_with_no_area_add_nothing()
+    assert_eq(rectangle_union_area(List([Rectangle(3, 3, 3, 9), Rectangle(0, 4, 8, 4), Rectangle(0, 0, 2, 2)])), 4)
+
+@test
+fn rectangles_with_no_area_alone_cover_nothing()
+    assert_eq(rectangle_union_area(List([Rectangle(3, 3, 3, 9), Rectangle(0, 4, 8, 4)])), 0)
+
+@test
+fn negative_coordinates_are_measured_like_any_others()
+    assert_eq(rectangle_union_area(List([Rectangle(-4, -4, 0, 0), Rectangle(-2, -2, 2, 2)])), 28)
+
+@test
+fn a_region_covered_by_several_rectangles_counts_once()
+    // The 6 by 6 square holds two smaller rectangles, which add nothing. The
+    // square and the 4 by 4 square at (4, 5) overlap in 2 units, so the union is
+    // 36 + 16 - 2.
+    let rectangles = List([Rectangle(0, 0, 6, 6), Rectangle(1, 1, 3, 3), Rectangle(2, 2, 5, 4), Rectangle(4, 5, 8, 9)])
+    assert_eq(rectangle_union_area(rectangles), 50)
+
+@test
+fn the_order_of_the_rectangles_does_not_change_the_area()
+    let forward = List([Rectangle(0, 0, 4, 4), Rectangle(2, 2, 6, 6), Rectangle(5, -1, 7, 1)])
+    var backward = List<Rectangle>()
+    for rectangle in forward
+        backward.push(rectangle)
+    backward.reverse()
+    assert_eq(rectangle_union_area(forward), rectangle_union_area(backward))
+
+@test
+fn moving_the_rectangles_keeps_the_area()
+    let rectangles = List([Rectangle(0, 0, 4, 4), Rectangle(2, 2, 6, 6), Rectangle(7, 1, 8, 3)])
+    assert_eq(rectangle_union_area(translated(rectangles, -300, 45)), rectangle_union_area(rectangles))
+
+@test
+fn a_quarter_turn_keeps_the_area()
+    let rectangles = List([Rectangle(0, 0, 4, 4), Rectangle(2, 2, 6, 6), Rectangle(7, 1, 8, 3)])
+    assert_eq(rectangle_union_area(quarter_turned(rectangles)), rectangle_union_area(rectangles))
+
+@test
+fn the_rectangles_passed_in_are_not_changed()
+    let rectangles = List([Rectangle(0, 0, 4, 4), Rectangle(2, 2, 6, 6)])
+    let area = rectangle_union_area(rectangles)
+    assert_eq(area, 28)
+    assert_eq(rectangles.length(), 2)
+    assert_eq(rectangles[0].right, 4)
+    assert_eq(rectangles[1].bottom, 2)
+
+@test
+fn an_inverted_rectangle_is_refused()
+    assert_panics(fn(): rectangle_union_area(List([Rectangle(4, 0, 2, 3)])))
+
+@test
+fn a_rectangle_with_its_top_below_its_bottom_is_refused()
+    assert_panics(fn(): rectangle_union_area(List([Rectangle(0, 5, 2, 3)])))
+
+@test
+fn the_area_matches_the_cell_count_on_generated_rectangles()
+    var checked = 0
+    for seed in 1..=40
+        let rectangles = generated_rectangles(seed * 7919, 1 + seed % 12, 10)
+        assert_eq(rectangle_union_area(rectangles), covered_cells(rectangles, 17, 17))
+        checked += 1
+    assert_eq(checked, 40)
+
+@test
+fn the_area_matches_the_cell_count_on_a_larger_set()
+    // Sixty rectangles on a 40 by 40 grid, most of them overlapping their neighbours.
+    let rectangles = generated_rectangles(2026, 60, 34)
+    assert_eq(rectangle_union_area(rectangles), covered_cells(rectangles, 40, 40))
+
+@test
+fn the_area_is_never_more_than_the_sum_of_the_areas()
+    let rectangles = generated_rectangles(55, 30, 20)
+    var sum = 0
+    for rectangle in rectangles
+        sum += (rectangle.right - rectangle.left) * (rectangle.top - rectangle.bottom)
+    assert(rectangle_union_area(rectangles) <= sum)

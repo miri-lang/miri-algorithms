@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+
+// Circumscribed circle of three points in Miri: the one circle that passes
+// through all three, with its centre, the circumcentre, where the
+// perpendicular bisectors of the sides meet. Each bisector is the set of points
+// equally far from two of the points, so the centre solves two linear equations.
+//
+// The arithmetic is taken from the first point: the other two are measured
+// from it, which puts the first point at the origin and keeps the numbers
+// small. Whether the points lie on one line is decided exactly in integers,
+// since a float test could mistake nearly collinear points for collinear ones.
+//
+// Time: O(1).
+// Space: O(1).
+
+use system.math
+
+/// A point in the plane with integer coordinates.
+struct Point
+    x int
+    y int
+
+/// A circle with its centre at (`centre_x`, `centre_y`) and a radius of
+/// `radius`, which is never negative.
+struct Circle
+    centre_x float
+    centre_y float
+    radius float
+
+/// Returns the circle through `first`, `second` and `third`, or `None` when
+/// the three points lie on one line, which includes two of them coinciding,
+/// since no circle passes through such points. Every coordinate must lie
+/// within a billion of zero, so that the exact integer tests cannot overflow.
+fn circle_through_three_points(first Point, second Point, third Point) Circle?
+    let second_x = second.x - first.x
+    let second_y = second.y - first.y
+    let third_x = third.x - first.x
+    let third_y = third.y - first.y
+    // Twice the signed area of the triangle: zero exactly when the points are collinear.
+    let determinant = second_x * third_y - second_y * third_x
+    if determinant == 0: return None
+    let second_squared = second_x * second_x + second_y * second_y
+    let third_squared = third_x * third_x + third_y * third_y
+    // The numerators multiply a coordinate by a squared length, which can pass
+    // the range of `int`, so they are computed in float.
+    let scale = 2.0 * determinant as float
+    let offset_x = (third_y as float * second_squared as float - second_y as float * third_squared as float) / scale
+    let offset_y = (second_x as float * third_squared as float - third_x as float * second_squared as float) / scale
+    Some(Circle(first.x as float + offset_x, first.y as float + offset_y, sqrt(offset_x * offset_x + offset_y * offset_y)))

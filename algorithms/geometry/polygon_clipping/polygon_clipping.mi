@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+
+// Polygon clipping in Miri (the Sutherland-Hodgman algorithm): the part of a
+// polygon that lies inside a convex polygon, found one edge of the convex
+// polygon at a time. Cutting by one edge's line keeps the vertices on the inside
+// of that line. Where an edge of the polygon crosses the line, the crossing is
+// added as a new vertex, found by interpolating along the edge. After every edge
+// of the clip polygon has been used, what is left is the part inside all of them.
+//
+// The clip polygon is first put in counter-clockwise order, so that its inside
+// is the left of every edge and one sign test decides each vertex.
+//
+// Time: O(n * m) for a subject of n vertices and a clip of m vertices.
+// Space: O(n + m) for a convex subject; otherwise the intermediate polygons
+// can grow beyond that.
+
+use system.collections.list
+
+/// A point in the plane with float coordinates.
+struct Point
+    x float
+    y float
+
+/// Returns the part of `subject` that lies inside `clip`, as the vertices of the
+/// clipped polygon in the order of `subject`. The subject may be given in either
+/// orientation and may be concave. The clip must be convex, and may be given in
+/// either orientation. A vertex on the clip's boundary counts as inside. When the
+/// subject lies wholly outside the clip, the result is empty. A concave subject
+/// cut into several pieces is joined along the clip's boundary, so its area is
+/// right, though the result may have zero-width bridges. Stops the program when
+/// `clip` has fewer than three vertices or encloses no area. `subject` and `clip`
+/// are not changed.
+fn clip_polygon(subject [Point], clip [Point]) [Point]
+    if clip.length() < 3: panic("the clip polygon needs at least three vertices")
+    let clip_area = twice_signed_area(clip)
+    if clip_area == 0.0: panic("the clip polygon must enclose an area")
+    var corners = clip
+    if clip_area < 0.0: corners = clip.reversed()
+    var clipped = subject
+    for index in 0..corners.length()
+        let start = corners[index]
+        let end = corners[(index + 1) % corners.length()]
+        clipped = clip_against_edge(clipped, start, end)
+        if clipped.is_empty(): return clipped
+    clipped
+
+/// Returns the part of `polygon` on the left of the directed line from `start`
+/// to `end`, including the points on the line, with the crossings with the line
+/// added. Every edge of `polygon` is taken with the vertex it ends at, and the
+/// vertex before the first wraps round to the last.
+fn clip_against_edge(polygon [Point], start Point, end Point) [Point]
+    var kept = List<Point>()
+    let count = polygon.length()
+    for index in 0..count
+        let current = polygon[index]
+        let previous = polygon[(index + count - 1) % count]
+        let current_side = side_of_line(start, end, current)
+        let previous_side = side_of_line(start, end, previous)
+        if current_side >= 0.0
+            if previous_side < 0.0: kept.push(crossing(previous, current, previous_side, current_side))
+            kept.push(current)
+        else
+            if previous_side >= 0.0: kept.push(crossing(previous, current, previous_side, current_side))
+    kept
+
+/// Returns the signed distance-like value of `point` from the line through
+/// `start` and `end`, scaled by the length of that line. It is positive on the
+/// left of the directed line, zero on it and negative on the right.
+fn side_of_line(start Point, end Point, point Point) float
+    (end.x - start.x) * (point.y - start.y) - (end.y - start.y) * (point.x - start.x)
+
+/// Returns the point where the segment from `before` to `after` crosses the line,
+/// given the sides of its two ends. One side is negative and the other is not,
+/// so the two differ and the fraction along the segment is well defined.
+fn crossing(before Point, after Point, before_side float, after_side float) Point
+    let fraction = before_side / (before_side - after_side)
+    Point(before.x + fraction * (after.x - before.x), before.y + fraction * (after.y - before.y))
+
+/// Returns twice the signed area of `polygon`, positive when its vertices run
+/// counter-clockwise, by the shoelace formula. A polygon with fewer than three
+/// vertices has none.
+fn twice_signed_area(polygon [Point]) float
+    if polygon.length() < 3: return 0.0
+    var total = 0.0
+    for index in 0..polygon.length()
+        let current = polygon[index]
+        let next = polygon[(index + 1) % polygon.length()]
+        total += current.x * next.y - next.x * current.y
+    total

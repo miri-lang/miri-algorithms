@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+
+// Orientation test in Miri. The orientation of three points says which way the
+// path from the first, to the second, to the third turns: counter-clockwise
+// when the third point lies to the left of the line from the first to the
+// second, clockwise when it lies to the right, and collinear when all three lie
+// on one line. The turn is the cross product of the two edge vectors from the
+// first point, which is twice the signed area of the triangle. It is computed
+// on integers, so its sign is exact.
+//
+// Time: O(1).
+// Space: O(1).
+
+/// A point in the plane.
+struct Point
+    x int
+    y int
+
+/// The way three points turn.
+enum Orientation
+    Clockwise
+    CounterClockwise
+    Collinear
+
+/// Returns the orientation of the path from `first` through `second` to
+/// `third`. The answer is `Collinear` when the three lie on one line, and so
+/// also when any two of them are equal. The coordinates must lie within a
+/// billion of zero: the differences then stay within 2 billion, and the cross
+/// product within 8 quintillion, which fits in `int`.
+fn orientation(first Point, second Point, third Point) Orientation
+    let along_x = second.x - first.x
+    let along_y = second.y - first.y
+    let across_x = third.x - first.x
+    let across_y = third.y - first.y
+    let turn = along_x * across_y - along_y * across_x
+    if turn > 0: return Orientation.CounterClockwise
+    if turn < 0: return Orientation.Clockwise
+    Orientation.Collinear

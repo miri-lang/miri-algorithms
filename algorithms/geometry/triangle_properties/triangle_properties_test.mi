@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.triangle_properties
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000001
+
+// The properties of a triangle that is known to be non-degenerate, stopping
+// the test if it is reported as degenerate.
+fn properties_of(first Point, second Point, third Point) TriangleProperties
+    match triangle_properties(first, second, third)
+        Some(found): found
+        None: panic("the triangle is not degenerate")
+
+// Whether the three points make no triangle.
+fn is_degenerate(first Point, second Point, third Point) bool
+    match triangle_properties(first, second, third)
+        Some(_): false
+        None: true
+
+// The next state of a linear congruential generator with a 31-bit modulus.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648
+
+// A coordinate from -20 to 20, taken from the high bits of the state.
+fn coordinate(state int) int
+    state / 65536 % 41 - 20
+
+// Twice the area by Heron's formula, which takes the three side lengths alone.
+// An independent check on the cross product the solution uses.
+fn heron_twice_area(first Point, second Point, third Point) float
+    let a = sqrt(squared_distance(second, third) as float)
+    let b = sqrt(squared_distance(first, third) as float)
+    let c = sqrt(squared_distance(first, second) as float)
+    let s = (a + b + c) / 2.0
+    2.0 * sqrt(max(s * (s - a) * (s - b) * (s - c), 0.0))
+
+fn squared_distance(first Point, second Point) int
+    let dx = second.x - first.x
+    let dy = second.y - first.y
+    dx * dx + dy * dy
+
+// The dot product of the two sides that meet at `corner`. Positive at an acute
+// corner, zero at a right one and negative at an obtuse one.
+fn dot_at(corner Point, first Point, second Point) int
+    (first.x - corner.x) * (second.x - corner.x) + (first.y - corner.y) * (second.y - corner.y)
+
+// The angle shape by dot products: obtuse if any corner has a negative dot
+// product, right if any has a zero one, acute otherwise.
+fn angle_shape_by_dot_products(first Point, second Point, third Point) AngleShape
+    let at_first = dot_at(first, second, third)
+    let at_second = dot_at(second, first, third)
+    let at_third = dot_at(third, first, second)
+    if at_first < 0 or at_second < 0 or at_third < 0: return AngleShape.Obtuse
+    if at_first == 0 or at_second == 0 or at_third == 0: return AngleShape.Right
+    AngleShape.Acute
+
+// A triangle whose corners are generated, with coordinates from -20 to 20.
+fn generated_corners(state int) [Point]
+    var corners = List<Point>()
+    var current = state
+    for _ in 0..3
+        current = next_state(current)
+        let x = coordinate(current)
+        current = next_state(current)
+        corners.push(Point(x, coordinate(current)))
+    corners
+
+@test
+fn the_three_four_five_triangle_has_twice_area_12_and_perimeter_12()
+    let properties = properties_of(Point(0, 0), Point(3, 0), Point(0, 4))
+    assert_eq(properties.twice_area, 12)
+    assert(close_to(properties.perimeter, 12.0))
+    assert(properties.side_shape == SideShape.Scalene)
+    assert(properties.angle_shape == AngleShape.Right)
+
+@test
+fn an_acute_isosceles_triangle_has_two_equal_sides_and_no_right_angle()
+    // The sides have squared lengths 16, 13 and 13.
+    let properties = properties_of(Point(0, 0), Point(4, 0), Point(2, 3))
+    assert_eq(properties.twice_area, 12)
+    assert(close_to(properties.perimeter, 4.0 + 2.0 * sqrt(13.0)))
+    assert(properties.side_shape == SideShape.Isosceles)
+    assert(properties.angle_shape == AngleShape.Acute)
+
+@test
+fn an_obtuse_scalene_triangle_has_an_obtuse_angle()
+    // The sides have squared lengths 16, 2 and 10, so the largest exceeds the other two together.
+    let properties = properties_of(Point(0, 0), Point(4, 0), Point(1, 1))
+    assert_eq(properties.twice_area, 4)
+    assert(close_to(properties.perimeter, 4.0 + sqrt(2.0) + sqrt(10.0)))
+    assert(properties.side_shape == SideShape.Scalene)
+    assert(properties.angle_shape == AngleShape.Obtuse)
+
+@test
+fn an_acute_scalene_triangle_has_three_different_sides_and_no_right_angle()
+    // The sides have squared lengths 16, 10 and 18.
+    let properties = properties_of(Point(0, 0), Point(4, 0), Point(1, 3))
+    assert_eq(properties.twice_area, 12)
+    assert(properties.side_shape == SideShape.Scalene)
+    assert(properties.angle_shape == AngleShape.Acute)
+
+@test
+fn a_right_isosceles_triangle_has_two_equal_sides_and_a_right_angle()
+    let properties = properties_of(Point(0, 0), Point(2, 0), Point(0, 2))
+    assert_eq(properties.twice_area, 4)
+    assert(properties.side_shape == SideShape.Isosceles)
+    assert(properties.angle_shape == AngleShape.Right)
+
+@test
+fn a_triangle_one_unit_off_a_right_angle_is_classed_exactly()
+    // Moving one corner of the 3-4-5 triangle by a unit makes it obtuse
+    // (squared sides 9, 17 and 32) or acute (squared sides 9, 17 and 20).
+    assert(properties_of(Point(0, 0), Point(3, 0), Point(-1, 4)).angle_shape == AngleShape.Obtuse)
+    assert(properties_of(Point(0, 0), Point(3, 0), Point(1, 4)).angle_shape == AngleShape.Acute)
+
+@test
+fn a_triangle_whose_corners_lie_on_one_line_is_degenerate()
+    assert(is_degenerate(Point(0, 0), Point(1, 1), Point(3, 3)))
+    assert(is_degenerate(Point(2, 0), Point(2, 5), Point(2, -3)))
+    assert(is_degenerate(Point(0, 0), Point(2, 0), Point(1, 0)))
+
+@test
+fn a_triangle_with_a_repeated_corner_is_degenerate()
+    assert(is_degenerate(Point(1, 1), Point(1, 1), Point(4, 5)))
+    assert(is_degenerate(Point(7, 7), Point(7, 7), Point(7, 7)))
+
+@test
+fn the_corners_may_be_given_in_any_order()
+    let first = properties_of(Point(-2, 5), Point(4, -1), Point(1, 1))
+    let second = properties_of(Point(1, 1), Point(-2, 5), Point(4, -1))
+    let third = properties_of(Point(4, -1), Point(1, 1), Point(-2, 5))
+    assert_eq(first.twice_area, second.twice_area)
+    assert_eq(first.twice_area, third.twice_area)
+    assert(close_to(first.perimeter, second.perimeter) and close_to(first.perimeter, third.perimeter))
+    assert(first.angle_shape == third.angle_shape and first.side_shape == second.side_shape)
+
+@test
+fn moving_the_triangle_keeps_its_twice_area_and_shapes()
+    let original = properties_of(Point(0, 0), Point(4, 0), Point(1, 3))
+    let moved = properties_of(Point(100, -50), Point(104, -50), Point(101, -47))
+    assert_eq(moved.twice_area, original.twice_area)
+    assert(close_to(moved.perimeter, original.perimeter))
+    assert(moved.side_shape == original.side_shape and moved.angle_shape == original.angle_shape)
+
+@test
+fn a_quarter_turn_keeps_its_twice_area_and_shapes()
+    // Turning the corners (x, y) to (-y, x) keeps every distance and angle.
+    let original = properties_of(Point(0, 0), Point(4, 0), Point(1, 1))
+    let turned = properties_of(Point(0, 0), Point(0, 4), Point(-1, 1))
+    assert_eq(turned.twice_area, original.twice_area)
+    assert(turned.side_shape == original.side_shape and turned.angle_shape == original.angle_shape)
+
+@test
+fn large_coordinates_keep_the_exact_twice_area_and_shape()
+    // Near 10^8 the squared sides are near 10^16, which only exact integers hold.
+    let properties = properties_of(Point(100000000, 100000000), Point(100000003, 100000000), Point(100000000, 100000004))
+    assert_eq(properties.twice_area, 12)
+    assert(properties.angle_shape == AngleShape.Right)
+
+@test
+fn generated_triangles_match_heron_and_the_dot_product_test()
+    var checked = 0
+    for seed in 1..=400
+        let corners = generated_corners(seed * 7919)
+        let first = corners[0]
+        let second = corners[1]
+        let third = corners[2]
+        match triangle_properties(first, second, third)
+            Some(properties)
+                checked += 1
+                assert(close_to(properties.twice_area as float, heron_twice_area(first, second, third)))
+                assert(properties.angle_shape == angle_shape_by_dot_products(first, second, third))
+                let side_lengths = [squared_distance(first, second), squared_distance(second, third), squared_distance(first, third)]
+                let isosceles = side_lengths[0] == side_lengths[1] or side_lengths[1] == side_lengths[2] or side_lengths[0] == side_lengths[2]
+                assert(isosceles == (properties.side_shape == SideShape.Isosceles))
+                assert(close_to(properties.perimeter, sqrt(side_lengths[0] as float) + sqrt(side_lengths[1] as float) + sqrt(side_lengths[2] as float)))
+            None
+                // A degenerate set must have zero area by Heron's formula too.
+                assert(heron_twice_area(first, second, third) < 0.000001)
+    assert(checked > 300)

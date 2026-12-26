@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.point_in_polygon
+
+// Whether `point` lies on the closed segment from `start` to `end`, found by
+// collinearity and by a dot product that is zero or negative between the ends.
+fn lies_on_edge(start Point, end Point, point Point) bool
+    let cross_product = (end.x - start.x) * (point.y - start.y) - (end.y - start.y) * (point.x - start.x)
+    let dot = (point.x - start.x) * (point.x - end.x) + (point.y - start.y) * (point.y - end.y)
+    cross_product == 0 and dot <= 0
+
+// The winding number of the polygon around `point`: how many times the boundary
+// turns counter-clockwise about it, less how many times it turns clockwise. The
+// point is inside when the number is not zero. This is a different method from
+// the crossing count, so it serves as the oracle.
+fn winding_number(vertices [Point], point Point) int
+    var winding = 0
+    let count = vertices.length()
+    for index in 0..count
+        let start = vertices[index]
+        let end = vertices[(index + 1) % count]
+        let is_left = (end.x - start.x) * (point.y - start.y) - (end.y - start.y) * (point.x - start.x)
+        if start.y <= point.y
+            if end.y > point.y and is_left > 0: winding += 1
+        else
+            if end.y <= point.y and is_left < 0: winding -= 1
+    winding
+
+// The independent answer: boundary first, then the winding number.
+fn expected_location(vertices [Point], point Point) Location
+    for index in 0..vertices.length()
+        if lies_on_edge(vertices[index], vertices[(index + 1) % vertices.length()], point): return Location.OnBoundary
+    if winding_number(vertices, point) != 0: Location.Inside
+    else: Location.Outside
+
+fn quarter_turned(vertices [Point]) [Point]
+    vertices.map(fn(corner Point) Point: Point(-corner.y, corner.x))
+
+fn translated(vertices [Point], dx int, dy int) [Point]
+    vertices.map(fn(corner Point) Point: Point(corner.x + dx, corner.y + dy))
+
+// The U-shaped polygon: a bar along the bottom with two arms, and a notch cut
+// down from the top between x = 1 and x = 3, to the height y = 2.
+fn u_shape() [Point]
+    List([Point(0, 0), Point(4, 0), Point(4, 4), Point(3, 4), Point(3, 2), Point(1, 2), Point(1, 4), Point(0, 4)])
+
+// A chain of points, one per x from 0 up to the number of heights, closed by
+// dropping straight down to a floor below every height. Its top chain runs
+// left to right, so the polygon never crosses itself.
+fn ridge(heights [int], floor int) [Point]
+    var corners = List<Point>()
+    for index in 0..heights.length()
+        corners.push(Point(index, heights[index]))
+    let last = heights.length() - 1
+    corners.push(Point(last, floor))
+    corners.push(Point(0, floor))
+    corners
+
+@test
+fn a_point_inside_or_outside_a_square()
+    let square = List([Point(0, 0), Point(4, 0), Point(4, 4), Point(0, 4)])
+    assert_eq(point_in_polygon(square, Point(2, 2)), Location.Inside)
+    assert_eq(point_in_polygon(square, Point(5, 2)), Location.Outside)
+    assert_eq(point_in_polygon(square, Point(-1, -1)), Location.Outside)
+
+@test
+fn points_on_the_edges_and_corners_are_on_the_boundary()
+    let square = List([Point(0, 0), Point(4, 0), Point(4, 4), Point(0, 4)])
+    assert_eq(point_in_polygon(square, Point(0, 2)), Location.OnBoundary)
+    assert_eq(point_in_polygon(square, Point(4, 2)), Location.OnBoundary)
+    assert_eq(point_in_polygon(square, Point(2, 0)), Location.OnBoundary)
+    assert_eq(point_in_polygon(square, Point(2, 4)), Location.OnBoundary)
+    assert_eq(point_in_polygon(square, Point(0, 0)), Location.OnBoundary)
+    assert_eq(point_in_polygon(square, Point(4, 4)), Location.OnBoundary)
+
+@test
+fn points_on_the_extension_of_an_edge_beyond_its_end_are_outside()
+    let square = List([Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2)])
+    assert_eq(point_in_polygon(square, Point(3, 0)), Location.Outside)
+    assert_eq(point_in_polygon(square, Point(-1, 0)), Location.Outside)
+    assert_eq(point_in_polygon(square, Point(3, 2)), Location.Outside)
+    assert_eq(point_in_polygon(square, Point(3, 3)), Location.Outside)
+
+@test
+fn the_direction_of_the_vertices_does_not_change_the_answer()
+    let counter_clockwise = u_shape()
+    var clockwise = counter_clockwise
+    clockwise.reverse()
+    for x in -1..4
+        for y in -1..4
+            assert_eq(point_in_polygon(clockwise, Point(x, y)), point_in_polygon(counter_clockwise, Point(x, y)))
+
+@test
+fn a_ray_through_a_vertex_is_counted_once()
+    // A diamond whose left and right corners lie at height 0 and whose top and
+    // bottom corners lie at heights 2 and -2.
+    let diamond = List([Point(-2, 0), Point(0, 2), Point(2, 0), Point(0, -2)])
+    assert_eq(point_in_polygon(diamond, Point(-1, 0)), Location.Inside)
+    assert_eq(point_in_polygon(diamond, Point(1, 0)), Location.Inside)
+    assert_eq(point_in_polygon(diamond, Point(0, 0)), Location.Inside)
+    assert_eq(point_in_polygon(diamond, Point(-3, 0)), Location.Outside)
+    assert_eq(point_in_polygon(diamond, Point(3, 0)), Location.Outside)
+    assert_eq(point_in_polygon(diamond, Point(-2, 0)), Location.OnBoundary)
+    assert_eq(point_in_polygon(diamond, Point(2, 0)), Location.OnBoundary)
+    assert_eq(point_in_polygon(diamond, Point(-1, 2)), Location.Outside)
+    assert_eq(point_in_polygon(diamond, Point(0, 2)), Location.OnBoundary)
+
+@test
+fn a_ray_through_a_reflex_vertex_is_counted_correctly()
+    // The notch from the top reaches down to the vertex (2, 2), which lies at
+    // the height of the points tested here.
+    let notched = List([Point(0, 0), Point(4, 0), Point(4, 4), Point(2, 2), Point(0, 4)])
+    assert_eq(point_in_polygon(notched, Point(1, 2)), Location.Inside)
+    assert_eq(point_in_polygon(notched, Point(3, 2)), Location.Inside)
+    assert_eq(point_in_polygon(notched, Point(-1, 2)), Location.Outside)
+    assert_eq(point_in_polygon(notched, Point(5, 2)), Location.Outside)
+    assert_eq(point_in_polygon(notched, Point(2, 2)), Location.OnBoundary)
+    assert_eq(point_in_polygon(notched, Point(2, 3)), Location.Outside)
+    assert_eq(point_in_polygon(notched, Point(1, 3)), Location.OnBoundary)
+
+@test
+fn a_point_in_the_notch_of_a_u_shape_is_outside()
+    let shape = u_shape()
+    assert_eq(point_in_polygon(shape, Point(2, 3)), Location.Outside)
+    assert_eq(point_in_polygon(shape, Point(2, 5)), Location.Outside)
+    assert_eq(point_in_polygon(shape, Point(2, 2)), Location.OnBoundary)
+    assert_eq(point_in_polygon(shape, Point(1, 3)), Location.OnBoundary)
+    assert_eq(point_in_polygon(shape, Point(2, 1)), Location.Inside)
+    assert_eq(point_in_polygon(shape, Point(2, 0)), Location.OnBoundary)
+    assert_eq(point_in_polygon(shape, Point(0, 2)), Location.OnBoundary)
+    assert_eq(point_in_polygon(shape, Point(4, 1)), Location.OnBoundary)
+
+@test
+fn an_empty_polygon_encloses_nothing()
+    assert_eq(point_in_polygon(List<Point>(), Point(0, 0)), Location.Outside)
+
+@test
+fn a_polygon_of_one_or_two_corners_has_only_its_boundary()
+    let single = List([Point(2, 2)])
+    assert_eq(point_in_polygon(single, Point(2, 2)), Location.OnBoundary)
+    assert_eq(point_in_polygon(single, Point(2, 3)), Location.Outside)
+    let segment = List([Point(0, 0), Point(4, 0)])
+    assert_eq(point_in_polygon(segment, Point(2, 0)), Location.OnBoundary)
+    assert_eq(point_in_polygon(segment, Point(2, 1)), Location.Outside)
+    assert_eq(point_in_polygon(segment, Point(5, 0)), Location.Outside)
+
+@test
+fn a_quarter_turn_and_a_translation_do_not_change_the_answers()
+    let shape = u_shape()
+    let moved = translated(quarter_turned(shape), 500, -500)
+    for x in -1..4
+        for y in -1..4
+            let expected = point_in_polygon(shape, Point(x, y))
+            let turned = point_in_polygon(moved, Point(-y + 500, x - 500))
+            assert_eq(turned, expected)
+
+@test
+fn a_larger_polygon_agrees_with_the_winding_number_on_a_grid()
+    // Many ridges with heights from a linear congruential generator, each tested
+    // on every lattice point of its box. Both answers and the boundary occur.
+    var seed = 5
+    var inside_seen = 0
+    var outside_seen = 0
+    var boundary_seen = 0
+    for _ in 0..12
+        var heights = List<int>()
+        for _ in 0..9
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            heights.push(seed % 41 - 20)
+        let polygon = ridge(heights, -30)
+        for x in -1..10
+            for y in -31..22
+                let point = Point(x, y)
+                let location = point_in_polygon(polygon, point)
+                assert_eq(location, expected_location(polygon, point))
+                if location == Location.Inside: inside_seen += 1
+                if location == Location.Outside: outside_seen += 1
+                if location == Location.OnBoundary: boundary_seen += 1
+    assert(inside_seen > 0 and outside_seen > 0 and boundary_seen > 0)
+
+@test
+fn the_vertices_are_left_as_they_were()
+    let shape = u_shape()
+    point_in_polygon(shape, Point(1, 2))
+    assert_eq(shape, List([Point(0, 0), Point(4, 0), Point(4, 4), Point(3, 4), Point(3, 2), Point(1, 2), Point(1, 4), Point(0, 4)]))

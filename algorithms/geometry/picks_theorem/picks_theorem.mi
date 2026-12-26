@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+
+// Pick's theorem in Miri. A simple polygon whose corners are lattice points
+// (points with whole-number coordinates) has an area A that is fixed by the
+// lattice points it encloses: with I of them strictly inside and B on its
+// boundary, A = I + B / 2 - 1. Pick's theorem reads that relation the other
+// way, so the counts follow from the area and the boundary.
+//
+// The area comes from the shoelace sum, kept doubled so that it stays an
+// integer. The boundary count is the sum, over the edges, of the number of
+// lattice points each edge holds before its end: a segment whose coordinate
+// differences are dx and dy holds gcd(|dx|, |dy|) of them. Solving for I gives
+// I = (2A - B + 2) / 2, which is exact for a lattice polygon.
+//
+// Time: O(n log C) for n corners with coordinates up to C, for the gcd of each edge.
+// Space: O(1) beyond the input.
+
+use system.math
+
+/// A corner of a polygon, or a lattice point.
+struct Point
+    x int
+    y int
+
+/// The lattice points of a polygon: those strictly inside it and those on its
+/// boundary, corners included.
+struct LatticeCount
+    interior int
+    boundary int
+
+/// Returns the greatest common divisor of the absolute values of `first` and
+/// `second`, with gcd(0, 0) = 0. It counts the lattice points on a segment
+/// whose coordinate differences are the two arguments, before its end.
+fn gcd(first int, second int) int
+    var larger = abs(first)
+    var smaller = abs(second)
+    while smaller != 0
+        let remainder = larger % smaller
+        larger = smaller
+        smaller = remainder
+    larger
+
+/// Returns the cross product of the vectors from `origin` to `first` and from
+/// `origin` to `second`, which is twice the signed area of the triangle they
+/// span. The coordinates must lie within 10^9 of zero so that the result fits
+/// in `int`.
+fn cross(origin Point, first Point, second Point) int
+    (first.x - origin.x) * (second.y - origin.y) - (first.y - origin.y) * (second.x - origin.x)
+
+/// Returns twice the signed area of the polygon whose corners are `vertices`,
+/// taken in order with the last joined to the first, and 0 for fewer than three
+/// corners.
+fn twice_signed_area(vertices [Point]) int
+    if vertices.length() < 3: return 0
+    let origin = vertices[0]
+    var sum = 0
+    for index in 1..vertices.length() - 1
+        sum += cross(origin, vertices[index], vertices[index + 1])
+    sum
+
+/// Returns the number of lattice points strictly inside the simple polygon whose
+/// corners are `vertices`, and the number on its boundary, corners included. The
+/// corners must be lattice points and the polygon must not cross itself. Returns
+/// `None` when the polygon has no area: fewer than three corners, or corners that
+/// all lie on one line. Repeated corners and corners on a straight edge are
+/// allowed. The coordinates must lie within 10^9 of zero. `vertices` is not
+/// changed.
+fn lattice_points(vertices [Point]) LatticeCount?
+    let twice_area = abs(twice_signed_area(vertices))
+    if twice_area == 0: return None
+    var boundary = 0
+    let count = vertices.length()
+    for index in 0..count
+        let start = vertices[index]
+        let end = vertices[(index + 1) % count]
+        boundary += gcd(end.x - start.x, end.y - start.y)
+    // Pick's theorem: 2A = 2I + B - 2, so I = (2A - B + 2) / 2.
+    Some(LatticeCount((twice_area - boundary + 2) / 2, boundary))

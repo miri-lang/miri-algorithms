@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{min}
+use system.testing.{assert, assert_eq}
+use local.closest_pair_of_points
+
+// The squared distance between two points, written here again so the oracle
+// does not share code with the solution.
+fn square_gap(first Point, second Point) int
+    let dx = first.x - second.x
+    let dy = first.y - second.y
+    dx * dx + dy * dy
+
+// The least squared distance over all pairs of `points`, which must hold at
+// least two. Compares every pair, so it is only for small sets or small tests.
+fn least_square_gap_by_all_pairs(points [Point]) int
+    var least = square_gap(points[0], points[1])
+    for first in 0..points.length()
+        for second in first + 1..points.length()
+            least = min(least, square_gap(points[first], points[second]))
+    least
+
+// True when `pair` names two of `points`, in either order, at the distance it
+// reports.
+fn is_pair_of(points [Point], pair ClosestPair) bool
+    points.contains(pair.first) and points.contains(pair.second) and square_gap(pair.first, pair.second) == pair.squared_distance
+
+// Pseudo-random points from a linear congruential generator, with coordinates
+// from -range to range. Small ranges make repeated points common.
+fn generated_points(count int, range int, seed int) [Point]
+    var points = List<Point>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        let x = state / 65536 % (2 * range + 1) - range
+        state = (state * 1103515245 + 12345) % 2147483648
+        let y = state / 65536 % (2 * range + 1) - range
+        points.push(Point(x, y))
+    points
+
+// True when the pair joins the two points `first` and `second`, in either order.
+fn joins(pair ClosestPair, first Point, second Point) bool
+    pair.first == first and pair.second == second or pair.first == second and pair.second == first
+
+// The closest pair of a set that is known to hold at least two points.
+fn closest_of(points [Point]) ClosestPair
+    match closest_pair(points)
+        Some(pair): pair
+        None: panic("a set of two or more points has a closest pair")
+
+@test
+fn the_closest_pair_of_a_known_set_is_found()
+    // (2, 3) and (3, 4) are 2 apart squared; every other pair is farther.
+    let pair = closest_of(List([Point(2, 3), Point(12, 30), Point(40, 50), Point(5, 1), Point(12, 10), Point(3, 4)]))
+    assert_eq(pair.squared_distance, 2)
+    assert(joins(pair, Point(2, 3), Point(3, 4)), "the pair is (2, 3) and (3, 4)")
+
+@test
+fn a_pair_straddling_the_middle_of_the_set_is_found()
+    // Sorted by x the middle falls between (0, -10) and (0, 10). The closest
+    // pair, (-1, 1) and (1, 1), straddles it, at 4 squared.
+    let points = List([Point(-3, 0), Point(-1, 1), Point(0, 10), Point(0, -10), Point(1, 1), Point(3, 0)])
+    let pair = closest_of(points)
+    assert_eq(pair.squared_distance, 4)
+    assert(joins(pair, Point(-1, 1), Point(1, 1)), "the pair is (-1, 1) and (1, 1)")
+
+@test
+fn two_points_are_each_other_s_closest_pair()
+    let pair = closest_of(List([Point(0, 0), Point(3, 4)]))
+    assert_eq(pair.squared_distance, 25)
+    assert(joins(pair, Point(0, 0), Point(3, 4)), "the pair is the two points")
+
+@test
+fn a_repeated_point_gives_a_squared_distance_of_zero()
+    let pair = closest_of(List([Point(4, 4), Point(9, 1), Point(4, 4)]))
+    assert_eq(pair.squared_distance, 0)
+    assert(joins(pair, Point(4, 4), Point(4, 4)), "the pair is the repeated point twice")
+
+@test
+fn points_on_a_line_give_the_gap_between_their_nearest_neighbours()
+    let pair = closest_of(List([Point(0, 0), Point(2, 0), Point(3, 0), Point(7, 0), Point(11, 0), Point(20, 0)]))
+    assert_eq(pair.squared_distance, 1)
+    assert(joins(pair, Point(2, 0), Point(3, 0)), "the pair is (2, 0) and (3, 0)")
+
+@test
+fn negative_coordinates_are_measured_the_same_way()
+    let pair = closest_of(List([Point(-5, -5), Point(-4, -7), Point(6, 6), Point(-20, 3)]))
+    assert_eq(pair.squared_distance, 5)
+    assert(joins(pair, Point(-5, -5), Point(-4, -7)), "the pair is (-5, -5) and (-4, -7)")
+
+@test
+fn an_empty_set_has_no_closest_pair()
+    assert_eq(closest_pair(List<Point>()), None)
+
+@test
+fn a_single_point_has_no_closest_pair()
+    assert_eq(closest_pair(List([Point(6, -2)])), None)
+
+@test
+fn the_closest_pair_is_the_same_after_a_translation_and_a_quarter_turn()
+    let points = generated_points(30, 40, 5)
+    let moved = points.map(fn(point Point) Point: Point(-point.y + 100, point.x - 60))
+    assert_eq(closest_of(moved).squared_distance, closest_of(points).squared_distance)
+    assert(is_pair_of(moved, closest_of(moved)), "the moved pair names two moved points")
+
+@test
+fn the_input_is_left_as_it_was()
+    var points = generated_points(20, 30, 9)
+    let before = points.clone()
+    let pair = closest_of(points)
+    assert_eq(points, before)
+    assert(is_pair_of(points, pair), "the pair names two of the points")
+
+@test
+fn the_closest_pair_of_small_generated_sets_matches_all_pairs()
+    for seed in 1..=40
+        let points = generated_points(12, 4, seed)
+        let pair = closest_of(points)
+        assert_eq(pair.squared_distance, least_square_gap_by_all_pairs(points))
+        assert(is_pair_of(points, pair), f"seed {seed}: the pair names two of the points")
+
+@test
+fn the_closest_pair_of_larger_generated_sets_matches_all_pairs()
+    for seed in 1..=8
+        let points = generated_points(120, 100000, seed)
+        let pair = closest_of(points)
+        assert_eq(pair.squared_distance, least_square_gap_by_all_pairs(points))
+        assert(is_pair_of(points, pair), f"seed {seed}: the pair names two of the points")

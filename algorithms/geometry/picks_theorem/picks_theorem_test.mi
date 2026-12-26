@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert_eq}
+use local.picks_theorem
+
+// Whether `point` lies on the closed segment from `start` to `end`, found by
+// collinearity and by a dot product that is zero or negative between the ends.
+fn lies_on_edge(start Point, end Point, point Point) bool
+    let cross_product = (end.x - start.x) * (point.y - start.y) - (end.y - start.y) * (point.x - start.x)
+    let dot = (point.x - start.x) * (point.x - end.x) + (point.y - start.y) * (point.y - end.y)
+    cross_product == 0 and dot <= 0
+
+// The winding number of the polygon around `point`: the number of times its
+// boundary turns counter-clockwise about the point, less the clockwise turns.
+// It is nonzero exactly when the point is inside a simple polygon.
+fn winding_number(vertices [Point], point Point) int
+    var winding = 0
+    let count = vertices.length()
+    for index in 0..count
+        let start = vertices[index]
+        let end = vertices[(index + 1) % count]
+        let is_left = (end.x - start.x) * (point.y - start.y) - (end.y - start.y) * (point.x - start.x)
+        if start.y <= point.y
+            if end.y > point.y and is_left > 0: winding += 1
+        else
+            if end.y <= point.y and is_left < 0: winding -= 1
+    winding
+
+// The independent oracle: count every lattice point of the bounding box that
+// lies on the boundary, or else inside by the winding number.
+fn brute_force_count(vertices [Point]) LatticeCount
+    var low_x = vertices[0].x
+    var high_x = vertices[0].x
+    var low_y = vertices[0].y
+    var high_y = vertices[0].y
+    for corner in vertices
+        low_x = min(low_x, corner.x)
+        high_x = max(high_x, corner.x)
+        low_y = min(low_y, corner.y)
+        high_y = max(high_y, corner.y)
+    var interior = 0
+    var boundary = 0
+    for x in low_x..high_x + 1
+        for y in low_y..high_y + 1
+            let point = Point(x, y)
+            var on_edge = false
+            for index in 0..vertices.length()
+                if lies_on_edge(vertices[index], vertices[(index + 1) % vertices.length()], point): on_edge = true
+            if on_edge
+                boundary += 1
+            else if winding_number(vertices, point) != 0
+                interior += 1
+    LatticeCount(interior, boundary)
+
+// The polygon of a ridge: the chain of points (3i, heights[i]), closed by
+// dropping to the floor at both ends. The top chain runs left to right and the
+// polygon never crosses itself. Spacing the corners three apart makes the gcds
+// of the edges vary.
+fn ridge(heights [int], floor int) [Point]
+    var corners = List<Point>()
+    for index in 0..heights.length()
+        corners.push(Point(3 * index, heights[index]))
+    let last = 3 * (heights.length() - 1)
+    corners.push(Point(last, floor))
+    corners.push(Point(0, floor))
+    corners
+
+fn quarter_turned(vertices [Point]) [Point]
+    vertices.map(fn(corner Point) Point: Point(-corner.y, corner.x))
+
+fn translated(vertices [Point], dx int, dy int) [Point]
+    vertices.map(fn(corner Point) Point: Point(corner.x + dx, corner.y + dy))
+
+@test
+fn the_unit_square_has_no_interior_points_and_four_on_its_boundary()
+    let square = List([Point(0, 0), Point(1, 0), Point(1, 1), Point(0, 1)])
+    assert_eq(lattice_points(square), Some(LatticeCount(0, 4)))
+
+@test
+fn a_two_by_two_and_a_three_by_three_square_have_their_known_counts()
+    assert_eq(lattice_points(List([Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2)])), Some(LatticeCount(1, 8)))
+    assert_eq(lattice_points(List([Point(0, 0), Point(3, 0), Point(3, 3), Point(0, 3)])), Some(LatticeCount(4, 12)))
+
+@test
+fn a_four_by_three_rectangle_has_six_interior_points()
+    assert_eq(lattice_points(List([Point(0, 0), Point(4, 0), Point(4, 3), Point(0, 3)])), Some(LatticeCount(6, 14)))
+
+@test
+fn a_triangle_with_edges_of_several_lengths_has_its_known_counts()
+    // The bottom leg holds three lattice points between its ends, the left leg
+    // two and the hypotenuse none, so B = 8. The interior points are (1, 1),
+    // (1, 2) and (2, 1).
+    assert_eq(lattice_points(List([Point(0, 0), Point(4, 0), Point(0, 3)])), Some(LatticeCount(3, 8)))
+    assert_eq(lattice_points(List([Point(0, 0), Point(1, 0), Point(0, 1)])), Some(LatticeCount(0, 3)))
+
+@test
+fn a_diagonal_edge_counts_its_lattice_points_on_the_boundary()
+    // Each of the three edges is six steps long, so B = 18. The interior points
+    // are those with x, y >= 1 and x + y < 6.
+    assert_eq(lattice_points(List([Point(0, 0), Point(6, 0), Point(0, 6)])), Some(LatticeCount(10, 18)))
+
+@test
+fn a_slanted_parallelogram_has_its_known_counts()
+    // Shoelace gives twice the area 14 and every edge is primitive, so B = 4.
+    assert_eq(lattice_points(List([Point(0, 0), Point(3, 1), Point(5, 4), Point(2, 3)])), Some(LatticeCount(6, 4)))
+
+@test
+fn a_square_of_side_six_has_a_five_by_five_interior()
+    assert_eq(lattice_points(List([Point(0, 0), Point(6, 0), Point(6, 6), Point(0, 6)])), Some(LatticeCount(25, 24)))
+
+@test
+fn a_corner_on_a_straight_edge_and_a_repeated_corner_add_nothing()
+    assert_eq(lattice_points(List([Point(0, 0), Point(1, 0), Point(2, 0), Point(2, 2), Point(0, 2)])), Some(LatticeCount(1, 8)))
+    assert_eq(lattice_points(List([Point(0, 0), Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2)])), Some(LatticeCount(1, 8)))
+
+@test
+fn the_counts_do_not_depend_on_the_direction_of_the_corners()
+    let triangle = List([Point(0, 0), Point(4, 0), Point(0, 3)])
+    var reversed = triangle
+    reversed.reverse()
+    assert_eq(lattice_points(reversed), lattice_points(triangle))
+
+@test
+fn the_counts_survive_a_translation_and_a_quarter_turn()
+    let triangle = List([Point(0, 0), Point(4, 0), Point(0, 3)])
+    assert_eq(lattice_points(translated(triangle, 1000000, -1000000)), Some(LatticeCount(3, 8)))
+    assert_eq(lattice_points(quarter_turned(triangle)), Some(LatticeCount(3, 8)))
+
+@test
+fn polygons_with_no_area_have_no_lattice_count()
+    assert_eq(lattice_points(List<Point>()), None)
+    assert_eq(lattice_points(List([Point(1, 1)])), None)
+    assert_eq(lattice_points(List([Point(0, 0), Point(3, 3)])), None)
+    assert_eq(lattice_points(List([Point(0, 0), Point(1, 2), Point(2, 4), Point(3, 6)])), None)
+    assert_eq(lattice_points(List([Point(0, 0), Point(2, 2), Point(2, 0), Point(0, 2)])), None)
+
+@test
+fn a_larger_polygon_agrees_with_the_brute_force_count()
+    // Ridges with heights from a linear congruential generator, between -20 and
+    // 20, each counted by brute force over its bounding box.
+    var seed = 9
+    for _ in 0..8
+        var heights = List<int>()
+        for _ in 0..12
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            heights.push(seed % 41 - 20)
+        let polygon = ridge(heights, -25)
+        assert_eq(lattice_points(polygon), Some(brute_force_count(polygon)))
+
+@test
+fn the_vertices_are_left_as_they_were()
+    let triangle = List([Point(0, 0), Point(4, 0), Point(0, 3)])
+    lattice_points(triangle)
+    assert_eq(triangle, List([Point(0, 0), Point(4, 0), Point(0, 3)]))

@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+// Point in polygon in Miri, by ray casting. Cast a ray from the point straight
+// in the +x direction and count the edges it crosses. An odd count means the
+// point is inside, an even count that it is outside. Every test is an exact
+// integer cross product, so no crossing is ever decided by rounding.
+//
+// An edge can only cross the ray when its ends lie on opposite sides of the
+// ray's height. Each end at exactly that height counts as below it, which
+// makes the rule half-open: a ray through a vertex counts the two edges at that
+// vertex correctly, and horizontal edges are never counted. A crossing is to the
+// right of the point when the point is on the left of an upward edge, or on the
+// right of a downward edge; the cross product gives that side. A point on any
+// edge is found on the way, before the count is used.
+//
+// Time: O(n) for n vertices.
+// Space: O(1) beyond the input.
+
+use system.math
+
+/// A point in the plane, or a vertex of a polygon.
+struct Point
+    x int
+    y int
+
+/// Where a point lies relative to a polygon: strictly inside, strictly outside,
+/// or on its boundary.
+enum Location
+    Inside
+    Outside
+    OnBoundary
+
+/// Returns the cross product of the vectors from `origin` to `first` and from
+/// `origin` to `second`: positive when `second` lies counter-clockwise of
+/// `first` as seen from `origin`, negative when it lies clockwise, and zero when
+/// the three points are collinear. The coordinates must lie within 10^9 of zero
+/// so that the result fits in `int`.
+fn cross(origin Point, first Point, second Point) int
+    (first.x - origin.x) * (second.y - origin.y) - (first.y - origin.y) * (second.x - origin.x)
+
+/// Returns whether `point` lies on the closed segment from `start` to `end`: it
+/// must be collinear with them and within their bounding box. A segment of zero
+/// length holds only its own end.
+fn on_segment(start Point, end Point, point Point) bool
+    let within_x = point.x >= min(start.x, end.x) and point.x <= max(start.x, end.x)
+    let within_y = point.y >= min(start.y, end.y) and point.y <= max(start.y, end.y)
+    cross(start, end, point) == 0 and within_x and within_y
+
+/// Returns whether `point` is inside, outside or on the boundary of the polygon
+/// whose corners are `vertices`, taken in order with the last joined back to the
+/// first. The polygon must not cross itself; for one that does, the answer is
+/// the even-odd rule. Fewer than three corners enclose nothing: their boundary is
+/// the segments between consecutive corners, so a point on one of those is
+/// `OnBoundary` and any other point is `Outside`. `vertices` is not changed.
+fn point_in_polygon(vertices [Point], point Point) Location
+    let count = vertices.length()
+    var crossings_odd = false
+    for index in 0..count
+        let start = vertices[index]
+        let end = vertices[(index + 1) % count]
+        if on_segment(start, end, point): return Location.OnBoundary
+        // The edge crosses the ray only when its ends straddle the point's
+        // height, with the upper end strictly above and the lower at or below.
+        let straddles = start.y > point.y != end.y > point.y
+        if straddles
+            let side = cross(start, end, point)
+            let upward = end.y > start.y
+            // The crossing lies to the right of the point exactly when the point
+            // is left of an upward edge or right of a downward one.
+            if upward and side > 0 or not upward and side < 0: crossings_odd = not crossings_odd
+    if crossings_odd: Location.Inside
+    else: Location.Outside

@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: MIT
+
+// Point in convex polygon in Miri, by binary search. The polygon is fanned out
+// from one of its corners: the rays from that corner through the other corners
+// are in angular order and cut the polygon into triangles. A query point's ray
+// from that corner lies between two consecutive corner rays, and a binary
+// search finds that pair. One cross product against the far edge of the
+// triangle between them settles the answer.
+//
+// The work that does not depend on the query is done once, when the polygon is
+// built. The direction of travel is the sign of the signed area, computed
+// exactly in integers. Repeated corners and corners lying on a straight edge are
+// then dropped, so the corners left are strictly convex and no two rays from the
+// fan's corner coincide. A polygon with no area has only a boundary, and is
+// answered by testing its segments.
+//
+// Time: O(n) to prepare the polygon; O(log n) per query for the search.
+// Space: O(n) for the polygon kept.
+
+use system.collections.list
+use system.math
+
+/// A point in the plane, or a corner of a polygon.
+struct Point
+    x int
+    y int
+
+/// Where a point lies relative to a polygon: strictly inside, strictly outside,
+/// or on its boundary.
+enum Location
+    Inside
+    Outside
+    OnBoundary
+
+/// Returns the cross product of the vectors from `origin` to `first` and from
+/// `origin` to `second`: positive when `second` lies counter-clockwise of
+/// `first` as seen from `origin`, negative when it lies clockwise, and zero when
+/// the three points are collinear. The coordinates must lie within 10^9 of zero
+/// so that the result fits in `int`.
+fn cross(origin Point, first Point, second Point) int
+    (first.x - origin.x) * (second.y - origin.y) - (first.y - origin.y) * (second.x - origin.x)
+
+/// Returns whether `point` lies on the closed segment from `start` to `end`: it
+/// must be collinear with them and within their bounding box. A segment of zero
+/// length holds only its own end.
+fn on_segment(start Point, end Point, point Point) bool
+    let within_x = point.x >= min(start.x, end.x) and point.x <= max(start.x, end.x)
+    let within_y = point.y >= min(start.y, end.y) and point.y <= max(start.y, end.y)
+    cross(start, end, point) == 0 and within_x and within_y
+
+/// Returns twice the signed area of the polygon whose corners are `vertices`,
+/// taken in order with the last joined to the first: positive for
+/// counter-clockwise corners, negative for clockwise, and 0 for fewer than three
+/// corners. The sum is exact, since it is a sum of cross products taken from the
+/// first corner.
+fn twice_signed_area(vertices [Point]) int
+    if vertices.length() < 3: return 0
+    let origin = vertices[0]
+    var sum = 0
+    for index in 1..vertices.length() - 1
+        sum += cross(origin, vertices[index], vertices[index + 1])
+    sum
+
+/// Returns the corners of a convex polygon with its repeated corners and its
+/// corners on a straight edge removed, in the same order. A corner equal to the
+/// one before it is a repeat, and a corner whose two neighbours lie on one line
+/// with it adds nothing to the outline. The removal is simultaneous: the ends of
+/// a straight run of corners are kept, so the outline is unchanged. The argument
+/// must have positive area.
+fn strict_corners(vertices [Point]) [Point]
+    let count = vertices.length()
+    var distinct = List<Point>()
+    for index in 0..count
+        // The wrap-around compares the first corner with the last, so a run that
+        // spans the start of the list is also collapsed to one corner.
+        if vertices[index] != vertices[(index + count - 1) % count]: distinct.push(vertices[index])
+    let distinct_count = distinct.length()
+    var corners = List<Point>()
+    for index in 0..distinct_count
+        let previous = distinct[(index + distinct_count - 1) % distinct_count]
+        let next = distinct[(index + 1) % distinct_count]
+        if cross(previous, distinct[index], next) != 0: corners.push(distinct[index])
+    corners
+
+/// Returns the side of `point` relative to the directed line from `start` to
+/// `end`, with the direction of the polygon folded in. `sign` is 1 for a
+/// counter-clockwise polygon and -1 for a clockwise one. The result is positive
+/// when `point` lies on the interior side of an edge, zero on the line, and
+/// negative on the exterior side. Applied to a line from the first corner to a
+/// later corner it is the same test with the sides reversed.
+fn normalised_side(sign int, start Point, end Point, point Point) int
+    sign * cross(start, end, point)
+
+/// A convex polygon, prepared for point location. Building it takes O(n) time
+/// for n corners, once; each `locate` then takes O(log n) time.
+class ConvexPolygon
+    // The corners the search runs on: strictly convex, in the polygon's order,
+    // so the fan from `corners[0]` has no two rays that coincide.
+    private var corners [Point]
+    // 1 when the polygon runs counter-clockwise, -1 when clockwise.
+    private var sign int
+    // Whether the polygon has any area. When it does not, `outline` holds its
+    // corners as given and `locate` tests the segments between them.
+    private var has_area bool
+    private var outline [Point]
+
+    /// Prepares the convex polygon whose corners are `vertices`, taken in order
+    /// around it in either direction, with the last corner joined to the first.
+    /// Repeated corners and corners on a straight edge are allowed, wherever
+    /// they lie. A polygon with no area, fewer than three corners or corners all
+    /// on one line, has only its boundary: `locate` answers `OnBoundary` for a
+    /// point on one of the segments between consecutive corners and `Outside`
+    /// for any other point. The corners are not checked for convexity; the
+    /// answers are not defined for a polygon that is not convex. `vertices` is
+    /// not changed.
+    fn init(vertices [Point])
+        let twice_area = twice_signed_area(vertices)
+        self.outline = vertices
+        self.has_area = twice_area != 0
+        self.sign = -1 if twice_area < 0 else 1
+        if self.has_area
+            self.corners = strict_corners(vertices)
+        else
+            self.corners = List<Point>()
+
+    /// Returns whether `point` is inside, outside or on the boundary of the
+    /// polygon. A point on the boundary, corners included, is `OnBoundary`.
+    public fn locate(point Point) Location
+        if not self.has_area
+            for index in 0..self.outline.length()
+                if on_segment(self.outline[index], self.outline[(index + 1) % self.outline.length()], point): return Location.OnBoundary
+            return Location.Outside
+        let corners = self.corners
+        let count = corners.length()
+        let sign = self.sign
+        let origin = corners[0]
+        // Positive on the interior side of the first edge; negative past it.
+        let past_first_edge = normalised_side(sign, origin, corners[1], point)
+        // Positive when the point is past the ray to the last corner, which is
+        // the outside of the closing edge.
+        let past_last_edge = normalised_side(sign, origin, corners[count - 1], point)
+        if past_first_edge < 0 or past_last_edge > 0: return Location.Outside
+        // The rays from the origin to corners 1 through count - 1 are strictly in
+        // angular order, and the point's ray lies between ray `low` and ray `high`.
+        // The search starts with those two outer rays as its bounds, and the invariant
+        // is that the point is on the interior side of ray `low` and not of ray `high`.
+        var low = 1
+        var high = count - 1
+        while high - low > 1
+            let middle = (low + high) / 2
+            if normalised_side(sign, origin, corners[middle], point) >= 0
+                low = middle
+            else
+                high = middle
+        // The point lies in the triangle origin, low, high, and this is its far edge.
+        let far_edge = normalised_side(sign, corners[low], corners[high], point)
+        if far_edge < 0: return Location.Outside
+        if far_edge == 0 or past_first_edge == 0 or past_last_edge == 0: Location.OnBoundary
+        else: Location.Inside

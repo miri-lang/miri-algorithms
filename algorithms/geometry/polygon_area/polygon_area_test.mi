@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.polygon_area
+
+// Turns every vertex of `vertices` by a quarter turn about the origin.
+fn quarter_turned(vertices [Point]) [Point]
+    vertices.map(fn(corner Point) Point: Point(-corner.y, corner.x))
+
+// Moves every vertex of `vertices` by the given offset.
+fn translated(vertices [Point], dx int, dy int) [Point]
+    vertices.map(fn(corner Point) Point: Point(corner.x + dx, corner.y + dy))
+
+// A histogram outline: columns of the given heights, one unit wide, starting at
+// x = 0. Its area is the sum of the heights, which is the independent oracle.
+fn staircase(heights [int]) [Point]
+    var corners = List<Point>()
+    corners.push(Point(0, 0))
+    corners.push(Point(heights.length(), 0))
+    for index in 0..heights.length()
+        let column = heights.length() - 1 - index
+        corners.push(Point(column + 1, heights[column]))
+        corners.push(Point(column, heights[column]))
+    corners
+
+@test
+fn the_unit_square_has_area_one()
+    let square = List([Point(0, 0), Point(1, 0), Point(1, 1), Point(0, 1)])
+    assert_eq(twice_signed_area(square), 2)
+    assert_eq(area(square), 1.0)
+
+@test
+fn a_rectangle_and_a_right_triangle_have_their_known_areas()
+    let rectangle = List([Point(0, 0), Point(4, 0), Point(4, 3), Point(0, 3)])
+    assert_eq(twice_signed_area(rectangle), 24)
+    assert_eq(area(rectangle), 12.0)
+    let triangle = List([Point(0, 0), Point(1, 0), Point(0, 1)])
+    assert_eq(area(triangle), 0.5)
+    let slanted = List([Point(0, 0), Point(4, 0), Point(0, 3)])
+    assert_eq(twice_signed_area(slanted), 12)
+    assert_eq(area(slanted), 6.0)
+
+@test
+fn counter_clockwise_vertices_have_a_positive_signed_area()
+    let square = List([Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2)])
+    assert_eq(twice_signed_area(square), 8)
+    assert_eq(orientation(square), Orientation.CounterClockwise)
+
+@test
+fn clockwise_vertices_have_a_negative_signed_area_and_the_same_area()
+    let clockwise = List([Point(0, 0), Point(0, 2), Point(2, 2), Point(2, 0)])
+    assert_eq(twice_signed_area(clockwise), -8)
+    assert_eq(orientation(clockwise), Orientation.Clockwise)
+    assert_eq(area(clockwise), 4.0)
+
+@test
+fn fewer_than_three_vertices_have_no_area()
+    assert_eq(twice_signed_area(List<Point>()), 0)
+    assert_eq(area(List<Point>()), 0.0)
+    assert_eq(orientation(List<Point>()), Orientation.Degenerate)
+    let one = List([Point(3, 4)])
+    assert_eq(twice_signed_area(one), 0)
+    assert_eq(area(one), 0.0)
+    let two = List([Point(0, 0), Point(5, 5)])
+    assert_eq(twice_signed_area(two), 0)
+    assert_eq(area(two), 0.0)
+    assert_eq(orientation(two), Orientation.Degenerate)
+
+@test
+fn collinear_vertices_have_no_area()
+    let line = List([Point(0, 0), Point(1, 1), Point(2, 2), Point(5, 5)])
+    assert_eq(twice_signed_area(line), 0)
+    assert_eq(area(line), 0.0)
+    assert_eq(orientation(line), Orientation.Degenerate)
+
+@test
+fn a_repeated_vertex_adds_nothing()
+    let square = List([Point(0, 0), Point(1, 0), Point(1, 0), Point(1, 1), Point(0, 1)])
+    assert_eq(twice_signed_area(square), 2)
+    assert_eq(area(square), 1.0)
+
+@test
+fn a_collinear_vertex_on_an_edge_adds_nothing()
+    let square = List([Point(0, 0), Point(1, 0), Point(2, 0), Point(2, 2), Point(0, 2)])
+    assert_eq(twice_signed_area(square), 8)
+    assert_eq(area(square), 4.0)
+
+@test
+fn translation_leaves_the_area_unchanged()
+    let triangle = List([Point(0, 0), Point(3, 0), Point(0, 4)])
+    let moved = translated(triangle, -1000000000, 1000000000)
+    assert_eq(twice_signed_area(moved), twice_signed_area(triangle))
+    assert_eq(area(moved), 6.0)
+
+@test
+fn a_quarter_turn_leaves_the_area_and_the_orientation_unchanged()
+    let pentagon = List([Point(0, 0), Point(4, 0), Point(5, 3), Point(2, 5), Point(-1, 3)])
+    let turned = quarter_turned(pentagon)
+    assert_eq(twice_signed_area(turned), twice_signed_area(pentagon))
+    assert_eq(orientation(turned), Orientation.CounterClockwise)
+
+@test
+fn a_self_crossing_polygon_gives_the_signed_sum_of_its_loops()
+    // A bowtie: its two triangles turn in opposite directions and cancel.
+    let bowtie = List([Point(0, 0), Point(2, 2), Point(2, 0), Point(0, 2)])
+    assert_eq(twice_signed_area(bowtie), 0)
+    assert_eq(area(bowtie), 0.0)
+
+@test
+fn a_long_staircase_has_the_area_of_its_columns()
+    // Heights from a linear congruential generator, between 0 and 49.
+    var heights = List<int>()
+    var seed = 7
+    for _ in 0..300
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        heights.push(seed % 50)
+    var column_sum = 0
+    for height in heights
+        column_sum += height
+    let corners = staircase(heights)
+    assert_eq(twice_signed_area(corners), 2 * column_sum)
+    assert_eq(area(corners), column_sum as float)
+    assert_eq(orientation(corners), Orientation.CounterClockwise)
+
+@test
+fn the_vertices_are_left_as_they_were()
+    let square = List([Point(0, 0), Point(1, 0), Point(1, 1), Point(0, 1)])
+    twice_signed_area(square)
+    area(square)
+    orientation(square)
+    assert_eq(square, List([Point(0, 0), Point(1, 0), Point(1, 1), Point(0, 1)]))

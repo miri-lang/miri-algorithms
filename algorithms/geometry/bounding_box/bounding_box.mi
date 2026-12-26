@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+// Bounding box in Miri (also called the axis-aligned bounding box). The box of
+// a set of points is the smallest rectangle, with sides parallel to the axes,
+// that contains all of them: its min corner takes the least x and least y of
+// the points, and its max corner the greatest. The corners are integers, so
+// the area, the perimeter, the membership test and the overlap of two boxes are
+// all exact. A box is the usual cheap filter before an exact geometric test.
+//
+// Time: O(n) to build the box of n points; O(1) for every other operation.
+// Space: O(1) beyond the input.
+
+use system.math
+
+/// A point in the plane.
+struct Point
+    x int
+    y int
+
+/// A rectangle with sides parallel to the axes: every point with x from
+/// `min.x` to `max.x` and y from `min.y` to `max.y`, the boundary included. A
+/// box whose corners share an x or y coordinate has zero width or height, so
+/// zero area.
+struct BoundingBox
+    min Point
+    max Point
+
+/// Returns the smallest box that contains every point of `points`, or `None`
+/// when there are no points. The list is not changed.
+fn bounding_box(points [Point]) BoundingBox?
+    if points.is_empty(): return None
+    var low = points[0]
+    var high = points[0]
+    for point in points
+        low = Point(min(low.x, point.x), min(low.y, point.y))
+        high = Point(max(high.x, point.x), max(high.y, point.y))
+    Some(BoundingBox(low, high))
+
+/// Returns the area of `box`: its width times its height. A degenerate box has
+/// area zero. The corners must lie within a billion of zero so that the area
+/// fits in `int`.
+fn area(box BoundingBox) int
+    (box.max.x - box.min.x) * (box.max.y - box.min.y)
+
+/// Returns the perimeter of `box`: twice the sum of its width and height.
+fn perimeter(box BoundingBox) int
+    2 * (box.max.x - box.min.x + (box.max.y - box.min.y))
+
+/// Returns whether `point` lies inside `box` or on its boundary.
+fn contains(box BoundingBox, point Point) bool
+    point.x >= box.min.x and point.x <= box.max.x and point.y >= box.min.y and point.y <= box.max.y
+
+/// Returns the box that `first` and `second` share, or `None` when they are
+/// disjoint. Boxes that touch along an edge or at a corner share points, so
+/// their intersection is a degenerate box of zero area, which is returned.
+fn intersection(first BoundingBox, second BoundingBox) BoundingBox?
+    let low_x = max(first.min.x, second.min.x)
+    let high_x = min(first.max.x, second.max.x)
+    let low_y = max(first.min.y, second.min.y)
+    let high_y = min(first.max.y, second.max.y)
+    if low_x > high_x or low_y > high_y: return None
+    Some(BoundingBox(Point(low_x, low_y), Point(high_x, high_y)))

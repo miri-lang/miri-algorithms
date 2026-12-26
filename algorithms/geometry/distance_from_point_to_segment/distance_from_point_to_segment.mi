@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+// Distance from a point to a segment in Miri. The nearest point of a segment to
+// a point lies where the perpendicular from the point meets the segment's line,
+// unless that foot falls beyond an end, in which case the nearer end is
+// nearest. Along the segment from its start, the foot is at the fraction
+// t = dot(p - a, b - a) / |b - a|^2 of the way to the finish, so the nearest
+// point is a + t (b - a) with t clamped to [0, 1]. The dot product decides the
+// clamps on integers, so an end is returned exactly, and only the interior
+// point and the distance are floats.
+//
+// Time: O(1).
+// Space: O(1).
+
+use system.math
+
+/// A point in the plane with integer coordinates.
+struct Point
+    x int
+    y int
+
+/// A point in the plane with float coordinates, where the nearest point of a
+/// segment can fall between grid points.
+struct FloatPoint
+    x float
+    y float
+
+/// A closed segment from `start` to `finish`. Equal endpoints make a single
+/// point.
+struct Segment
+    start Point
+    finish Point
+
+/// Returns the dot product of two vectors.
+fn dot(first Point, second Point) int
+    first.x * second.x + first.y * second.y
+
+/// Returns the nearest point of `segment` to `point`. When the segment has zero
+/// length, the nearest point is its one point. The coordinates must lie within
+/// a billion of zero so that the dot products fit in `int`.
+fn closest_point(point Point, segment Segment) FloatPoint
+    let along = Point(segment.finish.x - segment.start.x, segment.finish.y - segment.start.y)
+    let length_squared = dot(along, along)
+    let progress = dot(Point(point.x - segment.start.x, point.y - segment.start.y), along)
+    // Zero or less means the foot is at or before the start. A zero-length
+    // segment has no direction, so its progress is always zero and lands here.
+    if progress <= 0: return FloatPoint(segment.start.x as float, segment.start.y as float)
+    if progress >= length_squared: return FloatPoint(segment.finish.x as float, segment.finish.y as float)
+    let fraction = progress as float / length_squared as float
+    FloatPoint(segment.start.x as float + fraction * along.x as float, segment.start.y as float + fraction * along.y as float)
+
+/// Returns the distance from `point` to the closed segment `segment`: the
+/// distance to its nearest point, which is zero when the point lies on the
+/// segment. The coordinates must lie within a billion of zero.
+fn distance_to_segment(point Point, segment Segment) float
+    let nearest = closest_point(point, segment)
+    let gap_x = point.x as float - nearest.x
+    let gap_y = point.y as float - nearest.y
+    sqrt(gap_x * gap_x + gap_y * gap_y)

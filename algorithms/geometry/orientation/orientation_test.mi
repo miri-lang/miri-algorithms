@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.orientation
+
+// Twice the signed area of the triangle abc by the shoelace formula, which
+// arranges the terms differently from the solution, so the two can disagree.
+fn shoelace_twice_area(first Point, second Point, third Point) int
+    first.x * second.y + second.x * third.y + third.x * first.y - first.y * second.x - second.y * third.x - third.y * first.x
+
+// The orientation read off the shoelace sign: an oracle that is independent of
+// the solution's arrangement of the same quantity.
+fn expected_orientation(first Point, second Point, third Point) Orientation
+    let twice_area = shoelace_twice_area(first, second, third)
+    if twice_area > 0: return Orientation.CounterClockwise
+    if twice_area < 0: return Orientation.Clockwise
+    Orientation.Collinear
+
+// A point on a small grid, chosen by arithmetic, so that collinear and repeated
+// points are common.
+fn grid_point(index int, span int) Point
+    Point(index * 37 % span - span / 2, (index * index * 13 + 5) % span - span / 2)
+
+// A point with both coordinates spread over the whole allowed range, a
+// billion either way.
+fn wide_point(index int) Point
+    Point((index * index * 7919 + index * 104729) % 2000000001 - 1000000000, (index * 15485863 + 982451653) % 2000000001 - 1000000000)
+
+// The point turned a quarter turn counter-clockwise about the origin.
+fn quarter_turn(point Point) Point
+    Point(-point.y, point.x)
+
+@test
+fn a_path_that_turns_left_is_counter_clockwise()
+    assert_eq(orientation(Point(0, 0), Point(1, 0), Point(0, 1)), Orientation.CounterClockwise)
+
+@test
+fn a_path_that_turns_right_is_clockwise()
+    assert_eq(orientation(Point(0, 0), Point(0, 1), Point(1, 0)), Orientation.Clockwise)
+
+@test
+fn points_on_a_diagonal_line_are_collinear()
+    assert_eq(orientation(Point(0, 0), Point(1, 1), Point(2, 2)), Orientation.Collinear)
+    assert_eq(orientation(Point(2, 2), Point(0, 0), Point(-3, -3)), Orientation.Collinear)
+
+@test
+fn points_on_a_horizontal_or_vertical_line_are_collinear()
+    assert_eq(orientation(Point(3, 0), Point(1, 0), Point(-5, 0)), Orientation.Collinear)
+    assert_eq(orientation(Point(0, -4), Point(0, 1), Point(0, 7)), Orientation.Collinear)
+
+@test
+fn a_repeated_point_makes_any_three_collinear()
+    assert_eq(orientation(Point(2, 3), Point(2, 3), Point(5, -1)), Orientation.Collinear)
+    assert_eq(orientation(Point(2, 3), Point(5, -1), Point(2, 3)), Orientation.Collinear)
+    assert_eq(orientation(Point(5, -1), Point(2, 3), Point(2, 3)), Orientation.Collinear)
+    assert_eq(orientation(Point(4, 4), Point(4, 4), Point(4, 4)), Orientation.Collinear)
+
+@test
+fn swapping_the_middle_and_last_points_reverses_the_turn()
+    let first = Point(0, 0)
+    let second = Point(4, 1)
+    let third = Point(1, 3)
+    assert_eq(orientation(first, second, third), Orientation.CounterClockwise)
+    assert_eq(orientation(first, third, second), Orientation.Clockwise)
+
+@test
+fn swapping_points_on_a_line_keeps_them_collinear()
+    assert_eq(orientation(Point(0, 0), Point(5, 5), Point(2, 2)), Orientation.Collinear)
+    assert_eq(orientation(Point(0, 0), Point(2, 2), Point(5, 5)), Orientation.Collinear)
+
+@test
+fn a_cyclic_rotation_of_the_points_keeps_the_turn()
+    for index in 0..60
+        let first = grid_point(index, 11)
+        let second = grid_point(index * 3 + 1, 11)
+        let third = grid_point(index * 5 + 2, 11)
+        let turn = orientation(first, second, third)
+        assert_eq(orientation(second, third, first), turn)
+        assert_eq(orientation(third, first, second), turn)
+
+@test
+fn the_turn_survives_a_translation_and_a_quarter_turn()
+    for index in 0..60
+        let first = grid_point(index, 11)
+        let second = grid_point(index * 3 + 1, 11)
+        let third = grid_point(index * 5 + 2, 11)
+        let turn = orientation(first, second, third)
+        let shift = Point(-7, 12)
+        assert_eq(orientation(Point(first.x + shift.x, first.y + shift.y), Point(second.x + shift.x, second.y + shift.y), Point(third.x + shift.x, third.y + shift.y)), turn)
+        assert_eq(orientation(quarter_turn(first), quarter_turn(second), quarter_turn(third)), turn)
+
+@test
+fn a_one_unit_turn_at_the_coordinate_bound_is_exact()
+    // The cross product is 1e9 * (1e9 - 2) - (1e9 - 1)^2, which is -1: the
+    // third point lies just to the right of the line, and float arithmetic
+    // would round it onto the line.
+    assert_eq(orientation(Point(0, 0), Point(1000000000, 999999999), Point(999999999, 999999998)), Orientation.Clockwise)
+    assert_eq(orientation(Point(0, 0), Point(1000000000, 999999999), Point(999999999, 999999999)), Orientation.CounterClockwise)
+
+@test
+fn points_at_opposite_corners_of_the_bound_are_exact()
+    // The first edge runs (2e9, 2e9) and the second (0, 2e9): their cross
+    // product is 4e18, far from zero, so the turn is counter-clockwise.
+    assert_eq(orientation(Point(-1000000000, -1000000000), Point(1000000000, 1000000000), Point(-1000000000, 1000000000)), Orientation.CounterClockwise)
+    assert_eq(orientation(Point(-1000000000, -1000000000), Point(1000000000, -1000000000), Point(1000000000, 1000000000)), Orientation.CounterClockwise)
+    assert_eq(orientation(Point(-1000000000, 1000000000), Point(1000000000, 1000000000), Point(-1000000000, -1000000000)), Orientation.Clockwise)
+
+@test
+fn small_grid_triples_match_the_shoelace_oracle()
+    var seen = List<Orientation>()
+    for index in 0..300
+        let first = grid_point(index, 9)
+        let second = grid_point(index * 7 + 2, 9)
+        let third = grid_point(index * 11 + 5, 9)
+        let expected = expected_orientation(first, second, third)
+        assert_eq(orientation(first, second, third), expected)
+        if not seen.contains(expected): seen.push(expected)
+    // The set must have reached all three outcomes, or it tests nothing about
+    // the other two.
+    assert_eq(seen.length(), 3)
+
+@test
+fn wide_triples_match_the_shoelace_oracle()
+    for index in 0..300
+        let first = wide_point(index)
+        let second = wide_point(index * 5 + 1)
+        let third = wide_point(index * 9 + 4)
+        assert_eq(orientation(first, second, third), expected_orientation(first, second, third))

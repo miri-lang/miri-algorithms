@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.bounding_box
+
+// The box as an oracle: the least and greatest x and y, read off by sorting
+// each coordinate on its own rather than by the solution's running minimum.
+fn sorted_box(points [Point]) BoundingBox
+    let by_x = points.sorted_by(fn(first Point, second Point) int: first.x - second.x)
+    let by_y = points.sorted_by(fn(first Point, second Point) int: first.y - second.y)
+    let last = points.length() - 1
+    BoundingBox(Point(by_x[0].x, by_y[0].y), Point(by_x[last].x, by_y[last].y))
+
+// A point on a small grid chosen by a linear congruence, with both coordinates
+// between -20 and 20.
+fn grid_point(index int) Point
+    let seed = (index * 1103515245 + 12345) % 2147483648
+    Point(seed / 7 % 41 - 20, seed / 287 % 41 - 20)
+
+// A box whose corners are two generated grid points, put in order.
+fn grid_box(index int) BoundingBox
+    let first = grid_point(index)
+    let second = grid_point(index + 4000)
+    BoundingBox(Point(min(first.x, second.x), min(first.y, second.y)), Point(max(first.x, second.x), max(first.y, second.y)))
+
+// The number of unit cells of the box, counted one cell at a time: an
+// oracle for the area, which the formula computes from the corners.
+fn counted_cells(box BoundingBox) int
+    var cells = 0
+    for _ in box.min.x..box.max.x
+        for _ in box.min.y..box.max.y
+            cells += 1
+    cells
+
+// The box of a result that is known to hold one.
+fn known_box(found BoundingBox?) BoundingBox
+    match found
+        Some(box): box
+        None: panic("the boxes were expected to meet")
+
+// Whether a lattice point lies in both boxes, found by testing each point of a
+// window around them. Boxes with integer corners share a lattice point exactly
+// when they intersect.
+fn share_a_lattice_point(first BoundingBox, second BoundingBox) bool
+    for x in -25..=25
+        for y in -25..=25
+            if contains(first, Point(x, y)) and contains(second, Point(x, y)): return true
+    false
+
+fn moved(points [Point]) [Point]
+    var shifted = List<Point>()
+    for point in points
+        shifted.push(Point(point.x + 7, point.y - 3))
+    shifted
+
+@test
+fn a_textbook_set_has_its_known_box()
+    // The corners are (-2, -1) and (4, 5): a 6 by 6 box.
+    let box = known_box(bounding_box(List([Point(1, 5), Point(-2, 3), Point(4, -1), Point(0, 0)])))
+    assert_eq(box, BoundingBox(Point(-2, -1), Point(4, 5)))
+    assert_eq(area(box), 36)
+    assert_eq(perimeter(box), 24)
+
+@test
+fn an_empty_list_has_no_bounding_box()
+    assert_eq(bounding_box(List<Point>()), None)
+
+@test
+fn a_single_point_is_a_box_of_zero_area()
+    let box = known_box(bounding_box(List([Point(7, -3)])))
+    assert_eq(box, BoundingBox(Point(7, -3), Point(7, -3)))
+    assert_eq(area(box), 0)
+    assert_eq(perimeter(box), 0)
+
+@test
+fn repeated_points_do_not_change_the_box()
+    let once = bounding_box(List([Point(1, 1), Point(4, -2)]))
+    let repeated = bounding_box(List([Point(1, 1), Point(4, -2), Point(1, 1), Point(4, -2), Point(1, 1)]))
+    assert_eq(repeated, once)
+    assert_eq(repeated, Some(BoundingBox(Point(1, -2), Point(4, 1))))
+
+@test
+fn collinear_points_give_a_degenerate_box()
+    // All on x = 2, from y = -3 to y = 5: a line segment with no area.
+    let box = known_box(bounding_box(List([Point(2, 0), Point(2, 5), Point(2, -3)])))
+    assert_eq(box, BoundingBox(Point(2, -3), Point(2, 5)))
+    assert_eq(area(box), 0)
+    assert_eq(perimeter(box), 16)
+
+@test
+fn the_order_of_the_points_does_not_change_the_box()
+    let points = List([Point(3, 9), Point(-4, 2), Point(0, -7), Point(8, 1)])
+    assert_eq(bounding_box(points), bounding_box(points.reversed()))
+    assert_eq(bounding_box(points), Some(BoundingBox(Point(-4, -7), Point(8, 9))))
+
+@test
+fn the_box_matches_the_sorted_oracle_on_a_generated_set()
+    var points = List<Point>()
+    for index in 0..300
+        points.push(grid_point(index))
+    let expected = sorted_box(points)
+    assert_eq(bounding_box(points), Some(expected))
+    for point in points
+        assert(contains(expected, point))
+
+@test
+fn every_side_of_the_box_is_touched_by_a_point()
+    let points = List([Point(5, 0), Point(-2, 4), Point(3, -6), Point(1, 9), Point(0, 1)])
+    let box = known_box(bounding_box(points))
+    var on_left = false
+    var on_right = false
+    var on_bottom = false
+    var on_top = false
+    for point in points
+        if point.x == box.min.x: on_left = true
+        if point.x == box.max.x: on_right = true
+        if point.y == box.min.y: on_bottom = true
+        if point.y == box.max.y: on_top = true
+    assert(on_left and on_right and on_bottom and on_top)
+    assert_eq(box, BoundingBox(Point(-2, -6), Point(5, 9)))
+
+@test
+fn the_points_are_left_as_they_were()
+    let points = List([Point(1, 2), Point(3, -4)])
+    bounding_box(points)
+    assert_eq(points, List([Point(1, 2), Point(3, -4)]))
+
+@test
+fn points_on_the_boundary_are_inside_and_points_beyond_it_are_not()
+    let box = BoundingBox(Point(0, 0), Point(4, 2))
+    assert(contains(box, Point(0, 0)))
+    assert(contains(box, Point(4, 2)))
+    assert(contains(box, Point(0, 2)))
+    assert(contains(box, Point(4, 0)))
+    assert(contains(box, Point(2, 1)))
+    assert(not contains(box, Point(5, 1)))
+    assert(not contains(box, Point(-1, 1)))
+    assert(not contains(box, Point(2, 3)))
+    assert(not contains(box, Point(2, -1)))
+
+@test
+fn a_degenerate_box_contains_only_its_segment()
+    let line = BoundingBox(Point(2, 0), Point(2, 5))
+    assert(contains(line, Point(2, 3)))
+    assert(contains(line, Point(2, 5)))
+    assert(not contains(line, Point(2, 6)))
+    assert(not contains(line, Point(3, 3)))
+
+@test
+fn overlapping_boxes_intersect_in_their_common_part()
+    let intersected = intersection(BoundingBox(Point(0, 0), Point(4, 4)), BoundingBox(Point(2, 1), Point(6, 3)))
+    assert_eq(intersected, Some(BoundingBox(Point(2, 1), Point(4, 3))))
+
+@test
+fn a_box_inside_another_is_its_own_intersection()
+    let inner = BoundingBox(Point(1, 1), Point(2, 3))
+    let outer = BoundingBox(Point(0, 0), Point(5, 5))
+    assert_eq(intersection(inner, outer), Some(inner))
+    assert_eq(intersection(outer, inner), Some(inner))
+    assert_eq(intersection(outer, outer), Some(outer))
+
+@test
+fn disjoint_boxes_have_no_intersection()
+    assert_eq(intersection(BoundingBox(Point(0, 0), Point(1, 1)), BoundingBox(Point(2, 0), Point(3, 1))), None)
+    assert_eq(intersection(BoundingBox(Point(0, 0), Point(1, 1)), BoundingBox(Point(-5, 3), Point(-4, 4))), None)
+    assert_eq(intersection(BoundingBox(Point(0, 0), Point(1, 1)), BoundingBox(Point(2, 2), Point(3, 3))), None)
+
+@test
+fn boxes_touching_along_an_edge_intersect_in_a_degenerate_box()
+    let intersected = intersection(BoundingBox(Point(0, 0), Point(2, 2)), BoundingBox(Point(2, 0), Point(4, 2)))
+    assert_eq(intersected, Some(BoundingBox(Point(2, 0), Point(2, 2))))
+    assert_eq(area(known_box(intersected)), 0)
+    let stacked = intersection(BoundingBox(Point(0, 0), Point(2, 2)), BoundingBox(Point(0, 2), Point(2, 5)))
+    assert_eq(stacked, Some(BoundingBox(Point(0, 2), Point(2, 2))))
+    assert_eq(area(known_box(stacked)), 0)
+
+@test
+fn boxes_touching_at_a_corner_intersect_in_a_point()
+    let intersected = intersection(BoundingBox(Point(0, 0), Point(2, 2)), BoundingBox(Point(2, 2), Point(3, 3)))
+    assert_eq(intersected, Some(BoundingBox(Point(2, 2), Point(2, 2))))
+    assert_eq(area(known_box(intersected)), 0)
+
+@test
+fn intersection_is_symmetric()
+    for index in 0..200
+        let first = grid_box(index)
+        let second = grid_box(index * 3 + 1)
+        assert_eq(intersection(first, second), intersection(second, first))
+        assert_eq(intersection(moved_box(first), moved_box(second)), moved_intersection(intersection(first, second)))
+
+// The box moved by the same shift as `moved`.
+fn moved_box(box BoundingBox) BoundingBox
+    BoundingBox(Point(box.min.x + 7, box.min.y - 3), Point(box.max.x + 7, box.max.y - 3))
+
+// The intersection moved by the same shift as `moved`, when there is one.
+fn moved_intersection(common BoundingBox?) BoundingBox?
+    match common
+        Some(box): Some(moved_box(box))
+        None: None
+
+@test
+fn the_intersection_matches_a_lattice_point_oracle()
+    for index in 0..300
+        let first = grid_box(index)
+        let second = grid_box(index * 5 + 2)
+        let common = intersection(first, second)
+        assert_eq(common != None, share_a_lattice_point(first, second))
+        match common
+            Some(box)
+                for x in -25..=25
+                    for y in -25..=25
+                        let point = Point(x, y)
+                        assert_eq(contains(box, point), contains(first, point) and contains(second, point))
+            None: continue
+
+@test
+fn areas_and_perimeters_match_the_cell_count_and_the_side_lengths()
+    for index in 0..200
+        let box = grid_box(index)
+        assert_eq(area(box), counted_cells(box))
+        assert_eq(perimeter(box), 2 * (box.max.x - box.min.x + (box.max.y - box.min.y)))
+
+@test
+fn the_area_of_a_box_at_the_coordinate_bound_fits_an_int()
+    let box = BoundingBox(Point(-1000000000, -1000000000), Point(1000000000, 1000000000))
+    assert_eq(area(box), 4000000000000000000)
+    assert_eq(perimeter(box), 8000000000)
+
+@test
+fn the_area_and_perimeter_are_unchanged_by_a_translation()
+    let points = List([Point(1, 5), Point(-2, 3), Point(4, -1), Point(0, 0)])
+    let box = known_box(bounding_box(points))
+    let shifted = known_box(bounding_box(moved(points)))
+    assert_eq(area(shifted), area(box))
+    assert_eq(perimeter(shifted), perimeter(box))

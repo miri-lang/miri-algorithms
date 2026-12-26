@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq, assert_panics}
+use local.polygon_clipping
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000001
+
+// The area of a polygon by the shoelace formula, whichever way its vertices run.
+fn area(polygon [Point]) float
+    var twice = 0.0
+    for index in 0..polygon.length()
+        let current = polygon[index]
+        let next = polygon[(index + 1) % polygon.length()]
+        twice += current.x * next.y - next.x * current.y
+    abs(twice) / 2.0
+
+// Whether `point` is inside `polygon` by the ray-casting rule: a ray to the
+// right crosses the boundary an odd number of times exactly when the point is
+// inside. The rule is independent of the clipping, which never uses it.
+fn inside(polygon [Point], point Point) bool
+    var is_inside = false
+    var previous = polygon[polygon.length() - 1]
+    for current in polygon
+        if current.y > point.y != previous.y > point.y
+            let crossing_x = previous.x + (point.y - previous.y) * (current.x - previous.x) / (current.y - previous.y)
+            if point.x < crossing_x: is_inside = not is_inside
+        previous = current
+    is_inside
+
+// The area of the overlap of two polygons, estimated by counting the midpoints
+// of a `cells` by `cells` grid over the square from `low` to `high` that lie in
+// both. Exact as the grid is refined, and slow, so only as a check.
+fn sampled_overlap(first [Point], second [Point], cells int, low float, high float) float
+    let step = (high - low) / cells as float
+    var count = 0
+    for column in 0..cells
+        for row in 0..cells
+            let point = Point(low + (column as float + 0.5) * step, low + (row as float + 0.5) * step)
+            if inside(first, point) and inside(second, point): count += 1
+    count as float * step * step
+
+// The next state of a linear congruential generator with a 31-bit modulus.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648
+
+// A coordinate from 0 to 4 in steps of a quarter, from the high bits of the state.
+fn coordinate(state int) float
+    (state / 65536 % 17) as float / 4.0
+
+// A triangle with generated corners in the square from 0 to 4.
+fn generated_triangle(state int) [Point]
+    var corners = List<Point>()
+    var current = state
+    for _ in 0..3
+        current = next_state(current)
+        let x = coordinate(current)
+        current = next_state(current)
+        corners.push(Point(x, coordinate(current)))
+    corners
+
+// The points moved by (dx, dy).
+fn translated(polygon [Point], dx float, dy float) [Point]
+    var moved = List<Point>()
+    for point in polygon
+        moved.push(Point(point.x + dx, point.y + dy))
+    moved
+
+// The points turned a quarter turn about the origin, (x, y) to (-y, x).
+fn quarter_turned(polygon [Point]) [Point]
+    var turned = List<Point>()
+    for point in polygon
+        turned.push(Point(-point.y, point.x))
+    turned
+
+// The square from (left, bottom) with the given side, counter-clockwise.
+fn square(left float, bottom float, side float) [Point]
+    List([Point(left, bottom), Point(left + side, bottom), Point(left + side, bottom + side), Point(left, bottom + side)])
+
+@test
+fn a_square_clipped_by_an_overlapping_square_is_their_overlap()
+    // The squares [0, 2] and [1, 3] overlap in [1, 2], of area 1.
+    let clipped = clip_polygon(square(0.0, 0.0, 2.0), square(1.0, 1.0, 2.0))
+    assert(close_to(area(clipped), 1.0))
+    assert_eq(clipped.length(), 4)
+
+@test
+fn a_square_inside_the_clip_is_unchanged()
+    let subject = square(1.0, 1.0, 1.0)
+    let clipped = clip_polygon(subject, square(0.0, 0.0, 4.0))
+    assert_eq(clipped.length(), 4)
+    assert(close_to(area(clipped), 1.0))
+
+@test
+fn a_square_that_contains_the_clip_is_cut_down_to_the_clip()
+    assert(close_to(area(clip_polygon(square(-1.0, -1.0, 6.0), square(0.0, 0.0, 2.0))), 4.0))
+
+@test
+fn a_square_wholly_outside_the_clip_leaves_nothing()
+    assert(clip_polygon(square(5.0, 5.0, 1.0), square(0.0, 0.0, 2.0)).is_empty())
+
+@test
+fn a_square_touching_the_clip_along_an_edge_has_no_area_left()
+    assert(close_to(area(clip_polygon(square(2.0, 0.0, 2.0), square(0.0, 0.0, 2.0))), 0.0))
+
+@test
+fn a_triangle_clip_of_a_square_is_the_triangle_inside_it()
+    // The triangle (0, 0), (4, 0), (0, 4) lies inside the square [0, 4], so it is the result.
+    let triangle = List([Point(0.0, 0.0), Point(4.0, 0.0), Point(0.0, 4.0)])
+    let clipped = clip_polygon(square(0.0, 0.0, 4.0), triangle)
+    assert(close_to(area(clipped), 8.0))
+
+@test
+fn a_diagonal_cut_leaves_half_the_square()
+    // The triangle (0, 0), (2, 0), (0, 2) is half of the square [0, 2].
+    let triangle = List([Point(0.0, 0.0), Point(2.0, 0.0), Point(0.0, 2.0)])
+    assert(close_to(area(clip_polygon(square(0.0, 0.0, 2.0), triangle)), 2.0))
+
+@test
+fn a_clockwise_clip_gives_the_same_result_as_a_counter_clockwise_one()
+    let clip = square(1.0, 1.0, 2.0)
+    var clockwise = List<Point>()
+    for point in clip
+        clockwise.push(point)
+    clockwise.reverse()
+    let forward = clip_polygon(square(0.0, 0.0, 2.0), clip)
+    let backward = clip_polygon(square(0.0, 0.0, 2.0), clockwise)
+    assert(close_to(area(forward), area(backward)))
+    assert_eq(forward.length(), backward.length())
+
+@test
+fn a_clockwise_subject_is_clipped_like_a_counter_clockwise_one()
+    var clockwise = List<Point>()
+    for point in square(0.0, 0.0, 2.0)
+        clockwise.push(point)
+    clockwise.reverse()
+    assert(close_to(area(clip_polygon(clockwise, square(1.0, 1.0, 2.0))), 1.0))
+
+@test
+fn a_concave_l_shape_clipped_by_a_square_keeps_its_overlap()
+    // The L-shape covers [0, 4] by [0, 1] and [0, 1] by [0, 4], so the part
+    // inside [0, 2] squared is 2 + 1.
+    let shape = List([Point(0.0, 0.0), Point(4.0, 0.0), Point(4.0, 1.0), Point(1.0, 1.0), Point(1.0, 4.0), Point(0.0, 4.0)])
+    assert(close_to(area(clip_polygon(shape, square(0.0, 0.0, 2.0))), 3.0))
+
+@test
+fn an_empty_subject_clips_to_nothing()
+    assert(clip_polygon(List<Point>(), square(0.0, 0.0, 2.0)).is_empty())
+
+@test
+fn a_clip_with_fewer_than_three_vertices_is_refused()
+    let line = List([Point(0.0, 0.0), Point(2.0, 2.0)])
+    assert_panics(fn(): clip_polygon(square(0.0, 0.0, 2.0), line))
+
+@test
+fn a_clip_that_encloses_no_area_is_refused()
+    let flat = List([Point(0.0, 0.0), Point(1.0, 1.0), Point(2.0, 2.0)])
+    assert_panics(fn(): clip_polygon(square(0.0, 0.0, 2.0), flat))
+
+@test
+fn moving_both_polygons_keeps_the_overlap()
+    let subject = square(0.0, 0.0, 2.0)
+    let clip = square(1.0, 1.0, 2.0)
+    let moved = clip_polygon(translated(subject, -7.5, 3.25), translated(clip, -7.5, 3.25))
+    assert(close_to(area(moved), 1.0))
+
+@test
+fn a_quarter_turn_of_both_polygons_keeps_the_overlap()
+    let turned = clip_polygon(quarter_turned(square(0.0, 0.0, 2.0)), quarter_turned(square(1.0, 1.0, 2.0)))
+    assert(close_to(area(turned), 1.0))
+
+@test
+fn the_polygons_passed_in_are_not_changed()
+    let subject = square(0.0, 0.0, 2.0)
+    let clip = square(1.0, 1.0, 2.0)
+    let clipped = clip_polygon(subject, clip)
+    assert(close_to(area(clipped), 1.0))
+    assert_eq(subject.length(), 4)
+    assert(close_to(subject[2].x, 2.0) and close_to(subject[2].y, 2.0))
+    assert(close_to(clip[0].x, 1.0) and close_to(clip[0].y, 1.0))
+
+@test
+fn a_triangle_clip_matches_the_sampled_overlap_of_generated_triangles()
+    // The clip is a fixed square. Each generated triangle is clipped by it and the
+    // area of the result is checked against the midpoints of a 200 by 200 grid.
+    let clip = square(1.0, 1.0, 2.0)
+    var checked = 0
+    for seed in 1..=8
+        let subject = generated_triangle(seed * 7919)
+        let clipped = clip_polygon(subject, clip)
+        let estimate = sampled_overlap(subject, clip, 200, -0.5, 4.5)
+        assert(abs(area(clipped) - estimate) < 0.02)
+        checked += 1
+    assert_eq(checked, 8)

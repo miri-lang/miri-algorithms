@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+
+// Convex hull (Graham scan) in Miri. The lowest point (the least y, ties to
+// the least x) is a corner of the hull, and every other point lies above it, or
+// level with it and to its right. So the directions from it to the other points
+// span less than a half-turn, and they can be ordered by a cross product, with
+// no angles and no floating point. Points in the same direction are ordered by
+// distance. A stack then walks the points in that order, popping any point that
+// does not turn strictly counter-clockwise, which also removes all but the
+// farthest point of each direction.
+//
+// Time: O(n log n), dominated by the sort.
+// Space: O(n) beyond the returned hull.
+
+use system.collections.list
+
+/// A point in the plane.
+struct Point
+    x int
+    y int
+
+/// Returns twice the signed area of the triangle `first`, `second`, `third`.
+/// It is positive when `third` lies left of the directed line from `first` to
+/// `second`, zero when the three points are collinear, and negative when it
+/// lies to the right. The coordinates must lie within a billion of zero so
+/// that the products fit in `int`.
+fn cross(first Point, second Point, third Point) int
+    let along_x = second.x - first.x
+    let along_y = second.y - first.y
+    let to_third_x = third.x - first.x
+    let to_third_y = third.y - first.y
+    along_x * to_third_y - along_y * to_third_x
+
+/// Returns the squared distance between `first` and `second`.
+fn squared_distance(first Point, second Point) int
+    let dx = first.x - second.x
+    let dy = first.y - second.y
+    dx * dx + dy * dy
+
+/// Returns the index of the lowest point, the one with the least y and, among
+/// those, the least x. `points` must not be empty.
+fn lowest_index(points [Point]) int
+    var lowest = 0
+    for index in 1..points.length()
+        let point = points[index]
+        let best = points[lowest]
+        if point.y < best.y or point.y == best.y and point.x < best.x: lowest = index
+    lowest
+
+/// Orders two points by their direction from `pivot`, counter-clockwise from
+/// the first direction, and by distance within one direction. Every point
+/// compared lies above `pivot`, or level with it and to its right, so two
+/// directions always differ by less than a half-turn and the cross product
+/// decides which comes first.
+fn direction_order(pivot Point, first Point, second Point) int
+    let turn = cross(pivot, first, second)
+    if turn > 0: return -1
+    if turn < 0: return 1
+    squared_distance(pivot, first) - squared_distance(pivot, second)
+
+/// Returns the convex hull of `points`: its corners, counter-clockwise,
+/// starting at the lowest point (ties to the leftmost). Repeated points count
+/// once, and points on an edge between two corners are left out, so all the
+/// points on a line give its two ends. An empty list gives an empty hull, and
+/// one point, or copies of one point, gives that point alone. `points` is not
+/// changed.
+fn convex_hull(points [Point]) [Point]
+    if points.is_empty(): return List<Point>()
+    let pivot = points[lowest_index(points)]
+    var others = List<Point>()
+    for point in points
+        // Copies of the pivot have no direction from it, so they are dropped.
+        if point != pivot: others.push(point)
+    if others.is_empty(): return List([pivot])
+    let by_direction = others.sorted_by(fn(first Point, second Point) int: direction_order(pivot, first, second))
+    var hull = List<Point>()
+    hull.push(pivot)
+    // Within one direction the points come nearest first, so each farther one
+    // turns with cross 0 and pops the nearer ones: only the farthest stays.
+    for point in by_direction
+        while hull.length() >= 2 and cross(hull[hull.length() - 2], hull[hull.length() - 1], point) <= 0
+            hull.pop()
+        hull.push(point)
+    hull

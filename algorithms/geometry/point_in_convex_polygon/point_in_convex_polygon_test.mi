@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.point_in_convex_polygon
+
+// Whether `point` lies on the closed segment from `start` to `end`, found by
+// collinearity and by a dot product that is zero or negative between the ends.
+fn lies_on_edge(start Point, end Point, point Point) bool
+    let cross_product = (end.x - start.x) * (point.y - start.y) - (end.y - start.y) * (point.x - start.x)
+    let dot = (point.x - start.x) * (point.x - end.x) + (point.y - start.y) * (point.y - end.y)
+    cross_product == 0 and dot <= 0
+
+// The O(n) oracle. The direction of travel comes from the shoelace sum, and the
+// point is outside as soon as one edge has it on its exterior side; otherwise it
+// is on the boundary when some edge contains it, and inside when none does.
+fn expected_location(vertices [Point], point Point) Location
+    let count = vertices.length()
+    var twice_area = 0
+    for index in 0..count
+        let start = vertices[index]
+        let end = vertices[(index + 1) % count]
+        twice_area += start.x * end.y - end.x * start.y
+    let direction = 1 if twice_area > 0 else -1
+    var on_some_edge = false
+    for index in 0..count
+        let start = vertices[index]
+        let end = vertices[(index + 1) % count]
+        let interior_side = direction * ((end.x - start.x) * (point.y - start.y) - (end.y - start.y) * (point.x - start.x))
+        if interior_side < 0: return Location.Outside
+        if lies_on_edge(start, end, point): on_some_edge = true
+    if on_some_edge: Location.OnBoundary
+    else: Location.Inside
+
+fn quarter_turned(vertices [Point]) [Point]
+    vertices.map(fn(corner Point) Point: Point(-corner.y, corner.x))
+
+fn translated(vertices [Point], dx int, dy int) [Point]
+    vertices.map(fn(corner Point) Point: Point(corner.x + dx, corner.y + dy))
+
+// The same corners, listed from the given index onwards and wrapping around.
+fn rotated(vertices [Point], start int) [Point]
+    var corners = List<Point>()
+    for index in 0..vertices.length()
+        corners.push(vertices[(start + index) % vertices.length()])
+    corners
+
+// The concave chain h(i) = centre - steepness * (i - middle)^2 for i from 0 to
+// the last index, closed by dropping to a floor below its lowest height, with a
+// corner at the middle of the floor's edge. Its top chain is strictly concave,
+// so the polygon is convex, and the floor's corners form a straight run.
+fn parabola_polygon(count int, middle int, steepness int, centre int) [Point]
+    var heights = List<int>()
+    for index in 0..count
+        heights.push(centre - steepness * (index - middle) * (index - middle))
+    var lowest = heights[0]
+    for height in heights
+        if height < lowest: lowest = height
+    var corners = List<Point>()
+    for index in 0..count
+        corners.push(Point(index, heights[index]))
+    let last = count - 1
+    corners.push(Point(last, lowest - 1))
+    corners.push(Point(last / 2, lowest - 1))
+    corners.push(Point(0, lowest - 1))
+    corners
+
+@test
+fn points_in_a_triangle_are_inside_or_outside_in_either_direction()
+    let counter_clockwise = ConvexPolygon(List([Point(0, 0), Point(4, 0), Point(0, 4)]))
+    let clockwise = ConvexPolygon(List([Point(0, 0), Point(0, 4), Point(4, 0)]))
+    assert_eq(counter_clockwise.locate(Point(1, 1)), Location.Inside)
+    assert_eq(clockwise.locate(Point(1, 1)), Location.Inside)
+    assert_eq(counter_clockwise.locate(Point(3, 3)), Location.Outside)
+    assert_eq(clockwise.locate(Point(3, 3)), Location.Outside)
+    assert_eq(counter_clockwise.locate(Point(-1, 1)), Location.Outside)
+    assert_eq(clockwise.locate(Point(-1, 1)), Location.Outside)
+
+@test
+fn the_corners_and_the_edges_of_a_triangle_are_on_its_boundary()
+    let triangle = ConvexPolygon(List([Point(0, 0), Point(4, 0), Point(0, 4)]))
+    assert_eq(triangle.locate(Point(0, 0)), Location.OnBoundary)
+    assert_eq(triangle.locate(Point(4, 0)), Location.OnBoundary)
+    assert_eq(triangle.locate(Point(0, 4)), Location.OnBoundary)
+    assert_eq(triangle.locate(Point(2, 0)), Location.OnBoundary)
+    assert_eq(triangle.locate(Point(2, 2)), Location.OnBoundary)
+    assert_eq(triangle.locate(Point(0, 2)), Location.OnBoundary)
+
+@test
+fn points_on_an_edge_line_beyond_its_end_are_outside()
+    let triangle = ConvexPolygon(List([Point(0, 0), Point(4, 0), Point(0, 4)]))
+    assert_eq(triangle.locate(Point(5, 0)), Location.Outside)
+    assert_eq(triangle.locate(Point(-1, 0)), Location.Outside)
+    assert_eq(triangle.locate(Point(0, 5)), Location.Outside)
+    assert_eq(triangle.locate(Point(0, -1)), Location.Outside)
+    assert_eq(triangle.locate(Point(3, 3)), Location.Outside)
+
+@test
+fn a_square_has_its_four_sides_and_its_diagonal_corners()
+    let square = ConvexPolygon(List([Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2)]))
+    assert_eq(square.locate(Point(1, 1)), Location.Inside)
+    assert_eq(square.locate(Point(1, 0)), Location.OnBoundary)
+    assert_eq(square.locate(Point(2, 1)), Location.OnBoundary)
+    assert_eq(square.locate(Point(1, 2)), Location.OnBoundary)
+    assert_eq(square.locate(Point(0, 1)), Location.OnBoundary)
+    assert_eq(square.locate(Point(3, 3)), Location.Outside)
+    assert_eq(square.locate(Point(-1, -1)), Location.Outside)
+    assert_eq(square.locate(Point(3, -1)), Location.Outside)
+
+@test
+fn a_corner_on_a_straight_edge_is_allowed()
+    // The top edge runs through (1, 2), a corner that turns straight.
+    let square = ConvexPolygon(List([Point(0, 0), Point(2, 0), Point(2, 2), Point(1, 2), Point(0, 2)]))
+    assert_eq(square.locate(Point(1, 1)), Location.Inside)
+    assert_eq(square.locate(Point(1, 2)), Location.OnBoundary)
+    assert_eq(square.locate(Point(0, 1)), Location.OnBoundary)
+    assert_eq(square.locate(Point(3, 1)), Location.Outside)
+    assert_eq(square.locate(Point(-1, 2)), Location.Outside)
+
+@test
+fn a_pentagon_separates_its_interior_from_its_exterior()
+    let pentagon = ConvexPolygon(List([Point(0, 0), Point(4, 0), Point(5, 3), Point(2, 5), Point(-1, 3)]))
+    assert_eq(pentagon.locate(Point(2, 2)), Location.Inside)
+    assert_eq(pentagon.locate(Point(2, 3)), Location.Inside)
+    assert_eq(pentagon.locate(Point(4, 4)), Location.Outside)
+    assert_eq(pentagon.locate(Point(2, 5)), Location.OnBoundary)
+    assert_eq(pentagon.locate(Point(-1, 3)), Location.OnBoundary)
+    assert_eq(pentagon.locate(Point(-2, 3)), Location.Outside)
+
+@test
+fn fewer_than_three_corners_have_only_a_boundary()
+    let empty = ConvexPolygon(List<Point>())
+    assert_eq(empty.locate(Point(0, 0)), Location.Outside)
+    let single = ConvexPolygon(List([Point(2, 2)]))
+    assert_eq(single.locate(Point(2, 2)), Location.OnBoundary)
+    assert_eq(single.locate(Point(2, 3)), Location.Outside)
+    let segment = ConvexPolygon(List([Point(0, 0), Point(4, 0)]))
+    assert_eq(segment.locate(Point(2, 0)), Location.OnBoundary)
+    assert_eq(segment.locate(Point(2, 1)), Location.Outside)
+    assert_eq(segment.locate(Point(5, 0)), Location.Outside)
+
+@test
+fn the_first_three_corners_may_lie_on_one_line_in_either_direction()
+    // A triangle with a corner at the midpoint of each side: the first three
+    // corners lie on its bottom edge.
+    let counter_clockwise = ConvexPolygon(List([Point(0, 0), Point(2, 0), Point(4, 0), Point(2, 2), Point(0, 4), Point(0, 2)]))
+    let clockwise = ConvexPolygon(List([Point(0, 2), Point(0, 4), Point(2, 2), Point(4, 0), Point(2, 0), Point(0, 0)]))
+    for polygon in [counter_clockwise, clockwise]
+        assert_eq(polygon.locate(Point(1, 1)), Location.Inside)
+        assert_eq(polygon.locate(Point(1, 2)), Location.Inside)
+        assert_eq(polygon.locate(Point(2, 0)), Location.OnBoundary)
+        assert_eq(polygon.locate(Point(2, 2)), Location.OnBoundary)
+        assert_eq(polygon.locate(Point(0, 2)), Location.OnBoundary)
+        assert_eq(polygon.locate(Point(3, 3)), Location.Outside)
+        assert_eq(polygon.locate(Point(5, 0)), Location.Outside)
+        assert_eq(polygon.locate(Point(-1, 0)), Location.Outside)
+        assert_eq(polygon.locate(Point(0, -1)), Location.Outside)
+
+@test
+fn the_last_three_corners_may_lie_on_one_line_with_the_first()
+    // The corners (0, 2), (0, 1) and (0, 0) lie on the left edge. The point
+    // beyond the origin on that line is outside, not on the boundary.
+    let square = List([Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2), Point(0, 1)])
+    let shape = ConvexPolygon(square)
+    assert_eq(shape.locate(Point(0, 1)), Location.OnBoundary)
+    assert_eq(shape.locate(Point(0, -1)), Location.Outside)
+    assert_eq(shape.locate(Point(0, 3)), Location.Outside)
+    assert_eq(shape.locate(Point(1, 1)), Location.Inside)
+    assert_eq(shape.locate(Point(-1, 1)), Location.Outside)
+    var reversed = square
+    reversed.reverse()
+    let mirrored = ConvexPolygon(reversed)
+    assert_eq(mirrored.locate(Point(0, -1)), Location.Outside)
+    assert_eq(mirrored.locate(Point(0, 1)), Location.OnBoundary)
+
+@test
+fn repeated_corners_including_the_wrap_around_add_nothing()
+    let square = ConvexPolygon(List([Point(0, 0), Point(0, 0), Point(2, 0), Point(2, 2), Point(2, 2), Point(0, 2), Point(0, 0)]))
+    assert_eq(square.locate(Point(1, 1)), Location.Inside)
+    assert_eq(square.locate(Point(0, 0)), Location.OnBoundary)
+    assert_eq(square.locate(Point(2, 2)), Location.OnBoundary)
+    assert_eq(square.locate(Point(0, 1)), Location.OnBoundary)
+    assert_eq(square.locate(Point(3, 3)), Location.Outside)
+
+@test
+fn a_polygon_with_no_area_has_only_its_boundary()
+    let line = ConvexPolygon(List([Point(0, 0), Point(2, 0), Point(4, 0)]))
+    assert_eq(line.locate(Point(1, 0)), Location.OnBoundary)
+    assert_eq(line.locate(Point(5, 0)), Location.Outside)
+    assert_eq(line.locate(Point(1, 1)), Location.Outside)
+    let diagonal = ConvexPolygon(List([Point(0, 0), Point(1, 1), Point(2, 2)]))
+    assert_eq(diagonal.locate(Point(1, 1)), Location.OnBoundary)
+    assert_eq(diagonal.locate(Point(3, 3)), Location.Outside)
+
+@test
+fn the_answer_does_not_change_under_a_quarter_turn_and_a_translation()
+    let triangle = List([Point(0, 0), Point(4, 0), Point(0, 4)])
+    let moved = ConvexPolygon(translated(quarter_turned(triangle), 999999000, -999999000))
+    assert_eq(moved.locate(Point(-1 + 999999000, 1 - 999999000)), Location.Inside)
+    assert_eq(moved.locate(Point(3 + 999999000, 3 - 999999000)), Location.Outside)
+    assert_eq(moved.locate(Point(0 + 999999000, 0 - 999999000)), Location.OnBoundary)
+
+@test
+fn a_larger_polygon_agrees_with_the_linear_test_on_a_grid()
+    // Concave chains of different length, curvature and height, each built once
+    // and queried at every lattice point of its box, in both directions of
+    // travel and from starting corners on the straight run.
+    var seed = 3
+    var inside_seen = 0
+    var outside_seen = 0
+    var boundary_seen = 0
+    for _ in 0..6
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        let count = 6 + seed % 9
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        let middle = 1 + seed % (count - 2)
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        let steepness = 1 + seed % 2
+        let polygon = parabola_polygon(count, middle, steepness, 40)
+        var reversed = polygon
+        reversed.reverse()
+        let forward = ConvexPolygon(polygon)
+        let backward = ConvexPolygon(reversed)
+        // The fan starts at the floor's midpoint, whose two neighbours lie on one
+        // line with it, and at a corner beside that straight run.
+        let starts_on_run = ConvexPolygon(rotated(polygon, count + 1))
+        let starts_beside_run = ConvexPolygon(rotated(reversed, 1))
+        for x in -1..count + 1
+            for y in -60..45
+                let point = Point(x, y)
+                let location = forward.locate(point)
+                assert_eq(location, expected_location(polygon, point))
+                assert_eq(backward.locate(point), location)
+                assert_eq(starts_on_run.locate(point), location)
+                assert_eq(starts_beside_run.locate(point), location)
+                if location == Location.Inside: inside_seen += 1
+                if location == Location.Outside: outside_seen += 1
+                if location == Location.OnBoundary: boundary_seen += 1
+    assert(inside_seen > 0 and outside_seen > 0 and boundary_seen > 0)
+
+@test
+fn the_vertices_are_left_as_they_were()
+    let triangle = List([Point(0, 0), Point(4, 0), Point(0, 4)])
+    let shape = ConvexPolygon(triangle)
+    shape.locate(Point(1, 1))
+    assert_eq(triangle, List([Point(0, 0), Point(4, 0), Point(0, 4)]))

@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+
+// Polygon area in Miri, by the shoelace formula. Twice the signed area of a
+// polygon is the sum of the cross products of consecutive vertices. Summing the
+// triangles fanned from the first vertex gives the same total, and each triangle
+// is a single cross product of two coordinate differences, so each term is
+// computed without rounding. The sum is positive when the vertices run
+// counter-clockwise and negative when they run clockwise. Every value stays in
+// integers until the final division by two.
+//
+// Time: O(n) for n vertices.
+// Space: O(1) beyond the input.
+
+use system.math
+
+/// A point in the plane, or a vertex of a polygon.
+struct Point
+    x int
+    y int
+
+/// The direction in which the vertices of a polygon run.
+enum Orientation
+    Clockwise
+    CounterClockwise
+    Degenerate
+
+/// Returns the cross product of the vectors from `origin` to `first` and from
+/// `origin` to `second`. It is positive when `second` lies counter-clockwise of
+/// `first` as seen from `origin`, negative when it lies clockwise, and zero when
+/// the three points are collinear. It is also twice the signed area of the
+/// triangle they span. The coordinates must lie within 10^9 of zero so that the
+/// result fits in `int`.
+fn cross(origin Point, first Point, second Point) int
+    (first.x - origin.x) * (second.y - origin.y) - (first.y - origin.y) * (second.x - origin.x)
+
+/// Returns twice the signed area of the polygon whose corners are `vertices`,
+/// taken in order with the last joined back to the first. The result is
+/// positive for counter-clockwise vertices and negative for clockwise ones. It
+/// is 0 for fewer than three vertices and for a polygon with no area, and
+/// repeated or collinear vertices add nothing. For a self-intersecting polygon
+/// it is the signed sum over its loops, so loops that turn in opposite
+/// directions cancel. The coordinates must lie within 10^9 of zero. `vertices`
+/// is not changed.
+fn twice_signed_area(vertices [Point]) int
+    if vertices.length() < 3: return 0
+    let origin = vertices[0]
+    var sum = 0
+    // The fan runs from the first vertex to each pair of consecutive vertices
+    // after it, so the triangles cover the polygon exactly once.
+    for index in 1..vertices.length() - 1
+        sum += cross(origin, vertices[index], vertices[index + 1])
+    sum
+
+/// Returns the area of the polygon whose corners are `vertices`, in square
+/// units. It is 0.0 for fewer than three vertices and for a polygon with no
+/// area. For a self-intersecting polygon it is half the absolute value of the
+/// signed sum, which is not the area its loops enclose.
+fn area(vertices [Point]) float
+    abs(twice_signed_area(vertices)) as float / 2.0
+
+/// Returns the direction the vertices of the polygon run: `CounterClockwise`
+/// when the signed area is positive, `Clockwise` when it is negative, and
+/// `Degenerate` when it is zero.
+fn orientation(vertices [Point]) Orientation
+    let twice = twice_signed_area(vertices)
+    if twice > 0: return Orientation.CounterClockwise
+    if twice < 0: return Orientation.Clockwise
+    Orientation.Degenerate

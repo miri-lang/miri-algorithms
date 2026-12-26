@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert}
+use local.circle_through_three_points
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000001
+
+// Whether a circle is absent.
+fn is_none(circle Circle?) bool
+    match circle
+        Some(_): false
+        None: true
+
+// The distance from `point` to the centre of `circle`.
+fn distance_to_centre(point Point, circle Circle) float
+    let dx = point.x as float - circle.centre_x
+    let dy = point.y as float - circle.centre_y
+    sqrt(dx * dx + dy * dy)
+
+// The next state of a linear congruential generator with a 31-bit modulus. It
+// gives the test points without randomness from the environment.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648
+
+// A coordinate from -1000 to 1000, taken from the high bits of the state.
+fn coordinate(state int) int
+    state / 65536 % 2001 - 1000
+
+@test
+fn the_circle_of_a_right_triangle_is_centred_on_its_hypotenuse()
+    // The hypotenuse runs from (4, 0) to (0, 3), so its midpoint (2, 1.5) is the centre.
+    let circle = circle_through_three_points(Point(0, 0), Point(4, 0), Point(0, 3))
+    match circle
+        Some(found): assert(close_to(found.centre_x, 2.0) and close_to(found.centre_y, 1.5) and close_to(found.radius, 2.5))
+        None: assert(false, "a right triangle has a circle")
+
+@test
+fn the_right_angle_may_sit_at_any_vertex()
+    let circle = circle_through_three_points(Point(0, 3), Point(0, 0), Point(4, 0))
+    match circle
+        Some(found): assert(close_to(found.centre_x, 2.0) and close_to(found.centre_y, 1.5) and close_to(found.radius, 2.5))
+        None: assert(false, "a right triangle has a circle")
+
+@test
+fn a_triangle_inscribed_in_the_unit_circle_has_radius_one()
+    let circle = circle_through_three_points(Point(-1, 0), Point(1, 0), Point(0, 1))
+    match circle
+        Some(found): assert(close_to(found.centre_x, 0.0) and close_to(found.centre_y, 0.0) and close_to(found.radius, 1.0))
+        None: assert(false, "the triangle has a circle")
+
+@test
+fn the_centre_of_an_obtuse_triangle_lies_beyond_its_longest_side()
+    // The triangle is (0, 0), (4, 0), (1, 1). Its circle is centred at (2, -1), below the side
+    // from (0, 0) to (4, 0), with radius sqrt(5).
+    let circle = circle_through_three_points(Point(0, 0), Point(4, 0), Point(1, 1))
+    match circle
+        Some(found): assert(close_to(found.centre_x, 2.0) and close_to(found.centre_y, -1.0) and close_to(found.radius, 2.2360679775))
+        None: assert(false, "the triangle has a circle")
+
+@test
+fn every_triangle_of_generated_points_has_its_three_points_on_its_circle()
+    var state = 7
+    var checked = 0
+    for _ in 0..300
+        var points = List<Point>()
+        for _ in 0..3
+            state = next_state(state)
+            let x = coordinate(state)
+            state = next_state(state)
+            points.push(Point(x, coordinate(state)))
+        match circle_through_three_points(points[0], points[1], points[2])
+            Some(found)
+                checked += 1
+                for point in points
+                    assert(close_to(distance_to_centre(point, found), found.radius))
+            None: continue
+    // Random triangles are almost never collinear, so the check above ran on most of them.
+    assert(checked > 250)
+
+@test
+fn the_circle_does_not_depend_on_the_order_of_the_points()
+    let forward = circle_through_three_points(Point(2, 9), Point(-5, 1), Point(7, -4))
+    let reversed = circle_through_three_points(Point(7, -4), Point(-5, 1), Point(2, 9))
+    match forward
+        Some(first): match reversed
+            Some(second): assert(close_to(first.centre_x, second.centre_x) and close_to(first.centre_y, second.centre_y) and close_to(first.radius, second.radius))
+            None: assert(false, "the same points have the same circle")
+        None: assert(false, "the triangle has a circle")
+
+@test
+fn moving_the_triangle_moves_its_circle_by_the_same_offset()
+    let circle = circle_through_three_points(Point(0, 0), Point(4, 0), Point(0, 3))
+    let moved = circle_through_three_points(Point(10, -7), Point(14, -7), Point(10, -4))
+    match circle
+        Some(original): match moved
+            Some(shifted): assert(close_to(shifted.centre_x - original.centre_x, 10.0) and close_to(shifted.centre_y - original.centre_y, -7.0) and close_to(shifted.radius, original.radius))
+            None: assert(false, "the moved triangle has a circle")
+        None: assert(false, "the triangle has a circle")
+
+@test
+fn a_triangle_far_from_the_origin_keeps_its_exact_circle()
+    // Coordinates near a billion: the right angle is at (10^9, 10^9), the
+    // centre at 10^9 + 1.5 and 10^9 + 2.
+    let circle = circle_through_three_points(Point(1000000000, 1000000000), Point(1000000003, 1000000000), Point(1000000000, 1000000004))
+    match circle
+        Some(found): assert(close_to(found.centre_x, 1000000001.5) and close_to(found.centre_y, 1000000002.0) and close_to(found.radius, 2.5))
+        None: assert(false, "a right triangle has a circle")
+
+@test
+fn points_on_a_diagonal_line_have_no_circle()
+    assert(is_none(circle_through_three_points(Point(0, 0), Point(1, 1), Point(5, 5))))
+
+@test
+fn points_on_a_vertical_line_have_no_circle()
+    assert(is_none(circle_through_three_points(Point(3, -2), Point(3, 0), Point(3, 9))))
+
+@test
+fn points_with_a_point_between_the_others_on_one_line_have_no_circle()
+    assert(is_none(circle_through_three_points(Point(-1000, 0), Point(0, 0), Point(1000, 0))))
+
+@test
+fn a_repeated_point_has_no_circle()
+    assert(is_none(circle_through_three_points(Point(2, 2), Point(2, 2), Point(5, -1))))
+
+@test
+fn a_triangle_whose_points_are_all_equal_has_no_circle()
+    assert(is_none(circle_through_three_points(Point(0, 0), Point(0, 0), Point(0, 0))))

@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.polygon_centroid
+
+// Two centroids agree when their coordinates differ by less than a billionth.
+fn close(actual float, expected float) bool
+    abs(actual - expected) < 1e-9
+
+// Asserts that `centre` exists and lies at (x, y).
+fn assert_centroid(centre Centroid?, x float, y float)
+    match centre
+        Some(found): assert(close(found.x, x) and close(found.y, y))
+        None: assert(false, "expected a centroid")
+
+fn quarter_turned(vertices [Point]) [Point]
+    vertices.map(fn(corner Point) Point: Point(-corner.y, corner.x))
+
+fn translated(vertices [Point], dx int, dy int) [Point]
+    vertices.map(fn(corner Point) Point: Point(corner.x + dx, corner.y + dy))
+
+// The L-shape made of three unit squares. Its centroid is the average of the
+// three squares' centres, (1/2, 1/2), (3/2, 1/2) and (1/2, 3/2): (5/6, 5/6).
+fn l_shape() [Point]
+    List([Point(0, 0), Point(2, 0), Point(2, 1), Point(1, 1), Point(1, 2), Point(0, 2)])
+
+// A histogram outline: columns of the given heights, one unit wide, starting at
+// x = 0, traced from the bottom-left corner and back along the tops.
+fn staircase(heights [int]) [Point]
+    var corners = List<Point>()
+    corners.push(Point(0, 0))
+    corners.push(Point(heights.length(), 0))
+    for index in 0..heights.length()
+        let column = heights.length() - 1 - index
+        corners.push(Point(column + 1, heights[column]))
+        corners.push(Point(column, heights[column]))
+    corners
+
+@test
+fn the_centroid_of_a_square_is_its_middle()
+    assert_centroid(polygon_centroid(List([Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2)])), 1.0, 1.0)
+
+@test
+fn the_centroid_of_a_rectangle_is_its_middle()
+    assert_centroid(polygon_centroid(List([Point(1, 1), Point(5, 1), Point(5, 3), Point(1, 3)])), 3.0, 2.0)
+
+@test
+fn the_centroid_of_a_triangle_is_the_mean_of_its_corners()
+    assert_centroid(polygon_centroid(List([Point(0, 0), Point(6, 0), Point(0, 3)])), 2.0, 1.0)
+    assert_centroid(polygon_centroid(List([Point(1, 2), Point(7, -3), Point(4, 9)])), 4.0, 8.0 / 3.0)
+
+@test
+fn the_centroid_of_an_l_shape_is_weighted_by_its_squares()
+    assert_centroid(polygon_centroid(l_shape()), 5.0 / 6.0, 5.0 / 6.0)
+
+@test
+fn the_centroid_moves_with_a_translation()
+    assert_centroid(polygon_centroid(translated(l_shape(), 1000, -250)), 1000.0 + 5.0 / 6.0, -250.0 + 5.0 / 6.0)
+
+@test
+fn the_centroid_does_not_depend_on_the_direction_of_the_vertices()
+    var reversed = l_shape()
+    reversed.reverse()
+    assert_centroid(polygon_centroid(reversed), 5.0 / 6.0, 5.0 / 6.0)
+    assert_centroid(polygon_centroid(List([Point(0, 0), Point(0, 2), Point(2, 2), Point(2, 0)])), 1.0, 1.0)
+
+@test
+fn a_quarter_turn_turns_the_centroid_with_it()
+    assert_centroid(polygon_centroid(quarter_turned(l_shape())), -5.0 / 6.0, 5.0 / 6.0)
+
+@test
+fn a_repeated_or_collinear_corner_leaves_the_centroid_where_it_was()
+    assert_centroid(polygon_centroid(List([Point(0, 0), Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2)])), 1.0, 1.0)
+    assert_centroid(polygon_centroid(List([Point(0, 0), Point(1, 0), Point(2, 0), Point(2, 2), Point(0, 2)])), 1.0, 1.0)
+
+@test
+fn polygons_with_no_area_have_no_centroid()
+    assert_eq(polygon_centroid(List<Point>()), None)
+    assert_eq(polygon_centroid(List([Point(3, 4)])), None)
+    assert_eq(polygon_centroid(List([Point(0, 0), Point(5, 5)])), None)
+    assert_eq(polygon_centroid(List([Point(0, 0), Point(1, 1), Point(2, 2), Point(5, 5)])), None)
+    // A bowtie: its two lobes turn in opposite directions and cancel to no area.
+    assert_eq(polygon_centroid(List([Point(0, 0), Point(2, 2), Point(2, 0), Point(0, 2)])), None)
+
+@test
+fn a_long_staircase_has_the_centroid_of_its_columns()
+    // Column i is a unit square from height 0 to h_i, with centre (i + 1/2, h_i / 2)
+    // and area h_i; the centroid averages the columns by area.
+    var heights = List<int>()
+    var seed = 7
+    for _ in 0..300
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        heights.push(seed % 50)
+    var area = 0.0
+    var sum_x = 0.0
+    var sum_y = 0.0
+    for index in 0..heights.length()
+        let height = heights[index] as float
+        area += height
+        sum_x += (index as float + 0.5) * height
+        sum_y += height * height / 2.0
+    assert_centroid(polygon_centroid(staircase(heights)), sum_x / area, sum_y / area)
+
+@test
+fn the_vertices_are_left_as_they_were()
+    let square = List([Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2)])
+    polygon_centroid(square)
+    assert_eq(square, List([Point(0, 0), Point(2, 0), Point(2, 2), Point(0, 2)]))

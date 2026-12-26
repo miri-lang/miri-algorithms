@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MIT
+
+use system.math
+use system.testing.{assert, assert_eq}
+use local.vector_operations
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000000001
+
+// The angle between two vectors that are known to have a direction.
+fn known_angle(first Point, second Point) float
+    match angle_between(first, second)
+        Some(angle): angle
+        None: panic("the vectors have no direction")
+
+// A vector whose coordinates are chosen by arithmetic from `index`: x lies
+// between -50 and 50, and y between -48 and 48.
+fn generated_vector(index int) Point
+    Point(index * 37 % 101 - 50, (index * index * 13 + 7) % 97 - 48)
+
+// The vector turned a quarter turn counter-clockwise about the origin.
+fn quarter_turn(vector Point) Point
+    Point(-vector.y, vector.x)
+
+@test
+fn adding_and_subtracting_work_componentwise()
+    assert_eq(add(Point(1, 2), Point(3, -5)), Point(4, -3))
+    assert_eq(subtract(Point(1, 2), Point(3, -5)), Point(-2, 7))
+    assert_eq(add(subtract(Point(9, 4), Point(2, 8)), Point(2, 8)), Point(9, 4))
+
+@test
+fn scaling_by_a_negative_factor_reverses_the_vector()
+    assert_eq(scale(Point(2, -3), -2), Point(-4, 6))
+    assert_eq(scale(Point(2, -3), 0), Point(0, 0))
+    assert_eq(scale(Point(2, -3), 1), Point(2, -3))
+
+@test
+fn perpendicular_vectors_have_a_zero_dot_product()
+    assert_eq(dot(Point(3, 4), Point(-4, 3)), 0)
+    assert_eq(dot(Point(1, 0), Point(0, 7)), 0)
+
+@test
+fn the_cross_product_is_the_area_of_the_parallelogram()
+    // Base 3 along the x axis and height 4: the parallelogram has area 12.
+    assert_eq(abs(cross(Point(3, 0), Point(1, 4)) as float), 12.0)
+    assert_eq(cross(Point(2, 1), Point(-1, 3)), 7)
+    assert_eq(cross(Point(1, 0), Point(0, 1)), 1)
+
+@test
+fn swapping_the_vectors_negates_the_cross_product()
+    assert_eq(cross(Point(0, 1), Point(1, 0)), -1)
+    for index in 0..40
+        let first = generated_vector(index)
+        let second = generated_vector(index * 7 + 3)
+        assert_eq(cross(first, second), -cross(second, first))
+        assert_eq(cross(first, first), 0)
+
+@test
+fn the_dot_product_is_the_lengths_times_the_cosine_of_the_angle()
+    for index in 0..40
+        let first = generated_vector(index)
+        let second = generated_vector(index * 7 + 3)
+        if squared_length(first) == 0 or squared_length(second) == 0: continue
+        let expected = length(first) * length(second) * cos(known_angle(first, second))
+        assert(close_to(dot(first, second) as float, expected))
+
+@test
+fn the_cross_product_is_the_lengths_times_the_sine_of_the_angle()
+    for index in 0..40
+        let first = generated_vector(index)
+        let second = generated_vector(index * 7 + 3)
+        if squared_length(first) == 0 or squared_length(second) == 0: continue
+        let expected = length(first) * length(second) * sin(known_angle(first, second))
+        assert(close_to(abs(cross(first, second) as float), expected))
+
+@test
+fn a_three_four_five_triangle_has_length_five_and_distance_five()
+    assert(close_to(length(Point(3, 4)), 5.0))
+    assert(close_to(distance(Point(1, 1), Point(4, 5)), 5.0))
+    assert_eq(squared_distance(Point(1, 1), Point(4, 5)), 25)
+
+@test
+fn squared_distance_is_exact_at_the_coordinate_bound()
+    // Each difference is 2 billion, so the squared distance is 2 * (2e9)^2.
+    assert_eq(squared_distance(Point(-1000000000, -1000000000), Point(1000000000, 1000000000)), 8000000000000000000)
+    assert_eq(squared_distance(Point(1000000000, -1000000000), Point(-1000000000, 1000000000)), 8000000000000000000)
+
+@test
+fn the_angle_between_perpendicular_vectors_is_a_right_angle()
+    assert(close_to(known_angle(Point(1, 0), Point(0, 5)), 3.141592653589793 / 2.0))
+    assert(close_to(known_angle(Point(2, 2), Point(-1, 1)), 3.141592653589793 / 2.0))
+
+@test
+fn the_angle_between_vectors_on_one_line_is_zero_or_pi()
+    assert(close_to(known_angle(Point(1, 2), Point(3, 6)), 0.0))
+    assert(close_to(known_angle(Point(1, 2), Point(-2, -4)), 3.141592653589793))
+
+@test
+fn the_angle_between_diagonal_and_axis_is_forty_five_degrees()
+    assert(close_to(known_angle(Point(1, 0), Point(1, 1)), 3.141592653589793 / 4.0))
+
+@test
+fn a_zero_vector_has_no_angle()
+    assert_eq(angle_between(Point(0, 0), Point(1, 0)), None)
+    assert_eq(angle_between(Point(3, 4), Point(0, 0)), None)
+
+@test
+fn lengths_and_dot_products_are_unchanged_by_a_quarter_turn()
+    for index in 0..40
+        let first = generated_vector(index)
+        let second = generated_vector(index * 7 + 3)
+        assert_eq(squared_length(quarter_turn(first)), squared_length(first))
+        assert_eq(dot(quarter_turn(first), quarter_turn(second)), dot(first, second))
+        assert_eq(cross(quarter_turn(first), quarter_turn(second)), cross(first, second))
+
+@test
+fn distances_are_unchanged_by_a_translation()
+    let offset = Point(-12, 40)
+    for index in 0..40
+        let first = generated_vector(index)
+        let second = generated_vector(index * 7 + 3)
+        assert_eq(squared_distance(add(first, offset), add(second, offset)), squared_distance(first, second))
+        assert(close_to(distance(add(first, offset), add(second, offset)), distance(first, second)))

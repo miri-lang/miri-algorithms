@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+
+// Closest pair of points in Miri, by divide and conquer. The points are sorted
+// by x and split in two halves at the middle. The closest pair is either wholly
+// inside one half, which the recursion finds, or it straddles the dividing line.
+// A straddling pair is closer than the best pair of the halves, so both of its
+// points lie within that distance of the line. Those points, taken in y order,
+// are compared with the next few that lie within that distance of them: within
+// a strip of that height and twice that width at most a constant number of
+// points can be packed apart, so each point is compared with only a few others.
+//
+// Distances are compared squared, so every test is in whole numbers.
+//
+// Time: O(n log n): one sort by x, then a merge by y on the way back up.
+// Space: O(n) beyond the result.
+
+use system.collections.list
+
+/// A point in the plane.
+struct Point
+    x int
+    y int
+
+/// A pair of points and the squared distance between them.
+struct ClosestPair
+    first Point
+    second Point
+    squared_distance int
+
+/// The closest pair found within a set of at least two points, and those
+/// points sorted by y, which the caller merges with its sibling half.
+struct Division
+    closest ClosestPair
+    by_y [Point]
+
+/// Returns the squared distance between `first` and `second`. The coordinates
+/// must lie within a billion of zero so that the result fits in `int`.
+fn squared_distance(first Point, second Point) int
+    let dx = first.x - second.x
+    let dy = first.y - second.y
+    dx * dx + dy * dy
+
+/// Returns the pair of `first` and `second` with its squared distance.
+fn pair_of(first Point, second Point) ClosestPair
+    ClosestPair(first, second, squared_distance(first, second))
+
+/// Returns whichever of the two pairs is closer. On a tie, the first.
+fn closer(first ClosestPair, second ClosestPair) ClosestPair
+    if second.squared_distance < first.squared_distance: second
+    else: first
+
+/// Returns the closest pair of `points`, which must hold at least two, by
+/// comparing every pair. Used only for a few points.
+fn closest_by_all_pairs(points [Point]) ClosestPair
+    var best = pair_of(points[0], points[1])
+    for first in 0..points.length()
+        for second in first + 1..points.length()
+            best = closer(best, pair_of(points[first], points[second]))
+    best
+
+/// Returns `points` merged from two lists that are each sorted by y.
+fn merge_by_y(left [Point], right [Point]) [Point]
+    var merged = List<Point>()
+    var next_left = 0
+    var next_right = 0
+    while next_left < left.length() or next_right < right.length()
+        if next_right == right.length() or next_left < left.length() and left[next_left].y <= right[next_right].y
+            merged.push(left[next_left])
+            next_left += 1
+        else
+            merged.push(right[next_right])
+            next_right += 1
+    merged
+
+/// Divides `by_x`, which is sorted by x and holds at least two points, and
+/// returns its closest pair with its points sorted by y.
+fn divide(by_x [Point]) Division
+    if by_x.length() <= 3
+        return Division(closest_by_all_pairs(by_x), by_x.sorted_by(fn(lower Point, higher Point) int: lower.y - higher.y))
+    let middle = by_x.length() / 2
+    let left = divide(by_x.take(middle))
+    let right = divide(by_x.skip(middle))
+    let best = closer(left.closest, right.closest)
+    let by_y = merge_by_y(left.by_y, right.by_y)
+    // Only the points within the best distance of the dividing line can form a
+    // closer pair across it. Their x offsets are squared, as the distances are.
+    let dividing_x = by_x[middle].x
+    var strip = List<Point>()
+    for point in by_y
+        let offset = point.x - dividing_x
+        if offset * offset < best.squared_distance: strip.push(point)
+    var closest = best
+    for first in 0..strip.length()
+        for second in first + 1..strip.length()
+            // The strip is in y order, so once the gap in y alone is too wide,
+            // no later point can be closer than the best pair.
+            let gap = strip[second].y - strip[first].y
+            if gap * gap >= closest.squared_distance: break
+            closest = closer(closest, pair_of(strip[first], strip[second]))
+    Division(closest, by_y)
+
+/// Returns the closest pair of `points`, with its squared distance. Returns
+/// `None` when there are fewer than two points. When several pairs are equally
+/// close, one of them is returned. A repeated point gives a pair at distance 0.
+/// `points` is not changed.
+fn closest_pair(points [Point]) ClosestPair?
+    if points.length() < 2: return None
+    let by_x = points.sorted_by(fn(lower Point, higher Point) int: lower.x - higher.x)
+    Some(divide(by_x).closest)

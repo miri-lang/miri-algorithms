@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: MIT
+
+// Minimum enclosing circle in Miri (Welzl's algorithm): the smallest circle
+// that contains every point of a set. Such a circle is fixed by two or three
+// of the points on its boundary, and Welzl's method finds them by adding the
+// points one at a time in a random order. While the circle still holds the
+// points added so far, a new point costs nothing. When a point falls outside,
+// it must lie on the boundary of the circle for the points up to it, so the
+// circle is rebuilt with that point fixed on its edge. The rebuild repeats the
+// same rule with a second point fixed, and then a third, which is where the
+// circle is determined.
+//
+// The order is a shuffle made with a generator that has a fixed seed, so the
+// same input always takes the same path and no randomness comes from the
+// environment. A point counts as inside when it is at most a millionth beyond
+// the boundary, which absorbs rounding in the float arithmetic.
+//
+// Time: O(n) expected, over the shuffle.
+// Space: O(n) for the shuffled copy.
+
+use system.collections.list
+use system.math
+
+/// A point in the plane with integer coordinates.
+struct Point
+    x int
+    y int
+
+/// A circle with its centre at (`centre_x`, `centre_y`) and a radius that is
+/// never negative.
+struct Circle
+    centre_x float
+    centre_y float
+    radius float
+
+// How far beyond its boundary a point may lie and still count as inside.
+const TOLERANCE = 0.000001
+
+// A linear congruential generator with a 31-bit modulus, which orders the points.
+const SEED = 12345
+const MULTIPLIER = 1103515245
+const INCREMENT = 12345
+const MODULUS = 2147483648
+
+/// Returns the smallest circle that contains every point of `points`, or
+/// `None` when there are no points. Every coordinate must lie within a billion
+/// of zero, so that the integer products cannot overflow. One point gives a circle of radius zero,
+/// and repeated points count once. Points on the boundary are inside. `points`
+/// is not changed.
+fn minimum_enclosing_circle(points [Point]) Circle?
+    if points.is_empty(): return None
+    let order = shuffled(points)
+    var circle = point_circle(order[0])
+    for i in 1..order.length()
+        if contains(circle, order[i]): continue
+        // order[i] must lie on the boundary of the circle for order[0..=i].
+        circle = point_circle(order[i])
+        for j in 0..i
+            if contains(circle, order[j]): continue
+            // order[i] and order[j] must both lie on the boundary of the circle
+            // for order[0..=j]; the smallest such circle has them as a diameter.
+            circle = diameter_circle(order[i], order[j])
+            for k in 0..j
+                if contains(circle, order[k]): continue
+                circle = circle_on_three(order[i], order[j], order[k])
+    Some(circle)
+
+/// Returns the points of `points` in a shuffled order, by a Fisher-Yates
+/// shuffle whose numbers come from the generator with the fixed seed.
+fn shuffled(points [Point]) [Point]
+    var order = points
+    var state = SEED
+    for step in 1..points.length()
+        // The last position still to be settled, counting down from the end.
+        let last = points.length() - step
+        state = (state * MULTIPLIER + INCREMENT) % MODULUS
+        // The high bits of the state are the better random ones.
+        let other = state / 65536 % (last + 1)
+        let held = order[last]
+        order[last] = order[other]
+        order[other] = held
+    order
+
+/// Returns the circle of radius zero centred on `point`.
+fn point_circle(point Point) Circle
+    Circle(point.x as float, point.y as float, 0.0)
+
+/// Returns the circle with `first` and `second` at opposite ends of a diameter.
+fn diameter_circle(first Point, second Point) Circle
+    let dx = (second.x - first.x) as float
+    let dy = (second.y - first.y) as float
+    Circle((first.x + second.x) as float / 2.0, (first.y + second.y) as float / 2.0, sqrt(dx * dx + dy * dy) / 2.0)
+
+/// Returns the circle through `first`, `second` and `third`. The three must not
+/// lie on one line: Welzl's rule never asks for the circle through three
+/// collinear boundary points, since no circle through two of them can hold a
+/// third one lying beyond them on their line.
+fn circle_on_three(first Point, second Point, third Point) Circle
+    let second_x = second.x - first.x
+    let second_y = second.y - first.y
+    let third_x = third.x - first.x
+    let third_y = third.y - first.y
+    let determinant = second_x * third_y - second_y * third_x
+    if determinant == 0: panic("the boundary points of a circle cannot lie on one line")
+    let second_squared = second_x * second_x + second_y * second_y
+    let third_squared = third_x * third_x + third_y * third_y
+    // Computed in float: a coordinate times a squared length can pass the range of `int`.
+    let scale = 2.0 * determinant as float
+    let offset_x = (third_y as float * second_squared as float - second_y as float * third_squared as float) / scale
+    let offset_y = (second_x as float * third_squared as float - third_x as float * second_squared as float) / scale
+    Circle(first.x as float + offset_x, first.y as float + offset_y, sqrt(offset_x * offset_x + offset_y * offset_y))
+
+/// Returns whether `point` lies inside `circle`, allowing the tolerance past
+/// its boundary.
+fn contains(circle Circle, point Point) bool
+    let dx = point.x as float - circle.centre_x
+    let dy = point.y as float - circle.centre_y
+    sqrt(dx * dx + dy * dy) <= circle.radius + TOLERANCE
