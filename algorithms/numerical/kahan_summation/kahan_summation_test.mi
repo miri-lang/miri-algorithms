@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.kahan_summation
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000000001
+
+// `count` copies of `value`.
+fn repeated(value float, count int) [float]
+    var values = List<float>()
+    for _ in 0..count
+        values.push(value)
+    values
+
+// The values k / 10 for k cycling through 0 to 9, so that their exact sum is a
+// whole number of tenths: each cycle of ten adds 4.5.
+fn cycling_tenths(count int) [float]
+    var values = List<float>()
+    for index in 0..count
+        values.push((index % 10) as float / 10.0)
+    values
+
+@test
+fn naive_summation_of_a_million_tenths_drifts_from_the_exact_sum()
+    // The exact sum of a million copies of the double nearest 0.1 is 100000
+    // to within 1e-11, and plain addition is off by about 1e-6.
+    assert(abs(naive_sum(repeated(0.1, 1000000)) - 100000.0) > 0.0000001)
+
+@test
+fn kahan_summation_of_a_million_tenths_is_the_exact_sum()
+    assert(close_to(kahan_sum(repeated(0.1, 1000000)), 100000.0))
+
+@test
+fn neumaier_summation_of_a_million_tenths_is_the_exact_sum()
+    assert(close_to(neumaier_sum(repeated(0.1, 1000000)), 100000.0))
+
+@test
+fn kahan_summation_of_cycling_tenths_matches_the_exact_sum()
+    // A million values make 100000 cycles of 4.5, so the exact sum is 450000.
+    let values = cycling_tenths(1000000)
+    assert(close_to(kahan_sum(values), 450000.0))
+    assert(close_to(neumaier_sum(values), 450000.0))
+
+@test
+fn kahan_summation_keeps_small_terms_next_to_a_huge_one()
+    // Each 1.0 is below the last digit of 1e16, so plain addition loses all of them.
+    var values = List([10000000000000000.0])
+    for _ in 0..1000
+        values.push(1.0)
+    assert_eq(naive_sum(values), 10000000000000000.0)
+    assert_eq(kahan_sum(values), 10000000000001000.0)
+    assert_eq(neumaier_sum(values), 10000000000001000.0)
+
+@test
+fn neumaier_summation_keeps_a_term_that_kahan_summation_drops()
+    // The sum is 2, but once 1e100 is in the running total the 1.0 before it is
+    // below its last digit, so Kahan's compensation cannot recover it.
+    let values = List([1.0, 1e100, 1.0, -1e100])
+    assert_eq(kahan_sum(values), 0.0)
+    assert_eq(neumaier_sum(values), 2.0)
+
+@test
+fn the_sum_of_no_values_is_zero_for_every_method()
+    let none = List<float>()
+    assert_eq(naive_sum(none), 0.0)
+    assert_eq(kahan_sum(none), 0.0)
+    assert_eq(neumaier_sum(none), 0.0)
+
+@test
+fn a_single_value_is_its_own_sum()
+    let single = List([-2.5])
+    assert_eq(naive_sum(single), -2.5)
+    assert_eq(kahan_sum(single), -2.5)
+    assert_eq(neumaier_sum(single), -2.5)
+
+@test
+fn negative_values_are_added_with_their_signs()
+    // Negative values are added in the same way, and the total is zero here.
+    let values = List([0.1, 0.2, 0.3, -0.6, 1.5, -1.5])
+    assert(close_to(kahan_sum(values), 0.0))
+    assert(close_to(neumaier_sum(values), 0.0))

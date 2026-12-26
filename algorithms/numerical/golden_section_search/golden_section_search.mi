@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+
+// Golden-section search in Miri: the minimum of a unimodal function on an
+// interval, where unimodal means it falls to a single lowest point and rises
+// after it. Two interior points split the interval in the golden ratio, and
+// the function is compared at them. The part beyond the higher point cannot
+// hold the minimum, so it is dropped. The ratio makes the kept interior point
+// land exactly on one of the next pair, so each step needs one new evaluation.
+// The interval shrinks by the factor 0.618 at every step.
+//
+// Time: O(log((high - low) / tolerance)) evaluations of f.
+// Space: O(1).
+
+/// The golden ratio's conjugate, (sqrt(5) - 1) / 2, about 0.618034: the share of
+/// the interval that each interior point sits in from the nearer end.
+const RATIO = 0.6180339887498949
+
+/// Returns the point at which `f` is smallest on the interval from `low` to
+/// `high`: the midpoint of the final bracket, so no more than `tolerance / 2`
+/// from the true minimum. `f` must be unimodal on the interval. A minimum at an
+/// end is found at that end, within the tolerance. Near a smooth minimum `f`
+/// cannot tell nearby points apart beyond about the square root of the float
+/// precision, so the point is only as good as about 1e-8 times its size there,
+/// and a tighter tolerance stops the search without improving it. Returns an
+/// error when `low` is not below `high` or `tolerance` is not positive.
+fn golden_section_search(f fn(float) float, low float, high float, tolerance float) Result<float, String>
+    if low >= high: return Result.Err(f"the interval from {low} to {high} is empty")
+    if tolerance <= 0.0: return Result.Err(f"the tolerance {tolerance} is not positive")
+    var left_end = low
+    var right_end = high
+    // The two interior points, each RATIO of the width in from the nearer end.
+    var left = right_end - RATIO * (right_end - left_end)
+    var right = left_end + RATIO * (right_end - left_end)
+    var left_value = f(left)
+    var right_value = f(right)
+    while right_end - left_end > tolerance
+        if left_value < right_value
+            // The minimum is not beyond `right`, so the high end moves in to it.
+            right_end = right
+            // The old left point is the new right point, so it is not evaluated again.
+            right = left
+            right_value = left_value
+            left = right_end - RATIO * (right_end - left_end)
+            left_value = f(left)
+        else
+            // The minimum is not before `left`, so the low end moves up to it.
+            left_end = left
+            left = right
+            left_value = right_value
+            right = left_end + RATIO * (right_end - left_end)
+            right_value = f(right)
+    Result.Ok(left_end + (right_end - left_end) / 2.0)

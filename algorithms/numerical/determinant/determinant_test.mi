@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.determinant
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000001
+
+// The matrix with row `skipped_row` and column `skipped_column` taken out.
+fn minor(matrix [[int]], skipped_row int, skipped_column int) [[int]]
+    var rows = List<[int]>()
+    for row in 0..matrix.length()
+        if row == skipped_row: continue
+        var entries = List<int>()
+        for column in 0..matrix.length()
+            if column != skipped_column: entries.push(matrix[row][column])
+        rows.push(entries)
+    rows
+
+// The determinant by cofactor expansion along the first row, straight from the
+// definition. Exponential in the size, so for small matrices only.
+fn cofactor_determinant(matrix [[int]]) int
+    if matrix.length() == 0: return 1
+    if matrix.length() == 1: return matrix[0][0]
+    var total = 0
+    for column in 0..matrix.length()
+        let sign = 1 if column % 2 == 0 else -1
+        total += sign * matrix[0][column] * cofactor_determinant(minor(matrix, 0, column))
+    total
+
+// A square integer matrix of `size` rows with small entries from arithmetic on
+// `seed`, so the same seed always gives the same matrix.
+fn generated_matrix(size int, seed int) [[int]]
+    var rows = List<[int]>()
+    for row in 0..size
+        var entries = List<int>()
+        for column in 0..size
+            entries.push((seed * 31 + row * 17 + column * 7) * 13 % 9 - 4)
+        rows.push(entries)
+    rows
+
+// The same matrix with each integer entry as a float.
+fn as_floats(matrix [[int]]) [[float]]
+    var rows = List<[float]>()
+    for row in matrix
+        var entries = List<float>()
+        for value in row
+            entries.push(value as float)
+        rows.push(entries)
+    rows
+
+@test
+fn the_determinant_of_a_textbook_three_by_three_matrix_is_one()
+    // Expanded along the first row: 1 * (0 - 24) - 2 * (0 - 20) + 3 * (0 - 5) = 1.
+    let matrix = List([List([1, 2, 3]), List([0, 1, 4]), List([5, 6, 0])])
+    assert_eq(bareiss_determinant(matrix), 1)
+    assert(close_to(determinant(as_floats(matrix)), 1.0))
+
+@test
+fn a_zero_leading_entry_is_cured_by_a_row_swap_and_flips_the_sign()
+    let matrix = List([List([0, 1]), List([1, 0])])
+    assert_eq(bareiss_determinant(matrix), -1)
+    assert(close_to(determinant(as_floats(matrix)), -1.0))
+
+@test
+fn a_singular_matrix_has_determinant_zero_exactly()
+    // The rows are in arithmetic progression, so the integer determinant is exactly zero.
+    let matrix = List([List([1, 2, 3]), List([4, 5, 6]), List([7, 8, 9])])
+    assert_eq(bareiss_determinant(matrix), 0)
+    assert(close_to(determinant(as_floats(matrix)), 0.0))
+
+@test
+fn a_column_of_zeros_has_determinant_zero()
+    assert_eq(bareiss_determinant(List([List([3, 0]), List([5, 0])])), 0)
+
+@test
+fn the_determinant_of_a_one_by_one_matrix_is_its_entry()
+    assert_eq(bareiss_determinant(List([List([-7])])), -7)
+    assert(close_to(determinant(List([List([-7.0])])), -7.0))
+
+@test
+fn the_determinant_of_an_empty_matrix_is_one()
+    assert_eq(bareiss_determinant(List<[int]>()), 1)
+    assert(close_to(determinant(List<[float]>()), 1.0))
+
+@test
+fn the_determinant_of_a_triangular_matrix_is_the_product_of_its_diagonal()
+    let matrix = List([List([2.0, 7.0, -1.0, 4.0]), List([0.0, 3.0, 5.0, 9.0]), List([0.0, 0.0, 4.0, 1.0]), List([0.0, 0.0, 0.0, 5.0])])
+    assert(close_to(determinant(matrix), 120.0))
+
+@test
+fn the_bareiss_determinant_matches_cofactor_expansion_on_generated_matrices()
+    for seed in 0..60
+        let size = 1 + seed % 5
+        let matrix = generated_matrix(size, seed)
+        assert_eq(bareiss_determinant(matrix), cofactor_determinant(matrix))
+
+@test
+fn the_float_determinant_matches_the_exact_one_on_generated_matrices()
+    for seed in 0..60
+        let size = 1 + seed % 5
+        let matrix = generated_matrix(size, seed)
+        assert(close_to(determinant(as_floats(matrix)), bareiss_determinant(matrix) as float))
+
+@test
+fn a_seven_by_seven_matrix_matches_cofactor_expansion()
+    let matrix = generated_matrix(7, 3)
+    assert_eq(bareiss_determinant(matrix), cofactor_determinant(matrix))
+
+@test
+fn the_input_matrix_is_not_changed_by_a_row_swap()
+    // The zero pivot forces a swap in the working copy, which must not reach the caller.
+    let matrix = List([List([0, 1]), List([1, 0])])
+    assert_eq(bareiss_determinant(matrix), -1)
+    assert_eq(matrix[0][0], 0)
+    assert_eq(matrix[0][1], 1)

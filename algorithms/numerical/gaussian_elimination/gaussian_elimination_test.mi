@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq, assert_panics}
+use local.gaussian_elimination
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000000001
+
+// Whether two solution vectors have the same length and agree at every unknown.
+fn all_close(actual [float], expected [float]) bool
+    if actual.length() != expected.length(): return false
+    for index in 0..actual.length()
+        if not close_to(actual[index], expected[index]): return false
+    true
+
+// The solution of a system that is known to have one, stopping the test if it has none.
+fn solution_of(matrix [[float]], rhs [float]) [float]
+    match solve(matrix, rhs)
+        Result.Ok(solution): solution
+        Result.Err(message): panic(message)
+
+// The matrix times the vector `x`, written out from the definition.
+fn product(matrix [[float]], x [float]) [float]
+    var image = List<float>()
+    for row in matrix
+        var total = 0.0
+        for column in 0..x.length()
+            total += row[column] * x[column]
+        image.push(total)
+    image
+
+// The largest gap between the two sides of the equations when `x` is put in.
+fn largest_residual(matrix [[float]], rhs [float], x [float]) float
+    let left = product(matrix, x)
+    var largest = 0.0
+    for index in 0..rhs.length()
+        largest = max(largest, abs(left[index] - rhs[index]))
+    largest
+
+// A system of `size` equations that is strictly diagonally dominant, so it is
+// never singular. The off-diagonal entries come from arithmetic on the indices.
+fn dominant_matrix(size int) [[float]]
+    var matrix = List<[float]>()
+    for row in 0..size
+        var entries = List<float>()
+        for column in 0..size
+            entries.push(((row * 7 + column * 13) % 11 - 5) as float)
+        entries.set(row, 6.0 * size as float)
+        matrix.push(entries)
+    matrix
+
+@test
+fn the_textbook_three_by_three_system_has_its_known_solution()
+    let matrix = List([List([2.0, 1.0, -1.0]), List([-3.0, -1.0, 2.0]), List([-2.0, 1.0, 2.0])])
+    assert(all_close(solution_of(matrix, List([8.0, -11.0, -3.0])), List([2.0, 3.0, -1.0])))
+
+@test
+fn a_zero_pivot_is_avoided_by_swapping_rows()
+    // Without a row swap the first column would divide by zero.
+    assert(all_close(solution_of(List([List([0.0, 1.0]), List([1.0, 0.0])]), List([2.0, 3.0])), List([3.0, 2.0])))
+
+@test
+fn a_one_by_one_system_is_divided_through()
+    assert(all_close(solution_of(List([List([4.0])]), List([2.0])), List([0.5])))
+    assert(all_close(solution_of(List([List([-0.25])]), List([1.0])), List([-4.0])))
+
+@test
+fn a_generated_system_of_forty_equations_recovers_its_unknowns()
+    let matrix = dominant_matrix(40)
+    var unknowns = List<float>()
+    for index in 0..40
+        unknowns.push(index as float - 20.0)
+    let rhs = product(matrix, unknowns)
+    assert(all_close(solution_of(matrix, rhs), unknowns))
+
+@test
+fn the_residual_of_a_generated_solution_is_small()
+    let matrix = dominant_matrix(40)
+    var rhs = List<float>()
+    for index in 0..40
+        rhs.push((index * index % 17) as float - 8.0)
+    let x = solution_of(matrix, rhs)
+    assert(largest_residual(matrix, rhs, x) < 0.000000001)
+
+@test
+fn a_singular_two_by_two_matrix_is_an_error()
+    // The second row is twice the first, so the equations have no unique solution.
+    assert_eq(solve(List([List([1.0, 2.0]), List([2.0, 4.0])]), List([3.0, 6.0])), Result.Err("the matrix is singular"))
+
+@test
+fn a_singular_three_by_three_matrix_is_an_error()
+    // The rows are in arithmetic progression, so their combination cancels exactly.
+    let matrix = List([List([1.0, 2.0, 3.0]), List([4.0, 5.0, 6.0]), List([7.0, 8.0, 9.0])])
+    assert_eq(solve(matrix, List([1.0, 1.0, 1.0])), Result.Err("the matrix is singular"))
+
+@test
+fn a_zero_matrix_is_an_error()
+    assert_eq(solve(List([List([0.0, 0.0]), List([0.0, 0.0])]), List([0.0, 1.0])), Result.Err("the matrix is singular"))
+
+@test
+fn a_near_singular_system_is_solved_with_a_small_residual()
+    // The pivot is a billionth of the first entry, far above the singularity
+    // bound, so the system is solved, but the answer is sensitive to rounding.
+    let matrix = List([List([1.0, 1.0]), List([1.0, 1.000000001])])
+    let rhs = List([2.0, 2.000000001])
+    assert(largest_residual(matrix, rhs, solution_of(matrix, rhs)) < 0.000000000001)
+
+@test
+fn an_empty_system_has_the_empty_solution()
+    assert_eq(solve(List<[float]>(), List<float>()), Result.Ok(List<float>()))
+
+@test
+fn a_matrix_that_does_not_match_the_right_side_panics()
+    assert_panics(fn(): solution_of(List([List([1.0, 2.0])]), List([1.0])))

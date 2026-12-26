@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+
+// Lagrange interpolation in Miri: the polynomial of lowest degree through a set
+// of points (x_i, y_i). Each point contributes a basis polynomial that is 1 at
+// its own x and 0 at every other x in the set, scaled by its y. The polynomial
+// through all the points is the sum of those scaled bases. With n points the
+// result has degree below n, so it reproduces every polynomial of degree below
+// n that is sampled at the points.
+//
+// The value at a single x is summed directly from the bases, which needs no
+// coefficients. The coefficients are built by multiplying out each basis as a
+// polynomial, which costs more but gives the polynomial itself.
+//
+// Time: O(n^2) for the value at one point; O(n^3) for the coefficients.
+// Space: O(n) for the coefficients.
+
+use system.collections.list
+
+// The message for a set of points that has no polynomial to interpolate.
+const INVALID_POINTS = "the points need at least one point, one y for each x, and no repeated x"
+
+/// Returns the value at `x` of the polynomial of degree below n through the
+/// points (`xs[i]`, `ys[i]`), where n is the number of points. The points need
+/// at least one entry, `ys` must have one entry for each `x`, and no two `xs` may
+/// be equal; otherwise the result is an `Err`. The value is correct up to
+/// floating-point rounding, which grows with the number of points and with their
+/// spread. The arguments are not changed.
+fn interpolate_at(xs [float], ys [float], x float) Result<float, String>
+    if not is_valid(xs, ys): return Result.Err(INVALID_POINTS)
+    var total = 0.0
+    for i in 0..xs.length()
+        // The basis for point i is the product of (x - x_j) / (x_i - x_j) over the
+        // other points j. It is 1 at x_i and 0 at every other x_j.
+        var term = ys[i]
+        for j in 0..xs.length()
+            if j != i: term *= (x - xs[j]) / (xs[i] - xs[j])
+        total += term
+    Result.Ok(total)
+
+/// Returns the coefficients of the polynomial of degree below n through the
+/// points (`xs[i]`, `ys[i]`), listed from the constant term up, so that the
+/// polynomial is the sum of `coefficients[k] * x^k`. The same validity rules as
+/// `interpolate_at` apply, and an invalid set of points is an `Err`. The
+/// coefficients are correct up to floating-point rounding, which grows quickly
+/// with the number of points, so the method suits a modest number of them.
+fn interpolation_coefficients(xs [float], ys [float]) Result<[float], String>
+    if not is_valid(xs, ys): return Result.Err(INVALID_POINTS)
+    var coefficients = List<float>()
+    coefficients.resize(xs.length(), 0.0)
+    for i in 0..xs.length()
+        // Build the basis polynomial for point i by multiplying out its factors,
+        // and track the product of the denominators that scale it to 1 at x_i.
+        var basis = List([1.0])
+        var denominator = 1.0
+        for j in 0..xs.length()
+            if j != i
+                basis = times_linear(basis, -xs[j])
+                denominator *= xs[i] - xs[j]
+        let scale = ys[i] / denominator
+        for position in 0..basis.length()
+            coefficients[position] += scale * basis[position]
+    Result.Ok(coefficients)
+
+/// Returns whether the points can be interpolated: there is at least one, `ys`
+/// has one value for each `x`, and no two `x` values are equal.
+fn is_valid(xs [float], ys [float]) bool
+    if xs.is_empty() or xs.length() != ys.length(): return false
+    for i in 0..xs.length()
+        // Repeating an x would divide by zero in the basis for either point.
+        for j in i + 1..xs.length()
+            if xs[i] == xs[j]: return false
+    true
+
+/// Returns the polynomial `polynomial` multiplied by (x + `constant`).
+fn times_linear(polynomial [float], constant float) [float]
+    var product = List<float>()
+    product.resize(polynomial.length() + 1, 0.0)
+    for position in 0..polynomial.length()
+        // Each coefficient feeds the power above it (times x) and, scaled by the
+        // constant, the same power.
+        product[position] += constant * polynomial[position]
+        product[position + 1] += polynomial[position]
+    product

@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.primitive_root
+
+/// Returns whether `a` and `b` share no factor other than 1, found by the
+/// Euclidean algorithm.
+fn coprime(a int, b int) bool
+    var first = a
+    var second = b
+    while second != 0
+        let remainder = first % second
+        first = second
+        second = remainder
+    first == 1
+
+/// Returns whether `n` is prime, by trial division.
+fn is_prime(n int) bool
+    if n < 2: return false
+    for divisor in 2..n
+        if divisor * divisor > n: return true
+        if n % divisor == 0: return false
+    true
+
+/// Returns whether the powers of `candidate` modulo `modulus` are exactly the
+/// units: every unit appears among them, and no other residue does. The powers
+/// are listed one exponent at a time, so this shares no method with the solution.
+fn powers_are_exactly_the_units(candidate int, modulus int) bool
+    var powers = List<int>()
+    var power = 1 % modulus
+    for _ in 0..=modulus
+        powers.push(power)
+        power = (power * candidate % modulus + modulus) % modulus
+    for residue in 0..modulus
+        if coprime(residue, modulus) != powers.contains(residue): return false
+    true
+
+@test
+fn the_least_root_of_each_small_prime_is_found()
+    let primes = List([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59])
+    let roots = List([1, 2, 2, 3, 2, 2, 3, 2, 5, 2, 3, 2, 6, 3, 5, 2, 2])
+    for index in 0..primes.length()
+        assert_eq(least_primitive_root(primes[index]), Some(roots[index]))
+
+@test
+fn the_least_root_of_a_composite_modulus_is_found()
+    assert_eq(least_primitive_root(4), Some(3))
+    assert_eq(least_primitive_root(9), Some(2))
+    assert_eq(least_primitive_root(18), Some(5))
+    assert_eq(least_primitive_root(25), Some(2))
+    assert_eq(least_primitive_root(49), Some(3))
+    assert_eq(least_primitive_root(54), Some(5))
+    assert_eq(least_primitive_root(121), Some(2))
+
+@test
+fn the_modulus_two_has_one_as_its_root()
+    assert_eq(least_primitive_root(2), Some(1))
+
+@test
+fn moduli_without_a_primitive_root_have_none()
+    for modulus in List([8, 12, 15, 16, 20, 24, 100])
+        assert_eq(least_primitive_root(modulus), None)
+
+@test
+fn the_least_root_of_every_prime_below_one_hundred_reaches_every_unit()
+    for prime in 2..=100
+        if is_prime(prime)
+            let root = least_primitive_root(prime) ?? 0
+            assert(powers_are_exactly_the_units(root, prime))
+
+@test
+fn is_primitive_root_agrees_with_listing_the_powers()
+    for modulus in 2..=40
+        for candidate in -3..=2 * modulus
+            assert_eq(is_primitive_root(candidate, modulus), powers_are_exactly_the_units(candidate, modulus))
+
+@test
+fn a_negative_candidate_is_reduced_to_its_remainder()
+    assert(is_primitive_root(-2, 5))
+    assert(not is_primitive_root(-1, 5))
+    assert(not is_primitive_root(-3, 7))
+    assert(is_primitive_root(-3, 10))
+
+@test
+fn a_candidate_sharing_a_factor_is_not_a_root()
+    assert(not is_primitive_root(6, 9))
+    assert(not is_primitive_root(0, 2))
+    assert(not is_primitive_root(10, 25))
+
+@test
+fn the_largest_primes_have_the_known_least_roots()
+    assert_eq(least_primitive_root(998244353), Some(3))
+    assert_eq(least_primitive_root(1000000007), Some(5))
+
+@test
+fn a_square_of_a_root_is_not_a_root_modulo_a_large_prime()
+    assert(is_primitive_root(3, 998244353))
+    assert(not is_primitive_root(9, 998244353))
+    assert(is_primitive_root(5, 1000000007))
+    assert(not is_primitive_root(4, 1000000007))
+
+@test
+fn a_modulus_below_two_stops_the_program()
+    for modulus in List([1, 0, -5])
+        assert_panics(fn(): least_primitive_root(modulus))
+        assert_panics(fn(): is_primitive_root(1, modulus))

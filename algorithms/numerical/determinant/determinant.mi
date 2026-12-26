@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+
+// Determinant in Miri: the determinant of a square matrix, by elimination for
+// floats and by the Bareiss algorithm for integers.
+//
+// Elimination clears each column below the diagonal, as Gaussian elimination
+// does, and the determinant is then the product of the diagonal, with the sign
+// flipped for every row swap. Floats cannot be exact, so the result is the
+// determinant up to rounding.
+//
+// Bareiss clears the same way but divides each new entry by the pivot of the
+// step before. Every division is exact, so the intermediate values stay
+// integers, and the last pivot is the determinant itself. No fractions appear,
+// which is what makes the integer answer exact where elimination over floats
+// would round.
+//
+// Time: O(n^3) for an n-by-n matrix, both versions.
+// Space: O(n^2) for the working copy; the input is not changed.
+
+use system.collections.list
+use system.math
+
+/// Returns the determinant of `matrix`, which must be square, computed by
+/// elimination with partial pivoting. A column with no nonzero entry at or
+/// below the diagonal makes the matrix singular, and the result is then zero.
+/// Otherwise rounding can leave a singular matrix a tiny nonzero value. The
+/// determinant of an empty matrix is one. Stops the program when the matrix is
+/// not square. `matrix` is not changed.
+fn determinant(matrix [[float]]) float
+    let size = matrix.length()
+    for row, index in matrix
+        if row.length() != size: panic(f"row {index} has {row.length()} entries in a matrix of {size} rows")
+    var work = matrix
+    var product = 1.0
+    for column in 0..size
+        var pivot = column
+        for row in column + 1..size
+            if abs(work[row][column]) > abs(work[pivot][column]): pivot = row
+        if work[pivot][column] == 0.0: return 0.0
+        if pivot != column
+            let top = work[column]
+            work.set(column, work[pivot])
+            work.set(pivot, top)
+            product = -product
+        product *= work[column][column]
+        for row in column + 1..size
+            let factor = work[row][column] / work[column][column]
+            for k in column + 1..size
+                work[row][k] -= factor * work[column][k]
+    product
+
+/// Returns the determinant of `matrix`, which must be square, exactly, by the
+/// Bareiss algorithm. Every division is exact, so no fraction is formed. The
+/// products in the middle of a step can overflow `int` for large entries, and
+/// an overflow stops the program. The determinant of an empty matrix is one.
+/// Stops the program when the matrix is not square. `matrix` is not changed.
+fn bareiss_determinant(matrix [[int]]) int
+    let size = matrix.length()
+    for row, index in matrix
+        if row.length() != size: panic(f"row {index} has {row.length()} entries in a matrix of {size} rows")
+    if size == 0: return 1
+    var work = matrix
+    var sign = 1
+    // The pivot of the step before, which every entry of this step is divided by.
+    // Starting at one makes the first step a plain elimination.
+    var previous = 1
+    for step in 0..size - 1
+        if work[step][step] == 0
+            // A zero pivot is cured by a row below it with a nonzero entry in
+            // this column, which flips the sign. None means the column is zero.
+            var swap = step + 1
+            while swap < size and work[swap][step] == 0
+                swap += 1
+            if swap == size: return 0
+            let top = work[step]
+            work.set(step, work[swap])
+            work.set(swap, top)
+            sign = -sign
+        for row in step + 1..size
+            for column in step + 1..size
+                work[row][column] = (work[row][column] * work[step][step] - work[row][step] * work[step][column]) / previous
+        previous = work[step][step]
+    sign * work[size - 1][size - 1]

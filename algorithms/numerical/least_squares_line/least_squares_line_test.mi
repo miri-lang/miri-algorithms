@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert}
+use local.least_squares_line
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000000001
+
+// The line of a set of points that is known to have one, stopping the test if it has none.
+fn line_through(points [Point]) Line
+    match least_squares_line(points)
+        Result.Ok(line): line
+        Result.Err(message): panic(message)
+
+// Whether the result is an error.
+fn failed(outcome Result<Line, String>) bool
+    match outcome
+        Result.Ok(_): false
+        Result.Err(_): true
+
+// The sum of squared vertical distances from the points to `y = intercept + slope * x`.
+fn squared_error(points [Point], intercept float, slope float) float
+    var total = 0.0
+    for point in points
+        let gap = point.y - (intercept + slope * point.x)
+        total += gap * gap
+    total
+
+// Forty-nine points near the line y = 2.5 x + 1, with a small offset that
+// comes from arithmetic on the index, so the fit is not exact.
+fn noisy_points() [Point]
+    var points = List<Point>()
+    for index in 0..49
+        let x = index as float * 0.5 - 10.0
+        let noise = (index * 37 % 11 - 5) as float * 0.1
+        points.push(Point(x, 2.5 * x + 1.0 + noise))
+    points
+
+@test
+fn the_five_point_textbook_fit_has_its_known_line()
+    // The means are 3 and 4, the spreads 10 and 6, and the covariance 6, so the
+    // slope is 0.6 and the intercept 2.2. r squared is 36 / 60.
+    let line = line_through(List([Point(1.0, 2.0), Point(2.0, 4.0), Point(3.0, 5.0), Point(4.0, 4.0), Point(5.0, 5.0)]))
+    assert(close_to(line.slope, 0.6))
+    assert(close_to(line.intercept, 2.2))
+    assert(close_to(line.r_squared, 0.6))
+
+@test
+fn points_on_a_line_give_that_line_exactly()
+    // The points lie on y = -3 x + 7 at fractional x, so the fit is that line with r squared one.
+    let line = line_through(List([Point(0.5, 5.5), Point(1.25, 3.25), Point(3.0, -2.0), Point(-2.0, 13.0)]))
+    assert(close_to(line.slope, -3.0))
+    assert(close_to(line.intercept, 7.0))
+    assert(close_to(line.r_squared, 1.0))
+
+@test
+fn two_points_give_the_line_through_them()
+    let line = line_through(List([Point(1.0, 1.0), Point(3.0, 7.0)]))
+    assert(close_to(line.slope, 3.0))
+    assert(close_to(line.intercept, -2.0))
+    assert(close_to(line.r_squared, 1.0))
+
+@test
+fn points_at_one_height_give_a_flat_line_with_full_fit()
+    let line = line_through(List([Point(0.0, 4.0), Point(1.0, 4.0), Point(5.0, 4.0)]))
+    assert(close_to(line.slope, 0.0))
+    assert(close_to(line.intercept, 4.0))
+    assert(close_to(line.r_squared, 1.0))
+
+@test
+fn points_with_the_same_x_have_no_line()
+    assert(failed(least_squares_line(List([Point(2.0, 1.0), Point(2.0, 5.0), Point(2.0, 9.0)]))))
+
+@test
+fn a_single_point_does_not_determine_a_line()
+    assert(failed(least_squares_line(List([Point(1.0, 1.0)]))))
+
+@test
+fn an_empty_list_of_points_does_not_determine_a_line()
+    assert(failed(least_squares_line(List<Point>())))
+
+@test
+fn the_fit_matches_the_textbook_sum_formulas_on_noisy_points()
+    // The closed form with raw sums: slope = (n Sxy - Sx Sy) / (n Sxx - Sx^2),
+    // intercept = (Sy - slope Sx) / n, r squared = (n Sxy - Sx Sy)^2 / ((n Sxx
+    // - Sx^2)(n Syy - Sy^2)).
+    let points = noisy_points()
+    var sum_x = 0.0
+    var sum_y = 0.0
+    var sum_xy = 0.0
+    var sum_xx = 0.0
+    var sum_yy = 0.0
+    for point in points
+        sum_x += point.x
+        sum_y += point.y
+        sum_xy += point.x * point.y
+        sum_xx += point.x * point.x
+        sum_yy += point.y * point.y
+    let count = points.length() as float
+    let numerator = count * sum_xy - sum_x * sum_y
+    let slope = numerator / (count * sum_xx - sum_x * sum_x)
+    let intercept = (sum_y - slope * sum_x) / count
+    let r_squared = numerator * numerator / ((count * sum_xx - sum_x * sum_x) * (count * sum_yy - sum_y * sum_y))
+    let line = line_through(points)
+    assert(close_to(line.slope, slope))
+    assert(close_to(line.intercept, intercept))
+    assert(close_to(line.r_squared, r_squared))
+
+@test
+fn the_residuals_of_the_fit_are_orthogonal_to_the_x_values()
+    // The least-squares normal equations: the residuals sum to zero, and so do
+    // their products with x.
+    let points = noisy_points()
+    let line = line_through(points)
+    var residual_sum = 0.0
+    var weighted_sum = 0.0
+    for point in points
+        let residual = point.y - (line.intercept + line.slope * point.x)
+        residual_sum += residual
+        weighted_sum += residual * point.x
+    assert(abs(residual_sum) < 0.000000001)
+    assert(abs(weighted_sum) < 0.000000001)
+
+@test
+fn no_nearby_line_has_a_smaller_squared_error()
+    let points = noisy_points()
+    let line = line_through(points)
+    let best = squared_error(points, line.intercept, line.slope)
+    for step in 1..=5
+        let nudge = step as float * 0.01
+        assert(best <= squared_error(points, line.intercept + nudge, line.slope))
+        assert(best <= squared_error(points, line.intercept - nudge, line.slope))
+        assert(best <= squared_error(points, line.intercept, line.slope + nudge))
+        assert(best <= squared_error(points, line.intercept, line.slope - nudge))

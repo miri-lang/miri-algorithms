@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+
+use system.math
+use system.testing.{assert, assert_eq}
+use local.bisection_method
+
+fn close_to(actual float, expected float, tolerance float) bool
+    abs(actual - expected) <= tolerance
+
+// The root found on an interval that is known to hold one, stopping the test otherwise.
+fn root_on(f fn(float) float, low float, high float, tolerance float) Root
+    match bisection_method(f, low, high, tolerance)
+        Result.Ok(root): root
+        Result.Err(message): panic(message)
+
+@test
+fn the_square_root_of_two_is_found_to_the_tolerance()
+    let root = root_on(fn(x float) float: x * x - 2.0, 1.0, 2.0, 0.0000000001)
+    assert(close_to(root.value, 1.4142135623730951, 0.0000000001))
+
+@test
+fn the_root_of_a_cubic_is_found_to_the_tolerance()
+    // The real root of x^3 - x - 2 is 1.5213797068045676.
+    let root = root_on(fn(x float) float: x * x * x - x - 2.0, 1.0, 2.0, 0.0000000001)
+    assert(close_to(root.value, 1.5213797068045676, 0.0000000001))
+
+@test
+fn the_zero_of_cosine_is_half_pi()
+    let root = root_on(fn(x float) float: cos(x), 1.0, 2.0, 0.0000000001)
+    assert(close_to(root.value, PI / 2.0, 0.0000000001))
+
+@test
+fn a_function_that_falls_across_zero_is_solved_too()
+    let root = root_on(fn(x float) float: 2.0 - x * x, 0.0, 2.0, 0.0000000001)
+    assert(close_to(root.value, 1.4142135623730951, 0.0000000001))
+
+@test
+fn a_root_at_the_low_end_is_returned_exactly()
+    let root = root_on(fn(x float) float: x - 1.0, 1.0, 3.0, 0.0000000001)
+    assert_eq(root.value, 1.0)
+    assert_eq(root.iterations, 0)
+
+@test
+fn a_root_at_the_high_end_is_returned_exactly()
+    let root = root_on(fn(x float) float: x - 3.0, 1.0, 3.0, 0.0000000001)
+    assert_eq(root.value, 3.0)
+    assert_eq(root.iterations, 0)
+
+@test
+fn a_root_at_the_first_midpoint_takes_one_iteration()
+    let root = root_on(fn(x float) float: x - 0.5, 0.0, 1.0, 0.0000000001)
+    assert_eq(root.value, 0.5)
+    assert_eq(root.iterations, 1)
+
+@test
+fn an_interval_without_a_sign_change_is_an_error()
+    match bisection_method(fn(x float) float: x * x + 1.0, -1.0, 1.0, 0.000001)
+        Result.Ok(_): assert(false, "an interval with no sign change was accepted")
+        Result.Err(_): assert(true)
+
+@test
+fn an_empty_or_reversed_interval_is_an_error()
+    match bisection_method(fn(x float) float: x - 0.5, 1.0, 1.0, 0.000001)
+        Result.Ok(_): assert(false, "an empty interval was accepted")
+        Result.Err(_): assert(true)
+    match bisection_method(fn(x float) float: x - 0.5, 1.0, 0.0, 0.000001)
+        Result.Ok(_): assert(false, "a reversed interval was accepted")
+        Result.Err(_): assert(true)
+
+@test
+fn a_zero_tolerance_is_an_error()
+    match bisection_method(fn(x float) float: x - 0.5, 0.0, 1.0, 0.0)
+        Result.Ok(_): assert(false, "a zero tolerance was accepted")
+        Result.Err(_): assert(true)
+
+@test
+fn the_iteration_count_is_bounded_by_the_log_of_the_width_over_the_tolerance()
+    // Each step halves the width of [0, 2], so the count stops at log2(2 / tolerance).
+    for exponent in 3..=12
+        let tolerance = pow(10.0, -exponent as float)
+        let root = root_on(fn(x float) float: x * x - 2.0, 0.0, 2.0, tolerance)
+        let bound = log2(2.0 / tolerance)
+        assert(root.iterations as float <= bound)
+        assert(root.iterations as float >= bound - 1.0)
+        assert(close_to(root.value, 1.4142135623730951, tolerance))
+
+@test
+fn roots_of_cube_roots_on_generated_values_agree_with_the_standard_library()
+    // The root of x^3 - c on [0, 4] is the cube root of c, for every c from 1 to 60.
+    for c in 1..=60
+        let target = c as float
+        let root = root_on(fn(x float) float: x * x * x - target, 0.0, 4.0, 0.000000001)
+        assert(close_to(root.value, pow(target, 1.0 / 3.0), 0.000000001))
+        assert(close_to(root.value * root.value * root.value, target, 0.00001))
+
+@test
+fn the_same_interval_gives_the_same_root_every_time()
+    let low = 1.0
+    let high = 2.0
+    let first = root_on(fn(x float) float: x * x - 2.0, low, high, 0.000001)
+    let second = root_on(fn(x float) float: x * x - 2.0, low, high, 0.000001)
+    assert_eq(first.value, second.value)
+    assert_eq(low, 1.0)
+    assert_eq(high, 2.0)

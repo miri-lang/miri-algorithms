@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+
+// Horner's method in Miri: the value of a polynomial at a point, found with one
+// multiplication and one addition per coefficient. The polynomial
+// c0 + c1 x + ... + cn x^n is rewritten as c0 + x (c1 + x (c2 + ... + x cn)),
+// and the nested sums are formed from the top coefficient down. Each power of x
+// is never computed on its own, so the work is linear in the degree.
+//
+// The same pass can carry the derivative: every step also advances the
+// derivative of the partial sum, so the value and its slope come out together.
+//
+// Time: O(n) for n coefficients.
+// Space: O(1) beyond the arguments.
+
+/// Returns the value at `x` of the polynomial whose coefficients are
+/// `coefficients`, listed from the constant term up: `coefficients[k]` multiplies
+/// x^k. An empty list is the zero polynomial, with value 0.
+///
+/// The result is exact while every partial value fits in an `int`. Each partial
+/// value is at most the sum of |coefficients[k]| times max(1, |x|)^k in size, so
+/// when that sum is at most 10^18 no step can overflow. Past that bound an
+/// overflow stops the program.
+fn horner_int(coefficients [int], x int) int
+    var value = 0
+    for position in 0..coefficients.length()
+        // Walk down from the top coefficient, so each step multiplies the
+        // partial sum of the higher terms by x and adds the next term down.
+        let power = coefficients.length() - 1 - position
+        value = value * x + coefficients[power]
+    value
+
+/// Returns the value at `x` of the polynomial whose coefficients are
+/// `coefficients`, listed from the constant term up. An empty list is the zero
+/// polynomial, with value 0. The result is correct up to floating-point rounding,
+/// which grows with the degree and the size of the terms.
+fn horner_float(coefficients [float], x float) float
+    var value = 0.0
+    for position in 0..coefficients.length()
+        let power = coefficients.length() - 1 - position
+        value = value * x + coefficients[power]
+    value
+
+/// Returns the pair (value, derivative) of the polynomial with `coefficients`
+/// at `x`, listed from the constant term up. The derivative is the slope of the
+/// polynomial at `x`. The constant polynomial and the empty list have derivative
+/// 0. Both results are correct up to floating-point rounding.
+fn horner_with_derivative(coefficients [float], x float) (float, float)
+    if coefficients.is_empty(): return (0.0, 0.0)
+    // The value starts as the top coefficient, and the derivative as zero.
+    var value = coefficients[coefficients.length() - 1]
+    var slope = 0.0
+    for step in 0..coefficients.length() - 1
+        // The new slope is the old slope times x plus the old value: the
+        // derivative of value * x + coefficient, taken before value changes.
+        let position = coefficients.length() - 2 - step
+        slope = slope * x + value
+        value = value * x + coefficients[position]
+    (value, slope)

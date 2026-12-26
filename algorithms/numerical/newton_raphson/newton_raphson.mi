@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: MIT
+
+// Newton-Raphson method in Miri: a root of a differentiable function, found
+// by following its tangent. From the estimate x, the tangent line at x is
+// followed to where it meets zero, and that point is the next estimate. Near a
+// simple root the number of correct digits doubles at every step, so a few
+// steps reach full precision. Far from the root the steps can wander or cycle,
+// which is why the method takes a limit on its steps.
+//
+// Time: O(log log(1 / tolerance)) steps near a simple root, each evaluating f
+// and its derivative once.
+// Space: O(1).
+
+use system.math
+
+/// A root found by `newton_raphson`, with the number of steps it took.
+struct Root
+    value float
+    iterations int
+
+/// Returns a root of `f` near `start`, where `derivative` is the derivative of
+/// `f`. The iteration stops at the first step no longer than `tolerance`, and
+/// the new estimate is the root. Returns an error when `tolerance` is not
+/// positive, when `max_iterations` is below one, when the derivative is zero at
+/// an estimate, where the tangent is flat and has no zero, or when no step is
+/// within `tolerance` after `max_iterations` steps.
+fn newton_raphson(f fn(float) float, derivative fn(float) float, start float, tolerance float, max_iterations int) Result<Root, String>
+    if tolerance <= 0.0: return Result.Err(f"the tolerance {tolerance} is not positive")
+    if max_iterations < 1: return Result.Err(f"{max_iterations} iterations is not a limit to search with")
+    var estimate = start
+    for step in 1..=max_iterations
+        let slope = derivative(estimate)
+        if slope == 0.0: return Result.Err(f"the derivative is zero at {estimate}, so the tangent has no root")
+        let next = estimate - f(estimate) / slope
+        if abs(next - estimate) <= tolerance: return Result.Ok(Root(next, step))
+        estimate = next
+    Result.Err(f"no root to within {tolerance} after {max_iterations} iterations")

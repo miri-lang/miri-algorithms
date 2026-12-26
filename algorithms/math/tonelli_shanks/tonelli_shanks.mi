@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: MIT
+
+// Modular square roots in Miri, by the Tonelli-Shanks algorithm, for an odd
+// prime p. A number n has a square root modulo p exactly when Euler's
+// criterion says so: n^((p - 1) / 2) is 1 (a residue) and not p - 1 (which
+// would be a non-residue); a multiple of p is its own root, 0.
+//
+// When p is 3 modulo 4 the root is n^((p + 1) / 4), one modular power. In
+// general write p - 1 = q * 2^s with q odd. The method keeps a root candidate
+// r and a 2^s-th root of unity c, and it corrects r one power of two at a time:
+// t = n^q is an element whose order is a power of two below 2^s, and each round
+// finds that order and multiplies r and t by the same correction until t = 1.
+// Each round lowers the order of t, so there are at most s rounds.
+//
+// Every product is formed in `i128`, so any odd prime an `int` can hold works.
+//
+// Time: O(log p) modular multiplications, plus O(s^2) for the rounds, and a
+// search for a non-residue that takes a few tries on average.
+// Space: O(1).
+
+/// Returns the two square roots of `value` modulo the odd prime `prime`, as a
+/// pair with the smaller first, or `None` when `value` is a non-residue. Any
+/// `int` is accepted as a value, a negative one standing for its non-negative
+/// remainder; a multiple of `prime` gives the pair (0, 0). The prime must be
+/// odd and at least 3, or the program stops. Primality is not checked, so a
+/// composite odd modulus gives a meaningless answer.
+fn modular_square_roots(value int, prime int) (int, int)?
+    if prime < 3 or prime % 2 == 0: panic("the modulus must be an odd prime")
+    let residue = nonnegative_remainder(value, prime)
+    if residue == 0: return Some((0, 0))
+    if power_modulo(residue, (prime - 1) / 2, prime) != 1: return None
+    let root = square_root_of_residue(residue, prime)
+    let other = prime - root
+    if root < other: Some((root, other))
+    else: Some((other, root))
+
+/// Returns one square root of `residue`, a nonzero residue that is a square
+/// modulo the odd prime `prime`.
+fn square_root_of_residue(residue int, prime int) int
+    // Split prime - 1 as odd * 2^power, with odd odd.
+    var odd = prime - 1
+    var power = 0
+    while odd % 2 == 0
+        odd /= 2
+        power += 1
+    if power == 1: return power_modulo(residue, (prime + 1) / 4, prime)
+    // Invariants: root^2 = residue * product; the generator has order exactly
+    // 2^order; and product^(2^(order - 1)) = 1, so the order of the product is
+    // a power of two. At the start the generator is a non-residue raised to
+    // odd, which has order 2^power, and the product is residue^odd.
+    var order = power
+    var generator = power_modulo(least_non_residue(prime), odd, prime)
+    var product = power_modulo(residue, odd, prime)
+    var root = power_modulo(residue, (odd + 1) / 2, prime)
+    while product != 1
+        // The least i with product^(2^i) = 1 gives the order of product.
+        var exponent = 0
+        var probe = product
+        while probe != 1
+            probe = multiply_modulo(probe, probe, prime)
+            exponent += 1
+        // Lifting the generator by 2^(order - exponent - 1) turns the order of
+        // the product from 2^exponent into 2^(exponent - 1) in the next round.
+        var correction = generator
+        for _ in 0..order - exponent - 1
+            correction = multiply_modulo(correction, correction, prime)
+        order = exponent
+        generator = multiply_modulo(correction, correction, prime)
+        product = multiply_modulo(product, generator, prime)
+        root = multiply_modulo(root, correction, prime)
+    root
+
+/// Returns the least quadratic non-residue modulo the odd prime `prime`, the
+/// first `z` from 2 upward whose Euler criterion is `prime - 1`. One exists for
+/// every odd prime, and a small one is always found quickly.
+fn least_non_residue(prime int) int
+    var candidate = 2
+    while power_modulo(candidate, (prime - 1) / 2, prime) != prime - 1
+        candidate += 1
+    candidate
+
+/// Returns `value` reduced to the range from 0 up to, not including, `modulus`.
+fn nonnegative_remainder(value int, modulus int) int
+    let remainder = value % modulus
+    if remainder < 0: remainder + modulus
+    else: remainder
+
+/// Returns `base` raised to `exponent` modulo `modulus`, by repeated squaring.
+/// The base is already reduced, and the exponent is not negative.
+fn power_modulo(base int, exponent int, modulus int) int
+    var power = 1 % modulus
+    var square = base
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: power = multiply_modulo(power, square, modulus)
+        square = multiply_modulo(square, square, modulus)
+        remaining /= 2
+    power
+
+/// Returns `a * b` modulo `modulus`, for residues `a` and `b` below it, without
+/// overflow.
+fn multiply_modulo(a int, b int, modulus int) int
+    (a as i128 * b as i128 % modulus as i128) as int

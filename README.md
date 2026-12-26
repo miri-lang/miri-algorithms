@@ -70,7 +70,8 @@ memory use and its tests. The library is organised by topic:
 | [Greedy algorithms](algorithms/greedy) | activity selection, fractional knapsack, task scheduler |
 | [Backtracking](algorithms/backtracking) | permutations, N-queens, sudoku solver |
 | [Hashing](algorithms/hashing) | FNV-1a, Adler-32, Bloom filter, LZW compression |
-| [Mathematics](algorithms/math) | greatest common divisor, sieve of Eratosthenes |
+| [Mathematics](algorithms/math) | greatest common divisor, sieve of Eratosthenes, big integers |
+| [Numerical methods](algorithms/numerical) | Newton's method, Simpson's rule, fast Fourier transform |
 | [Combinatorics](algorithms/combinatorics) | Catalan numbers, integer partitions, Gray code |
 | [Geometry](algorithms/geometry) | convex hull, point in polygon, closest pair of points |
 

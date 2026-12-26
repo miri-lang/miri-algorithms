@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+
+// Power iteration in Miri: the dominant eigenvalue and eigenvector of a square
+// matrix, the eigenvalue of largest magnitude and a vector that the matrix only
+// stretches by it. Multiply a vector by the matrix and scale the result to unit
+// length, again and again. The part of the vector along the dominant
+// eigenvector grows by the eigenvalue at each step, while every other part
+// shrinks relative to it, so the vector turns toward the dominant eigenvector.
+//
+// The eigenvalue estimate is the Rayleigh quotient of the unit vector v, the
+// number v . (A v). It is exact when v is an eigenvector. A pair is accepted
+// when the residual A v - lambda v is small against the tolerance, which
+// checks the answer itself rather than how much the vector moved. A matrix
+// that rotates vectors has no real dominant eigenvector, and its residual never
+// falls, so it stops with an error instead of a wrong answer.
+//
+// Time: O(k n^2) for k multiplications, which grows as the eigenvalues get closer in size.
+// Space: O(n) for the vectors.
+
+use system.collections.list
+use system.math
+
+/// An eigenvalue with one eigenvector of unit length: the matrix times
+/// `vector` equals `value` times `vector`, up to the tolerance.
+struct Eigenpair
+    value float
+    vector [float]
+
+/// Returns the eigenvalue of largest magnitude of the square matrix `matrix`,
+/// with a unit eigenvector, by power iteration. A pair `(lambda, v)` is accepted
+/// when every entry of `matrix * v - lambda * v` is within `tolerance` times
+/// the larger of one and `|lambda|`. The start vector is fixed, so the result is
+/// the same on every run; it is the dominant pair unless the start has no part
+/// along the dominant eigenvector. Returns an error when no pair is accepted
+/// within `max_iterations` multiplications, as for a rotation, or for an empty
+/// matrix. A zero matrix has eigenvalue zero. Stops the program when the matrix
+/// is not square, the tolerance is not positive, or `max_iterations` is below
+/// one. `matrix` is not changed.
+fn dominant_eigenpair(matrix [[float]], tolerance float, max_iterations int) Result<Eigenpair, String>
+    let size = matrix.length()
+    for row, index in matrix
+        if row.length() != size: panic(f"row {index} has {row.length()} entries in a matrix of {size} rows")
+    if tolerance <= 0.0: panic("the tolerance must be positive")
+    if max_iterations < 1: panic("at least one multiplication is needed")
+    if size == 0: return Result.Err("an empty matrix has no eigenvalue")
+    // Starting from (1, 2, ..., n) rather than all ones: all ones is an
+    // eigenvector of every matrix whose rows have equal sums, and the iteration
+    // would stay on that eigenvalue whether or not it is the dominant one.
+    var start = List<float>()
+    for index in 0..size
+        start.push((index + 1) as float)
+    var vector = unit(start)
+    for _ in 0..max_iterations
+        let image = multiply(matrix, vector)
+        let value = dot(vector, image)
+        var residual = 0.0
+        for row in 0..size
+            residual = max(residual, abs(image[row] - value * vector[row]))
+        if residual <= tolerance * max(1.0, abs(value)): return Result.Ok(Eigenpair(value, vector))
+        // The image is not zero here: a zero image has residual zero and was accepted above.
+        vector = unit(image)
+    Result.Err(f"the iteration did not converge in {max_iterations} multiplications")
+
+/// Returns the matrix times the vector `x`.
+fn multiply(matrix [[float]], x [float]) [float]
+    var image = List<float>()
+    for row in matrix
+        image.push(dot(row, x))
+    image
+
+/// Returns the dot product of two vectors of the same length.
+fn dot(first [float], second [float]) float
+    var total = 0.0
+    for index in 0..first.length()
+        total += first[index] * second[index]
+    total
+
+/// Returns `vector` scaled to length one. `vector` must not be zero.
+fn unit(vector [float]) [float]
+    let length = sqrt(dot(vector, vector))
+    var scaled = List<float>()
+    for entry in vector
+        scaled.push(entry / length)
+    scaled

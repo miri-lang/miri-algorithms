@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MIT
+
+// Descriptive statistics in Miri: the summary of a list of floats by its mean,
+// median, modes, spread and extremes. The mean and the variances come from
+// Welford's online algorithm, which reads the list once and keeps the running
+// mean with the sum of squared deviations from it. Each value moves the mean by
+// a correction that depends on how far it is from the mean, so the squares are
+// taken of small deviations, not of the values themselves, and no large sum of
+// squares has to be subtracted from another. The median and the modes sort a
+// copy of the list.
+//
+// The variance is the mean squared deviation when every value is known, the
+// population variance, or that sum divided by one less than the count, the
+// sample variance, which estimates the variance of a population from a sample.
+//
+// Time: O(n) for the mean and the variances; O(n log n) for the median and the
+// modes, which sort.
+// Space: O(n) for the sorted copy; the list itself is not changed.
+
+use system.collections.list
+use system.math
+
+/// The running state of Welford's method: how many values have been seen, their
+/// mean, and the sum of the squared differences of each from the mean.
+struct Moments
+    count int
+    mean float
+    squared_deviations float
+
+/// Returns the mean of `values`, the sum divided by the count, or `None` when
+/// there are no values. `values` is not changed.
+fn mean(values [float]) float?
+    if values.is_empty(): return None
+    Some(moments(values).mean)
+
+/// Returns the median of `values`: the middle value of the sorted list, or the
+/// mean of the two middle values when the count is even. Returns `None` when
+/// there are no values. Values must not be NaN. `values` is not changed.
+fn median(values [float]) float?
+    if values.is_empty(): return None
+    var sorted = values
+    sorted.sort()
+    let middle = sorted.length() / 2
+    if sorted.length() % 2 == 1: return Some(sorted[middle])
+    Some((sorted[middle - 1] + sorted[middle]) / 2.0)
+
+/// Returns every value that occurs most often in `values`, in ascending order.
+/// If every value occurs once, all of them are returned. Returns `None` when
+/// there are no values. Values must not be NaN. `values` is not changed.
+fn modes(values [float]) [float]?
+    if values.is_empty(): return None
+    var sorted = values
+    sorted.sort()
+    var found = List<float>()
+    var best = 0
+    var start = 0
+    // The list is sorted, so equal values form one run; the runs are visited in ascending order.
+    while start < sorted.length()
+        var finish = start + 1
+        while finish < sorted.length() and sorted[finish] == sorted[start]
+            finish += 1
+        let run = finish - start
+        if run > best
+            best = run
+            found.clear()
+            found.push(sorted[start])
+        else if run == best
+            found.push(sorted[start])
+        start = finish
+    Some(found)
+
+/// Returns the population variance of `values`, the mean squared deviation from
+/// their mean. Returns `None` when there are no values; one value has variance
+/// zero. `values` is not changed.
+fn population_variance(values [float]) float?
+    if values.is_empty(): return None
+    let running = moments(values)
+    Some(running.squared_deviations / running.count as float)
+
+/// Returns the sample variance of `values`: the sum of squared deviations divided
+/// by one less than the count, which is unbiased when `values` is a sample from
+/// a larger population. Returns `None` for fewer than two values. `values` is not
+/// changed.
+fn sample_variance(values [float]) float?
+    if values.length() < 2: return None
+    let running = moments(values)
+    Some(running.squared_deviations / (running.count - 1) as float)
+
+/// Returns the population standard deviation of `values`, the square root of the
+/// population variance. Returns `None` when there are no values.
+fn population_standard_deviation(values [float]) float?
+    match population_variance(values)
+        Some(variance): Some(sqrt(variance))
+        None: None
+
+/// Returns the sample standard deviation of `values`, the square root of the
+/// sample variance. Returns `None` for fewer than two values.
+fn sample_standard_deviation(values [float]) float?
+    match sample_variance(values)
+        Some(variance): Some(sqrt(variance))
+        None: None
+
+/// Returns the smallest value of `values`, or `None` when there are none.
+fn minimum(values [float]) float?
+    values.min()
+
+/// Returns the largest value of `values`, or `None` when there are none.
+fn maximum(values [float]) float?
+    values.max()
+
+/// Returns the count, mean and sum of squared deviations of `values`, built up
+/// one value at a time. Each step moves the mean by the value's deviation over
+/// the new count, and adds the product of the deviation before the move and
+/// the deviation after it, which is never negative.
+fn moments(values [float]) Moments
+    var running = Moments(0, 0.0, 0.0)
+    for value in values
+        let count = running.count + 1
+        let deviation = value - running.mean
+        let updated_mean = running.mean + deviation / count as float
+        let updated_squares = running.squared_deviations + deviation * (value - updated_mean)
+        running = Moments(count, updated_mean, updated_squares)
+    running

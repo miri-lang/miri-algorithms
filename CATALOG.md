@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-432 algorithms: 432 ready, 0 waiting on a compiler fix.
+466 algorithms: 466 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -311,10 +311,14 @@ Every algorithm and data structure in this library, written in the
 | [Amicable numbers](algorithms/math/amicable_numbers) | O(n log n) additions. | O(n) for the table of sums. | 9 | ready |
 | [Armstrong numbers](algorithms/math/armstrong_numbers) | O(d^2) multiplications for a number of d digits; O(n d^2) to list the Armstrong numbers up to n. | O(1) for the test; O(r) for a list of r results. | 11 | ready |
 | [Base conversion](algorithms/math/base_conversion) | O(d) for a number of d digits in the given base. | O(d) for the text. | 15 | ready |
+| [Big factorial](algorithms/math/big_factorial) | O(n * d) digit operations, where d is the number of digits of n!, which is about n log10 n. | O(d) for the digits. | 10 | ready |
+| [Big integers](algorithms/math/big_integer) | O(n) for add, subtract and compare on n digits; O(n * m) to multiply numbers of n and m digits. | O(n + m) for the result. | 19 | ready |
 | [Binomial coefficient](algorithms/math/binomial_coefficient) | O(min(k, n - k)) multiplications and divisions. | O(1). | 10 | ready |
 | [Chinese remainder theorem](algorithms/math/chinese_remainder_theorem) | O(k log M) for k congruences whose moduli have least common multiple M. | O(1). | 10 | ready |
 | [Collatz steps](algorithms/math/collatz_steps) | O(s) for a path of s steps. | O(1). | 11 | ready |
+| [Continued fractions](algorithms/math/continued_fractions) | O(log q) steps for a rational; the period of sqrt(n) has length at most about sqrt(n) log n; O(k) for the first k convergents. | O(number of terms) for each result. | 18 | ready |
 | [Digit sum and digital root](algorithms/math/digit_sum_and_digital_root) | O(d) for the digit sum of a d-digit number; O(1) for the digital root. | O(1). | 12 | ready |
+| [Discrete logarithm](algorithms/math/discrete_logarithm) | O(sqrt(m)) table operations and modular multiplications. | O(sqrt(m)) table entries. | 12 | ready |
 | [Divisors of a number](algorithms/math/divisors) | O(sqrt(n)) divisions in the worst case for the factorisation, plus O(d log d) to order the d divisors in the list. | O(d) for the list, O(log n) for the factorisation. | 11 | ready |
 | [Euler's totient function](algorithms/math/euler_totient) | O(sqrt(n)) divisions in the worst case, when n has a large prime factor; far fewer when its factors are small. | O(1). | 12 | ready |
 | [Extended Euclidean algorithm](algorithms/math/extended_euclid) | O(log min(|a|, |b|)) divisions. | O(1). | 10 | ready |
@@ -327,21 +331,56 @@ Every algorithm and data structure in this library, written in the
 | [Happy numbers](algorithms/math/happy_numbers) | O(log n) steps: the first step brings any int down to at most 1539 (nineteen nines squared), and every walk from there is short. | O(1). | 11 | ready |
 | [Integer power](algorithms/math/integer_power) | O(log exponent) multiplications. | O(1). | 10 | ready |
 | [The Josephus problem](algorithms/math/josephus_problem) | O(n). | O(1). | 11 | ready |
+| [Karatsuba multiplication](algorithms/math/karatsuba_multiplication) | O(n^1.585) digit products for n-digit numbers, from the recurrence T(n) = 3 T(n / 2) + O(n). | O(n) digits for the halves and sums along the recursion. | 12 | ready |
 | [Legendre's formula](algorithms/math/legendre_formula) | O(log n / log p) divisions. | O(1). | 11 | ready |
 | [Linear Diophantine equation](algorithms/math/linear_diophantine) | O(log min(|a|, |b|)) divisions. | O(1). | 9 | ready |
 | [Linear sieve](algorithms/math/linear_sieve) | O(n) to build the table; O(log n) to factor a number. | O(n) for the table and the primes. | 8 | ready |
 | [Lucas's theorem](algorithms/math/lucas_theorem) | O((min(p, k) + log p) * log_p n) multiplications; each digit costs min(k_i, n_i - k_i) multiplications and one inversion. | O(1). | 10 | ready |
+| [Matrix exponentiation](algorithms/math/matrix_exponentiation) | O(k^3 log n) for a recurrence of order k. | O(k^2). | 19 | ready |
 | [Miller–Rabin primality test](algorithms/math/miller_rabin) | O(log n) modular multiplications for each of the twelve bases. | O(1). | 10 | ready |
+| [Möbius function](algorithms/math/mobius_sieve) | O(limit). | O(limit) for the values and the composite flags. | 12 | ready |
 | [Modular exponentiation](algorithms/math/modular_exponentiation) | O(log exponent) multiplications. | O(1). | 11 | ready |
 | [Modular inverse](algorithms/math/modular_inverse) | O(log m) divisions. | O(1). | 11 | ready |
 | [Palindromic numbers](algorithms/math/palindromic_numbers) | O(d) for a number of d digits. | O(1). | 9 | ready |
+| [Pell's equation](algorithms/math/pell_equation) | O(sqrt(n)) steps of the continued fraction, at most the period. | O(1). | 12 | ready |
 | [Perfect numbers](algorithms/math/perfect_numbers) | O(sqrt(n)) divisions in the worst case for `is_perfect`; O(n log n) additions for `perfect_numbers_up_to`. | O(1) for `is_perfect`; O(n) for the sieve. | 13 | ready |
 | [Pollard's rho factorization](algorithms/math/pollard_rho) | about O(n^(1/4)) modular multiplications to find a factor, expected; it is a heuristic bound, not a proven one. | O(log n) for the factors and the recursion. | 11 | ready |
 | [Prime factorization](algorithms/math/prime_factorization) | O(sqrt(n)) divisions in the worst case, when n is prime or a product of two large primes; far fewer when n has small factors. | O(log n) for the factors. | 10 | ready |
+| [Primitive root](algorithms/math/primitive_root) | O(sqrt(m)) trial divisions to factor m and phi(m), then one modular power per prime factor of phi(m) for each candidate tried. | O(log m) prime factors. | 11 | ready |
+| [Rational numbers](algorithms/math/rational_numbers) | O(log(denominator)) for each operation, from the greatest common divisor. | O(1). | 18 | ready |
 | [Segmented sieve of Eratosthenes](algorithms/math/segmented_sieve) | O((high - low) log log high + sqrt(high) log log high). | O(sqrt(high)) for the base primes and one segment, beside the primes returned. | 10 | ready |
 | [Sieve of Eratosthenes](algorithms/math/sieve_of_eratosthenes) | O(n log log n). | O(n) for the table of crossed-out numbers. | 9 | ready |
+| [Sum of two squares](algorithms/math/sum_of_two_squares) | O(sqrt(n)) trial divisions to factor n, and O(log^2 p) for each prime p congruent to 1 modulo 4 that divides n. | O(log n) prime factors. | 12 | ready |
+| [Modular square root](algorithms/math/tonelli_shanks) | O(log p) modular multiplications, plus O(s^2) for the rounds, and a search for a non-residue that takes a few tries on average. | O(1). | 12 | ready |
 | [Totient sieve](algorithms/math/totient_sieve) | O(n log log n). | O(n) for the table. | 10 | ready |
 | [Trial division primality test](algorithms/math/trial_division_primality) | O(sqrt(n)) divisions in the worst case, when n is prime. | O(1). | 9 | ready |
+
+## Numerical
+
+| Algorithm | Time | Space | Tests | Status |
+|---|---|---|---|---|
+| [Bisection method](algorithms/numerical/bisection_method) | at most log2((high - low) / tolerance) evaluations of f. | O(1). | 13 | ready |
+| [Descriptive statistics](algorithms/numerical/descriptive_statistics) | O(n) for the mean and the variances; O(n log n) for the median and the modes, which sort. | O(n) for the sorted copy; the list itself is not changed. | 13 | ready |
+| [Determinant](algorithms/numerical/determinant) | O(n^3) for an n-by-n matrix, both versions. | O(n^2) for the working copy; the input is not changed. | 11 | ready |
+| [Euler and Runge-Kutta methods](algorithms/numerical/euler_and_runge_kutta) | O(n) evaluations of f for n steps: one per step for Euler, four for RK4. | O(1). | 14 | ready |
+| [Fast Fourier transform](algorithms/numerical/fast_fourier_transform) | O(n log n) for n values. | O(n) for the lists of the recursion. | 18 | ready |
+| [Gaussian elimination](algorithms/numerical/gaussian_elimination) | O(n^3) for n equations. | O(n^2) for the augmented copy of the matrix. | 11 | ready |
+| [Golden-section search](algorithms/numerical/golden_section_search) | O(log((high - low) / tolerance)) evaluations of f. | O(1). | 12 | ready |
+| [Horner's method](algorithms/numerical/horner_evaluation) | O(n) for n coefficients. | O(1) beyond the arguments. | 13 | ready |
+| [Kahan summation](algorithms/numerical/kahan_summation) | O(n) for n values. | O(1) beyond the input. | 9 | ready |
+| [Lagrange interpolation](algorithms/numerical/lagrange_interpolation) | O(n^2) for the value at one point; O(n^3) for the coefficients. | O(n) for the coefficients. | 11 | ready |
+| [Least-squares line](algorithms/numerical/least_squares_line) | O(n) for n points. | O(1) beyond the input. | 10 | ready |
+| [LU decomposition](algorithms/numerical/lu_decomposition) | O(n^3) to factor, O(n^2) to solve one right-hand side. | O(n^2) for the three factors. | 9 | ready |
+| [Matrix inverse](algorithms/numerical/matrix_inverse) | O(n^3) for an n-by-n matrix. | O(n^2) for the augmented copy. | 11 | ready |
+| [Monte Carlo estimation of pi](algorithms/numerical/monte_carlo_pi) | O(n) for n samples. | O(1). | 14 | ready |
+| [Newton-Raphson method](algorithms/numerical/newton_raphson) | O(log log(1 / tolerance)) steps near a simple root, each evaluating f and its derivative once. | O(1). | 13 | ready |
+| [Square root by Newton's method](algorithms/numerical/newton_square_root) | O(log value) steps for either root. | O(1). | 15 | ready |
+| [Number-theoretic transform](algorithms/numerical/number_theoretic_transform) | O(n log n) for n values. | O(n) for the lists of the recursion. | 16 | ready |
+| [Polynomial arithmetic](algorithms/numerical/polynomial_arithmetic) | O(n + m) to add or subtract, O(n * m) to multiply or divide, for lists of n and m coefficients. | O(n + m) for the results. | 22 | ready |
+| [Power iteration](algorithms/numerical/power_iteration) | O(k n^2) for k multiplications, which grows as the eigenvalues get closer in size. | O(n) for the vectors. | 13 | ready |
+| [Secant method](algorithms/numerical/secant_method) | O(log(1 / tolerance)) steps near a simple root, each evaluating f once. | O(1). | 12 | ready |
+| [Simpson's rule](algorithms/numerical/simpsons_rule) | O(n) evaluations of f for n intervals. | O(1). | 14 | ready |
+| [Trapezoidal rule](algorithms/numerical/trapezoidal_rule) | O(n) evaluations of f for n intervals. | O(1). | 13 | ready |
 
 ## Range queries
 

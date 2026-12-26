@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: MIT
+
+// Number-theoretic transform in Miri: the Fourier transform over the integers
+// modulo 998244353, with the same recursive butterflies as the complex transform
+// but with exact integer arithmetic. The modulus is 119 * 2^23 + 1, a prime with
+// 3 as a primitive root, so it has a root of unity of every power-of-two order up
+// to 2^23. Multiplying polynomials through the transform therefore has no
+// rounding at all: every coefficient is exact modulo the prime.
+//
+// The transform of length n uses the root g^((p - 1) / n), where g = 3, and the
+// inverse uses its inverse root and divides by n, through the inverse modulo p.
+// Every product of two residues is below 10^18, so it fits an `int`.
+//
+// A sequence whose length is not a power of two is padded with zeros to the next
+// power of two first, as in the complex transform.
+//
+// Time: O(n log n) for n values.
+// Space: O(n) for the lists of the recursion.
+
+use system.collections.list
+
+// The prime modulus 119 * 2^23 + 1.
+const MODULUS = 998244353
+
+// 3 generates the multiplicative group modulo the prime, so its powers are the roots of unity.
+const PRIMITIVE_ROOT = 3
+
+/// Returns the transform of `values` modulo 998244353: the value at position k
+/// is the sum of values[j] times w^(j k), where w is a root of unity of order n,
+/// the length, taken as 3^((p - 1) / n). Values are read modulo the prime, and the
+/// results lie in [0, p). A sequence of length not a power of two is padded with
+/// zeros to the next power of two, so the spectrum has that length. The
+/// transform works for lengths up to 2^23; a longer one stops the program. The
+/// empty sequence has the empty spectrum.
+fn ntt(values [int]) [int]
+    if values.is_empty(): return List<int>()
+    let size = power_of_two_at_least(values.length())
+    transform(padded(values, size), root_of_unity(size))
+
+/// Returns the sequence whose transform modulo 998244353 is `spectrum`, the
+/// inverse of `ntt`, with values in [0, p). A spectrum whose length is not a power
+/// of two is padded with zeros first, so the result has that padded length.
+fn inverse_ntt(spectrum [int]) [int]
+    if spectrum.is_empty(): return List<int>()
+    let size = power_of_two_at_least(spectrum.length())
+    inverse_transform(padded(spectrum, size), root_of_unity(size))
+
+/// Returns the product of two polynomials with int coefficients, constant term
+/// first, reduced modulo 998244353 into [0, p). The product has
+/// `first.length() + second.length() - 1` coefficients. Each coefficient is exact
+/// modulo the prime, so it equals the true coefficient whenever that lies in
+/// [0, p). A polynomial with no terms gives the empty product.
+fn multiply_polynomials(first [int], second [int]) [int]
+    if first.is_empty() or second.is_empty(): return List<int>()
+    let product_length = first.length() + second.length() - 1
+    // One power-of-two length holds the whole product, so the cyclic wrap-around of
+    // the transform never folds a term onto another.
+    let size = power_of_two_at_least(product_length)
+    let root = root_of_unity(size)
+    let first_spectrum = transform(padded(first, size), root)
+    let second_spectrum = transform(padded(second, size), root)
+    var product_spectrum = List<int>()
+    for index in 0..size
+        product_spectrum.push(first_spectrum[index] * second_spectrum[index] % MODULUS)
+    inverse_transform(product_spectrum, root).take(product_length)
+
+/// Returns the transform of a sequence of power-of-two length whose values are
+/// already in [0, p), using `root`, a root of unity of order equal to that length.
+fn transform(values [int], root int) [int]
+    let length = values.length()
+    if length == 1: return values
+    var evens = List<int>()
+    var odds = List<int>()
+    for index in 0..length
+        if index % 2 == 0
+            evens.push(values[index])
+        else
+            odds.push(values[index])
+    // The even and odd positions transform with the square of the root, whose
+    // order is half the length.
+    let root_squared = root * root % MODULUS
+    let even_spectrum = transform(evens, root_squared)
+    let odd_spectrum = transform(odds, root_squared)
+    var spectrum = List<int>()
+    spectrum.resize(length, 0)
+    let half = length / 2
+    var turn = 1
+    for k in 0..half
+        // The odd half is seen through the k-th power of the root, the twiddle factor.
+        let twiddled = turn * odd_spectrum[k] % MODULUS
+        spectrum[k] = (even_spectrum[k] + twiddled) % MODULUS
+        // Adding half the length to k multiplies the twiddle by -1, since root^(n/2) = -1.
+        spectrum[k + half] = (even_spectrum[k] - twiddled + MODULUS) % MODULUS
+        turn = turn * root % MODULUS
+    spectrum
+
+/// Returns the inverse transform of `spectrum`, whose length is a power of two
+/// and whose forward root is `root`: the transform with the inverse root, then
+/// every value divided by the length.
+fn inverse_transform(spectrum [int], root int) [int]
+    let size = spectrum.length()
+    let inverse_root = power_modulo(root, MODULUS - 2)
+    // Division modulo a prime is multiplication by the inverse, which is the
+    // power p - 2 by Fermat's little theorem.
+    let scale = power_modulo(size, MODULUS - 2)
+    var scaled = List<int>()
+    for value in transform(spectrum, inverse_root)
+        scaled.push(value * scale % MODULUS)
+    scaled
+
+/// Returns a root of unity of order `length`, which must be a power of two up to
+/// 2^23. Stops the program for a length the modulus has no root for.
+fn root_of_unity(length int) int
+    if (MODULUS - 1) % length != 0: panic(f"the modulus has no root of unity of order {length}")
+    power_modulo(PRIMITIVE_ROOT, (MODULUS - 1) / length)
+
+/// Returns `base` to the power `exponent` modulo 998244353, by repeated squaring.
+/// The exponent must not be negative.
+fn power_modulo(base int, exponent int) int
+    var result = 1
+    var factor = reduced(base)
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: result = result * factor % MODULUS
+        factor = factor * factor % MODULUS
+        remaining /= 2
+    result
+
+/// Returns the smallest power of two that is at least `count`, for a count of at least 1.
+fn power_of_two_at_least(count int) int
+    var power = 1
+    while power < count
+        power *= 2
+    power
+
+/// Returns `value` reduced modulo 998244353 into [0, p).
+fn reduced(value int) int
+    (value % MODULUS + MODULUS) % MODULUS
+
+/// Returns `values` reduced into [0, p) and padded with zeros to `length` entries.
+fn padded(values [int], length int) [int]
+    var sequence = List<int>()
+    for index in 0..length
+        if index < values.length()
+            sequence.push(reduced(values[index]))
+        else
+            sequence.push(0)
+    sequence

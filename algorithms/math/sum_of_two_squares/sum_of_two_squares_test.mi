@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq, assert_panics}
+use local.sum_of_two_squares
+
+/// A prime 998244353 that is 1 modulo 4.
+const PRIME_ONE_MODULO_FOUR = 998244353
+
+/// Returns whether `value` is a perfect square, from the float square root and
+/// its two neighbours, for values small enough for the float to be exact.
+fn is_square(value int) bool
+    let root = sqrt(value as float) as int
+    for candidate in root - 1..=root + 1
+        if candidate >= 0 and candidate * candidate == value: return true
+    false
+
+/// Returns whether `n` is a sum of two squares by trying every first square,
+/// so that it shares no method with the solution.
+fn has_representation_by_search(n int) bool
+    for first in 0..=n
+        if first * first > n: return false
+        if is_square(n - first * first): return true
+    false
+
+/// Returns the number of pairs (a, b) with 0 <= a <= b and a^2 + b^2 = `n`,
+/// found by trying every pair up to the square root of `n`.
+fn count_by_search(n int) int
+    var count = 0
+    for first in 0..=n
+        if first * first > n: break
+        for second in first..=n
+            if first * first + second * second > n: break
+            if first * first + second * second == n: count += 1
+    count
+
+/// Returns whether the pair is a valid representation of `n`: a <= b and
+/// a^2 + b^2 = n, computed in `i128` so that no product overflows.
+fn is_representation(pair (int, int), n int) bool
+    pair.0 <= pair.1 and pair.0 as i128 * pair.0 as i128 + pair.1 as i128 * pair.1 as i128 == n as i128
+
+@test
+fn small_numbers_have_their_known_representations()
+    assert_eq(sum_of_two_squares(2), Some((1, 1)))
+    assert_eq(sum_of_two_squares(5), Some((1, 2)))
+    assert_eq(sum_of_two_squares(9), Some((0, 3)))
+    assert_eq(sum_of_two_squares(49), Some((0, 7)))
+    assert_eq(sum_of_two_squares(10), Some((1, 3)))
+    assert_eq(sum_of_two_squares(13), Some((2, 3)))
+
+@test
+fn zero_and_one_are_sums_of_two_squares()
+    assert_eq(sum_of_two_squares(0), Some((0, 0)))
+    assert_eq(sum_of_two_squares(1), Some((0, 1)))
+
+@test
+fn a_number_with_a_prime_three_modulo_four_to_an_odd_power_is_no_sum()
+    assert_eq(sum_of_two_squares(3), None)
+    assert_eq(sum_of_two_squares(7), None)
+    assert_eq(sum_of_two_squares(21), None)
+    assert_eq(sum_of_two_squares(75), None)
+
+@test
+fn a_prime_three_modulo_four_to_an_even_power_is_allowed()
+    assert_eq(sum_of_two_squares(45), Some((3, 6)))
+    assert_eq(sum_of_two_squares(9), Some((0, 3)))
+
+@test
+fn a_power_of_two_has_the_representation_of_its_square_root()
+    assert_eq(sum_of_two_squares(1024), Some((0, 32)))
+    assert_eq(sum_of_two_squares(2), Some((1, 1)))
+
+@test
+fn the_decision_agrees_with_searching_for_every_small_number()
+    for n in 0..=500
+        assert_eq(is_sum_of_two_squares(n), has_representation_by_search(n))
+
+@test
+fn a_found_representation_is_valid_for_every_small_number()
+    for n in 0..=500
+        match sum_of_two_squares(n)
+            Some(pair): assert(is_representation(pair, n))
+            None: assert(not has_representation_by_search(n))
+
+@test
+fn the_representations_match_the_search_for_small_numbers()
+    for n in 0..=300
+        let found = representations(n)
+        assert_eq(found.length(), count_by_search(n))
+        for index in 0..found.length()
+            assert(is_representation(found[index], n))
+
+@test
+fn the_representations_of_twenty_five_and_three_hundred_twenty_five_are_listed()
+    let twenty_five = representations(25)
+    assert_eq(twenty_five.length(), 2)
+    assert_eq(twenty_five[0].0, 0)
+    assert_eq(twenty_five[0].1, 5)
+    assert_eq(twenty_five[1].0, 3)
+    assert_eq(twenty_five[1].1, 4)
+    assert_eq(representations(325).length(), 3)
+
+@test
+fn a_prime_one_modulo_four_has_a_representation_found_by_its_square_root_of_minus_one()
+    let found = sum_of_two_squares(PRIME_ONE_MODULO_FOUR) ?? (0, 0)
+    assert(is_representation(found, PRIME_ONE_MODULO_FOUR))
+    assert(found.0 > 0)
+
+@test
+fn a_twice_prime_one_modulo_four_is_a_sum_and_a_three_modulo_four_product_is_not()
+    let doubled = 2 * PRIME_ONE_MODULO_FOUR
+    let found = sum_of_two_squares(doubled) ?? (0, 0)
+    assert(is_representation(found, doubled))
+    assert_eq(sum_of_two_squares(3 * PRIME_ONE_MODULO_FOUR), None)
+
+@test
+fn a_negative_argument_stops_the_program()
+    for n in List([-1, -25])
+        assert_panics(fn(): sum_of_two_squares(n))
+        assert_panics(fn(): is_sum_of_two_squares(n))
+        assert_panics(fn(): representations(n))

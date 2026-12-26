@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.descriptive_statistics
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000001
+
+// The value of a statistic that is known to exist, stopping the test if it does not.
+fn value_of(statistic float?) float
+    match statistic
+        Some(value): value
+        None: panic("the statistic should exist")
+
+// The integers 1 to `count` as floats.
+fn one_to(count int) [float]
+    var values = List<float>()
+    for index in 1..=count
+        values.push(index as float)
+    values
+
+// The eight values whose mean is 5, population variance 4 and sample variance 32 / 7.
+fn textbook_values() [float]
+    List([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0])
+
+@test
+fn the_textbook_values_have_their_known_summary()
+    let values = textbook_values()
+    assert(close_to(value_of(mean(values)), 5.0))
+    assert(close_to(value_of(median(values)), 4.5))
+    assert_eq(modes(values), Some(List([4.0])))
+    assert(close_to(value_of(population_variance(values)), 4.0))
+    assert(close_to(value_of(sample_variance(values)), 32.0 / 7.0))
+    assert(close_to(value_of(population_standard_deviation(values)), 2.0))
+    assert(close_to(value_of(sample_standard_deviation(values)), sqrt(32.0 / 7.0)))
+    assert(close_to(value_of(minimum(values)), 2.0))
+    assert(close_to(value_of(maximum(values)), 9.0))
+
+@test
+fn the_median_of_an_odd_count_is_the_middle_value()
+    assert(close_to(value_of(median(List([3.0, 1.0, 2.0]))), 2.0))
+
+@test
+fn the_median_of_an_even_count_is_the_mean_of_the_middle_two()
+    assert(close_to(value_of(median(List([4.0, 1.0, 3.0, 2.0]))), 2.5))
+
+@test
+fn the_median_of_one_value_is_that_value()
+    assert(close_to(value_of(median(List([7.0]))), 7.0))
+
+@test
+fn the_modes_are_every_value_with_the_highest_count_in_ascending_order()
+    assert_eq(modes(List([3.0, 3.0, 1.0, 1.0, 2.0])), Some(List([1.0, 3.0])))
+
+@test
+fn a_single_most_frequent_value_is_the_only_mode()
+    assert_eq(modes(List([1.0, 2.0, 2.0, 2.0, 3.0])), Some(List([2.0])))
+
+@test
+fn when_every_value_is_distinct_every_value_is_a_mode()
+    assert_eq(modes(List([5.0, 1.0, 3.0])), Some(List([1.0, 3.0, 5.0])))
+
+@test
+fn the_variance_of_one_value_is_zero_but_its_sample_variance_does_not_exist()
+    assert(close_to(value_of(population_variance(List([9.0]))), 0.0))
+    assert_eq(sample_variance(List([9.0])), None)
+
+@test
+fn an_empty_list_has_no_summary()
+    let none = List<float>()
+    assert_eq(mean(none), None)
+    assert_eq(median(none), None)
+    assert_eq(modes(none), None)
+    assert_eq(population_variance(none), None)
+    assert_eq(sample_variance(none), None)
+    assert_eq(population_standard_deviation(none), None)
+    assert_eq(sample_standard_deviation(none), None)
+    assert_eq(minimum(none), None)
+    assert_eq(maximum(none), None)
+
+@test
+fn the_minimum_and_maximum_of_mixed_signs_are_found()
+    let values = List([3.0, -1.0, 2.0])
+    assert(close_to(value_of(minimum(values)), -1.0))
+    assert(close_to(value_of(maximum(values)), 3.0))
+
+@test
+fn the_variance_of_values_far_from_zero_is_found_from_their_deviations()
+    // The values are 1e9 plus 4, 7, 13 and 16, so their mean is 1e9 plus 10 and
+    // the deviations are -6, -3, 3 and 6: population variance 22.5, sample 30.
+    let values = List([1000000004.0, 1000000007.0, 1000000013.0, 1000000016.0])
+    assert(close_to(value_of(mean(values)), 1000000010.0))
+    assert(close_to(value_of(population_variance(values)), 22.5))
+    assert(close_to(value_of(sample_variance(values)), 30.0))
+
+@test
+fn the_summary_of_the_integers_one_to_a_thousand_has_its_closed_form()
+    // The mean is 500.5 and the population variance is (n squared - 1) / 12.
+    let values = one_to(1000)
+    assert(close_to(value_of(mean(values)), 500.5))
+    assert(close_to(value_of(median(values)), 500.5))
+    assert(close_to(value_of(population_variance(values)), 83333.25))
+    assert(close_to(value_of(sample_variance(values)), 83333.25 * 1000.0 / 999.0))
+    assert(close_to(value_of(minimum(values)), 1.0))
+    assert(close_to(value_of(maximum(values)), 1000.0))
+    match modes(values)
+        Some(found): assert_eq(found.length(), 1000)
+        None: panic("a list of values has modes")
+
+@test
+fn the_median_does_not_reorder_the_list_it_is_given()
+    let values = List([3.0, 1.0, 2.0])
+    assert(close_to(value_of(median(values)), 2.0))
+    assert(close_to(values[0], 3.0))
+    assert(close_to(values[1], 1.0))

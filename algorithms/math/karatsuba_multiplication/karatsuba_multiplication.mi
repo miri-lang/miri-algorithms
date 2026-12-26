@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: MIT
+
+// Karatsuba multiplication in Miri. Numbers are lists of decimal digits, the
+// least significant first, so the list [5, 1] is 15. Splitting an n-digit
+// number at its middle gives a high half and a low half, and the product of
+// two such numbers needs four products of halves: high times high, low times
+// low, and two cross terms. Karatsuba's observation is that the cross terms
+// come from one product of sums,
+//
+//     (a1 + a0) * (b1 + b0) - a1 * b1 - a0 * b0 = a1 * b0 + a0 * b1,
+//
+// so three products of half-size numbers are enough. The two halves are then
+// put back together by shifting the three products to their places.
+//
+// Below SCHOOLBOOK_THRESHOLD digits the splitting costs more in list copies
+// and additions than the saved product gains, so the digits are multiplied
+// one pair at a time, as they are on paper.
+//
+// Time: O(n^1.585) digit products for n-digit numbers, from the recurrence
+// T(n) = 3 T(n / 2) + O(n).
+// Space: O(n) digits for the halves and sums along the recursion.
+
+use system.collections.list
+use system.math
+
+/// Below this many digits, in the shorter of the two numbers, multiplication
+/// is done digit by digit.
+const SCHOOLBOOK_THRESHOLD = 32
+
+/// Returns the product of two numbers given as digit lists, least significant
+/// digit first. Each digit is from 0 to 9. The result has no high zeros, so
+/// zero is the empty list. Either argument may have high zeros or be empty, and
+/// the arguments are not changed.
+fn karatsuba_multiply(first [int], second [int]) [int]
+    karatsuba(first, second)
+
+/// Returns the product of two digit lists by the three-product recursion, with
+/// the schoolbook method at the bottom.
+private fn karatsuba(first [int], second [int]) [int]
+    if min(first.length(), second.length()) <= SCHOOLBOOK_THRESHOLD: return schoolbook(first, second)
+    // Both numbers are split at the same place, so that the halves line up.
+    let half = max(first.length(), second.length()) / 2
+    let first_low = first.take(half)
+    let first_high = first.skip(half)
+    let second_low = second.take(half)
+    let second_high = second.skip(half)
+    let low = karatsuba(first_low, second_low)
+    let high = karatsuba(first_high, second_high)
+    let sums = karatsuba(add_digits(first_low, first_high), add_digits(second_low, second_high))
+    let middle = subtract_digits(subtract_digits(sums, low), high)
+    add_digits(add_digits(shifted(high, 2 * half), shifted(middle, half)), low)
+
+/// Returns the product of two digit lists by multiplying every digit of one
+/// with every digit of the other.
+private fn schoolbook(first [int], second [int]) [int]
+    if first.is_empty() or second.is_empty(): return List<int>()
+    var product = List<int>()
+    product.resize(first.length() + second.length(), 0)
+    for i in 0..first.length()
+        var carry = 0
+        for j in 0..second.length()
+            // Place i + j already holds the digits of earlier rows and is reduced
+            // to one digit at once, so `total` is at most 9 + 81 + 9.
+            let total = product[i + j] + first[i] * second[j] + carry
+            product.set(i + j, total % 10)
+            carry = total / 10
+        // Row i is the first to reach place i + second.length(), which is still
+        // zero, so the row's carry, at most 9, is stored there.
+        product.set(i + second.length(), carry)
+    trim_high_zeros(product)
+
+/// Returns the sum of two digit lists.
+private fn add_digits(first [int], second [int]) [int]
+    var sum = List<int>()
+    var carry = 0
+    for position in 0..max(first.length(), second.length())
+        let total = digit_or_zero(first, position) + digit_or_zero(second, position) + carry
+        sum.push(total % 10)
+        carry = total / 10
+    if carry > 0: sum.push(carry)
+    trim_high_zeros(sum)
+
+/// Returns `first` minus `second`. The caller guarantees that `first` is at
+/// least `second`.
+private fn subtract_digits(first [int], second [int]) [int]
+    var difference = List<int>()
+    var borrow = 0
+    for position in 0..first.length()
+        let place = first[position] - digit_or_zero(second, position) - borrow
+        if place < 0
+            difference.push(place + 10)
+            borrow = 1
+        else
+            difference.push(place)
+            borrow = 0
+    trim_high_zeros(difference)
+
+/// Returns `digits` multiplied by ten to the power `places`: that many zeros
+/// are put in front of the least significant digit.
+private fn shifted(digits [int], places int) [int]
+    if digits.is_empty(): return List<int>()
+    var result = List<int>()
+    for _ in 0..places
+        result.push(0)
+    for digit in digits
+        result.push(digit)
+    result
+
+/// Returns the digit at `position` from the least significant, and zero past
+/// the end of `digits`, so that numbers of different lengths line up.
+private fn digit_or_zero(digits [int], position int) int
+    if position < digits.length(): return digits[position]
+    0
+
+/// Returns `digits` without its high zeros, which are the zeros at the end of
+/// the list.
+private fn trim_high_zeros(digits [int]) [int]
+    var top = digits.length()
+    while top > 0 and digits[top - 1] == 0
+        top -= 1
+    digits.take(top)

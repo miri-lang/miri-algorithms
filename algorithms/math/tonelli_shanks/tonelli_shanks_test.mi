@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.tonelli_shanks
+
+/// A prime 998244353 = 119 * 2^23 + 1, whose p - 1 has 23 factors of two.
+const LARGE_PRIME = 998244353
+
+/// A prime 1000000007 that is 3 modulo 4.
+const PRIME_THREE_MODULO_FOUR = 1000000007
+
+/// Returns whether `n` is prime, by trial division.
+fn is_prime(n int) bool
+    if n < 2: return false
+    for divisor in 2..n
+        if divisor * divisor > n: return true
+        if n % divisor == 0: return false
+    true
+
+/// Returns the two square roots of `value` modulo `prime` by testing every
+/// residue, as the smallest and the largest root found, or `None` when there is
+/// none. A nonzero value has exactly two roots and a zero value has the root 0.
+fn square_roots_by_search(value int, prime int) (int, int)?
+    var roots = List<int>()
+    let reduced = (value % prime + prime) % prime
+    for candidate in 0..prime
+        if candidate * candidate % prime == reduced: roots.push(candidate)
+    if roots.is_empty(): return None
+    Some((roots[0], roots[roots.length() - 1]))
+
+/// Returns `base` squared modulo `modulus` without overflow, for a residue below it.
+fn square_modulo(base int, modulus int) int
+    (base as i128 * base as i128 % modulus as i128) as int
+
+@test
+fn the_square_roots_of_two_modulo_seven_are_three_and_four()
+    assert_eq(modular_square_roots(2, 7), Some((3, 4)))
+
+@test
+fn the_square_roots_of_ten_modulo_thirteen_are_six_and_seven()
+    assert_eq(modular_square_roots(10, 13), Some((6, 7)))
+
+@test
+fn one_has_the_roots_one_and_minus_one()
+    assert_eq(modular_square_roots(1, 17), Some((1, 16)))
+    assert_eq(modular_square_roots(1, LARGE_PRIME), Some((1, LARGE_PRIME - 1)))
+
+@test
+fn two_modulo_seventeen_takes_the_general_path()
+    assert_eq(modular_square_roots(2, 17), Some((6, 11)))
+
+@test
+fn zero_has_the_single_root_zero()
+    assert_eq(modular_square_roots(0, 7), Some((0, 0)))
+    assert_eq(modular_square_roots(14, 7), Some((0, 0)))
+    assert_eq(modular_square_roots(-13, 13), Some((0, 0)))
+
+@test
+fn a_non_residue_has_no_square_root()
+    assert_eq(modular_square_roots(3, 7), None)
+    assert_eq(modular_square_roots(5, 13), None)
+    assert_eq(modular_square_roots(3, LARGE_PRIME), None)
+
+@test
+fn a_negative_value_is_reduced_to_its_remainder()
+    assert_eq(modular_square_roots(-1, 13), Some((5, 8)))
+
+@test
+fn agrees_with_a_search_for_every_residue_of_small_odd_primes()
+    for prime in 3..=100
+        if is_prime(prime)
+            for value in -3..=prime + 3
+                assert_eq(modular_square_roots(value, prime), square_roots_by_search(value, prime))
+
+@test
+fn the_roots_of_a_square_are_found_for_a_prime_with_many_factors_of_two()
+    let root = 123456789
+    let value = square_modulo(root, LARGE_PRIME)
+    assert_eq(modular_square_roots(value, LARGE_PRIME), Some((root, LARGE_PRIME - root)))
+
+@test
+fn the_roots_of_a_square_are_found_for_a_prime_three_modulo_four()
+    let root = 987654321
+    let value = square_modulo(root, PRIME_THREE_MODULO_FOUR)
+    let other = PRIME_THREE_MODULO_FOUR - root
+    assert_eq(modular_square_roots(value, PRIME_THREE_MODULO_FOUR), Some((other, root)))
+
+@test
+fn each_returned_root_squares_back_to_the_value()
+    for index in 1..=200
+        let value = square_modulo(index * 7919 + 3, LARGE_PRIME)
+        let roots = modular_square_roots(value, LARGE_PRIME) ?? (0, 0)
+        assert_eq(square_modulo(roots.0, LARGE_PRIME), value)
+        assert_eq(square_modulo(roots.1, LARGE_PRIME), value)
+
+@test
+fn a_prime_below_three_or_even_stops_the_program()
+    for prime in List([2, 1, 0, 4])
+        assert_panics(fn(): modular_square_roots(1, prime))

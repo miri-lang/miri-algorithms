@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.karatsuba_multiplication
+
+/// Returns the digits of a non-negative `value`, least significant first.
+fn digits_of(value int) [int]
+    var digits = List<int>()
+    var rest = value
+    if rest == 0: digits.push(0)
+    while rest > 0
+        digits.push(rest % 10)
+        rest /= 10
+    digits
+
+/// Returns the digits that the decimal `text` spells, least significant first.
+fn digits_of_text(text String) [int]
+    var digits = List<int>()
+    for character in text
+        digits.push((character.code_at(0) ?? 48) - 48)
+    digits.reversed()
+
+/// Returns `count` digits from a linear congruential generator started at
+/// `seed`, least significant first, with a nonzero most significant digit.
+fn generated_digits(count int, seed int) [int]
+    var digits = List<int>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        digits.push(state / 65536 % 10)
+    if count > 0 and digits[count - 1] == 0: digits.set(count - 1, 9)
+    digits
+
+/// Returns the product of two digit lists by adding up every digit pair in its
+/// column and carrying once at the end. It shares no code with the function
+/// under test, so it is an independent check on larger numbers.
+fn columns_product(first [int], second [int]) [int]
+    if first.is_empty() or second.is_empty(): return List<int>()
+    var columns = List<int>()
+    columns.resize(first.length() + second.length(), 0)
+    for i in 0..first.length()
+        for j in 0..second.length()
+            columns.set(i + j, columns[i + j] + first[i] * second[j])
+    var digits = List<int>()
+    var carry = 0
+    for column in columns
+        let total = column + carry
+        digits.push(total % 10)
+        carry = total / 10
+    while carry > 0
+        digits.push(carry % 10)
+        carry /= 10
+    while not digits.is_empty() and digits[digits.length() - 1] == 0
+        digits.pop()
+    digits
+
+@test
+fn multiplies_small_numbers()
+    assert_eq(karatsuba_multiply(digits_of(12), digits_of(34)), digits_of(408))
+    assert_eq(karatsuba_multiply(digits_of(9), digits_of(9)), digits_of(81))
+    assert_eq(karatsuba_multiply(digits_of(1), digits_of(1)), digits_of(1))
+
+@test
+fn zero_gives_an_empty_result()
+    assert_eq(karatsuba_multiply(List<int>(), digits_of(5)), List<int>())
+    assert_eq(karatsuba_multiply(digits_of(5), List([0, 0, 0])), List<int>())
+
+@test
+fn high_zeros_in_the_arguments_do_not_reach_the_result()
+    assert_eq(karatsuba_multiply(List([3, 0, 0]), List([4, 0])), digits_of(12))
+    assert_eq(karatsuba_multiply(digits_of(1000000), digits_of(1000000)), digits_of(1000000000000))
+
+/// Returns the digits of ten to the power `exponent`: zeros, then a one.
+fn power_of_ten(exponent int) [int]
+    var digits = List<int>()
+    for _ in 0..exponent
+        digits.push(0)
+    digits.push(1)
+    digits
+
+@test
+fn a_power_of_ten_times_a_power_of_ten_is_a_power_of_ten()
+    assert_eq(karatsuba_multiply(power_of_ten(18), power_of_ten(21)), power_of_ten(39))
+    assert_eq(karatsuba_multiply(power_of_ten(0), power_of_ten(0)), power_of_ten(0))
+
+@test
+fn the_square_of_a_number_of_nines_has_its_closed_form()
+    // (10^n - 1)^2 = 10^(2n) - 2 * 10^n + 1, which is the digit 1, n - 1 zeros,
+    // the digit 8 and n - 1 nines, least significant first.
+    for count in 1..=400
+        var expected = List([1])
+        for _ in 1..count
+            expected.push(0)
+        expected.push(8)
+        for _ in 1..count
+            expected.push(9)
+        var nines = List<int>()
+        for _ in 0..count
+            nines.push(9)
+        assert_eq(karatsuba_multiply(nines, nines), expected)
+
+@test
+fn the_square_of_two_to_the_hundredth_power_is_two_to_the_two_hundredth()
+    let two_to_the_hundredth = digits_of_text("1267650600228229401496703205376")
+    assert_eq(karatsuba_multiply(two_to_the_hundredth, two_to_the_hundredth), digits_of_text("1606938044258990275541962092341162602522202993782792835301376"))
+
+@test
+fn every_length_around_the_threshold_agrees_with_the_column_method()
+    for length in 1..=70
+        let first = generated_digits(length, length)
+        let second = generated_digits(length + 5, length * 3 + 1)
+        assert_eq(karatsuba_multiply(first, second), columns_product(first, second))
+
+@test
+fn hundreds_of_digits_agree_with_the_column_method()
+    for seed in 1..=5
+        let first = generated_digits(300, seed)
+        let second = generated_digits(280, seed + 1)
+        assert_eq(karatsuba_multiply(first, second), columns_product(first, second))
+
+@test
+fn a_thousand_digits_agree_with_the_column_method()
+    let first = generated_digits(1000, 17)
+    let second = generated_digits(1000, 23)
+    assert_eq(karatsuba_multiply(first, second), columns_product(first, second))
+
+@test
+fn very_unequal_lengths_agree_with_the_column_method()
+    let long = generated_digits(400, 5)
+    let short = generated_digits(3, 6)
+    assert_eq(karatsuba_multiply(long, short), columns_product(long, short))
+    assert_eq(karatsuba_multiply(short, long), columns_product(long, short))
+    let middle = generated_digits(40, 7)
+    assert_eq(karatsuba_multiply(long, middle), columns_product(long, middle))
+
+@test
+fn multiplication_is_commutative()
+    let first = generated_digits(150, 11)
+    let second = generated_digits(120, 12)
+    assert_eq(karatsuba_multiply(first, second), karatsuba_multiply(second, first))
+
+@test
+fn the_arguments_are_left_as_they_were()
+    let first = generated_digits(90, 31)
+    let second = generated_digits(70, 32)
+    let copy_of_first = first.take(first.length())
+    let copy_of_second = second.take(second.length())
+    let product = karatsuba_multiply(first, second)
+    assert_eq(first, copy_of_first)
+    assert_eq(second, copy_of_second)
+    assert_eq(product, columns_product(first, second))

@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.mobius_sieve
+
+/// Returns the Möbius function of `n`, for n at least 1, by factoring it with
+/// trial division: 0 when a square of a prime divides it, and otherwise
+/// (-1) raised to the number of its prime factors.
+fn mobius_by_factoring(n int) int
+    var remaining = n
+    var sign = 1
+    var divisor = 2
+    while divisor * divisor <= remaining
+        if remaining % divisor == 0
+            remaining /= divisor
+            if remaining % divisor == 0: return 0
+            sign = -sign
+        divisor += 1
+    if remaining > 1: sign = -sign
+    sign
+
+/// Returns the Möbius function summed from 1 up to `limit`, the Mertens function.
+fn mertens(values [int]) int
+    var total = 0
+    for index in 1..values.length()
+        total += values[index]
+    total
+
+@test
+fn the_first_terms_match_the_known_sequence()
+    let values = mobius_up_to(20)
+    assert_eq(values, List([0, 1, -1, -1, 0, -1, 1, -1, 0, 0, 1, -1, 0, -1, 1, 1, 0, -1, 0, -1, 0]))
+
+@test
+fn a_limit_of_zero_gives_only_the_placeholder_zero()
+    assert_eq(mobius_up_to(0), List([0]))
+
+@test
+fn a_limit_of_one_gives_the_value_at_one()
+    assert_eq(mobius_up_to(1), List([0, 1]))
+
+@test
+fn the_result_has_one_element_per_number_up_to_the_limit()
+    assert_eq(mobius_up_to(1000).length(), 1001)
+
+@test
+fn every_value_is_minus_one_zero_or_one()
+    for value in mobius_up_to(500)
+        assert(value == -1 or value == 0 or value == 1)
+
+@test
+fn primes_give_minus_one_and_their_squares_give_zero_where_in_range()
+    let values = mobius_up_to(400)
+    for prime in List([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 97, 199, 397])
+        assert_eq(values[prime], -1)
+        if prime * prime <= 400: assert_eq(values[prime * prime], 0)
+
+@test
+fn multiples_of_a_square_give_zero()
+    let values = mobius_up_to(300)
+    for number in 1..=300
+        if mobius_by_factoring(number) == 0
+            assert_eq(values[number], 0)
+
+@test
+fn agrees_with_factoring_each_number_up_to_five_hundred()
+    let values = mobius_up_to(500)
+    for number in 1..=500
+        assert_eq(values[number], mobius_by_factoring(number))
+
+@test
+fn the_divisor_sum_of_mu_is_one_only_at_one()
+    let values = mobius_up_to(300)
+    for number in 1..=300
+        var total = 0
+        for divisor in 1..=number
+            if number % divisor == 0: total += values[divisor]
+        if number == 1
+            assert_eq(total, 1)
+        else
+            assert_eq(total, 0)
+
+@test
+fn the_mertens_sums_match_the_known_values()
+    assert_eq(mertens(mobius_up_to(10)), -1)
+    assert_eq(mertens(mobius_up_to(100)), 1)
+    assert_eq(mertens(mobius_up_to(1000)), 2)
+    assert_eq(mertens(mobius_up_to(10000)), -23)
+
+@test
+fn the_mertens_sum_matches_the_known_value_at_one_hundred_thousand()
+    assert_eq(mertens(mobius_up_to(100000)), -48)
+
+@test
+fn a_negative_limit_stops_the_program()
+    for limit in List([-1, -10])
+        assert_panics(fn(): mobius_up_to(limit))

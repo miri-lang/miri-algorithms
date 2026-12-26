@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MIT
+
+// LU decomposition in Miri: factors a square matrix A into a permutation P, a
+// unit lower triangular L and an upper triangular U, with P * A = L * U. The
+// factoring is Gaussian elimination written down as it goes, so the factors
+// can be reused: a system A x = b is solved by permuting b, then substituting
+// down through L and up through U. Solving for many right-hand sides costs
+// the factoring once and two triangular solves each.
+//
+// The rows are swapped to bring the largest entry of each column to the
+// diagonal (partial pivoting). The multipliers that clear a column are stored
+// in the zeros it leaves below the diagonal, and swapped with the rows they
+// belong to, so one array holds both L and U while the work goes on.
+//
+// Time: O(n^3) to factor, O(n^2) to solve one right-hand side.
+// Space: O(n^2) for the three factors.
+
+use system.collections.list
+use system.math
+
+// A pivot at most this many times the largest entry of the matrix counts as
+// zero. The bound is relative, so the answer does not depend on the units.
+const SINGULAR_RATIO = 0.000000000001
+
+/// The factors of a square matrix `A` with `P * A = L * U`. `permutation` is
+/// the permutation matrix `P`, with one 1 in each row and column; `lower` is
+/// `L`, with ones on its diagonal and zeros above it; `upper` is `U`, with zeros
+/// below its diagonal.
+struct Factorization
+    permutation [[float]]
+    lower [[float]]
+    upper [[float]]
+
+/// Returns the LU factors of `matrix`, which must be square. Returns an error
+/// when the matrix is singular: when the pivot for some column is at most
+/// 0.000000000001 times the largest entry of the matrix in magnitude. Stops the
+/// program when the matrix is not square. `matrix` is not changed.
+fn lu_decomposition(matrix [[float]]) Result<Factorization, String>
+    let size = matrix.length()
+    for row, index in matrix
+        if row.length() != size: panic(f"row {index} has {row.length()} entries in a matrix of {size} rows")
+    var work = matrix
+    // order[i] is the row of `matrix` that now sits at row i, so row i of
+    // P * matrix is row order[i] of the matrix.
+    var order = List<int>()
+    for row in 0..size
+        order.push(row)
+    let threshold = SINGULAR_RATIO * largest_entry(matrix)
+    for column in 0..size
+        var pivot = column
+        for row in column + 1..size
+            if abs(work[row][column]) > abs(work[pivot][column]): pivot = row
+        if abs(work[pivot][column]) <= threshold: return Result.Err("the matrix is singular")
+        let top = work[column]
+        work.set(column, work[pivot])
+        work.set(pivot, top)
+        let top_order = order[column]
+        order.set(column, order[pivot])
+        order.set(pivot, top_order)
+        for row in column + 1..size
+            let multiplier = work[row][column] / work[column][column]
+            work[row][column] = multiplier
+            for k in column + 1..size
+                work[row][k] -= multiplier * work[column][k]
+    var lower = List<[float]>()
+    var upper = List<[float]>()
+    var permutation = List<[float]>()
+    for row in 0..size
+        var lower_row = zero_row(size)
+        var upper_row = zero_row(size)
+        var permutation_row = zero_row(size)
+        lower_row[row] = 1.0
+        permutation_row[order[row]] = 1.0
+        for column in 0..size
+            // The stored multipliers lie strictly below the diagonal, and the
+            // eliminated part of U is zero there, so one split serves both.
+            if column < row: lower_row[column] = work[row][column]
+            else: upper_row[column] = work[row][column]
+        lower.push(lower_row)
+        upper.push(upper_row)
+        permutation.push(permutation_row)
+    Result.Ok(Factorization(permutation, lower, upper))
+
+/// Returns the solution `x` of `A * x = rhs`, where `factors` are the LU factors
+/// of the square matrix `A`. Stops the program when `rhs` does not have one
+/// value per row of the factors.
+fn solve(factors Factorization, rhs [float]) [float]
+    let size = factors.upper.length()
+    if rhs.length() != size: panic(f"the right side has {rhs.length()} values for {size} equations")
+    // Permuting the right side by P gives L * U * x = P * rhs.
+    var permuted = zero_row(size)
+    for row in 0..size
+        for column in 0..size
+            permuted[row] += factors.permutation[row][column] * rhs[column]
+    // Forward substitution: L * y = P * rhs, with L's unit diagonal.
+    var intermediate = zero_row(size)
+    for row in 0..size
+        var rest = permuted[row]
+        for column in 0..row
+            rest -= factors.lower[row][column] * intermediate[column]
+        intermediate[row] = rest
+    // Back substitution: U * x = y, working up from the last row.
+    var solution = zero_row(size)
+    for offset in 0..size
+        let row = size - 1 - offset
+        var rest = intermediate[row]
+        for column in row + 1..size
+            rest -= factors.upper[row][column] * solution[column]
+        solution[row] = rest / factors.upper[row][row]
+    solution
+
+/// Returns a list of `size` zeros.
+fn zero_row(size int) [float]
+    var row = List<float>()
+    row.resize(size, 0.0)
+    row
+
+/// Returns the largest magnitude of any entry of `matrix`, or zero when it has
+/// no entries.
+fn largest_entry(matrix [[float]]) float
+    var largest = 0.0
+    for row in matrix
+        for value in row
+            largest = max(largest, abs(value))
+    largest

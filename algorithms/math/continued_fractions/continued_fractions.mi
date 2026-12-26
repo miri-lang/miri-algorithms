@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+
+// Continued fractions in Miri. The continued fraction [a0; a1, a2, ...] stands
+// for a0 + 1 / (a1 + 1 / (a2 + ...)). Three results are computed here:
+//
+// - A rational p/q has a finite expansion, found by Euclid's algorithm: each
+//   quotient is a term, and the remainder is carried to the next step.
+// - The square root of a whole number that is not a perfect square has a
+//   periodic expansion, found by a recurrence that keeps every value a whole
+//   number, so no rounding is involved.
+// - The convergents are the fractions p_k/q_k made from the first k + 1 terms.
+//   Each one is the best rational approximation of its size, and it is found
+//   from the two before it by p_k = a_k p_(k-1) + p_(k-2), and likewise for q.
+//
+// Time: O(log q) steps for a rational; the period of sqrt(n) has length at most
+// about sqrt(n) log n; O(k) for the first k convergents.
+// Space: O(number of terms) for each result.
+
+use system.collections.list
+use system.math
+
+/// The expansion of a square root: the value is `leading` followed by the
+/// `period` repeated forever, so sqrt(2) is 1 with period [2]. A perfect square
+/// has an empty period.
+struct PeriodicExpansion
+    leading int
+    period [int]
+
+/// Returns the terms of the finite continued fraction of `numerator /
+/// denominator`, the first term the whole part (rounded down, so -7/3 starts
+/// with -3). The last term is at least 2 when there is more than one term, so
+/// each rational has one expansion. An error is returned when the denominator
+/// is zero.
+fn continued_fraction(numerator int, denominator int) Result<[int], String>
+    if denominator == 0: return Result.Err("the denominator is zero")
+    var top = numerator
+    var bottom = denominator
+    if bottom < 0
+        top = -top
+        bottom = -bottom
+    var terms = List<int>()
+    while bottom != 0
+        let term = floor_quotient(top, bottom)
+        terms.push(term)
+        // The remainder is between 0 and bottom, and is the next divisor.
+        let remainder = top - term * bottom
+        top = bottom
+        bottom = remainder
+    Result.Ok(terms)
+
+/// Returns the continued fraction of the square root of `n`, which must be at
+/// most 2^62 - 1 so that every intermediate value fits in an `int`. A perfect
+/// square gives its root and an empty period.
+fn square_root_expansion(n int >= 0) PeriodicExpansion
+    let leading = integer_square_root(n)
+    if leading * leading == n: return PeriodicExpansion(leading, List<int>())
+    // Each step's state is (numerator_term, denominator_term). The next term is
+    // the whole part of (leading + numerator_term) / denominator_term, and the
+    // division that updates the denominator is exact.
+    var period = List<int>()
+    var numerator_term = 0
+    var denominator_term = 1
+    var term = leading
+    // The period ends with the term 2 * leading: that is where the expansion
+    // of this square root first repeats its starting state.
+    while term != 2 * leading
+        numerator_term = denominator_term * term - numerator_term
+        denominator_term = (n - numerator_term * numerator_term) / denominator_term
+        term = (leading + numerator_term) / denominator_term
+        period.push(term)
+    PeriodicExpansion(leading, period)
+
+/// Returns the convergents of the continued fraction `terms`, as pairs
+/// (numerator, denominator), one for each prefix of the terms. Every pair is in
+/// lowest terms. The last pair is the value of the whole expansion, which is
+/// the original fraction when `terms` came from `continued_fraction`. Each
+/// denominator is positive when every term after the first is at least 1.
+fn convergents(terms [int]) [(int, int)]
+    var pairs = List<(int, int)>()
+    // The two fictitious convergents before the first term: 1/0 and 0/1.
+    var previous_numerator = 1
+    var previous_denominator = 0
+    var earlier_numerator = 0
+    var earlier_denominator = 1
+    for term in terms
+        let numerator = term * previous_numerator + earlier_numerator
+        let denominator = term * previous_denominator + earlier_denominator
+        pairs.push((numerator, denominator))
+        earlier_numerator = previous_numerator
+        earlier_denominator = previous_denominator
+        previous_numerator = numerator
+        previous_denominator = denominator
+    pairs
+
+/// Returns the integer part of `numerator / denominator`, rounded down, for a
+/// positive denominator. Division in `int` rounds toward zero, which is one
+/// too high for a negative quotient that is not whole.
+private fn floor_quotient(numerator int, denominator int) int
+    var quotient = numerator / denominator
+    if numerator % denominator < 0: quotient -= 1
+    quotient
+
+/// Returns the largest whole number whose square is at most `n`, for `n` from
+/// 0 to 2^62 - 1. The float root is only close, so it is corrected both ways.
+private fn integer_square_root(n int) int
+    var root = floor(sqrt(n as float)) as int
+    while root * root > n
+        root -= 1
+    while (root + 1) * (root + 1) <= n
+        root += 1
+    root

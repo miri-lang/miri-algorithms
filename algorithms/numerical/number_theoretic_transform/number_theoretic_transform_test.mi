@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.number_theoretic_transform
+
+// The prime that the transform works modulo.
+const PRIME = 998244353
+
+// A power by plain repeated multiplication, reduced at each step: the independent
+// answer for the roots of unity, which must not reuse the solution's squaring.
+fn naive_power(base int, exponent int) int
+    var result = 1
+    for _ in 0..exponent
+        result = result * base % PRIME
+    result
+
+// The transform by its definition: the sum of values[j] * w^(j k) modulo the
+// prime, with w = 3^((p - 1) / n) found by repeated multiplication.
+fn naive_transform(values [int]) [int]
+    let length = values.length()
+    let root = naive_power(3, (PRIME - 1) / length)
+    var spectrum = List<int>()
+    for k in 0..length
+        var sum = 0
+        for j in 0..length
+            sum = (sum + values[j] % PRIME * naive_power(root, j * k % length)) % PRIME
+        spectrum.push((sum + PRIME) % PRIME)
+    spectrum
+
+// The product of two polynomials by schoolbook multiplication, reduced modulo the prime.
+fn schoolbook_product(first [int], second [int]) [int]
+    if first.is_empty() or second.is_empty(): return List<int>()
+    var product = List<int>()
+    product.resize(first.length() + second.length() - 1, 0)
+    for i in 0..first.length()
+        for j in 0..second.length()
+            product[i + j] += first[i] * second[j]
+    var reduced = List<int>()
+    for value in product
+        reduced.push((value % PRIME + PRIME) % PRIME)
+    reduced
+
+// Coefficients from -100 to 100 in a fixed pattern, for a list of `count` terms.
+fn generated_coefficients(count int, offset int) [int]
+    var coefficients = List<int>()
+    for index in 0..count
+        coefficients.push((index * 53 + offset) % 201 - 100)
+    coefficients
+
+@test
+fn the_transform_of_an_impulse_is_all_ones()
+    assert_eq(ntt(List([1, 0, 0, 0])), List([1, 1, 1, 1]))
+
+@test
+fn the_transform_of_a_constant_is_a_spike_at_zero()
+    assert_eq(ntt(List([1, 1, 1, 1])), List([4, 0, 0, 0]))
+
+@test
+fn the_transform_of_two_values_is_their_sum_and_difference()
+    assert_eq(ntt(List([1, 1])), List([2, 0]))
+    assert_eq(ntt(List([0, 1])), List([1, PRIME - 1]))
+
+@test
+fn a_negative_value_is_read_as_its_residue()
+    // -1 is p - 1, so the transform of (-1, -1) is (-2, 0) modulo p.
+    assert_eq(ntt(List([-1, -1])), List([PRIME - 2, 0]))
+
+@test
+fn the_transform_matches_the_definition_for_length_eight()
+    let values = List([5, 0, 17, 3, 998244352, 42, 7, 1])
+    assert_eq(ntt(values), naive_transform(values))
+
+@test
+fn the_inverse_transform_recovers_the_values()
+    let values = List([3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3])
+    assert_eq(inverse_ntt(ntt(values)), values)
+
+@test
+fn a_single_value_is_its_own_transform()
+    assert_eq(ntt(List([12])), List([12]))
+    assert_eq(inverse_ntt(List([12])), List([12]))
+
+@test
+fn a_length_that_is_not_a_power_of_two_is_padded()
+    // Three values pad to four, so the spectrum has four entries and the inverse returns four.
+    let spectrum = ntt(List([1, 2, 3]))
+    assert_eq(spectrum.length(), 4)
+    assert_eq(spectrum, naive_transform(List([1, 2, 3, 0])))
+    assert_eq(inverse_ntt(spectrum), List([1, 2, 3, 0]))
+
+@test
+fn empty_sequences_have_empty_transforms()
+    assert_eq(ntt(List<int>()), List<int>())
+    assert_eq(inverse_ntt(List<int>()), List<int>())
+
+@test
+fn the_transform_of_a_larger_input_roundtrips()
+    // The inverse returns residues in [0, p), so the input is non-negative and below p.
+    var values = List<int>()
+    for index in 0..4096
+        values.push((index * 7919 + 3) % 1000003)
+    assert_eq(inverse_ntt(ntt(values)), values)
+
+@test
+fn multiplying_by_a_binomial_gives_the_expanded_square()
+    assert_eq(multiply_polynomials(List([1, 1]), List([1, 1])), List([1, 2, 1]))
+
+@test
+fn multiplying_with_a_negative_coefficient_gives_residues()
+    // -1 * (1 + x) is -1 - x, held modulo the prime as p - 1 and p - 1.
+    assert_eq(multiply_polynomials(List([-1]), List([1, 1])), List([PRIME - 1, PRIME - 1]))
+
+@test
+fn multiplying_by_a_polynomial_with_no_terms_gives_an_empty_product()
+    assert_eq(multiply_polynomials(List<int>(), List([1, 2])), List<int>())
+    assert_eq(multiply_polynomials(List([1, 2]), List<int>()), List<int>())
+
+@test
+fn coefficients_past_the_modulus_are_reduced_before_multiplying()
+    // (p + 1) * 2 is 2 modulo p.
+    assert_eq(multiply_polynomials(List([PRIME + 1]), List([2])), List([2]))
+
+@test
+fn polynomial_multiplication_matches_schoolbook_modulo_the_prime_on_a_larger_input()
+    let first = generated_coefficients(300, 3)
+    let second = generated_coefficients(200, 19)
+    assert_eq(multiply_polynomials(first, second), schoolbook_product(first, second))
+
+@test
+fn the_inputs_are_not_changed()
+    let values = List([1, 2, 3, 4])
+    let _ = ntt(values)
+    assert_eq(values, List([1, 2, 3, 4]))
+    let first = List([1, 2, 3])
+    let _ = multiply_polynomials(first, List([4, 5]))
+    assert_eq(first, List([1, 2, 3]))

@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: MIT
+
+// Fast Fourier transform in Miri: the discrete Fourier transform of a sequence
+// of complex numbers, computed in O(n log n) steps instead of the O(n^2) of
+// summing every term. The method is the radix-2 Cooley-Tukey recursion. The
+// terms at even positions and at odd positions are transformed on their own, and
+// the two spectra are combined: the odd half is turned by a twiddle factor, a
+// unit complex number, and added to and subtracted from the even half. The
+// same butterfly pattern applies at every level of the recursion.
+//
+// The inverse transform runs the same recursion with the opposite turn and
+// divides by the length. Multiplying two polynomials is then cheap: the transform
+// turns the coefficient lists into pointwise products of their values, and the
+// inverse transform turns those back into the coefficients of the product. For
+// integer polynomials the coefficients are rounded to the nearest integer.
+//
+// A sequence whose length is not a power of two is padded with zeros to the next
+// power of two before it is transformed, so the spectrum has that length.
+//
+// Time: O(n log n) for n values.
+// Space: O(n) for the lists of the recursion.
+
+use system.collections.list
+use system.math
+
+/// A complex number `re + im i`.
+struct Complex
+    re float
+    im float
+
+/// Returns the sum of two complex numbers.
+fn complex_add(first Complex, second Complex) Complex
+    Complex(first.re + second.re, first.im + second.im)
+
+/// Returns the first complex number minus the second.
+fn complex_subtract(first Complex, second Complex) Complex
+    Complex(first.re - second.re, first.im - second.im)
+
+/// Returns the product of two complex numbers, using i squared = -1.
+fn complex_multiply(first Complex, second Complex) Complex
+    Complex(first.re * second.re - first.im * second.im, first.re * second.im + first.im * second.re)
+
+/// Returns the complex number with the given magnitude and angle, the angle in
+/// radians measured anticlockwise from the positive real axis.
+fn from_polar(magnitude float, angle float) Complex
+    Complex(magnitude * cos(angle), magnitude * sin(angle))
+
+/// Returns the discrete Fourier transform of `values`: the value at position k is
+/// the sum of values[j] times e^(-2 pi i j k / n), where n is the length. A
+/// sequence of length not a power of two is padded with zeros to the next power
+/// of two first, so the spectrum has that length. The empty sequence has the
+/// empty spectrum. The result is correct up to floating-point rounding.
+fn fourier_transform(values [Complex]) [Complex]
+    if values.is_empty(): return List<Complex>()
+    transform(padded(values), -1.0)
+
+/// Returns the sequence whose discrete Fourier transform is `spectrum`, which is
+/// the inverse of `fourier_transform`. A spectrum whose length is not a power of
+/// two is padded with zeros first, as in `fourier_transform`, so the result has
+/// that padded length. The empty spectrum gives the empty sequence.
+fn inverse_fourier_transform(spectrum [Complex]) [Complex]
+    if spectrum.is_empty(): return List<Complex>()
+    let values = transform(padded(spectrum), 1.0)
+    // The inverse transform sums without the 1/n of the definition; dividing
+    // here restores the values.
+    let scale = 1.0 / values.length() as float
+    var scaled = List<Complex>()
+    for value in values
+        scaled.push(Complex(value.re * scale, value.im * scale))
+    scaled
+
+/// Returns the product of two polynomials with integer coefficients, each listed
+/// from the constant term up, rounded to the nearest integer. The product has
+/// length `first.length() + second.length() - 1`. A polynomial with no terms
+/// gives the empty product. The rounding recovers the exact coefficients while
+/// they stay below about 10^12 in size, which covers lists of a few thousand terms
+/// with coefficients in the thousands; the floating-point error is far below one
+/// half there.
+fn multiply_polynomials(first [int], second [int]) [int]
+    if first.is_empty() or second.is_empty(): return List<int>()
+    let product_length = first.length() + second.length() - 1
+    // Both transforms must share one power-of-two length that holds the whole product.
+    var size = 1
+    while size < product_length
+        size *= 2
+    let first_spectrum = transform(sequence_of(first, size), -1.0)
+    let second_spectrum = transform(sequence_of(second, size), -1.0)
+    var product_spectrum = List<Complex>()
+    for index in 0..size
+        product_spectrum.push(complex_multiply(first_spectrum[index], second_spectrum[index]))
+    let values = transform(product_spectrum, 1.0)
+    var product = List<int>()
+    for index in 0..product_length
+        product.push(round(values[index].re / size as float) as int)
+    product
+
+/// Returns the transform of a sequence of power-of-two length: `values` when it
+/// has one element or fewer, otherwise the recursion on the even and odd positions.
+/// `direction` is -1 for the forward transform and 1 for the inverse, which leaves
+/// the 1/n scaling to the caller.
+fn transform(values [Complex], direction float) [Complex]
+    let length = values.length()
+    if length <= 1: return values
+    var evens = List<Complex>()
+    var odds = List<Complex>()
+    for index in 0..length
+        if index % 2 == 0
+            evens.push(values[index])
+        else
+            odds.push(values[index])
+    let even_spectrum = transform(evens, direction)
+    let odd_spectrum = transform(odds, direction)
+    var spectrum = List<Complex>()
+    spectrum.resize(length, Complex(0.0, 0.0))
+    let half = length / 2
+    for k in 0..half
+        // The odd half is seen through a twiddle factor, the unit complex number for
+        // the k-th root of unity. Its sign turns it the way of the transform.
+        let angle = direction * 2.0 * PI * k as float / length as float
+        let twiddled = complex_multiply(from_polar(1.0, angle), odd_spectrum[k])
+        // The second half reuses the same terms with the opposite sign, because the
+        // twiddle factor for k + n/2 is the negative of the one for k.
+        spectrum[k] = complex_add(even_spectrum[k], twiddled)
+        spectrum[k + half] = complex_subtract(even_spectrum[k], twiddled)
+    spectrum
+
+/// Returns `values` with zeros added at the end until its length is a power of two.
+fn padded(values [Complex]) [Complex]
+    var length = 1
+    while length < values.length()
+        length *= 2
+    var sequence = values
+    sequence.resize(length, Complex(0.0, 0.0))
+    sequence
+
+/// Returns the integer coefficients as complex numbers with zero imaginary part,
+/// padded with zeros to `length` entries.
+fn sequence_of(coefficients [int], length int) [Complex]
+    var sequence = List<Complex>()
+    for index in 0..length
+        if index < coefficients.length()
+            sequence.push(Complex(coefficients[index] as float, 0.0))
+        else
+            sequence.push(Complex(0.0, 0.0))
+    sequence

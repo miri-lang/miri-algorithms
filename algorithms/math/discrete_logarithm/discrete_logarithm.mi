@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+
+// Discrete logarithm in Miri, by baby-step giant-step (Shanks, 1971). Given a
+// base g, a target h and a modulus m, it finds the least x >= 0 with
+// g^x congruent to h modulo m. Trying every exponent takes as long as the
+// order of g, but splitting the exponent as x = i * n + j, with a block size
+// n close to the square root of m, needs only about sqrt(m) steps. The baby
+// steps tabulate g^j for j below n, keeping the smallest j for each value. The
+// giant steps then walk h * g^(-i * n) for i = 0, 1, 2, ... and stop at the
+// first value found in the table: that fixes the block i, and the table gives
+// the offset j inside it. The first hit is therefore the least solution.
+//
+// The base must be invertible modulo m, so that g^(-n) exists. Then the
+// powers of g repeat within the group of units, whose order is below m, so
+// the block index never has to pass n.
+//
+// Products of two residues can exceed 64 bits, so they are formed in `i128`.
+//
+// Time: O(sqrt(m)) table operations and modular multiplications.
+// Space: O(sqrt(m)) table entries.
+
+use system.collections.map
+use system.math
+
+/// Returns the least `x >= 0` with `base^x` congruent to `target` modulo
+/// `modulus`, or `None` when no exponent gives `target`. The modulus must be
+/// at least 2, and the base must share no factor with it: otherwise the
+/// program stops. Any `int` is accepted as a base or target, a negative one
+/// standing for its non-negative remainder. The table holds about sqrt(modulus)
+/// entries, so a modulus up to 10^12 is the practical limit.
+fn discrete_logarithm(base int, target int, modulus int) int?
+    if modulus < 2: panic("the modulus must be at least 2")
+    let start = nonnegative_remainder(base, modulus)
+    let inverse = inverse_modulo(start, modulus) ?? panic("the base must share no factor with the modulus")
+    let block = block_size(modulus)
+    let table = baby_steps(start, block, modulus)
+    let stride = power_modulo(inverse, block, modulus)
+    var gamma = nonnegative_remainder(target, modulus)
+    for index in 0..=block
+        if let Some(offset) = table.get(gamma): return Some(index * block + offset)
+        gamma = multiply_modulo(gamma, stride, modulus)
+    None
+
+/// Returns the smallest `block` whose square is at least `modulus`. The
+/// float square root is only a starting point, so the result is never short.
+fn block_size(modulus int) int
+    var block = sqrt(modulus as float) as int
+    while block * block < modulus: block += 1
+    block
+
+/// Returns a table from each value of `base^j` modulo `modulus`, for `j`
+/// below `block`, to the smallest such `j`. A value that repeats keeps the
+/// smaller exponent, the one the giant steps need.
+fn baby_steps(base int, block int, modulus int) Map<int, int>
+    var table = Map<int, int>()
+    var power = 1 % modulus
+    for offset in 0..block
+        if not table.contains_key(power): table.set(power, offset)
+        power = multiply_modulo(power, base, modulus)
+    table
+
+/// Returns the inverse of `value` modulo `modulus`, from 0 up to, not
+/// including, `modulus`, or `None` when the two share a factor. `value` must
+/// already lie from 0 up to, not including, `modulus`.
+fn inverse_modulo(value int, modulus int) int?
+    var remainder = value
+    var previous_remainder = modulus
+    // Invariant: value * coefficient is congruent to remainder, and
+    // value * previous_coefficient to previous_remainder, modulo `modulus`.
+    var coefficient = 1
+    var previous_coefficient = 0
+    while remainder != 0
+        let quotient = previous_remainder / remainder
+        let following_remainder = previous_remainder - quotient * remainder
+        previous_remainder = remainder
+        remainder = following_remainder
+        let following_coefficient = previous_coefficient - quotient * coefficient
+        previous_coefficient = coefficient
+        coefficient = following_coefficient
+    if previous_remainder != 1: return None
+    Some(nonnegative_remainder(previous_coefficient, modulus))
+
+/// Returns `value` reduced to the range from 0 up to, not including, `modulus`.
+fn nonnegative_remainder(value int, modulus int) int
+    let remainder = value % modulus
+    if remainder < 0: remainder + modulus
+    else: remainder
+
+/// Returns `base` raised to `exponent` modulo `modulus`, by repeated squaring.
+/// The base is already reduced, and the exponent is not negative.
+fn power_modulo(base int, exponent int, modulus int) int
+    var power = 1 % modulus
+    var square = base
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: power = multiply_modulo(power, square, modulus)
+        square = multiply_modulo(square, square, modulus)
+        remaining /= 2
+    power
+
+/// Returns `a * b` modulo `modulus`, for residues `a` and `b` below it, without
+/// overflow.
+fn multiply_modulo(a int, b int, modulus int) int
+    (a as i128 * b as i128 % modulus as i128) as int

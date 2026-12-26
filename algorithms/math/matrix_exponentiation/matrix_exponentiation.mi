@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: MIT
+
+// Linear recurrences by matrix exponentiation in Miri. A recurrence
+//
+//     a(n) = c1 * a(n - 1) + ... + ck * a(n - k)
+//
+// moves a state of its last k terms one step at a time. That step is a fixed
+// k-by-k matrix, the companion matrix, with the coefficients in its first row,
+// ones just below the diagonal and zeros elsewhere. The state at index n is
+// that matrix raised to the power n - k + 1 times the state at index k - 1, so
+// the n-th term costs O(log n) matrix products rather than n steps. The
+// Fibonacci numbers are the case c1 = c2 = 1.
+//
+// Every entry is kept modulo a stated modulus, so no term grows past it. A
+// sum of products is formed in `i128` and reduced at each step, which works
+// for every modulus an `int` can hold.
+//
+// Time: O(k^3 log n) for a recurrence of order k.
+// Space: O(k^2).
+
+use system.collections.list
+
+/// Returns the term a(index) of the recurrence with coefficients `coefficients`
+/// and initial terms `initial`, reduced modulo `modulus` to a value from 0 up
+/// to, not including, `modulus`. The coefficients are c1 to ck, and `initial`
+/// holds a(0) to a(k - 1), so the two lists have the same length k. Negative
+/// coefficients and terms are reduced to their remainders. The lists must not
+/// be empty and must have one length, and the modulus must be at least 1: any
+/// other argument stops the program.
+fn recurrence_term(coefficients [int], initial [int], index int >= 0, modulus int) int
+    let order = coefficients.length()
+    if order == 0 or initial.length() != order
+        panic("the coefficients and the initial terms must be non-empty and of one length")
+    if modulus < 1: panic("the modulus must be at least 1")
+    if index < order: return nonnegative_remainder(initial[index], modulus)
+    let step = companion_matrix(coefficients, modulus)
+    let jumped = matrix_power(step, index - order + 1, modulus)
+    // The state at index order - 1 is (a(order - 1), ..., a(0)), so its entry in
+    // column j is initial[order - 1 - j].
+    var total i128 = 0
+    for column in 0..order
+        let state_term = nonnegative_remainder(initial[order - 1 - column], modulus)
+        total = (total + jumped[0][column] as i128 * state_term as i128) % modulus as i128
+    total as int
+
+/// Returns the companion matrix of the recurrence with coefficients c1 to ck:
+/// its first row holds the coefficients, reduced modulo `modulus`, its
+/// subdiagonal holds ones, and every other entry is 0. Multiplying the state
+/// (a(n), ..., a(n - k + 1)) by it gives the state at index n + 1.
+fn companion_matrix(coefficients [int], modulus int) [[int]]
+    let order = coefficients.length()
+    var matrix = List<List<int>>()
+    for row in 0..order
+        var line = List<int>()
+        for column in 0..order
+            var entry = 0
+            if row == 0: entry = nonnegative_remainder(coefficients[column], modulus)
+            if row > 0 and column == row - 1: entry = 1 % modulus
+            line.push(entry)
+        matrix.push(line)
+    matrix
+
+/// Returns `matrix` raised to `exponent` modulo `modulus`, by repeated squaring.
+/// The matrix must be square, and each entry is first reduced to its remainder.
+/// The exponent 0 gives the identity matrix.
+fn matrix_power(matrix [[int]], exponent int >= 0, modulus int) [[int]]
+    var power = identity_matrix(matrix.length(), modulus)
+    var base = reduce_matrix(matrix, modulus)
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: power = matrix_product(power, base, modulus)
+        remaining /= 2
+        if remaining > 0: base = matrix_product(base, base, modulus)
+    power
+
+/// Returns the product of two square matrices of the same size, each entry
+/// reduced modulo `modulus`. Both matrices must hold entries from 0 up to, not
+/// including, `modulus`. A matrix that is not square stops the program.
+fn matrix_product(left [[int]], right [[int]], modulus int) [[int]]
+    let size = left.length()
+    if right.length() != size: panic("the matrices must have the same size")
+    for row in 0..size
+        if left[row].length() != size or right[row].length() != size
+            panic("the matrices must be square")
+    var product = List<List<int>>()
+    for row in 0..size
+        var line = List<int>()
+        for column in 0..size
+            var total i128 = 0
+            for inner in 0..size
+                total = (total + left[row][inner] as i128 * right[inner][column] as i128) % modulus as i128
+            line.push(total as int)
+        product.push(line)
+    product
+
+/// Returns the identity matrix of `size` rows, with its ones reduced modulo
+/// `modulus`.
+fn identity_matrix(size int, modulus int) [[int]]
+    var matrix = List<List<int>>()
+    for row in 0..size
+        var line = List<int>()
+        for column in 0..size
+            var entry = 0
+            if row == column: entry = 1 % modulus
+            line.push(entry)
+        matrix.push(line)
+    matrix
+
+/// Returns a copy of `matrix` with every entry reduced to its remainder modulo
+/// `modulus`.
+fn reduce_matrix(matrix [[int]], modulus int) [[int]]
+    var reduced = List<List<int>>()
+    for row in matrix
+        var line = List<int>()
+        for entry in row
+            line.push(nonnegative_remainder(entry, modulus))
+        reduced.push(line)
+    reduced
+
+/// Returns `value` reduced to the range from 0 up to, not including, `modulus`.
+fn nonnegative_remainder(value int, modulus int) int
+    let remainder = value % modulus
+    if remainder < 0: remainder + modulus
+    else: remainder

@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+
+// Least-squares line in Miri: the straight line y = a + b x that best fits a set
+// of points, in the sense that the sum of the squared vertical distances from the
+// points to the line is as small as it can be. The fit is the line of linear
+// regression. Its slope is the covariance of x and y over the variance of x, and
+// the line passes through the mean of the points. The coefficient of
+// determination, r squared, is the share of the spread of y that the line
+// accounts for: one when the points lie on a line, zero when x tells nothing
+// about y.
+//
+// The sums are taken about the means of x and y. The textbook formula subtracts
+// large sums of products from one another, which loses digits when x is far
+// from zero, and centring the values first avoids it.
+//
+// Time: O(n) for n points.
+// Space: O(1) beyond the input.
+
+use system.collections.list
+
+/// A point in the plane.
+struct Point
+    x float
+    y float
+
+/// A straight line `y = intercept + slope * x`, with the coefficient of
+/// determination of the points it was fitted to.
+struct Line
+    intercept float
+    slope float
+    r_squared float
+
+/// Returns the least-squares line through `points`, with `r_squared` in
+/// `[0, 1]`. Two points give the line through them, and points that lie on a
+/// line give that line exactly, up to rounding. When every `y` is the same the
+/// line is flat and `r_squared` is one. Returns an error for fewer than two
+/// points, or when every `x` is the same, since a vertical line is not
+/// `y = a + b x` and no single line is determined. `points` is not changed.
+fn least_squares_line(points [Point]) Result<Line, String>
+    if points.length() < 2: return Result.Err("a line needs at least two points")
+    var xs = List<float>()
+    var ys = List<float>()
+    for point in points
+        xs.push(point.x)
+        ys.push(point.y)
+    if all_equal(xs): return Result.Err("all the x values are equal, so no line is determined")
+    let count = points.length() as float
+    let mean_x = sum(xs) / count
+    let mean_y = sum(ys) / count
+    var spread_x = 0.0
+    var covariance = 0.0
+    var spread_y = 0.0
+    for index in 0..points.length()
+        let deviation_x = xs[index] - mean_x
+        let deviation_y = ys[index] - mean_y
+        spread_x += deviation_x * deviation_x
+        covariance += deviation_x * deviation_y
+        spread_y += deviation_y * deviation_y
+    let slope = covariance / spread_x
+    // A flat set of points has no spread in y to explain, and the line through
+    // it is flat, so it counts as a perfect fit rather than a ratio of rounding errors.
+    let r_squared = 1.0 if all_equal(ys) else covariance * covariance / (spread_x * spread_y)
+    Result.Ok(Line(mean_y - slope * mean_x, slope, r_squared))
+
+/// Returns true when every value in `values` is exactly the first one. Equal
+/// values are compared exactly, so that a set of equal x values is caught
+/// before any rounding can make their spread look nonzero.
+fn all_equal(values [float]) bool
+    for value in values
+        if value != values[0]: return false
+    true
+
+/// Returns the sum of `values`, added from left to right.
+fn sum(values [float]) float
+    var total = 0.0
+    for value in values
+        total += value
+    total

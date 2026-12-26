@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.fast_fourier_transform
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000000001
+
+fn close_complex(actual Complex, expected Complex) bool
+    close_to(actual.re, expected.re) and close_to(actual.im, expected.im)
+
+// Whether two spectra have the same length and agree term by term.
+fn all_close(actual [Complex], expected [Complex]) bool
+    if actual.length() != expected.length(): return false
+    for index in 0..actual.length()
+        if not close_complex(actual[index], expected[index]): return false
+    true
+
+// The real sequence as complex numbers with zero imaginary parts.
+fn real_sequence(values [float]) [Complex]
+    var sequence = List<Complex>()
+    for value in values
+        sequence.push(Complex(value, 0.0))
+    sequence
+
+// The discrete Fourier transform by its definition, summing every term. Length
+// must be a power of two, so that the answer is the one `fourier_transform` gives.
+// Each term's turn is found with sine and cosine directly.
+fn naive_transform(values [Complex], direction float) [Complex]
+    let length = values.length()
+    var spectrum = List<Complex>()
+    for k in 0..length
+        var re = 0.0
+        var im = 0.0
+        for j in 0..length
+            let angle = direction * 2.0 * PI * (j * k % length) as float / length as float
+            let cosine = cos(angle)
+            let sine = sin(angle)
+            re += values[j].re * cosine - values[j].im * sine
+            im += values[j].re * sine + values[j].im * cosine
+        spectrum.push(Complex(re, im))
+    spectrum
+
+// The product of two integer polynomials by schoolbook multiplication: the independent answer.
+fn schoolbook_product(first [int], second [int]) [int]
+    if first.is_empty() or second.is_empty(): return List<int>()
+    var product = List<int>()
+    product.resize(first.length() + second.length() - 1, 0)
+    for i in 0..first.length()
+        for j in 0..second.length()
+            product[i + j] += first[i] * second[j]
+    product
+
+// Integer coefficients in a fixed pattern from -100 to 100, for a list of `count` terms.
+fn generated_coefficients(count int, offset int) [int]
+    var coefficients = List<int>()
+    for index in 0..count
+        coefficients.push((index * 53 + offset) % 201 - 100)
+    coefficients
+
+// Complex values with a generated real and imaginary part, for a list of `count` entries.
+fn generated_spectrum(count int) [Complex]
+    var values = List<Complex>()
+    for index in 0..count
+        values.push(Complex((index * 7 % 11) as float - 5.0, (index * 5 % 9) as float - 4.0))
+    values
+
+@test
+fn complex_multiplication_follows_i_squared_equals_minus_one()
+    // (1 + 2i)(3 - i) = 3 - i + 6i + 2 = 5 + 5i.
+    assert(close_complex(complex_multiply(Complex(1.0, 2.0), Complex(3.0, -1.0)), Complex(5.0, 5.0)))
+
+@test
+fn complex_addition_and_subtraction_are_componentwise()
+    assert(close_complex(complex_add(Complex(1.0, -2.0), Complex(0.5, 4.0)), Complex(1.5, 2.0)))
+    assert(close_complex(complex_subtract(Complex(1.0, -2.0), Complex(0.5, 4.0)), Complex(0.5, -6.0)))
+
+@test
+fn a_polar_number_sits_on_its_circle_at_its_angle()
+    // Magnitude 2 at a right angle is 2i; at the half turn it is -2.
+    assert(close_complex(from_polar(2.0, PI / 2.0), Complex(0.0, 2.0)))
+    assert(close_complex(from_polar(2.0, PI), Complex(-2.0, 0.0)))
+
+@test
+fn the_transform_of_a_constant_is_a_spike_at_zero()
+    let spectrum = fourier_transform(real_sequence(List([1.0, 1.0, 1.0, 1.0])))
+    assert(all_close(spectrum, List([Complex(4.0, 0.0), Complex(0.0, 0.0), Complex(0.0, 0.0), Complex(0.0, 0.0)])))
+
+@test
+fn the_transform_of_an_impulse_is_flat()
+    let spectrum = fourier_transform(real_sequence(List([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])))
+    for index in 0..spectrum.length()
+        assert(close_complex(spectrum[index], Complex(1.0, 0.0)))
+
+@test
+fn the_transform_of_an_alternating_sequence_is_at_the_top_frequency()
+    // 1, 0, -1, 0 has the spectrum 0, 2, 0, 2.
+    assert(all_close(fourier_transform(real_sequence(List([1.0, 0.0, -1.0, 0.0]))), List([Complex(0.0, 0.0), Complex(2.0, 0.0), Complex(0.0, 0.0), Complex(2.0, 0.0)])))
+
+@test
+fn a_cosine_has_two_equal_peaks_at_its_frequency()
+    // cos(2 pi j / 8) over eight points has energy only at frequencies 1 and 7, each of size 4.
+    var values = List<float>()
+    for index in 0..8
+        values.push(cos(2.0 * PI * index as float / 8.0))
+    let spectrum = fourier_transform(real_sequence(values))
+    for index in 0..8
+        let expected = 4.0 if index == 1 or index == 7 else 0.0
+        assert(close_to(spectrum[index].re, expected))
+        assert(close_to(spectrum[index].im, 0.0))
+
+@test
+fn the_transform_matches_the_definition_on_a_larger_input()
+    let values = generated_spectrum(64)
+    assert(all_close(fourier_transform(values), naive_transform(values, -1.0)))
+
+@test
+fn the_inverse_transform_recovers_the_sequence()
+    let values = generated_spectrum(32)
+    assert(all_close(inverse_fourier_transform(fourier_transform(values)), values))
+
+@test
+fn the_inverse_transform_matches_the_definition()
+    let spectrum = generated_spectrum(16)
+    let inverse = inverse_fourier_transform(spectrum)
+    let definition = naive_transform(spectrum, 1.0)
+    for index in 0..inverse.length()
+        assert(close_complex(inverse[index], Complex(definition[index].re / 16.0, definition[index].im / 16.0)))
+
+@test
+fn a_length_that_is_not_a_power_of_two_is_padded_to_the_next_one()
+    // Three values pad to four, so the spectrum of 1, 2, 3 is that of 1, 2, 3, 0.
+    let spectrum = fourier_transform(real_sequence(List([1.0, 2.0, 3.0])))
+    assert_eq(spectrum.length(), 4)
+    assert(all_close(spectrum, naive_transform(real_sequence(List([1.0, 2.0, 3.0, 0.0])), -1.0)))
+
+@test
+fn empty_sequences_have_empty_transforms()
+    assert_eq(fourier_transform(List<Complex>()).length(), 0)
+    assert_eq(inverse_fourier_transform(List<Complex>()).length(), 0)
+
+@test
+fn multiplying_by_a_binomial_gives_the_expanded_square()
+    // (1 + x)^2 = 1 + 2x + x^2.
+    assert_eq(multiply_polynomials(List([1, 1]), List([1, 1])), List([1, 2, 1]))
+
+@test
+fn multiplying_gives_the_expanded_product_with_negative_coefficients()
+    // (1 + x^2)(x - 1) = -1 + x - x^2 + x^3.
+    assert_eq(multiply_polynomials(List([1, 0, 1]), List([-1, 1])), List([-1, 1, -1, 1]))
+
+@test
+fn multiplying_by_a_constant_scales_every_term()
+    assert_eq(multiply_polynomials(List([4]), List([1, -2, 3])), List([4, -8, 12]))
+
+@test
+fn a_polynomial_with_no_terms_gives_an_empty_product()
+    assert_eq(multiply_polynomials(List<int>(), List([1, 2])), List<int>())
+    assert_eq(multiply_polynomials(List([1, 2]), List<int>()), List<int>())
+
+@test
+fn polynomial_multiplication_matches_schoolbook_on_a_larger_input()
+    let first = generated_coefficients(50, 3)
+    let second = generated_coefficients(37, 19)
+    assert_eq(multiply_polynomials(first, second), schoolbook_product(first, second))
+
+@test
+fn the_inputs_are_not_changed()
+    let values = generated_spectrum(8)
+    let _ = fourier_transform(values)
+    assert(all_close(values, generated_spectrum(8)))
+    let first = List([1, 2, 3])
+    let _ = multiply_polynomials(first, List([4, 5]))
+    assert_eq(first, List([1, 2, 3]))

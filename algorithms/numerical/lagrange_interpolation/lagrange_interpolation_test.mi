@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert}
+use local.lagrange_interpolation
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000000001
+
+// Whether two coefficient lists have the same length and agree term by term.
+fn all_close(actual [float], expected [float]) bool
+    if actual.length() != expected.length(): return false
+    for position in 0..actual.length()
+        if not close_to(actual[position], expected[position]): return false
+    true
+
+// The value of a polynomial at a point, from its coefficients, with each power found on its own.
+fn naive_value(coefficients [float], x float) float
+    var sum = 0.0
+    var power = 1.0
+    for coefficient in coefficients
+        sum += coefficient * power
+        power *= x
+    sum
+
+// The value at `x` of the interpolant, stopping the test if the points are refused.
+fn value_at(xs [float], ys [float], x float) float
+    match interpolate_at(xs, ys, x)
+        Result.Ok(value): value
+        Result.Err(message): panic(message)
+
+// The coefficients of the interpolant, stopping the test if the points are refused.
+fn coefficients_of(xs [float], ys [float]) [float]
+    match interpolation_coefficients(xs, ys)
+        Result.Ok(coefficients): coefficients
+        Result.Err(message): panic(message)
+
+// Whether the points are refused by the value and by the coefficients alike.
+fn is_refused(xs [float], ys [float]) bool
+    let value_refused = match interpolate_at(xs, ys, 0.0)
+        Result.Ok(_): false
+        Result.Err(_): true
+    let coefficients_refused = match interpolation_coefficients(xs, ys)
+        Result.Ok(_): false
+        Result.Err(_): true
+    value_refused and coefficients_refused
+
+// Points on the polynomial with `coefficients` at `count` equally spaced positions from -1 to 1.
+fn sampled_points(coefficients [float], count int) ([float], [float])
+    var xs = List<float>()
+    var ys = List<float>()
+    for index in 0..count
+        let x = -1.0 + 2.0 * index as float / (count - 1) as float
+        xs.push(x)
+        ys.push(naive_value(coefficients, x))
+    (xs, ys)
+
+@test
+fn a_line_through_two_points_is_the_line()
+    // The points (0, 1) and (2, 5) lie on y = 2x + 1.
+    let xs = List([0.0, 2.0])
+    let ys = List([1.0, 5.0])
+    assert(close_to(value_at(xs, ys, 1.0), 3.0))
+    assert(close_to(value_at(xs, ys, -1.0), -1.0))
+    assert(all_close(coefficients_of(xs, ys), List([1.0, 2.0])))
+
+@test
+fn a_parabola_through_three_points_has_its_coefficients()
+    // y = x^2 - 2x + 3 at x = -1, 0 and 2.
+    let xs = List([-1.0, 0.0, 2.0])
+    let ys = List([6.0, 3.0, 3.0])
+    assert(all_close(coefficients_of(xs, ys), List([3.0, -2.0, 1.0])))
+    assert(close_to(value_at(xs, ys, 5.0), 18.0))
+
+@test
+fn the_interpolant_passes_through_every_point()
+    let xs = List([-2.5, 0.5, 3.0, 4.0])
+    let ys = List([1.25, -4.0, 0.0, 7.5])
+    for index in 0..xs.length()
+        assert(close_to(value_at(xs, ys, xs[index]), ys[index]))
+
+@test
+fn a_single_point_gives_a_constant()
+    let xs = List([4.0])
+    let ys = List([7.0])
+    assert(close_to(value_at(xs, ys, -100.0), 7.0))
+    assert(all_close(coefficients_of(xs, ys), List([7.0])))
+
+@test
+fn a_cubic_is_reproduced_from_four_samples()
+    // x^3 - 2x + 1 is degree 3, so four points determine it exactly.
+    let coefficients = List([1.0, -2.0, 0.0, 1.0])
+    let (xs, ys) = sampled_points(coefficients, 4)
+    assert(all_close(coefficients_of(xs, ys), coefficients))
+    assert(close_to(value_at(xs, ys, 0.7), naive_value(coefficients, 0.7)))
+
+@test
+fn a_degree_seven_polynomial_is_reproduced_from_eight_samples()
+    // Eight points determine every polynomial of degree below 8; this one has
+    // mixed signs and a zero term.
+    let coefficients = List([0.5, -1.0, 0.0, 2.0, -0.25, 0.0, 0.75, 1.0])
+    let (xs, ys) = sampled_points(coefficients, 8)
+    assert(all_close(coefficients_of(xs, ys), coefficients))
+    for step in -4..5
+        let x = step as float / 5.0
+        assert(close_to(value_at(xs, ys, x), naive_value(coefficients, x)))
+
+@test
+fn the_value_and_the_coefficients_agree_between_the_points()
+    // Both are computed from the same points by different routes; they must
+    // describe the same polynomial away from the samples.
+    let (xs, ys) = sampled_points(List([2.0, 0.0, -3.0, 1.0, 0.5]), 6)
+    let coefficients = coefficients_of(xs, ys)
+    for step in -9..10
+        let x = step as float / 10.0
+        assert(close_to(value_at(xs, ys, x), naive_value(coefficients, x)))
+
+@test
+fn the_order_of_the_points_does_not_change_the_polynomial()
+    let xs = List([-1.0, 0.0, 1.5, 3.0])
+    let ys = List([2.0, -1.0, 0.5, 4.0])
+    let reversed_xs = List([3.0, 1.5, 0.0, -1.0])
+    let reversed_ys = List([4.0, 0.5, -1.0, 2.0])
+    assert(all_close(coefficients_of(xs, ys), coefficients_of(reversed_xs, reversed_ys)))
+    assert(close_to(value_at(xs, ys, 0.25), value_at(reversed_xs, reversed_ys, 0.25)))
+
+@test
+fn repeated_x_values_are_refused()
+    assert(is_refused(List([1.0, 1.0]), List([2.0, 3.0])))
+    assert(is_refused(List([0.0, 1.0, 2.0, 1.0]), List([0.0, 1.0, 4.0, 1.0])))
+
+@test
+fn no_points_or_mismatched_lists_are_refused()
+    assert(is_refused(List<float>(), List<float>()))
+    assert(is_refused(List([1.0, 2.0]), List([1.0])))
+    assert(is_refused(List([1.0]), List([1.0, 2.0])))
+
+@test
+fn the_points_passed_in_are_not_changed()
+    let xs = List([0.0, 1.0, 2.0])
+    let ys = List([1.0, 3.0, 9.0])
+    let _ = coefficients_of(xs, ys)
+    assert(all_close(xs, List([0.0, 1.0, 2.0])))
+    assert(all_close(ys, List([1.0, 3.0, 9.0])))

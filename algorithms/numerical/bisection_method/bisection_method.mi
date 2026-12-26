@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: MIT
+
+// Bisection method in Miri: a root of a continuous function on an interval
+// whose two ends have opposite signs. The midpoint of the interval is
+// evaluated; the half that still has a sign change at its ends is kept, and
+// the other is dropped. The interval halves at every step, so it is never
+// lost and the root stays inside it, at the cost of one evaluation per step.
+//
+// Time: at most log2((high - low) / tolerance) evaluations of f.
+// Space: O(1).
+
+/// A root found by `bisection_method`, with the number of halvings it took.
+struct Root
+    value float
+    iterations int
+
+/// Returns a root of `f` in the interval from `low` to `high`, within
+/// `tolerance` of the true root, as the midpoint of the final bracket. `f` must
+/// be continuous, with opposite signs at `low` and `high`, or one of them zero.
+/// A root at an end is returned exactly, with zero iterations. Returns an error
+/// when `low` is not below `high`, when `tolerance` is not positive, or when
+/// `f` has the same sign at both ends.
+fn bisection_method(f fn(float) float, low float, high float, tolerance float) Result<Root, String>
+    if low >= high: return Result.Err(f"the interval from {low} to {high} is empty")
+    if tolerance <= 0.0: return Result.Err(f"the tolerance {tolerance} is not positive")
+    let low_value = f(low)
+    let high_value = f(high)
+    if low_value == 0.0: return Result.Ok(Root(low, 0))
+    if high_value == 0.0: return Result.Ok(Root(high, 0))
+    if low_value > 0.0 == high_value > 0.0
+        return Result.Err(f"f has the same sign at {low} and {high}, so the interval may hold no root")
+    var left = low
+    var left_value = low_value
+    var right = high
+    var iterations = 0
+    // The half-width of the bracket is (right - left) / 2; the root is within it.
+    while (right - left) / 2.0 > tolerance
+        // Written as left plus half the width, which cannot overflow where the ends would.
+        let middle = left + (right - left) / 2.0
+        let middle_value = f(middle)
+        iterations += 1
+        if middle_value == 0.0: return Result.Ok(Root(middle, iterations))
+        if middle_value > 0.0 == left_value > 0.0
+            left = middle
+            left_value = middle_value
+        else
+            right = middle
+    Result.Ok(Root(left + (right - left) / 2.0, iterations))

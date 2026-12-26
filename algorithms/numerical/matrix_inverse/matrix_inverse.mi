@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+// Matrix inverse in Miri: the matrix B with A * B = I for a square matrix A,
+// by Gauss-Jordan elimination. The matrix is placed beside the identity, and
+// elimination runs on the pair: each column is cleared above and below the
+// diagonal, not only below as in Gaussian elimination, and the same row
+// operations are applied to the identity. When the left half has become the
+// identity, the right half is the inverse. Partial pivoting swaps in the row
+// with the largest entry in each column, as it does when solving a system.
+//
+// A matrix with no inverse is singular: its pivot is zero, or close to it, when
+// the column reaches the diagonal. That is reported as an error.
+//
+// Time: O(n^3) for an n-by-n matrix.
+// Space: O(n^2) for the augmented copy.
+
+use system.collections.list
+use system.math
+
+// A pivot at most this many times the largest entry of the matrix counts as
+// zero. The bound is relative, so the answer does not depend on the units.
+const SINGULAR_RATIO = 0.000000000001
+
+/// Returns the inverse of the square matrix `matrix`: the matrix `B` with
+/// `matrix * B` equal to the identity, up to rounding. Returns an error when
+/// the matrix is singular: when the pivot of some column is at most
+/// 0.000000000001 times the largest entry of the matrix in magnitude. The
+/// inverse of an empty matrix is empty. Stops the program when the matrix is
+/// not square. `matrix` is not changed.
+fn inverse(matrix [[float]]) Result<[[float]], String>
+    let size = matrix.length()
+    for row, index in matrix
+        if row.length() != size: panic(f"row {index} has {row.length()} entries in a matrix of {size} rows")
+    var rows = List<[float]>()
+    for row, index in matrix
+        var augmented = row
+        for column in 0..size
+            augmented.push(1.0 if column == index else 0.0)
+        rows.push(augmented)
+    let threshold = SINGULAR_RATIO * largest_entry(matrix)
+    for column in 0..size
+        var pivot = column
+        for row in column + 1..size
+            if abs(rows[row][column]) > abs(rows[pivot][column]): pivot = row
+        if abs(rows[pivot][column]) <= threshold: return Result.Err("the matrix is singular")
+        let top = rows[column]
+        rows.set(column, rows[pivot])
+        rows.set(pivot, top)
+        // Scale the pivot row so its pivot is one, then clear the column in every other row.
+        let pivot_value = rows[column][column]
+        for k in 0..2 * size
+            rows[column][k] /= pivot_value
+        for row in 0..size
+            if row == column: continue
+            let factor = rows[row][column]
+            for k in 0..2 * size
+                rows[row][k] -= factor * rows[column][k]
+    var inverted = List<[float]>()
+    for row in rows
+        inverted.push(row.skip(size))
+    Result.Ok(inverted)
+
+/// Returns the largest magnitude of any entry of `matrix`, or zero when it has
+/// no entries.
+fn largest_entry(matrix [[float]]) float
+    var largest = 0.0
+    for row in matrix
+        for value in row
+            largest = max(largest, abs(value))
+    largest

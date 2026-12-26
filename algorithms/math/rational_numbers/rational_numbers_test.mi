@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.rational_numbers
+
+/// Returns the fraction `numerator / denominator`, which the tests only pass
+/// with a nonzero denominator.
+fn frac(numerator int, denominator int) Rational
+    match rational(numerator, denominator)
+        Result.Ok(value): value
+        Result.Err(message): panic(message)
+
+/// Returns `first` divided by `second`, which the tests only pass with a
+/// nonzero divisor.
+fn divided(first Rational, second Rational) Rational
+    match first.divide(second)
+        Result.Ok(value): value
+        Result.Err(message): panic(message)
+
+/// Returns the greatest common divisor of two positive numbers by trying every
+/// candidate, so the test does not use the solution's own method.
+fn common_divisor_by_search(first int, second int) int
+    var found = 1
+    for candidate in 2..=first
+        if first % candidate == 0 and second % candidate == 0: found = candidate
+    found
+
+/// Returns the size of `value` without its sign.
+fn size(value int) int
+    if value < 0: return -value
+    value
+
+/// Returns whether `value` is in lowest terms with a positive denominator. Zero
+/// is in lowest terms only as 0/1.
+fn in_lowest_terms(value Rational) bool
+    if value.numerator == 0: return value.denominator == 1
+    common_divisor_by_search(size(value.numerator), value.denominator) == 1 and value.denominator > 0
+
+/// Returns a grid of fractions, with numerators from -4 to 4 and denominators
+/// from 1 to 5, for the identity tests.
+fn sample_fractions() [Rational]
+    var samples = List<Rational>()
+    for numerator in -4..=4
+        for denominator in 1..=5
+            samples.push(frac(numerator, denominator))
+    samples
+
+@test
+fn fractions_print_in_lowest_terms_with_a_positive_denominator()
+    assert_eq(frac(3, 4).to_text(), "3/4")
+    assert_eq(frac(10, 4).to_text(), "5/2")
+    assert_eq(frac(6, -8).to_text(), "-3/4")
+    assert_eq(frac(-6, -8).to_text(), "3/4")
+    assert_eq(frac(2, 1).to_text(), "2/1")
+
+@test
+fn zero_is_written_once_as_zero_over_one()
+    assert_eq(frac(0, 5).to_text(), "0/1")
+    assert_eq(frac(0, -7).to_text(), "0/1")
+    assert(frac(0, 5) == frac(0, 9))
+
+@test
+fn a_zero_denominator_is_an_error()
+    assert(rational(1, 0).is_err())
+    assert(rational(0, 0).is_err())
+
+@test
+fn addition_gives_the_sum_in_lowest_terms()
+    assert_eq((frac(1, 2) + frac(1, 3)).to_text(), "5/6")
+    assert_eq((frac(1, 6) + frac(1, 3)).to_text(), "1/2")
+    assert_eq((frac(-1, 2) + frac(1, 2)).to_text(), "0/1")
+    assert_eq((frac(3, 4) + frac(-5, 4)).to_text(), "-1/2")
+
+@test
+fn subtraction_gives_the_difference_in_lowest_terms()
+    assert_eq(frac(1, 2).subtract(frac(1, 3)).to_text(), "1/6")
+    assert_eq(frac(1, 3).subtract(frac(1, 2)).to_text(), "-1/6")
+    assert_eq(frac(7, 9).subtract(frac(7, 9)).to_text(), "0/1")
+
+@test
+fn multiplication_cancels_before_it_multiplies()
+    assert_eq(frac(2, 3).multiply(frac(9, 4)).to_text(), "3/2")
+    assert_eq(frac(-2, 3).multiply(frac(3, -2)).to_text(), "1/1")
+    assert_eq(frac(0, 1).multiply(frac(5, 7)).to_text(), "0/1")
+    assert_eq(frac(5, 7).multiply(frac(0, 3)).to_text(), "0/1")
+
+@test
+fn division_inverts_the_divisor_and_keeps_the_sign_right()
+    assert_eq(divided(frac(1, 2), frac(1, 4)).to_text(), "2/1")
+    assert_eq(divided(frac(-3, 4), frac(3, 8)).to_text(), "-2/1")
+    assert_eq(divided(frac(0, 3), frac(1, 2)).to_text(), "0/1")
+
+@test
+fn dividing_by_zero_is_an_error()
+    assert(frac(1, 2).divide(frac(0, 5)).is_err())
+
+@test
+fn the_sum_of_two_large_fractions_is_exact()
+    assert_eq((frac(1, 1000000007) + frac(1, 1000000009)).to_text(), "2000000016/1000000016000000063")
+
+@test
+fn a_sum_whose_unreduced_denominator_overflows_is_reduced_first()
+    // The unreduced denominator would be 2^64. The common factor 2^32 is taken out first.
+    assert_eq((frac(1, 4294967296) + frac(1, 4294967296)).to_text(), "1/2147483648")
+
+@test
+fn the_harmonic_sum_matches_its_known_value()
+    var total = frac(0, 1)
+    for k in 1..=10
+        total = total + frac(1, k)
+    assert_eq(total.to_text(), "7381/2520")
+    var longer = frac(0, 1)
+    for k in 1..=20
+        longer = longer + frac(1, k)
+    assert(longer == frac(55835135, 15519504))
+
+@test
+fn a_fraction_is_written_as_a_sum_of_unit_fractions()
+    // The greedy method takes 1/ceil(d/n) at each step. For 4/13 that is 1/4 + 1/18 + 1/468.
+    var remaining = frac(4, 13)
+    var denominators = List<int>()
+    while not remaining.equals(frac(0, 1))
+        let denominator = (remaining.denominator + remaining.numerator - 1) / remaining.numerator
+        denominators.push(denominator)
+        remaining = remaining.subtract(frac(1, denominator))
+    assert_eq(denominators, List([4, 18, 468]))
+    assert_eq(frac(1, 4) + frac(1, 18) + frac(1, 468), frac(4, 13))
+
+@test
+fn identities_hold_across_a_grid_of_fractions()
+    let samples = sample_fractions()
+    for first in samples
+        assert_eq((first + frac(0, 1)).to_text(), first.to_text())
+        assert_eq(first.multiply(frac(1, 1)).to_text(), first.to_text())
+        for second in samples
+            assert_eq((first + second).to_text(), (second + first).to_text())
+            assert_eq((first + second).subtract(second).to_text(), first.to_text())
+            assert_eq(first.multiply(second).to_text(), second.multiply(first).to_text())
+            if not second.equals(frac(0, 1))
+                assert_eq(divided(first, second).multiply(second).to_text(), first.to_text())
+
+@test
+fn results_are_in_lowest_terms_and_have_the_right_value()
+    for first_numerator in -6..=6
+        for first_denominator in 1..=6
+            for second_numerator in -6..=6
+                for second_denominator in 1..=6
+                    let first = frac(first_numerator, first_denominator)
+                    let second = frac(second_numerator, second_denominator)
+                    let sum = first + second
+                    let top = first_numerator * second_denominator + second_numerator * first_denominator
+                    let bottom = first_denominator * second_denominator
+                    // Equal values: the cross products agree.
+                    assert_eq(sum.numerator * bottom, top * sum.denominator)
+                    assert(in_lowest_terms(sum))
+
+@test
+fn comparison_orders_fractions_by_value()
+    assert(frac(1, 3) < frac(1, 2))
+    assert(frac(-1, 2) < frac(-1, 3))
+    assert(frac(2, 3) > frac(3, 5))
+    assert(frac(-1, 1000000000) < frac(0, 1))
+    assert_eq(frac(0, 1).compare(frac(-1, 100)), 1)
+    assert_eq(frac(2, 4).compare(frac(1, 2)), 0)
+
+@test
+fn equal_fractions_compare_equal_whatever_their_signs()
+    assert(frac(2, 4) == frac(1, 2))
+    assert(frac(1, -2) == frac(-1, 2))
+    assert(frac(1, 2) != frac(1, 3))
+
+@test
+fn sorting_by_compare_puts_fractions_in_order()
+    let unsorted = List([frac(1, 2), frac(1, 3), frac(-1, 4), frac(2, 3), frac(0, 1)])
+    let sorted = unsorted.sorted_by(fn(a Rational, b Rational) int: a.compare(b))
+    var texts = List<String>()
+    for item in sorted
+        texts.push(item.to_text())
+    assert_eq(texts, List(["-1/4", "0/1", "1/3", "1/2", "2/3"]))
+
+@test
+fn operands_are_left_unchanged()
+    let first = frac(3, 8)
+    let second = frac(-5, 12)
+    let sum = first + second
+    let product = first.multiply(second)
+    assert_eq(first.to_text(), "3/8")
+    assert_eq(second.to_text(), "-5/12")
+    assert_eq(sum.to_text(), "-1/24")
+    assert_eq(product.to_text(), "-5/32")

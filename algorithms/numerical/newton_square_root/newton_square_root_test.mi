@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+use system.math
+use system.testing.{assert, assert_eq}
+use local.newton_square_root
+
+fn close_to(actual float, expected float, tolerance float) bool
+    abs(actual - expected) <= tolerance
+
+// The root of a value that is known to be valid, stopping the test otherwise.
+fn root_of(value float, tolerance float) float
+    match square_root(value, tolerance)
+        Result.Ok(root): root
+        Result.Err(message): panic(message)
+
+// The integer root of a value that is known to be valid, stopping the test otherwise.
+fn integer_root_of(value int) int
+    match integer_square_root(value)
+        Result.Ok(root): root
+        Result.Err(message): panic(message)
+
+// The largest k with k * k at most `value`, by counting up from zero.
+fn floor_root_by_scan(value int) int
+    var k = 0
+    while (k + 1) * (k + 1) <= value
+        k += 1
+    k
+
+@test
+fn the_root_of_two_matches_the_known_value()
+    assert(close_to(root_of(2.0, 0.000000000001), 1.4142135623730951, 0.000000000001))
+
+@test
+fn the_root_agrees_with_the_standard_library_on_many_values()
+    for n in 1..=2000
+        let value = n as float * 0.37
+        assert(close_to(root_of(value, 0.000000000001), sqrt(value), 0.000000000001 * sqrt(value)))
+
+@test
+fn zero_and_one_are_their_own_roots()
+    assert_eq(root_of(0.0, 0.000000000001), 0.0)
+    assert(close_to(root_of(1.0, 0.000000000001), 1.0, 0.000000000001))
+
+@test
+fn a_perfect_square_gives_its_exact_root()
+    assert(close_to(root_of(144.0, 0.000000000001), 12.0, 0.000000000001))
+    assert(close_to(root_of(0.0625, 0.000000000001), 0.25, 0.000000000001))
+
+@test
+fn a_value_below_one_has_a_larger_root()
+    assert(close_to(root_of(0.25, 0.000000000001), 0.5, 0.000000000001))
+    assert(close_to(root_of(0.000001, 0.000000000001), 0.001, 0.000000000001))
+
+@test
+fn a_very_large_value_reaches_its_root()
+    let root = root_of(1e300, 0.000000000001)
+    assert(close_to(root / 1e150, 1.0, 0.000000000001))
+
+@test
+fn a_tolerance_stops_the_iteration_at_its_first_step_within_it()
+    // From 2 the first estimate is 1.5, whose step of 0.5 is within half of 1.5.
+    assert_eq(root_of(2.0, 0.5), 1.5)
+
+@test
+fn a_looser_tolerance_gives_a_result_within_that_tolerance()
+    assert(close_to(root_of(2.0, 0.001), 1.4142135623730951, 0.001 * 1.4142135623730951))
+
+@test
+fn a_negative_value_has_no_root()
+    match square_root(-4.0, 0.000000000001)
+        Result.Ok(root): assert(false, "a negative value has a root")
+        Result.Err(_): assert(true)
+
+@test
+fn a_negative_tolerance_is_an_error()
+    match square_root(4.0, -1.0)
+        Result.Ok(_): assert(false, "a negative tolerance was accepted")
+        Result.Err(_): assert(true)
+
+@test
+fn the_integer_root_of_a_perfect_square_is_its_base()
+    for k in 0..=1000
+        assert_eq(integer_root_of(k * k), k)
+
+@test
+fn the_integer_root_is_the_floor_of_the_root_for_small_values()
+    for value in 0..=2000
+        assert_eq(integer_root_of(value), floor_root_by_scan(value))
+
+@test
+fn the_integer_root_of_the_largest_int_is_exact_at_the_square_boundary()
+    // 3037000499 squared is the largest square an int holds; its successor overflows.
+    let base = 3037000499
+    assert_eq(integer_root_of(base * base), base)
+    assert_eq(integer_root_of(base * base - 1), base - 1)
+    assert_eq(integer_root_of(9223372036854775807), base)
+
+@test
+fn the_integer_root_of_a_large_value_is_its_floor()
+    assert_eq(integer_root_of(1000000000000000001), 1000000000)
+    assert_eq(integer_root_of(2000000000000000000), 1414213562)
+
+@test
+fn a_negative_integer_has_no_root()
+    match integer_square_root(-1)
+        Result.Ok(_): assert(false, "a negative integer has a root")
+        Result.Err(_): assert(true)

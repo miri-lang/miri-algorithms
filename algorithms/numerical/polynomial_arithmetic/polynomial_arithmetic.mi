@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+
+// Polynomial arithmetic in Miri over the integers. A polynomial is a list of its
+// coefficients from the constant term up, so [c0, c1, c2] stands for
+// c0 + c1 x + c2 x^2. Sums and products are the usual rules applied to those
+// lists, with the trailing zeros of a result stripped, so that the zero
+// polynomial is always the empty list and the degree is the position of the
+// last coefficient. Division with remainder works without leaving the integers
+// when the divisor's leading coefficient is 1 or -1, and is refused otherwise.
+//
+// Division runs the schoolbook method from the top: the leading term of the
+// dividend is cancelled by a multiple of the divisor, which gives one quotient
+// term, and the process repeats on what is left.
+//
+// Time: O(n + m) to add or subtract, O(n * m) to multiply or divide, for lists
+// of n and m coefficients.
+// Space: O(n + m) for the results.
+
+use system.collections.list
+use system.math
+
+/// The quotient and remainder of a division of polynomials, both as coefficient
+/// lists, so that dividend = quotient * divisor + remainder.
+struct Division
+    quotient [int]
+    remainder [int]
+
+/// Returns `coefficients` with the trailing zeros of the high-degree terms
+/// removed, so the zero polynomial is the empty list.
+fn normalised(coefficients [int]) [int]
+    var length = coefficients.length()
+    while length > 0 and coefficients[length - 1] == 0
+        length -= 1
+    coefficients.take(length)
+
+/// Returns the degree of the polynomial, which is the power of its top term, or
+/// `None` for the zero polynomial, which has no degree.
+fn degree(coefficients [int]) int?
+    let terms = normalised(coefficients)
+    if terms.is_empty(): return None
+    Some(terms.length() - 1)
+
+/// Returns the sum of two polynomials.
+fn add(first [int], second [int]) [int]
+    var sum = List<int>()
+    for position in 0..max(first.length(), second.length())
+        sum.push(coefficient_at(first, position) + coefficient_at(second, position))
+    normalised(sum)
+
+/// Returns the first polynomial minus the second.
+fn subtract(first [int], second [int]) [int]
+    var difference = List<int>()
+    for position in 0..max(first.length(), second.length())
+        difference.push(coefficient_at(first, position) - coefficient_at(second, position))
+    normalised(difference)
+
+/// Returns the product of two polynomials. The product of anything with the
+/// zero polynomial is the zero polynomial.
+fn multiply(first [int], second [int]) [int]
+    if first.is_empty() or second.is_empty(): return List<int>()
+    var product = List<int>()
+    product.resize(first.length() + second.length() - 1, 0)
+    for i in 0..first.length()
+        for j in 0..second.length()
+            product[i + j] += first[i] * second[j]
+    normalised(product)
+
+/// Returns the quotient and remainder of `dividend` divided by `divisor`, with
+/// the remainder of lower degree than the divisor. The divisor's leading
+/// coefficient must be 1 or -1, so that every quotient term is an integer.
+/// Dividing by the zero polynomial, or by a divisor with any other leading
+/// coefficient, is an error. A dividend of lower degree than the divisor has
+/// the empty quotient and itself as the remainder.
+fn divide(dividend [int], divisor [int]) Result<Division, String>
+    let divisor_terms = normalised(divisor)
+    if divisor_terms.is_empty(): return Result.Err("cannot divide by the zero polynomial")
+    let leading = divisor_terms[divisor_terms.length() - 1]
+    if leading != 1 and leading != -1: return Result.Err("the divisor's leading coefficient must be 1 or -1")
+    let divisor_degree = divisor_terms.length() - 1
+    var remainder = normalised(dividend)
+    if remainder.length() <= divisor_degree: return Result.Ok(Division(List<int>(), remainder))
+    var quotient = List<int>()
+    quotient.resize(remainder.length() - divisor_degree, 0)
+    // Walk down from the top quotient term. Each step cancels the remainder's
+    // term at the same power; since the leading coefficient is ±1, dividing by it
+    // is multiplying by it.
+    for step in 0..quotient.length()
+        let position = quotient.length() - 1 - step
+        let factor = remainder[position + divisor_degree] * leading
+        quotient[position] = factor
+        for term in 0..divisor_terms.length()
+            remainder[position + term] -= factor * divisor_terms[term]
+    // The cancelled terms are zero, so only the bottom `divisor_degree` coefficients remain.
+    Result.Ok(Division(normalised(quotient), normalised(remainder.take(divisor_degree))))
+
+/// Returns the value of the polynomial at `x`, by Horner's rule. Exact while
+/// every partial value fits in an `int`, which holds when the sum of the absolute
+/// coefficients times max(1, |x|) to their powers is at most 10^18.
+fn evaluate(coefficients [int], x int) int
+    var value = 0
+    for position in 0..coefficients.length()
+        let power = coefficients.length() - 1 - position
+        value = value * x + coefficients[power]
+    value
+
+/// Returns the coefficient of the power `position`, or 0 past the end of the list.
+fn coefficient_at(coefficients [int], position int) int
+    if position < coefficients.length(): return coefficients[position]
+    0

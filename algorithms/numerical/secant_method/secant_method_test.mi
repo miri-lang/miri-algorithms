@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+
+use system.math
+use system.testing.{assert, assert_eq}
+use local.secant_method
+
+fn close_to(actual float, expected float, tolerance float) bool
+    abs(actual - expected) <= tolerance
+
+// The root found from starts that are known to converge, stopping the test otherwise.
+fn root_from(f fn(float) float, first float, second float, tolerance float, max_iterations int) Root
+    match secant_method(f, first, second, tolerance, max_iterations)
+        Result.Ok(root): root
+        Result.Err(message): panic(message)
+
+// Newton's method from `start`, written out here to compare step counts with the
+// secant method on the same function. It returns the root and the steps it took.
+fn newton_root(f fn(float) float, derivative fn(float) float, start float, tolerance float) Root
+    var estimate = start
+    for step in 1..=100
+        let next = estimate - f(estimate) / derivative(estimate)
+        if abs(next - estimate) <= tolerance: return Root(next, step)
+        estimate = next
+    panic("Newton's method did not converge")
+
+fn square_minus_two(x float) float
+    x * x - 2.0
+
+fn slope_of_square_minus_two(x float) float
+    2.0 * x
+
+@test
+fn the_square_root_of_two_is_found_to_the_tolerance()
+    let root = root_from(square_minus_two, 1.0, 2.0, 0.000000000001, 50)
+    assert(close_to(root.value, 1.4142135623730951, 0.000000000001))
+
+@test
+fn the_first_step_is_the_chord_through_the_two_starts()
+    // The line through (1, -1) and (2, 2) meets zero at 4/3. A tolerance of 0.7 accepts that step.
+    let root = root_from(square_minus_two, 1.0, 2.0, 0.7, 50)
+    assert(close_to(root.value, 4.0 / 3.0, 0.000000000000001))
+    assert_eq(root.iterations, 1)
+
+@test
+fn the_zero_of_cosine_minus_x_is_found_without_a_derivative()
+    // The root of cos(x) - x is the Dottie number, 0.7390851332151607.
+    let root = root_from(fn(x float) float: cos(x) - x, 1.0, 0.5, 0.000000000001, 50)
+    assert(close_to(root.value, 0.7390851332151607, 0.000000000001))
+
+@test
+fn the_zero_of_cosine_is_half_pi()
+    let root = root_from(fn(x float) float: cos(x), 1.0, 2.0, 0.000000000001, 50)
+    assert(close_to(root.value, PI / 2.0, 0.000000000001))
+
+@test
+fn the_secant_takes_more_steps_than_newton_on_the_same_function()
+    // On x * x - 2 to twelve digits, Newton's method from 1 takes six steps and the
+    // secant method from 1 and 2 takes seven: no derivative, a slower order.
+    let newton = newton_root(square_minus_two, slope_of_square_minus_two, 1.0, 0.000000000001)
+    let secant = root_from(square_minus_two, 1.0, 2.0, 0.000000000001, 50)
+    assert_eq(newton.iterations, 6)
+    assert_eq(secant.iterations, 7)
+    assert(close_to(secant.value, newton.value, 0.000000000001))
+
+@test
+fn the_secant_and_newton_agree_on_the_zero_of_cosine()
+    let secant = root_from(fn(x float) float: cos(x), 1.0, 2.0, 0.000000000001, 50)
+    let newton = newton_root(fn(x float) float: cos(x), fn(x float) float: -sin(x), 1.0, 0.000000000001)
+    assert(close_to(secant.value, newton.value, 0.000000000001))
+
+@test
+fn a_flat_secant_is_an_error()
+    // f(-1) and f(1) are both 1, so the line between them is horizontal and has no zero.
+    match secant_method(fn(x float) float: x * x, -1.0, 1.0, 0.000001, 50)
+        Result.Ok(_): assert(false, "a flat secant was accepted")
+        Result.Err(_): assert(true)
+
+@test
+fn equal_starts_are_a_flat_secant()
+    match secant_method(square_minus_two, 3.0, 3.0, 0.000001, 50)
+        Result.Ok(_): assert(false, "equal starts were accepted")
+        Result.Err(_): assert(true)
+
+@test
+fn a_function_without_a_root_is_an_error_after_its_limit()
+    // x * x + 1 has no real zero, so the secant never settles.
+    match secant_method(fn(x float) float: x * x + 1.0, 0.0, 1.0, 0.000000000001, 30)
+        Result.Ok(_): assert(false, "a function with no root was accepted")
+        Result.Err(_): assert(true)
+
+@test
+fn too_few_iterations_for_the_tolerance_is_an_error()
+    match secant_method(square_minus_two, 1.0, 2.0, 0.000000000001, 3)
+        Result.Ok(_): assert(false, "three steps were enough for twelve digits")
+        Result.Err(_): assert(true)
+
+@test
+fn a_zero_tolerance_or_limit_is_an_error()
+    match secant_method(square_minus_two, 1.0, 2.0, 0.0, 50)
+        Result.Ok(_): assert(false, "a zero tolerance was accepted")
+        Result.Err(_): assert(true)
+    match secant_method(square_minus_two, 1.0, 2.0, 0.000001, 0)
+        Result.Ok(_): assert(false, "a limit of zero iterations was accepted")
+        Result.Err(_): assert(true)
+
+@test
+fn cube_roots_of_generated_values_agree_with_the_standard_library()
+    // From c and c + 1 the secant reaches the positive cube root of c for every c from 1 to 60.
+    for c in 1..=60
+        let target = c as float
+        let root = root_from(fn(x float) float: x * x * x - target, target, target + 1.0, 0.000000001, 100)
+        assert(close_to(root.value, pow(target, 1.0 / 3.0), 0.000000001))

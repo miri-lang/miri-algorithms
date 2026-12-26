@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: MIT
+
+// Big factorial in Miri: n! written out exactly as decimal text. The product
+// is kept as a list of decimal digits, least significant first, and each
+// factor from 2 up to n is multiplied into it in one pass over the digits,
+// carrying into the next digit as it goes. An `int` holds factorials only up
+// to 20!, so the digits are the only way to write 100! or 1000! exactly.
+//
+// Time: O(n * d) digit operations, where d is the number of digits of n!,
+// which is about n log10 n.
+// Space: O(d) for the digits.
+
+use system.collections.list
+
+/// Returns n! as decimal text, with no sign and no leading zeros. Zero factorial
+/// and one factorial are both "1". The argument must not be negative.
+fn factorial_text(n int >= 0) String
+    var digits = List([1])
+    for factor in 2..=n
+        digits = times(digits, factor)
+    var characters = List<String>()
+    for digit in digits.reversed()
+        characters.push(f"{digit}")
+    "".join(characters)
+
+/// Returns the digits of `digits` multiplied by `factor`, with the carry
+/// passed on to the next digit. `factor` is between 1 and n.
+private fn times(digits [int], factor int) [int]
+    var product = List<int>()
+    var carry = 0
+    for digit in digits
+        let total = digit * factor + carry
+        product.push(total % 10)
+        carry = total / 10
+    // The carry is below the factor, so every total is below 10 * factor.
+    // The carry can be longer than one digit, so every remaining digit is pushed.
+    while carry > 0
+        product.push(carry % 10)
+        carry /= 10
+    product

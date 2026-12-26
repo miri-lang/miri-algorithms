@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+// Kahan summation in Miri: adds a list of floats while keeping the rounding
+// error of each addition, and feeds that error back into the next one. A float
+// has a fixed number of digits, so adding a small value to a large sum drops
+// the low digits of the small value, and naive summation loses them for good.
+// Kahan's method carries the lost digits in a separate compensation term, so
+// over many additions the error stays near one rounding instead of growing with
+// the count.
+//
+// Neumaier's variant also compensates when the added value is larger than the
+// running sum, the case where Kahan's method can lose everything. It is the one
+// to use when the terms can differ greatly in size.
+//
+// Time: O(n) for n values.
+// Space: O(1) beyond the input.
+
+use system.math
+
+/// Returns the sum of `values` by plain left-to-right addition. Its rounding
+/// error grows with the number of values. The sum of no values is zero.
+fn naive_sum(values [float]) float
+    var total = 0.0
+    for value in values
+        total += value
+    total
+
+/// Returns the sum of `values` by Kahan's compensated summation. Its error is
+/// about twice the rounding unit times the sum of the magnitudes of the values,
+/// however many there are, where the naive error grows with their count. The sum
+/// of no values is zero.
+fn kahan_sum(values [float]) float
+    var total = 0.0
+    // The low-order part of `total` that the last addition could not hold.
+    var compensation = 0.0
+    for value in values
+        let corrected = value - compensation
+        let next = total + corrected
+        // `next - total` is the part of `corrected` that the addition kept. The
+        // rest, which the sum dropped, is added back into the next value.
+        compensation = next - total - corrected
+        total = next
+    total
+
+/// Returns the sum of `values` by Neumaier's variant of compensated summation.
+/// It has the same error bound as `kahan_sum` and also holds when a value is
+/// much larger than the running sum, where `kahan_sum` can lose the running sum
+/// entirely. The sum of no values is zero.
+fn neumaier_sum(values [float]) float
+    var total = 0.0
+    var compensation = 0.0
+    for value in values
+        let next = total + value
+        // Whichever of the two is smaller is the one whose low digits were dropped.
+        if abs(total) >= abs(value)
+            compensation += total - next + value
+        else
+            compensation += value - next + total
+        total = next
+    total + compensation

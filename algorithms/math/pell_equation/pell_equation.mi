@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: MIT
+
+// Pell's equation in Miri: x^2 - n * y^2 = 1 for a whole number n that is not
+// a perfect square. The equation has infinitely many solutions, and they all
+// come from the smallest one, the fundamental solution. That one is found in
+// the continued fraction of the square root of n: its period is the list of
+// partial quotients a(0), a(1), ..., and the convergents h/q of that fraction
+// are the best rational approximations to the root. Lagrange showed that the
+// first convergent with h^2 - n * q^2 = 1 is the fundamental solution. The
+// expansion is computed from the standard recurrence on (m, d, a) and the
+// convergents from h = a * h + previous h.
+//
+// Further solutions come from the fundamental one by composition, the way
+// (x + y sqrt(n))(u + v sqrt(n)) = (x u + n y v) + (x v + y u) sqrt(n).
+//
+// The convergents grow quickly, so the fundamental solution fits an `int` only
+// for small n; a larger one stops the program. All arithmetic is done in `i128`.
+// Products stay below 2^127 because each convergent satisfies |h^2 - n q^2| <
+// 2 sqrt(n) + 1 and the search stops at the first solution.
+//
+// Time: O(sqrt(n)) steps of the continued fraction, at most the period.
+// Space: O(1).
+
+use system.math
+
+/// The largest `int`, the bound of every number this program returns.
+const LARGEST_INT = 9223372036854775807
+
+/// Returns the fundamental solution (x, y) of x^2 - n * y^2 = 1, the one with
+/// the smallest positive y, or `None` when `n` is a perfect square, zero and one
+/// included, since then the equation has no solution with y above 0. A
+/// negative `n` is not accepted. The solution must fit in an `int`: a larger
+/// one stops the program.
+fn fundamental_solution(n int >= 0) (int, int)?
+    let value = n as i128
+    let root = integer_square_root(value)
+    if root * root == value: return None
+    // The first partial quotient is the integer part of the root, and m, d
+    // describe the rest of the expansion: each quotient is (root + m) / d.
+    var m i128 = 0
+    var d i128 = 1
+    var quotient i128 = root
+    // h/q runs through the convergents; start at h_0 / q_0 = root / 1.
+    var previous_h i128 = 1
+    var h i128 = root
+    var previous_q i128 = 0
+    var q i128 = 1
+    while h * h - value * q * q != 1
+        m = d * quotient - m
+        d = (value - m * m) / d
+        quotient = (root + m) / d
+        let next_h = quotient * h + previous_h
+        let next_q = quotient * q + previous_q
+        if next_h > LARGEST_INT: panic("the fundamental solution does not fit in an int")
+        previous_h = h
+        h = next_h
+        previous_q = q
+        q = next_q
+    Some((h as int, q as int))
+
+/// Returns the solution (x, y) of x^2 - n * y^2 = 1 given by the power
+/// `(base_x + base_y sqrt(n))^power`, so that power 1 gives `base` back. `base`
+/// must itself be a solution, and the power must be at least 1. A component
+/// that does not fit in an `int` stops the program.
+fn solution_power(base (int, int), n int >= 0, power int >= 1) (int, int)
+    let value = n as i128
+    let (base_x, base_y) = base
+    var x = base_x as i128
+    var y = base_y as i128
+    for _ in 1..power
+        let next_x = x * base_x as i128 + value * y * base_y as i128
+        let next_y = x * base_y as i128 + y * base_x as i128
+        if next_x > LARGEST_INT or next_y > LARGEST_INT
+            panic("the solution does not fit in an int")
+        x = next_x
+        y = next_y
+    (x as int, y as int)
+
+/// Returns the largest integer whose square is at most `value`, for `value`
+/// not negative. The float root is only a starting point, so it is corrected
+/// in both directions.
+fn integer_square_root(value i128) i128
+    var root = sqrt(value as float) as i128
+    while root * root > value: root -= 1
+    while (root + 1) * (root + 1) <= value: root += 1
+    root

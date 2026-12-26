@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: MIT
+
+// Big integers in Miri: whole numbers of any size, signed, kept as a list of
+// decimal digits with the least significant digit first. Each operation makes
+// one pass over the digits, the way long addition, long subtraction and long
+// multiplication are done on paper, so no value is limited to the width of an
+// `int`.
+//
+// A number is a sign and a magnitude. The magnitude has no high zeros, and
+// zero is the empty list and is never negative, so every value has exactly one
+// representation and equal numbers hold equal digits.
+//
+// Multiplication is schoolbook: every digit of one operand multiplies every
+// digit of the other, and the partial products are added at their places.
+//
+// Time: O(n) for add, subtract and compare on n digits; O(n * m) to multiply
+// numbers of n and m digits.
+// Space: O(n + m) for the result.
+
+use system.collections.list
+use system.math
+use system.ops
+
+/// A whole number of any size and either sign. It is never changed once
+/// built: each operation returns a new number. `+` is addition, and the
+/// ordering operators follow `compare`.
+class BigInteger implements Addable, Comparable, Equatable
+    negative bool
+    digits [int]
+
+    /// Returns the sum of this number and `other`, which is what `+` calls.
+    /// Numbers of one sign add their magnitudes; otherwise the smaller
+    /// magnitude is taken from the larger, and the sum takes the larger one's
+    /// sign.
+    public fn concat(other Self) Self
+        if self.negative == other.negative: return signed(self.negative, add_magnitudes(self.digits, other.digits))
+        if compare_magnitudes(self.digits, other.digits) >= 0: return signed(self.negative, subtract_magnitudes(self.digits, other.digits))
+        signed(other.negative, subtract_magnitudes(other.digits, self.digits))
+
+    /// Returns this number minus `other`.
+    public fn subtract(other BigInteger) BigInteger
+        self + other.negate()
+
+    /// Returns this number with the opposite sign. Zero stays zero.
+    public fn negate() BigInteger
+        signed(not self.negative, self.digits)
+
+    /// Returns the product of this number and `other`. A zero factor gives zero.
+    public fn multiply(other BigInteger) BigInteger
+        signed(self.negative != other.negative, multiply_magnitudes(self.digits, other.digits))
+
+    /// Returns -1, 0 or 1 as this number is less than, equal to or greater
+    /// than `other`.
+    public fn compare(other BigInteger) int
+        if self.negative and not other.negative: return -1
+        if other.negative and not self.negative: return 1
+        let order = compare_magnitudes(self.digits, other.digits)
+        if self.negative: return -order
+        order
+
+    /// Returns whether this number and `other` have the same sign and digits.
+    public fn equals(other BigInteger) bool
+        self.negative == other.negative and self.digits == other.digits
+
+    /// Returns the decimal text of this number, with a leading minus sign
+    /// when it is negative. Zero is "0".
+    public fn to_text() String
+        if self.digits.is_empty(): return "0"
+        var characters = List<String>()
+        for digit in self.digits.reversed()
+            characters.push(f"{digit}")
+        let body = "".join(characters)
+        if self.negative: return f"-{body}"
+        body
+
+/// Returns the number that `text` spells in decimal: an optional `+` or `-`,
+/// then one or more digits. Leading zeros are allowed and dropped, so "007"
+/// is 7 and "-0" is zero. Any other text, including the empty text, is an
+/// error that names it.
+fn parse_big_integer(text String) Result<BigInteger, String>
+    var body = text
+    if text.starts_with("-") or text.starts_with("+"): body = text.substring(1, text.length())
+    if body.is_empty(): return Result.Err(f"not a whole number: {text}")
+    var digits = List<int>()
+    for character in body
+        // ASCII '0' is 48 and '9' is 57; any other character is not a digit.
+        let code = character.code_at(0) ?? 0
+        if code < 48 or code > 57: return Result.Err(f"not a whole number: {text}")
+        digits.push(code - 48)
+    // The text is most significant first; the digits are stored least significant first.
+    Result.Ok(signed(text.starts_with("-"), digits.reversed()))
+
+/// Returns the number with the given sign and magnitude. The digits may end in
+/// high zeros, which are dropped, and a zero magnitude is never negative.
+private fn signed(negative bool, digits [int]) BigInteger
+    let magnitude = trim_high_zeros(digits)
+    BigInteger(negative and magnitude.length() > 0, magnitude)
+
+/// Returns the digit at `position`, counting from the least significant, and
+/// zero past the end of `digits`, so that numbers of different lengths line up.
+private fn digit_or_zero(digits [int], position int) int
+    if position < digits.length(): return digits[position]
+    0
+
+/// Returns `digits` without its high zeros, which are the zeros at the end of
+/// the list.
+private fn trim_high_zeros(digits [int]) [int]
+    var top = digits.length()
+    while top > 0 and digits[top - 1] == 0
+        top -= 1
+    digits.take(top)
+
+/// Returns -1, 0 or 1 as the magnitude `first` is less than, equal to or
+/// greater than `second`. Both must be trimmed, so the longer one is the
+/// larger.
+private fn compare_magnitudes(first [int], second [int]) int
+    if first.length() < second.length(): return -1
+    if first.length() > second.length(): return 1
+    var position = first.length()
+    while position > 0
+        position -= 1
+        if first[position] < second[position]: return -1
+        if first[position] > second[position]: return 1
+    0
+
+/// Returns the sum of two magnitudes, with the carry passed up one place at a time.
+private fn add_magnitudes(first [int], second [int]) [int]
+    var sum = List<int>()
+    var carry = 0
+    for position in 0..max(first.length(), second.length())
+        let total = digit_or_zero(first, position) + digit_or_zero(second, position) + carry
+        sum.push(total % 10)
+        carry = total / 10
+    if carry > 0: sum.push(carry)
+    trim_high_zeros(sum)
+
+/// Returns `first` minus `second` for magnitudes with `first` at least as large,
+/// with the borrow passed up one place at a time.
+private fn subtract_magnitudes(first [int], second [int]) [int]
+    var difference = List<int>()
+    var borrow = 0
+    for position in 0..first.length()
+        let place = first[position] - digit_or_zero(second, position) - borrow
+        if place < 0
+            difference.push(place + 10)
+            borrow = 1
+        else
+            difference.push(place)
+            borrow = 0
+    trim_high_zeros(difference)
+
+/// Returns the product of two magnitudes by schoolbook multiplication.
+private fn multiply_magnitudes(first [int], second [int]) [int]
+    if first.is_empty() or second.is_empty(): return List<int>()
+    var product = List<int>()
+    product.resize(first.length() + second.length(), 0)
+    for i in 0..first.length()
+        var carry = 0
+        for j in 0..second.length()
+            // Place i + j already holds the digits of earlier rows. It is reduced to one
+            // digit at once, so `total` stays small: at most 9 + 81 + 9.
+            let total = product[i + j] + first[i] * second[j] + carry
+            product.set(i + j, total % 10)
+            carry = total / 10
+        // Row i reaches place i + second.length() for the first time here, so its
+        // carry is stored there; a carry is at most 9 and fits one digit.
+        product.set(i + second.length(), carry)
+    trim_high_zeros(product)

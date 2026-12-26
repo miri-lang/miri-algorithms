@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.horner_evaluation
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000000001
+
+// The value of a polynomial as the sum of its terms, each power of x found on
+// its own. The independent answer that Horner's rule must match.
+fn naive_int(coefficients [int], x int) int
+    var sum = 0
+    var power = 1
+    for coefficient in coefficients
+        sum += coefficient * power
+        power *= x
+    sum
+
+fn naive_float(coefficients [float], x float) float
+    var sum = 0.0
+    var power = 1.0
+    for coefficient in coefficients
+        sum += coefficient * power
+        power *= x
+    sum
+
+// The derivative as the sum of k * c_k * x^(k - 1), again with powers found one by one.
+fn naive_slope(coefficients [float], x float) float
+    var sum = 0.0
+    var power = 1.0
+    for position in 1..coefficients.length()
+        sum += position as float * coefficients[position] * power
+        power *= x
+    sum
+
+// The coefficients of a generated polynomial with `count` terms, each in -5 to 5.
+fn generated_coefficients(count int) [int]
+    var coefficients = List<int>()
+    for position in 0..count
+        coefficients.push((position * 37 + 11) % 11 - 5)
+    coefficients
+
+fn as_floats(values [int]) [float]
+    var floats = List<float>()
+    for value in values
+        floats.push(value as float)
+    floats
+
+@test
+fn evaluates_a_quadratic_at_a_point()
+    // 2 + 3x + x^2 at x = 4 is 2 + 12 + 16.
+    assert_eq(horner_int(List([2, 3, 1]), 4), 30)
+
+@test
+fn an_empty_polynomial_is_zero()
+    assert_eq(horner_int(List<int>(), 5), 0)
+    assert_eq(horner_float(List<float>(), 5.0), 0.0)
+
+@test
+fn a_constant_is_its_own_value_at_every_point()
+    assert_eq(horner_int(List([7]), -100), 7)
+    assert_eq(horner_float(List([7.5]), 1000.0), 7.5)
+
+@test
+fn zero_gives_the_constant_term()
+    assert_eq(horner_int(List([5, 9, 9]), 0), 5)
+    assert_eq(horner_float(List([5.0, 9.0, 9.0]), 0.0), 5.0)
+
+@test
+fn negative_points_and_coefficients_are_handled()
+    // -1 + 0x + 2x^2 - 3x^3 at x = -2 is -1 + 8 + 24.
+    assert_eq(horner_int(List([-1, 0, 2, -3]), -2), 31)
+
+@test
+fn a_cubic_with_a_triple_root_vanishes_there()
+    // (x - 1)^3 = -1 + 3x - 3x^2 + x^3 is exactly zero at x = 1.
+    assert(close_to(horner_float(List([-1.0, 3.0, -3.0, 1.0]), 1.0), 0.0))
+    assert(close_to(horner_float(List([-1.0, 3.0, -3.0, 1.0]), 2.5), 3.375))
+
+@test
+fn the_value_and_the_derivative_come_out_together()
+    // 1 + 2x + 3x^2 at x = 2 is 17, and its slope 2 + 6x there is 14.
+    let (value, slope) = horner_with_derivative(List([1.0, 2.0, 3.0]), 2.0)
+    assert(close_to(value, 17.0))
+    assert(close_to(slope, 14.0))
+
+@test
+fn the_derivative_of_a_constant_and_of_the_empty_polynomial_is_zero()
+    let (constant_value, constant_slope) = horner_with_derivative(List([4.0]), 9.0)
+    assert(close_to(constant_value, 4.0))
+    assert(close_to(constant_slope, 0.0))
+    let (empty_value, empty_slope) = horner_with_derivative(List<float>(), 9.0)
+    assert(close_to(empty_value, 0.0))
+    assert(close_to(empty_slope, 0.0))
+
+@test
+fn integer_evaluation_matches_the_sum_of_powers_on_a_larger_input()
+    let coefficients = generated_coefficients(30)
+    for x in -3..4
+        assert_eq(horner_int(coefficients, x), naive_int(coefficients, x))
+
+@test
+fn float_evaluation_matches_the_sum_of_powers_on_a_larger_input()
+    let coefficients = as_floats(generated_coefficients(40))
+    for step in -12..13
+        let x = step as float / 10.0
+        assert(close_to(horner_float(coefficients, x), naive_float(coefficients, x)))
+
+@test
+fn the_derivative_matches_the_sum_of_term_derivatives_on_a_larger_input()
+    let coefficients = as_floats(generated_coefficients(40))
+    for step in -12..13
+        let x = step as float / 10.0
+        let (value, slope) = horner_with_derivative(coefficients, x)
+        assert(close_to(value, naive_float(coefficients, x)))
+        assert(close_to(slope, naive_slope(coefficients, x)))
+
+@test
+fn the_integer_and_float_evaluations_agree()
+    let coefficients = generated_coefficients(12)
+    assert(close_to(horner_float(as_floats(coefficients), 2.0), horner_int(coefficients, 2) as float))
+
+@test
+fn evaluation_leaves_the_coefficients_unchanged()
+    let coefficients = List([3, -1, 4])
+    assert_eq(horner_int(coefficients, 10), 3 - 10 + 400)
+    assert_eq(coefficients, List([3, -1, 4]))

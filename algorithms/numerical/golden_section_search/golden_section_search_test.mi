@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+
+use system.math
+use system.testing.{assert, assert_eq}
+use local.golden_section_search
+
+// The minimum found on an interval that is known to hold one, stopping the test otherwise.
+fn minimum_on(f fn(float) float, low float, high float, tolerance float) float
+    match golden_section_search(f, low, high, tolerance)
+        Result.Ok(point): point
+        Result.Err(message): panic(message)
+
+@test
+fn a_parabola_is_minimised_at_its_vertex()
+    let point = minimum_on(fn(x float) float: (x - 2.0) * (x - 2.0) + 1.0, 0.0, 5.0, 0.0000001)
+    assert(abs(point - 2.0) <= 0.0000001)
+
+@test
+fn the_minimum_of_a_quadratic_with_its_vertex_outside_the_middle_is_found()
+    // x * x - 4 * x is least at 2 on [0, 10], and the interval is not centred on it.
+    let point = minimum_on(fn(x float) float: x * x - 4.0 * x, 0.0, 10.0, 0.0000001)
+    assert(abs(point - 2.0) <= 0.0000001)
+
+@test
+fn the_maximum_is_the_minimum_of_the_negated_function()
+    // sin is largest at half pi on [0, pi]; the search runs on its negation.
+    let point = minimum_on(fn(x float) float: -sin(x), 0.0, PI, 0.0000001)
+    assert(abs(point - PI / 2.0) <= 0.0000001)
+
+@test
+fn the_maximum_of_x_times_the_exponential_decay_is_found_by_negation()
+    // x * exp(-x) peaks at 1, so its negation is least there.
+    let point = minimum_on(fn(x float) float: -x * exp(-x), 0.0, 5.0, 0.000000001)
+    assert(abs(point - 1.0) <= 0.000000001)
+
+@test
+fn a_minimum_at_the_low_end_is_found_at_that_end()
+    let tolerance = 0.000001
+    let point = minimum_on(fn(x float) float: x, 0.0, 1.0, tolerance)
+    assert(abs(point - 0.0) <= tolerance)
+
+@test
+fn a_minimum_at_the_high_end_is_found_at_that_end()
+    let tolerance = 0.000001
+    let point = minimum_on(fn(x float) float: -x, 0.0, 1.0, tolerance)
+    assert(abs(point - 1.0) <= tolerance)
+
+@test
+fn a_tighter_tolerance_keeps_the_point_within_it()
+    for exponent in 3..=9
+        let tolerance = pow(10.0, -exponent as float)
+        let point = minimum_on(fn(x float) float: (x - 0.3) * (x - 0.3), 0.0, 1.0, tolerance)
+        assert(abs(point - 0.3) <= tolerance)
+
+@test
+fn the_minimum_of_cosine_on_a_wide_interval_is_pi()
+    let point = minimum_on(fn(x float) float: cos(x), 2.0, 5.0, 0.0000001)
+    assert(abs(point - PI) <= 0.0000001)
+
+@test
+fn generated_parabolas_are_minimised_at_their_known_vertices()
+    // The parabola (x - c / 50) squared has its least value at c / 50, for every c from 1 to 99.
+    for c in 1..=99
+        let vertex = c as float / 50.0
+        let point = minimum_on(fn(x float) float: (x - vertex) * (x - vertex), 0.0, 2.0, 0.000000001)
+        assert(abs(point - vertex) <= 0.000000001)
+
+@test
+fn an_empty_or_reversed_interval_is_an_error()
+    match golden_section_search(fn(x float) float: x, 1.0, 1.0, 0.000001)
+        Result.Ok(_): assert(false, "an empty interval was accepted")
+        Result.Err(_): assert(true)
+    match golden_section_search(fn(x float) float: x, 1.0, 0.0, 0.000001)
+        Result.Ok(_): assert(false, "a reversed interval was accepted")
+        Result.Err(_): assert(true)
+
+@test
+fn a_zero_tolerance_is_an_error()
+    match golden_section_search(fn(x float) float: x, 0.0, 1.0, 0.0)
+        Result.Ok(_): assert(false, "a zero tolerance was accepted")
+        Result.Err(_): assert(true)
+
+@test
+fn the_interval_is_kept_and_the_answer_is_repeatable()
+    let low = 0.0
+    let high = 5.0
+    let first = minimum_on(fn(x float) float: (x - 2.0) * (x - 2.0), low, high, 0.000001)
+    let second = minimum_on(fn(x float) float: (x - 2.0) * (x - 2.0), low, high, 0.000001)
+    assert_eq(first, second)
+    assert_eq(low, 0.0)
+    assert_eq(high, 5.0)

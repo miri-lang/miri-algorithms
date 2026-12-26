@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: MIT
+
+// Rational numbers in Miri: exact fractions, kept in lowest terms with a
+// positive denominator, so 6/-8 is stored as -3/4 and 0 as 0/1. Two fractions
+// are equal exactly when their numerators and denominators are equal, and
+// the ordering compares them by cross-multiplication.
+//
+// Addition and multiplication cancel common factors before they multiply, as
+// one does on paper. Adding 1/4294967296 to itself would form the unreduced
+// denominator 2^64, which an `int` cannot hold; the cancellation first finds
+// the common factor 2^32, and the sum is 1/2147483648.
+//
+// The numerators and denominators are `int`s. A result that does not fit in an
+// `int` stops the program, and so does a numerator equal to the smallest `int`,
+// whose negation does not fit. Comparison forms its cross products in 128 bits,
+// so it never overflows.
+//
+// `+` is addition and `==` is equality, both through the traits. Subtraction
+// and division have no operator, so they are named methods.
+//
+// Time: O(log(denominator)) for each operation, from the greatest common divisor.
+// Space: O(1).
+
+use system.ops
+
+/// A fraction in lowest terms with a positive denominator. It is never changed
+/// once built: each operation returns a new fraction.
+class Rational implements Addable, Comparable, Equatable
+    numerator int
+    denominator int
+
+    /// Returns the sum of this fraction and `other`, which is what `+` calls.
+    public fn concat(other Self) Self
+        let common_factor = greatest_common_divisor(self.denominator, other.denominator)
+        let total = self.numerator * (other.denominator / common_factor) + other.numerator * (self.denominator / common_factor)
+        // Only a factor that the total also has can cancel, so only that one is removed.
+        let remaining = greatest_common_divisor(absolute(total), common_factor)
+        normalised(total / remaining, self.denominator / common_factor * (other.denominator / remaining))
+
+    /// Returns this fraction minus `other`.
+    public fn subtract(other Self) Self
+        self + other.negate()
+
+    /// Returns this fraction with the opposite sign.
+    public fn negate() Self
+        Rational(-self.numerator, self.denominator)
+
+    /// Returns the product of this fraction and `other`. The common factors of
+    /// each numerator and the other denominator are cancelled before the
+    /// products are formed.
+    public fn multiply(other Self) Self
+        let across = greatest_common_divisor(absolute(self.numerator), other.denominator)
+        let down = greatest_common_divisor(absolute(other.numerator), self.denominator)
+        normalised(self.numerator / across * (other.numerator / down), self.denominator / down * (other.denominator / across))
+
+    /// Returns this fraction divided by `other`, or an error when `other` is
+    /// zero, since dividing by zero has no answer.
+    public fn divide(other Self) Result<Self, String>
+        if other.numerator == 0: return Result.Err("cannot divide by zero")
+        Result.Ok(self.multiply(normalised(other.denominator, other.numerator)))
+
+    /// Returns -1, 0 or 1 as this fraction is less than, equal to or greater
+    /// than `other`.
+    public fn compare(other Self) int
+        // Denominators are positive, so comparing the cross products compares the fractions.
+        let left = self.numerator as i128 * other.denominator as i128
+        let right = other.numerator as i128 * self.denominator as i128
+        if left < right: return -1
+        if left > right: return 1
+        0
+
+    /// Returns whether this fraction and `other` are the same number. Both are
+    /// in lowest terms, so equal numbers hold equal parts.
+    public fn equals(other Self) bool
+        self.numerator == other.numerator and self.denominator == other.denominator
+
+    /// Returns the fraction as "numerator/denominator", such as "3/4", "-3/4" or
+    /// "2/1". The denominator is always written, even when it is 1.
+    public fn to_text() String
+        f"{self.numerator}/{self.denominator}"
+
+/// Returns the fraction `numerator / denominator` in lowest terms, or an error
+/// when the denominator is zero. The sign is moved to the numerator.
+fn rational(numerator int, denominator int) Result<Rational, String>
+    if denominator == 0: return Result.Err("the denominator is zero")
+    Result.Ok(normalised(numerator, denominator))
+
+/// Returns the fraction with the given parts reduced to lowest terms, with a
+/// positive denominator. The denominator must not be zero.
+private fn normalised(numerator int, denominator int) Rational
+    var top = numerator
+    var bottom = denominator
+    if bottom < 0
+        top = -top
+        bottom = -bottom
+    // The greatest common divisor of 0 and the denominator is the denominator, so zero becomes 0/1.
+    let common_factor = greatest_common_divisor(absolute(top), bottom)
+    Rational(top / common_factor, bottom / common_factor)
+
+/// Returns the greatest common divisor of two numbers that are not negative,
+/// by Euclid's method.
+private fn greatest_common_divisor(first int, second int) int
+    var larger = first
+    var smaller = second
+    while smaller != 0
+        let remainder = larger % smaller
+        larger = smaller
+        smaller = remainder
+    larger
+
+/// Returns the size of `value` without its sign.
+private fn absolute(value int) int
+    if value < 0: return -value
+    value

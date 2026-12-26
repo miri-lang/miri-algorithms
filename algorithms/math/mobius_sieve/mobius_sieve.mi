@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+
+// Möbius function in Miri, for every number up to a limit, by a linear sieve.
+// The Möbius function is 1 at 1, 0 when a square of a prime divides the
+// number, and otherwise (-1) raised to the count of its distinct prime
+// factors. The sieve visits each composite exactly once, from its smallest
+// prime factor p: the product p * number takes the value -mu(number) when p
+// does not divide number, and 0 when it does, since p^2 then divides the
+// product. The loop over the primes stops at the first p that divides number,
+// which is what makes each composite visited once.
+//
+// Time: O(limit).
+// Space: O(limit) for the values and the composite flags.
+
+use system.collections.list
+
+/// Returns the Möbius function of every number from 0 up to `limit`, where
+/// element `n` is mu(n). Element 0 is 0, since mu is not defined there, and the
+/// result has `limit + 1` elements. The limit must not be negative.
+fn mobius_up_to(limit int >= 0) [int]
+    var values = List<int>()
+    values.resize(limit + 1, 0)
+    var composite = List<bool>()
+    composite.resize(limit + 1, false)
+    var primes = List<int>()
+    if limit >= 1: values[1] = 1
+    for number in 2..=limit
+        if not composite[number]
+            primes.push(number)
+            values[number] = -1
+        for prime in primes
+            // Checked as a quotient so that the product never exceeds the limit.
+            if prime > limit / number: break
+            composite[prime * number] = true
+            if number % prime == 0
+                values[prime * number] = 0
+                break
+            values[prime * number] = -values[number]
+    values

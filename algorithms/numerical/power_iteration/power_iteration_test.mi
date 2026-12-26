@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_panics}
+use local.power_iteration
+
+const TOLERANCE = 0.0000000001
+const STEPS = 100000
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000001
+
+// The pair found for a matrix that is known to have one, stopping the test if it has none.
+fn pair_of(matrix [[float]]) Eigenpair
+    match dominant_eigenpair(matrix, TOLERANCE, STEPS)
+        Result.Ok(pair): pair
+        Result.Err(message): panic(message)
+
+// The pair of `matrix` with the given tolerance, stopping the test if there is none.
+fn pair_with_tolerance(matrix [[float]], tolerance float) Eigenpair
+    match dominant_eigenpair(matrix, tolerance, STEPS)
+        Result.Ok(pair): pair
+        Result.Err(message): panic(message)
+
+// Whether the result is an error.
+fn failed(outcome Result<Eigenpair, String>) bool
+    match outcome
+        Result.Ok(_): false
+        Result.Err(_): true
+
+// The matrix times the vector `x`, written out from the definition.
+fn product(matrix [[float]], x [float]) [float]
+    var image = List<float>()
+    for row in matrix
+        var total = 0.0
+        for column in 0..x.length()
+            total += row[column] * x[column]
+        image.push(total)
+    image
+
+// The largest gap between `matrix * vector` and `value * vector`.
+fn residual(matrix [[float]], pair Eigenpair) float
+    let image = product(matrix, pair.vector)
+    var largest = 0.0
+    for row in 0..image.length()
+        largest = max(largest, abs(image[row] - pair.value * pair.vector[row]))
+    largest
+
+// A symmetric matrix of `size` rows with entries from arithmetic on the indices,
+// and a diagonal large enough to make the spectrum well spread.
+fn symmetric_matrix(size int) [[float]]
+    var rows = List<[float]>()
+    for row in 0..size
+        var entries = List<float>()
+        for column in 0..size
+            entries.push((((row + column) * 3 + row * column) % 7 - 3) as float)
+        entries.set(row, entries[row] + 10.0)
+        rows.push(entries)
+    rows
+
+@test
+fn a_diagonal_matrix_gives_its_largest_entry_and_its_axis()
+    let pair = pair_of(List([List([1.0, 0.0, 0.0]), List([0.0, 5.0, 0.0]), List([0.0, 0.0, 3.0])]))
+    assert(close_to(pair.value, 5.0))
+    assert(close_to(abs(pair.vector[1]), 1.0))
+    assert(close_to(pair.vector[0], 0.0))
+    assert(close_to(pair.vector[2], 0.0))
+
+@test
+fn a_symmetric_two_by_two_matrix_has_its_known_dominant_pair()
+    // Eigenvalues 3 and 1, with eigenvectors (1, 1) and (1, -1) before scaling.
+    let pair = pair_of(List([List([2.0, 1.0]), List([1.0, 2.0])]))
+    assert(close_to(pair.value, 3.0))
+    assert(close_to(abs(pair.vector[0]), 1.0 / sqrt(2.0)))
+    assert(close_to(abs(pair.vector[1]), 1.0 / sqrt(2.0)))
+
+@test
+fn a_symmetric_tridiagonal_matrix_has_its_known_dominant_eigenvalue()
+    // The eigenvalues are 2 + sqrt(2), 2 and 2 - sqrt(2), and the dominant
+    // eigenvector is proportional to (1, sqrt(2), 1).
+    let pair = pair_of(List([List([2.0, 1.0, 0.0]), List([1.0, 2.0, 1.0]), List([0.0, 1.0, 2.0])]))
+    assert(close_to(pair.value, 2.0 + sqrt(2.0)))
+    assert(close_to(pair.vector[1] / pair.vector[0], sqrt(2.0)))
+    assert(close_to(pair.vector[2] / pair.vector[0], 1.0))
+
+@test
+fn a_negative_dominant_eigenvalue_is_found_with_its_sign()
+    // The dominant eigenvalue is -3, so the iterates alternate in sign.
+    let pair = pair_of(List([List([-3.0, 0.0]), List([0.0, 1.0])]))
+    assert(close_to(pair.value, -3.0))
+    assert(close_to(abs(pair.vector[0]), 1.0))
+
+@test
+fn the_dominant_pair_of_generated_two_by_two_matrices_matches_the_closed_form()
+    // For [[a, b], [b, c]] the eigenvalues are ((a + c) +- sqrt((a - c)^2 + 4 b^2)) / 2.
+    var tested = 0
+    for seed in 0..60
+        let a = (seed * 7 % 11 - 5) as float
+        let b = (seed * 5 % 7 - 3) as float
+        let c = (seed * 3 % 9 - 4) as float
+        let root = sqrt((a - c) * (a - c) + 4.0 * b * b)
+        let larger = (a + c + root) / 2.0
+        let smaller = (a + c - root) / 2.0
+        let dominant = larger if abs(larger) > abs(smaller) else smaller
+        let other = smaller if abs(larger) > abs(smaller) else larger
+        // Close magnitudes converge slowly, and equal ones with opposite signs never converge.
+        if abs(other) > 0.9 * abs(dominant): continue
+        tested += 1
+        let pair = pair_of(List([List([a, b]), List([b, c])]))
+        assert(close_to(pair.value, dominant))
+    assert(tested >= 20)
+
+@test
+fn the_residual_of_a_generated_symmetric_matrix_is_small()
+    let matrix = symmetric_matrix(8)
+    let pair = pair_of(matrix)
+    assert(residual(matrix, pair) < 0.00000001)
+
+@test
+fn the_vector_of_a_found_pair_has_unit_length()
+    let pair = pair_of(symmetric_matrix(6))
+    var squares = 0.0
+    for entry in pair.vector
+        squares += entry * entry
+    assert(close_to(squares, 1.0))
+
+@test
+fn a_zero_matrix_has_eigenvalue_zero()
+    assert(close_to(pair_of(List([List([0.0, 0.0]), List([0.0, 0.0])])).value, 0.0))
+
+@test
+fn a_nilpotent_matrix_has_dominant_eigenvalue_zero()
+    // [[0, 1], [0, 0]] sends (1, 0) to zero, so zero is its only eigenvalue.
+    assert(close_to(pair_of(List([List([0.0, 1.0]), List([0.0, 0.0])])).value, 0.0))
+
+@test
+fn a_rotation_has_no_real_dominant_eigenvector_and_is_an_error()
+    assert(failed(dominant_eigenpair(List([List([0.0, 1.0]), List([-1.0, 0.0])]), TOLERANCE, 200)))
+
+@test
+fn a_slow_matrix_is_an_error_when_the_step_limit_is_too_small()
+    // The second eigenvalue is 0.999 of the first, so five steps cannot reach a tolerance of 1e-12.
+    assert(failed(dominant_eigenpair(List([List([1.0, 0.0]), List([0.0, 0.999])]), 0.000000000001, 5)))
+
+@test
+fn an_empty_matrix_has_no_eigenpair()
+    assert(failed(dominant_eigenpair(List<[float]>(), TOLERANCE, 10)))
+
+@test
+fn a_zero_tolerance_panics()
+    assert_panics(fn(): pair_with_tolerance(List([List([1.0])]), 0.0))

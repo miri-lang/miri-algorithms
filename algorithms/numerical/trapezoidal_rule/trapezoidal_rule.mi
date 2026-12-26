@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+
+// Trapezoidal rule in Miri: the integral of a function over an interval,
+// estimated by the area under straight chords. The interval is cut into equal
+// pieces, and on each piece the curve is replaced by the chord joining its two
+// ends, which bounds a trapezium. The areas of the trapezia add up to the
+// estimate. A straight line is integrated exactly; for a smooth curve the error
+// falls with the square of the piece width, so doubling the number of pieces
+// cuts it about fourfold.
+//
+// Time: O(n) evaluations of f for n intervals.
+// Space: O(1).
+
+/// Returns the integral of `f` from `low` to `high`, estimated with `intervals`
+/// equal trapezia. The result is signed: swapping the ends negates it, and equal
+/// ends give zero. It is exact for any linear `f`, and for a smooth `f` its error
+/// is about (high - low)^3 / (12 * intervals^2) times the average of `f''`.
+/// Panics when `intervals` is below one, since there is then no piece to measure.
+fn trapezoidal_rule(f fn(float) float, low float, high float, intervals int) float
+    if intervals < 1: panic(f"the trapezoidal rule needs at least one interval, not {intervals}")
+    let width = (high - low) / intervals as float
+    // An end lies in one trapezium, so it counts half; an inside point is shared by
+    // two, each taking half of it, so it counts in full.
+    var total = (f(low) + f(high)) / 2.0
+    for piece in 1..intervals
+        total += f(low + piece as float * width)
+    width * total

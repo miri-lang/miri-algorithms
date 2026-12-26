@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq, assert_panics}
+use local.pell_equation
+
+/// Returns whether x^2 - n * y^2 = 1, computed in `i128` so that no product
+/// overflows for the solutions these tests use.
+fn is_solution(x int, y int, n int) bool
+    x as i128 * x as i128 - n as i128 * y as i128 * y as i128 == 1
+
+/// Returns whether `value` is a perfect square, from the float square root and
+/// its two neighbours, for values small enough for the float to be exact.
+fn is_square(value int) bool
+    let root = sqrt(value as float) as int
+    for candidate in root - 1..=root + 1
+        if candidate >= 0 and candidate * candidate == value: return true
+    false
+
+/// Returns the smallest positive y, with its x, for which n * y^2 + 1 is a
+/// perfect square, by trying each y from 1 up to a bound: the brute force that
+/// the fundamental solution must agree with, for the small n tested.
+fn fundamental_by_search(n int, bound int) (int, int)?
+    for y in 1..=bound
+        let value = n * y * y + 1
+        if is_square(value): return Some((sqrt(value as float) as int, y))
+    None
+
+@test
+fn the_fundamental_solution_for_sixty_one_is_known()
+    assert_eq(fundamental_solution(61), Some((1766319049, 226153980)))
+
+@test
+fn small_fundamental_solutions_are_known()
+    assert_eq(fundamental_solution(2), Some((3, 2)))
+    assert_eq(fundamental_solution(3), Some((2, 1)))
+    assert_eq(fundamental_solution(13), Some((649, 180)))
+    assert_eq(fundamental_solution(29), Some((9801, 1820)))
+
+@test
+fn a_large_fundamental_solution_that_fits_is_found()
+    assert_eq(fundamental_solution(109), Some((158070671986249, 15140424455100)))
+
+@test
+fn a_perfect_square_has_no_fundamental_solution()
+    for square in List([0, 1, 4, 9, 100, 144])
+        assert_eq(fundamental_solution(square), None)
+
+@test
+fn agrees_with_searching_for_small_non_squares()
+    for n in 2..=30
+        if not is_square(n)
+            let found = fundamental_by_search(n, 20000) ?? (0, 0)
+            assert_eq(fundamental_solution(n), Some(found))
+
+@test
+fn every_fundamental_solution_satisfies_the_equation()
+    for n in 2..=60
+        if not is_square(n)
+            let solution = fundamental_solution(n) ?? (0, 0)
+            assert(is_solution(solution.0, solution.1, n))
+            assert(solution.1 >= 1)
+
+@test
+fn the_second_power_of_sixty_one_is_the_composed_solution()
+    let base = fundamental_solution(61) ?? (0, 0)
+    assert_eq(solution_power(base, 61, 1), base)
+    assert_eq(solution_power(base, 61, 2), (6239765965720528801, 798920165762330040))
+
+@test
+fn the_cube_of_three_plus_two_root_two_is_ninety_nine_plus_seventy_root_two()
+    assert_eq(solution_power((3, 2), 2, 3), (99, 70))
+
+@test
+fn every_power_of_a_fundamental_solution_is_a_solution()
+    for n in List([2, 3, 5, 7, 13, 29])
+        let base = fundamental_solution(n) ?? (0, 0)
+        for power in 1..=4
+            let solution = solution_power(base, n, power)
+            assert(is_solution(solution.0, solution.1, n))
+
+@test
+fn a_solution_too_large_for_an_int_stops_the_program()
+    assert_panics(fn(): fundamental_solution(991))
+
+@test
+fn a_negative_argument_stops_the_program()
+    for n in List([-3, -1])
+        assert_panics(fn(): fundamental_solution(n))
+
+@test
+fn a_power_below_one_stops_the_program()
+    for power in List([0, -2])
+        assert_panics(fn(): solution_power((3, 2), 2, power))

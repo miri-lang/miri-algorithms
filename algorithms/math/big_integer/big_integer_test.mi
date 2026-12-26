@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.big_integer
+
+/// Returns the number that `text` spells. The tests only pass valid text.
+fn spelled(text String) BigInteger
+    match parse_big_integer(text)
+        Result.Ok(parsed): parsed
+        Result.Err(message): panic(message)
+
+/// Returns the number with the value of `value`.
+fn number(value int) BigInteger
+    spelled(f"{value}")
+
+/// Returns a signed number of `length` digits. The digits come from a linear
+/// congruential generator started at `seed`, and the number is negative when
+/// the seed is odd. The seeds used are positive.
+fn generated(length int, seed int) BigInteger
+    var text = ""
+    var state = seed
+    for position in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        var digit = state / 65536 % 10
+        if position == 0 and digit == 0: digit = 7
+        text = f"{text}{digit}"
+    if seed % 2 == 1: text = f"-{text}"
+    spelled(text)
+
+/// Returns -1, 0 or 1 as `a` is less than, equal to or greater than `b`.
+fn order_of(a int, b int) int
+    if a < b: return -1
+    if a > b: return 1
+    0
+
+/// Returns the residue of `value` modulo `modulus`, worked out from its
+/// decimal text one digit at a time, so the test does not use the number's
+/// own arithmetic.
+fn residue(value BigInteger, modulus int) int
+    var remainder = 0
+    for character in value.to_text()
+        let code = character.code_at(0) ?? 0
+        if code >= 48 and code <= 57: remainder = (remainder * 10 + code - 48) % modulus
+    if value.to_text().starts_with("-"): return (modulus - remainder) % modulus
+    remainder
+
+@test
+fn parses_and_prints_a_number_unchanged()
+    assert_eq(spelled("12345678901234567890").to_text(), "12345678901234567890")
+    assert_eq(spelled("-98765432109876543210").to_text(), "-98765432109876543210")
+
+@test
+fn leading_zeros_and_a_plus_sign_are_dropped()
+    assert_eq(spelled("+007").to_text(), "7")
+    assert_eq(spelled("-000120").to_text(), "-120")
+
+@test
+fn zero_has_one_representation()
+    assert_eq(spelled("-0").to_text(), "0")
+    assert(spelled("-0") == spelled("0"))
+    assert(number(5).subtract(number(5)) == spelled("000"))
+    assert(number(0).negate() == number(0))
+
+@test
+fn text_that_is_not_a_whole_number_is_an_error()
+    for text in List(["", "-", "+", "12a", " 1", "1.5", "--1", "1e3"])
+        assert(parse_big_integer(text).is_err())
+
+@test
+fn addition_agrees_with_int_on_small_values()
+    for a in -30..=30
+        for b in -30..=30
+            assert_eq((number(a) + number(b)).to_text(), f"{a + b}")
+
+@test
+fn subtraction_agrees_with_int_on_small_values()
+    for a in -30..=30
+        for b in -30..=30
+            assert_eq(number(a).subtract(number(b)).to_text(), f"{a - b}")
+
+@test
+fn multiplication_agrees_with_int_on_small_values()
+    for a in -12..=12
+        for b in -12..=12
+            assert_eq(number(a).multiply(number(b)).to_text(), f"{a * b}")
+
+@test
+fn comparison_agrees_with_int_on_small_values()
+    for a in -12..=12
+        for b in -12..=12
+            assert_eq(number(a).compare(number(b)), order_of(a, b))
+
+@test
+fn the_ordering_operators_follow_the_value()
+    assert(number(-10) < number(3))
+    assert(spelled("-100") < spelled("-99"))
+    assert(spelled("10000000000000000000") > spelled("9999999999999999999"))
+    assert(number(-5) < number(0))
+    assert(number(0) == number(0))
+
+@test
+fn sorting_by_compare_puts_signed_numbers_in_value_order()
+    var scrambled = List<BigInteger>()
+    for index in 0..41
+        scrambled.push(number(index * 7 % 41 - 20))
+    let sorted = scrambled.sorted_by(fn(a BigInteger, b BigInteger) int: a.compare(b))
+    var texts = List<String>()
+    for item in sorted
+        texts.push(item.to_text())
+    var expected = List<String>()
+    for value in -20..=20
+        expected.push(f"{value}")
+    assert_eq(texts, expected)
+
+@test
+fn a_power_of_two_is_computed_by_doubling()
+    var power = number(1)
+    for _ in 0..100
+        power = power + power
+    assert_eq(power.to_text(), "1267650600228229401496703205376")
+    assert_eq(power.multiply(power).to_text(), "1606938044258990275541962092341162602522202993782792835301376")
+
+@test
+fn sums_cross_the_range_of_an_int_without_overflow()
+    assert_eq((spelled("9223372036854775807") + number(1)).to_text(), "9223372036854775808")
+    assert_eq(spelled("-9223372036854775808").subtract(number(1)).to_text(), "-9223372036854775809")
+
+@test
+fn a_product_of_large_known_numbers_is_exact()
+    assert_eq(spelled("123456789").multiply(spelled("987654321")).to_text(), "121932631112635269")
+    // (10^30 - 1)^2 = 10^60 - 2 * 10^30 + 1: 29 nines, an 8, 29 zeros and a 1.
+    let nines = "9".repeat(29)
+    let zeros = "0".repeat(29)
+    let square = spelled(f"{nines}8{zeros}1")
+    assert_eq(spelled("9".repeat(30)).multiply(spelled("9".repeat(30))), square)
+
+@test
+fn adding_then_subtracting_returns_the_first_operand()
+    for seed in 1..=20
+        let first = generated(120, seed)
+        let second = generated(90, seed * 7 + 3)
+        assert_eq((first + second).subtract(second).to_text(), first.to_text())
+        assert_eq((first + second + second.negate()).to_text(), first.to_text())
+
+@test
+fn a_number_plus_its_negation_is_zero()
+    let value = generated(150, 9)
+    assert_eq((value + value.negate()).to_text(), "0")
+
+@test
+fn multiplication_is_commutative_and_distributes_over_addition()
+    for seed in 2..=9
+        let first = generated(60, seed)
+        let second = generated(45, seed + 100)
+        let third = generated(50, seed + 200)
+        assert_eq(first.multiply(second).to_text(), second.multiply(first).to_text())
+        assert_eq(first.multiply(second + third).to_text(), (first.multiply(second) + first.multiply(third)).to_text())
+
+@test
+fn products_agree_with_residues_modulo_a_prime()
+    let prime = 1000000007
+    for seed in 2..=9
+        let first = generated(200, seed)
+        let second = generated(180, seed + 50)
+        let product = first.multiply(second)
+        assert_eq(residue(product, prime), residue(first, prime) * residue(second, prime) % prime)
+
+@test
+fn large_numbers_print_back_to_their_text()
+    for seed in 2..=9
+        let text = generated(150, seed).to_text()
+        assert_eq(spelled(text).to_text(), text)
+
+@test
+fn operations_leave_their_operands_unchanged()
+    let first = generated(80, 4)
+    let second = generated(70, 5)
+    let first_text = first.to_text()
+    let second_text = second.to_text()
+    let sum = first + second
+    let difference = first.subtract(second)
+    let product = first.multiply(second)
+    assert_eq(first.to_text(), first_text)
+    assert_eq(second.to_text(), second_text)
+    assert(sum.to_text() != first_text)
+    assert(difference.to_text() != first_text)
+    assert(product.to_text() != first_text)

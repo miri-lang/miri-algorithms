@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq, assert_panics}
+use local.lu_decomposition
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000000001
+
+// Whether two matrices have the same shape and agree at every entry.
+fn all_close(actual [[float]], expected [[float]]) bool
+    if actual.length() != expected.length(): return false
+    for row in 0..actual.length()
+        if actual[row].length() != expected[row].length(): return false
+        for column in 0..actual[row].length()
+            if not close_to(actual[row][column], expected[row][column]): return false
+    true
+
+// The factors of a matrix that is known to have them, stopping the test if it has none.
+fn factors_of(matrix [[float]]) Factorization
+    match lu_decomposition(matrix)
+        Result.Ok(factors): factors
+        Result.Err(message): panic(message)
+
+// The product of two square matrices, written out from the definition.
+fn multiply(left [[float]], right [[float]]) [[float]]
+    var rows = List<[float]>()
+    for row in 0..left.length()
+        var entries = List<float>()
+        for column in 0..right[0].length()
+            var total = 0.0
+            for k in 0..right.length()
+                total += left[row][k] * right[k][column]
+            entries.push(total)
+        rows.push(entries)
+    rows
+
+// The matrix times the vector `x`, written out from the definition.
+fn product(matrix [[float]], x [float]) [float]
+    var image = List<float>()
+    for row in matrix
+        var total = 0.0
+        for column in 0..x.length()
+            total += row[column] * x[column]
+        image.push(total)
+    image
+
+// A strictly diagonally dominant matrix of `size` rows, so it is never singular.
+fn dominant_matrix(size int) [[float]]
+    var matrix = List<[float]>()
+    for row in 0..size
+        var entries = List<float>()
+        for column in 0..size
+            entries.push(((row * 5 + column * 11) % 9 - 4) as float)
+        entries.set(row, 5.0 * size as float)
+        matrix.push(entries)
+    matrix
+
+@test
+fn the_factors_of_a_textbook_matrix_are_the_hand_computed_ones()
+    // The largest entry of the first column is the 4 in row 1, so rows 0 and 1
+    // swap first. Clearing the column leaves multipliers 0.5 and -0.5.
+    let factors = factors_of(List([List([2.0, 1.0, 1.0]), List([4.0, -6.0, 0.0]), List([-2.0, 7.0, 2.0])]))
+    assert(all_close(factors.permutation, List([List([0.0, 1.0, 0.0]), List([1.0, 0.0, 0.0]), List([0.0, 0.0, 1.0])])))
+    assert(all_close(factors.lower, List([List([1.0, 0.0, 0.0]), List([0.5, 1.0, 0.0]), List([-0.5, 1.0, 1.0])])))
+    assert(all_close(factors.upper, List([List([4.0, -6.0, 0.0]), List([0.0, 4.0, 1.0]), List([0.0, 0.0, 1.0])])))
+
+@test
+fn the_permuted_matrix_equals_the_product_of_its_factors()
+    let matrix = dominant_matrix(12)
+    let factors = factors_of(matrix)
+    assert(all_close(multiply(factors.permutation, matrix), multiply(factors.lower, factors.upper)))
+
+@test
+fn a_matrix_whose_first_pivot_is_zero_is_factored_with_a_swap()
+    // Without a row swap the first column would divide by zero.
+    let factors = factors_of(List([List([0.0, 1.0]), List([1.0, 0.0])]))
+    assert(all_close(factors.permutation, List([List([0.0, 1.0]), List([1.0, 0.0])])))
+    assert(all_close(factors.lower, List([List([1.0, 0.0]), List([0.0, 1.0])])))
+    assert(all_close(factors.upper, List([List([1.0, 0.0]), List([0.0, 1.0])])))
+
+@test
+fn a_one_by_one_matrix_factors_into_ones_and_itself()
+    let factors = factors_of(List([List([5.0])]))
+    assert(all_close(factors.permutation, List([List([1.0])])))
+    assert(all_close(factors.lower, List([List([1.0])])))
+    assert(all_close(factors.upper, List([List([5.0])])))
+
+@test
+fn solving_with_the_factors_returns_the_known_solution()
+    // The right side is the matrix times (1, 1, 1), so the solution is (1, 1, 1).
+    let matrix = List([List([2.0, 1.0, 1.0]), List([4.0, -6.0, 0.0]), List([-2.0, 7.0, 2.0])])
+    let solution = solve(factors_of(matrix), List([4.0, -2.0, 7.0]))
+    assert(all_close(List([solution]), List([List([1.0, 1.0, 1.0])])))
+
+@test
+fn solving_a_generated_system_recovers_its_unknowns()
+    let matrix = dominant_matrix(30)
+    var unknowns = List<float>()
+    for index in 0..30
+        unknowns.push((index % 7) as float - 3.0)
+    let solution = solve(factors_of(matrix), product(matrix, unknowns))
+    assert(all_close(List([solution]), List([unknowns])))
+
+@test
+fn a_singular_matrix_is_an_error()
+    assert_eq(lu_decomposition(List([List([1.0, 2.0]), List([2.0, 4.0])])), Result.Err("the matrix is singular"))
+
+@test
+fn a_zero_matrix_is_an_error()
+    assert_eq(lu_decomposition(List([List([0.0, 0.0]), List([0.0, 0.0])])), Result.Err("the matrix is singular"))
+
+@test
+fn a_matrix_that_is_not_square_panics()
+    assert_panics(fn(): factors_of(List([List([1.0, 2.0]), List([3.0, 4.0]), List([5.0, 6.0])])))

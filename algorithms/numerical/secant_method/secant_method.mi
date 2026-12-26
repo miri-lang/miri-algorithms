@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+
+// Secant method in Miri: a root of a function found from two estimates and no
+// derivative. The line through the last two points on the graph is followed
+// to where it meets zero, and that point replaces the older of the two. Each
+// step needs one new evaluation of f, and the error falls by a factor of about
+// 1.618 per step (the golden ratio) instead of Newton's squaring, so it takes
+// a few more steps than Newton's method but needs no derivative.
+//
+// Time: O(log(1 / tolerance)) steps near a simple root, each evaluating f once.
+// Space: O(1).
+
+use system.math
+
+/// A root found by `secant_method`, with the number of steps it took.
+struct Root
+    value float
+    iterations int
+
+/// Returns a root of `f` from the two starting estimates `first` and `second`.
+/// The search stops at the first step no longer than `tolerance`, and the new
+/// estimate is the root. Returns an error when `tolerance` is not positive,
+/// when `max_iterations` is below one, when `f` takes the same value at the two
+/// latest estimates, so the secant is flat and has no zero, or when no step is
+/// within `tolerance` after `max_iterations` steps. `first` and `second` may
+/// be equal, which is then a flat secant.
+fn secant_method(f fn(float) float, first float, second float, tolerance float, max_iterations int) Result<Root, String>
+    if tolerance <= 0.0: return Result.Err(f"the tolerance {tolerance} is not positive")
+    if max_iterations < 1: return Result.Err(f"{max_iterations} iterations is not a limit to search with")
+    var older = first
+    var older_value = f(first)
+    var newer = second
+    var newer_value = f(second)
+    for step in 1..=max_iterations
+        if newer_value == older_value: return Result.Err(f"f takes the same value at {older} and {newer}, so the secant is flat")
+        // The zero of the line through the two latest points.
+        let next = newer - newer_value * (newer - older) / (newer_value - older_value)
+        if abs(next - newer) <= tolerance: return Result.Ok(Root(next, step))
+        older = newer
+        older_value = newer_value
+        newer = next
+        newer_value = f(next)
+    Result.Err(f"no root to within {tolerance} after {max_iterations} iterations")

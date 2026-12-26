@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+// Monte Carlo estimation of pi in Miri: scatter random points over the unit
+// square and count the share that falls inside the quarter circle of radius 1
+// at the corner. The quarter circle covers pi/4 of the square, so that share
+// times 4 estimates pi. A point is inside when x^2 + y^2 is at most 1.
+//
+// The random numbers come from a source the caller supplies: a closure that
+// returns a float in [0, 1) for the draw with a given number, counting from 0.
+// Sample i takes draws 2i and 2i+1 as its x and y. The source is a function of
+// the draw number alone, so it keeps no state between calls, and nothing is taken
+// from the environment: the same source always gives the same estimate. The file
+// includes one such source, `seeded_unit`, built on the splitmix64 mixing function.
+//
+// The standard error after n samples is about 1.64 / sqrt(n): each extra digit
+// of accuracy costs a hundred times the samples, so an error of about 0.016
+// needs 10^4 samples and one of about 0.0016 needs 10^6.
+//
+// Time: O(n) for n samples.
+// Space: O(1).
+
+use system.math
+
+// The constants of the splitmix64 mixing function: the golden-ratio gamma that
+// spaces the seeds apart, and the two multipliers of its finaliser.
+const GOLDEN_GAMMA u64 = 11400714819323198485
+const FIRST_MIX_MULTIPLIER u64 = 13787848793156543929
+const SECOND_MIX_MULTIPLIER u64 = 10723151780598845931
+
+// 2^53, the number of values that 53 bits can take, which a float holds exactly.
+const TWO_POWER_53 = 9007199254740992.0
+
+/// Returns an estimate of pi from `samples` points drawn from the unit square.
+/// `random` is a closure taking the number of a draw and returning a float in
+/// [0, 1) for it; sample i uses draws 2i and 2i+1 as its x and y. The estimate is
+/// four times the share of points with x^2 + y^2 at most 1, so its standard error
+/// is about 1.64 / sqrt(samples) for an independent source. Stops the program when
+/// `samples` is below 1.
+fn estimate_pi(samples int, random fn(int) float) float
+    if samples < 1: panic("the number of samples must be at least 1")
+    var inside = 0
+    for sample in 0..samples
+        let x = random(2 * sample)
+        let y = random(2 * sample + 1)
+        if x * x + y * y <= 1.0: inside += 1
+    4.0 * inside as float / samples as float
+
+/// Returns the number at position `draw` of the sequence for `seed`, a float in
+/// [0, 1). The same seed and draw always give the same number, and different
+/// draws of one seed are unrelated. It is the splitmix64 mix of the seed moved on
+/// by the draw's position, and it is the source to pass to `estimate_pi`:
+/// `estimate_pi(100000, fn(draw int): seeded_unit(2024, draw))`.
+fn seeded_unit(seed u64, draw int) float
+    // The golden-ratio gamma spreads consecutive draws across the 64-bit range.
+    var mixed = wrapping_add(seed, wrapping_mul(draw as u64, GOLDEN_GAMMA))
+    // Each xor with a right shift folds the high bits into the low ones, and the
+    // right shift of an unsigned value is its division by a power of two.
+    mixed = wrapping_mul(mixed ^ mixed / 1073741824, FIRST_MIX_MULTIPLIER)
+    mixed = wrapping_mul(mixed ^ mixed / 134217728, SECOND_MIX_MULTIPLIER)
+    mixed = mixed ^ mixed / 2147483648
+    // The top 53 bits, which a float holds exactly, divided by 2^53, stay below 1.
+    (mixed / 2048) as float / TWO_POWER_53

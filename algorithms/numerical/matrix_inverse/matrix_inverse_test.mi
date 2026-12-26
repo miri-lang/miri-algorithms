@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq, assert_panics}
+use local.matrix_inverse
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000000001
+
+// Whether two matrices have the same shape and agree at every entry.
+fn all_close(actual [[float]], expected [[float]]) bool
+    if actual.length() != expected.length(): return false
+    for row in 0..actual.length()
+        if actual[row].length() != expected[row].length(): return false
+        for column in 0..actual[row].length()
+            if not close_to(actual[row][column], expected[row][column]): return false
+    true
+
+// The inverse of a matrix that is known to have one, stopping the test if it has none.
+fn inverse_of(matrix [[float]]) [[float]]
+    match inverse(matrix)
+        Result.Ok(result): result
+        Result.Err(message): panic(message)
+
+// The product of two square matrices, written out from the definition.
+fn multiply(left [[float]], right [[float]]) [[float]]
+    var rows = List<[float]>()
+    for row in 0..left.length()
+        var entries = List<float>()
+        for column in 0..right[0].length()
+            var total = 0.0
+            for k in 0..right.length()
+                total += left[row][k] * right[k][column]
+            entries.push(total)
+        rows.push(entries)
+    rows
+
+// The identity matrix of `size` rows.
+fn identity(size int) [[float]]
+    var rows = List<[float]>()
+    for row in 0..size
+        var entries = List<float>()
+        for column in 0..size
+            entries.push(1.0 if row == column else 0.0)
+        rows.push(entries)
+    rows
+
+// A strictly diagonally dominant matrix of `size` rows, so it is never singular.
+fn dominant_matrix(size int) [[float]]
+    var matrix = List<[float]>()
+    for row in 0..size
+        var entries = List<float>()
+        for column in 0..size
+            entries.push(((row * 3 + column * 7) % 9 - 4) as float)
+        entries.set(row, 5.0 * size as float)
+        matrix.push(entries)
+    matrix
+
+@test
+fn the_inverse_of_a_two_by_two_matrix_is_its_known_inverse()
+    // The determinant is 10, and the adjugate is [[6, -7], [-2, 4]].
+    assert(all_close(inverse_of(List([List([4.0, 7.0]), List([2.0, 6.0])])), List([List([0.6, -0.7]), List([-0.2, 0.4])])))
+
+@test
+fn the_inverse_of_the_tridiagonal_matrix_is_its_known_inverse()
+    // The matrix with 2 on the diagonal and -1 beside it has inverse one
+    // quarter of [[3, 2, 1], [2, 4, 2], [1, 2, 3]].
+    let matrix = List([List([2.0, -1.0, 0.0]), List([-1.0, 2.0, -1.0]), List([0.0, -1.0, 2.0])])
+    assert(all_close(inverse_of(matrix), List([List([0.75, 0.5, 0.25]), List([0.5, 1.0, 0.5]), List([0.25, 0.5, 0.75])])))
+
+@test
+fn a_zero_pivot_is_avoided_by_swapping_rows()
+    assert(all_close(inverse_of(List([List([0.0, 2.0]), List([1.0, 0.0])])), List([List([0.0, 1.0]), List([0.5, 0.0])])))
+
+@test
+fn a_one_by_one_matrix_inverts_to_its_reciprocal()
+    assert(all_close(inverse_of(List([List([4.0])])), List([List([0.25])])))
+
+@test
+fn the_product_of_a_generated_matrix_and_its_inverse_is_the_identity()
+    let matrix = dominant_matrix(25)
+    assert(all_close(multiply(matrix, inverse_of(matrix)), identity(25)))
+
+@test
+fn the_inverse_of_the_inverse_is_the_original_matrix()
+    let matrix = dominant_matrix(12)
+    assert(all_close(inverse_of(inverse_of(matrix)), matrix))
+
+@test
+fn a_singular_matrix_has_no_inverse()
+    // The second row is twice the first.
+    assert_eq(inverse(List([List([1.0, 2.0]), List([2.0, 4.0])])), Result.Err("the matrix is singular"))
+
+@test
+fn a_zero_matrix_has_no_inverse()
+    assert_eq(inverse(List([List([0.0, 0.0]), List([0.0, 0.0])])), Result.Err("the matrix is singular"))
+
+@test
+fn the_inverse_of_an_empty_matrix_is_empty()
+    assert_eq(inverse(List<[float]>()), Result.Ok(List<[float]>()))
+
+@test
+fn the_input_matrix_is_not_changed_by_a_row_swap()
+    // The zero pivot forces a swap in the working copy, which must not reach the caller.
+    let matrix = List([List([0.0, 2.0]), List([1.0, 0.0])])
+    let inverted = inverse_of(matrix)
+    assert(close_to(matrix[0][0], 0.0))
+    assert(close_to(matrix[0][1], 2.0))
+    assert(close_to(inverted[0][1], 1.0))
+
+@test
+fn a_matrix_that_is_not_square_panics()
+    assert_panics(fn(): inverse_of(List([List([1.0, 2.0]), List([3.0, 4.0]), List([5.0, 6.0])])))

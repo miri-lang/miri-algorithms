@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MIT
+
+// Primitive roots in Miri. A primitive root modulo m is a number g whose
+// powers reach every unit modulo m, that is every residue shares no factor
+// with m. There are phi(m) units, so g must have multiplicative order phi(m).
+// The order of a unit g divides phi(m), and it equals phi(m) exactly when no
+// power g^(phi(m) / q) is 1, for a prime q dividing phi(m). So the test needs
+// only the prime factors of phi(m), each checked by one modular power.
+//
+// A prime p always has a primitive root, and the least one is small: it is
+// the least primitive root of the n-th prime (OEIS A001918). The moduli that
+// have one at all are 2, 4, p^k and 2 p^k for an odd prime p. A search for the
+// least root therefore runs only when one exists, and it stops at once.
+//
+// Time: O(sqrt(m)) trial divisions to factor m and phi(m), then one modular
+// power per prime factor of phi(m) for each candidate tried.
+// Space: O(log m) prime factors.
+
+use system.collections.list
+
+/// Returns the least primitive root modulo `modulus`, a number from 1 up to,
+/// not including, `modulus` whose powers reach every unit, or `None` when the
+/// modulus has none. Every prime modulus has one. The modulus must be at
+/// least 2, or the program stops.
+fn least_primitive_root(modulus int) int?
+    if modulus < 2: panic("the modulus must be at least 2")
+    let modulus_primes = distinct_prime_factors(modulus)
+    if not has_primitive_root(modulus, modulus_primes): return None
+    let order = totient(modulus, modulus_primes)
+    let order_primes = distinct_prime_factors(order)
+    for candidate in 1..modulus
+        if generates_the_units(candidate, modulus, modulus_primes, order, order_primes)
+            return Some(candidate)
+    None
+
+/// Returns whether `candidate` is a primitive root modulo `modulus`, so that
+/// its powers reach every unit. Any `int` is accepted as a candidate, a
+/// negative one standing for its non-negative remainder; a candidate that
+/// shares a factor with the modulus is never a primitive root. The modulus
+/// must be at least 2, or the program stops.
+fn is_primitive_root(candidate int, modulus int) bool
+    if modulus < 2: panic("the modulus must be at least 2")
+    let modulus_primes = distinct_prime_factors(modulus)
+    let order = totient(modulus, modulus_primes)
+    generates_the_units(candidate, modulus, modulus_primes, order, distinct_prime_factors(order))
+
+/// Returns whether `modulus` has a primitive root, which holds exactly for 2,
+/// 4, p^k and 2 p^k with p an odd prime. `primes` are the distinct prime
+/// factors of the modulus.
+fn has_primitive_root(modulus int, primes [int]) bool
+    var odd_prime_count = 0
+    for prime in primes
+        if prime > 2: odd_prime_count += 1
+    if odd_prime_count == 0: return modulus <= 4
+    // A single odd prime allows a factor of 2 to its first power only.
+    odd_prime_count == 1 and modulus % 4 != 0
+
+/// Returns whether `candidate` has multiplicative order `order` modulo
+/// `modulus`, given the distinct prime factors of the modulus and of the
+/// order. The order is phi(modulus), so this is the primitive test.
+fn generates_the_units(candidate int, modulus int, modulus_primes [int], order int, order_primes [int]) bool
+    let residue = nonnegative_remainder(candidate, modulus)
+    // Sharing a factor with the modulus rules out a unit, and so a root.
+    for prime in modulus_primes
+        if residue % prime == 0: return false
+    for prime in order_primes
+        if power_modulo(residue, order / prime, modulus) == 1: return false
+    true
+
+/// Returns Euler's totient of `modulus`, the number of residues below it that
+/// share no factor with it, from the distinct prime factors of the modulus.
+/// Each prime p turns a factor n into n / p * (p - 1), which is exact.
+fn totient(modulus int, primes [int]) int
+    var result = modulus
+    for prime in primes
+        result = result / prime * (prime - 1)
+    result
+
+/// Returns the distinct prime factors of `number`, in increasing order, by
+/// trial division. A number below 2 has none.
+fn distinct_prime_factors(number int) [int]
+    var remaining = number
+    var factors = List<int>()
+    var divisor = 2
+    // Once the divisors pass the square root, what is left is prime.
+    while divisor * divisor <= remaining
+        if remaining % divisor == 0
+            factors.push(divisor)
+            while remaining % divisor == 0: remaining /= divisor
+        divisor += 1
+    if remaining > 1: factors.push(remaining)
+    factors
+
+/// Returns `value` reduced to the range from 0 up to, not including, `modulus`.
+fn nonnegative_remainder(value int, modulus int) int
+    let remainder = value % modulus
+    if remainder < 0: remainder + modulus
+    else: remainder
+
+/// Returns `base` raised to `exponent` modulo `modulus`, by repeated squaring.
+/// The base is already reduced, and the exponent is not negative.
+fn power_modulo(base int, exponent int, modulus int) int
+    var power = 1 % modulus
+    var square = base
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: power = multiply_modulo(power, square, modulus)
+        square = multiply_modulo(square, square, modulus)
+        remaining /= 2
+    power
+
+/// Returns `a * b` modulo `modulus`, for residues `a` and `b` below it, without
+/// overflow.
+fn multiply_modulo(a int, b int, modulus int) int
+    (a as i128 * b as i128 % modulus as i128) as int

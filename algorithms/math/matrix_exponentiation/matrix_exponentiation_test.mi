@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.matrix_exponentiation
+
+/// The largest `int`, used as a modulus that every product must survive.
+const LARGEST_INT = 9223372036854775807
+
+/// Returns a(index) of the recurrence by stepping through the terms one at a
+/// time, reducing each term modulo `modulus`. Slow, but direct.
+fn term_by_iteration(coefficients [int], initial [int], index int, modulus int) int
+    var terms = List<int>()
+    for term in initial
+        terms.push((term % modulus + modulus) % modulus)
+    for position in terms.length()..=index
+        var total = 0
+        for offset in 0..coefficients.length()
+            let coefficient = (coefficients[offset] % modulus + modulus) % modulus
+            total = (total + coefficient * terms[position - 1 - offset]) % modulus
+        terms.push(total)
+    terms[index]
+
+@test
+fn fibonacci_numbers_come_from_a_two_term_recurrence()
+    assert_eq(recurrence_term(List([1, 1]), List([0, 1]), 10, 1000000000), 55)
+    assert_eq(recurrence_term(List([1, 1]), List([0, 1]), 20, 1000000000), 6765)
+
+@test
+fn pell_numbers_come_from_the_recurrence_with_coefficient_two()
+    assert_eq(recurrence_term(List([2, 1]), List([0, 1]), 5, 1000000), 29)
+    assert_eq(recurrence_term(List([2, 1]), List([0, 1]), 10, 1000000), 2378)
+
+@test
+fn tribonacci_numbers_come_from_a_three_term_recurrence()
+    assert_eq(recurrence_term(List([1, 1, 1]), List([0, 0, 1]), 10, 1000000), 81)
+
+@test
+fn the_initial_terms_are_returned_as_they_are()
+    let coefficients = List([3, -2, 5])
+    let initial = List([7, 11, 13])
+    assert_eq(recurrence_term(coefficients, initial, 0, 1000), 7)
+    assert_eq(recurrence_term(coefficients, initial, 1, 1000), 11)
+    assert_eq(recurrence_term(coefficients, initial, 2, 1000), 13)
+
+@test
+fn a_single_coefficient_gives_a_geometric_sequence()
+    assert_eq(recurrence_term(List([3]), List([5]), 4, 1000000), 405)
+
+@test
+fn the_first_term_after_the_initial_ones_uses_every_coefficient()
+    assert_eq(recurrence_term(List([2, 3, 4]), List([1, 10, 100]), 3, 1000000), 2 * 100 + 3 * 10 + 4 * 1)
+
+@test
+fn negative_coefficients_and_terms_are_reduced()
+    assert_eq(recurrence_term(List([-1, 1]), List([0, 1]), 2, 10), 9)
+    assert_eq(recurrence_term(List([-1, 1]), List([0, 1]), 3, 10), 2)
+    assert_eq(recurrence_term(List([1]), List([-4]), 2, 10), 6)
+
+@test
+fn a_modulus_of_one_gives_zero_everywhere()
+    assert_eq(recurrence_term(List([1, 1]), List([0, 1]), 10, 1), 0)
+    assert_eq(recurrence_term(List([1, 1]), List([0, 1]), 0, 1), 0)
+
+@test
+fn agrees_with_iterating_the_recurrence_for_small_orders_and_moduli()
+    for order in 1..=3
+        for modulus in 1..=30
+            for index in 0..=25
+                let coefficients = List([0, 1, -2].take(order))
+                let initial = List([3, -1, 4].take(order))
+                assert_eq(recurrence_term(coefficients, initial, index, modulus), term_by_iteration(coefficients, initial, index, modulus))
+
+@test
+fn the_fibonacci_number_at_a_huge_index_follows_the_period_modulo_ten()
+    // The Pisano period modulo 10 is 60, so F(n) modulo 10 depends only on n
+    // modulo 60, and 10^18 + 7 is 47 modulo 60.
+    let index = 1000000000000000007
+    let expected = term_by_iteration(List([1, 1]), List([0, 1]), 47, 10)
+    assert_eq(expected, 3)
+    assert_eq(recurrence_term(List([1, 1]), List([0, 1]), index, 10), expected)
+
+@test
+fn the_largest_modulus_does_not_overflow()
+    assert_eq(recurrence_term(List([1, 1]), List([0, 1]), 90, LARGEST_INT), 2880067194370816120)
+    assert_eq(recurrence_term(List([LARGEST_INT - 1]), List([1]), 3, LARGEST_INT), LARGEST_INT - 1)
+
+@test
+fn matrix_power_gives_the_fibonacci_matrix()
+    let matrix = List([List([1, 1]), List([1, 0])])
+    assert_eq(matrix_power(matrix, 10, 1000000), List([List([89, 55]), List([55, 34])]))
+
+@test
+fn matrix_power_of_zero_is_the_identity()
+    let matrix = List([List([2, 5]), List([7, 3])])
+    assert_eq(matrix_power(matrix, 0, 7), List([List([1, 0]), List([0, 1])]))
+
+@test
+fn matrix_power_of_a_one_by_one_matrix_is_its_power()
+    assert_eq(matrix_power(List([List([3])]), 4, 100), List([List([81])]))
+
+@test
+fn matrix_power_reduces_negative_entries()
+    assert_eq(matrix_power(List([List([-1])]), 3, 5), List([List([4])]))
+
+@test
+fn matrix_power_leaves_the_argument_unchanged()
+    let matrix = List([List([1, 1]), List([1, 0])])
+    let power = matrix_power(matrix, 5, 1000)
+    assert_eq(matrix, List([List([1, 1]), List([1, 0])]))
+    assert_eq(power[0][0], 8)
+
+@test
+fn a_ragged_matrix_stops_the_program()
+    assert_panics(fn(): matrix_power(List([List([1, 2]), List([3])]), 2, 7))
+
+@test
+fn mismatched_or_empty_recurrence_data_stops_the_program()
+    assert_panics(fn(): recurrence_term(List([1, 1]), List([0]), 5, 7))
+    assert_panics(fn(): recurrence_term(List([1]), List([0, 1]), 5, 7))
+    assert_panics(fn(): recurrence_term(List([]), List([]), 5, 7))
+
+@test
+fn a_modulus_below_one_or_a_negative_index_stops_the_program()
+    for modulus in List([0, -4])
+        assert_panics(fn(): recurrence_term(List([1, 1]), List([0, 1]), 5, modulus))
+    for index in List([-1, -9])
+        assert_panics(fn(): recurrence_term(List([1, 1]), List([0, 1]), index, 7))

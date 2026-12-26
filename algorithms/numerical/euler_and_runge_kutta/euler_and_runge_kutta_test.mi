@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+
+use system.math
+use system.testing.{assert, assert_panics}
+use local.euler_and_runge_kutta
+
+fn close_to(actual float, expected float) bool
+    abs(actual - expected) < 0.000000001
+
+// The solution of y' = y is growing: f(t, y) = y, whatever the time.
+fn growth(_time float, value float) float
+    value
+
+// The power (1 + 1/n)^n by repeated multiplication: the value Euler's method
+// gives for y' = y in n steps from 1 at t = 0 to t = 1.
+fn euler_growth_closed_form(steps int) float
+    var value = 1.0
+    for _ in 0..steps
+        value *= 1.0 + 1.0 / steps as float
+    value
+
+@test
+fn euler_on_growth_matches_the_closed_form_power()
+    // With step 1/n, Euler multiplies by (1 + 1/n) each step, so it gives (1 + 1/n)^n.
+    assert(close_to(euler(growth, 0.0, 1.0, 1.0, 10), euler_growth_closed_form(10)))
+    assert(close_to(euler(growth, 0.0, 1.0, 1.0, 1000), euler_growth_closed_form(1000)))
+
+@test
+fn euler_on_growth_approaches_e_as_the_steps_grow()
+    // The error is about e / (2n), so 10000 steps are within 0.00015 of e.
+    assert(abs(euler(growth, 0.0, 1.0, 1.0, 10000) - E) < 0.00015)
+
+@test
+fn runge_kutta_on_growth_is_within_three_millionths_of_e_in_ten_steps()
+    assert(abs(runge_kutta(growth, 0.0, 1.0, 1.0, 10) - E) < 0.000003)
+
+@test
+fn runge_kutta_on_growth_is_within_a_billionth_of_e_in_a_hundred_steps()
+    assert(abs(runge_kutta(growth, 0.0, 1.0, 1.0, 100) - E) < 0.000000001)
+
+// The solution of y' = -2 t y with y(0) = 1 is exp(-t^2), a bell curve.
+fn gaussian_decay(time float, value float) float
+    -2.0 * time * value
+
+@test
+fn runge_kutta_on_a_gaussian_decay_matches_exp_of_minus_t_squared()
+    // At t = 1 the exact value is exp(-1).
+    let exact = exp(-1.0)
+    assert(abs(runge_kutta(gaussian_decay, 0.0, 1.0, 1.0, 100) - exact) < 0.000000001)
+    assert(abs(euler(gaussian_decay, 0.0, 1.0, 1.0, 10000) - exact) < 0.0001)
+
+@test
+fn runge_kutta_is_exact_for_a_slope_that_depends_only_on_time()
+    // y' = 3 t^2 with y(0) = 0 has y = t^3, a polynomial that RK4 integrates
+    // exactly; at t = 1 that is 1.
+    let cubic = fn(time float, value float) float: 3.0 * time * time
+    assert(abs(runge_kutta(cubic, 0.0, 0.0, 1.0, 1) - 1.0) < 0.000000000001)
+    assert(abs(runge_kutta(cubic, 0.0, 0.0, 1.0, 7) - 1.0) < 0.000000000001)
+
+@test
+fn euler_on_a_slope_that_depends_only_on_time_is_a_left_riemann_sum()
+    // The left sum of 3 t^2 with n steps is (n - 1)(2n - 1) / (2 n^2) at t = 1.
+    let cubic = fn(time float, value float) float: 3.0 * time * time
+    assert(abs(euler(cubic, 0.0, 0.0, 1.0, 2) - 0.375) < 0.000000001)
+    assert(abs(euler(cubic, 0.0, 0.0, 1.0, 10) - 0.855) < 0.000000001)
+
+@test
+fn euler_error_halves_when_the_step_halves()
+    // On y' = y the error is close to e / (2n), so doubling the steps halves the error.
+    let coarse = abs(euler(growth, 0.0, 1.0, 1.0, 100) - E)
+    let fine = abs(euler(growth, 0.0, 1.0, 1.0, 200) - E)
+    let ratio = coarse / fine
+    assert(ratio > 1.95 and ratio < 2.05)
+
+@test
+fn runge_kutta_error_falls_sixteenfold_when_the_step_halves()
+    let coarse = abs(runge_kutta(growth, 0.0, 1.0, 1.0, 20) - E)
+    let fine = abs(runge_kutta(growth, 0.0, 1.0, 1.0, 40) - E)
+    let ratio = coarse / fine
+    assert(ratio > 15.5 and ratio < 16.5)
+
+@test
+fn an_interval_of_zero_length_returns_the_initial_value()
+    assert(abs(euler(growth, 2.0, 5.0, 2.0, 3) - 5.0) < 0.000000001)
+    assert(abs(runge_kutta(growth, 2.0, 5.0, 2.0, 3) - 5.0) < 0.000000001)
+
+@test
+fn the_interval_may_run_backwards()
+    // Starting from y(1) = e, the solution of y' = y is e^t, so y(0) = 1.
+    assert(abs(runge_kutta(growth, 1.0, E, 0.0, 20) - 1.0) < 0.000001)
+    assert(abs(euler(growth, 1.0, E, 0.0, 10000) - 1.0) < 0.0003)
+
+@test
+fn a_slope_that_depends_on_time_integrates_to_sine()
+    // y' = cos t with y(0) = 0 has y = sin t, so y(1) = sin(1).
+    let cosine = fn(time float, value float) float: cos(time)
+    assert(abs(runge_kutta(cosine, 0.0, 0.0, 1.0, 20) - sin(1.0)) < 0.0000001)
+
+@test
+fn a_closure_capturing_a_rate_gives_exponential_decay()
+    // y' = -0.5 y with y(0) = 1 has y(2) = exp(-1).
+    let rate = 0.5
+    let decay = fn(time float, value float) float: -rate * value
+    assert(abs(runge_kutta(decay, 0.0, 1.0, 2.0, 80) - exp(-1.0)) < 0.000000001)
+
+@test
+fn zero_steps_are_refused()
+    assert_panics(fn(): euler(growth, 0.0, 1.0, 1.0, 0))
+    assert_panics(fn(): runge_kutta(growth, 0.0, 1.0, 1.0, 0))

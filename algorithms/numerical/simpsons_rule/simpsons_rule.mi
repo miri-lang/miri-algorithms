@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+
+// Simpson's rule in Miri: the integral of a function over an interval, estimated
+// by fitting a parabola through every three consecutive points. Two pieces at
+// a time are replaced by the parabola through their ends and middle, which has
+// the same area as the curve for any cubic. The pieces are weighted 1, 4, 2, 4,
+// ..., 4, 1 in the sum, and the number of pieces must be even so that every
+// pair of pieces has its own middle point. For a smooth curve the error falls
+// with the fourth power of the piece width, so doubling the number of pieces
+// cuts it about sixteenfold.
+//
+// Time: O(n) evaluations of f for n intervals.
+// Space: O(1).
+
+/// Returns the integral of `f` from `low` to `high`, estimated with `intervals`
+/// equal pieces, where `intervals` must be even. The result is signed: swapping
+/// the ends negates it, and equal ends give zero. It is exact for any cubic `f`,
+/// and for a smooth `f` its error is about (high - low)^5 / (180 * intervals^4)
+/// times the average of the fourth derivative of `f`. Panics when `intervals`
+/// is below two or odd, since the pieces would not pair up into parabolas.
+fn simpsons_rule(f fn(float) float, low float, high float, intervals int) float
+    if intervals < 2 or intervals % 2 != 0
+        panic(f"Simpson's rule needs an even number of intervals, at least two, not {intervals}")
+    let width = (high - low) / intervals as float
+    var total = f(low) + f(high)
+    for point in 1..intervals
+        // Odd points are the middles of the parabolas, even points their joints.
+        let weight = 4.0 if point % 2 == 1 else 2.0
+        total += weight * f(low + point as float * width)
+    width / 3.0 * total

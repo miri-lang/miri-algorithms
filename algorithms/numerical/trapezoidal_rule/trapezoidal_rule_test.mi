@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+
+use system.math
+use system.testing.{assert, assert_eq, assert_panics}
+use local.trapezoidal_rule
+
+fn close_to(actual float, expected float, tolerance float) bool
+    abs(actual - expected) <= tolerance
+
+@test
+fn a_linear_function_is_integrated_exactly_with_one_interval()
+    // The integral of 3x + 1 from 0 to 2 is 6 + 2 = 8.
+    assert(close_to(trapezoidal_rule(fn(x float) float: 3.0 * x + 1.0, 0.0, 2.0, 1), 8.0, 0.000000000001))
+
+@test
+fn a_linear_function_is_integrated_exactly_with_many_intervals()
+    for intervals in 2..=20
+        assert(close_to(trapezoidal_rule(fn(x float) float: 3.0 * x + 1.0, 0.0, 2.0, intervals), 8.0, 0.000000000001))
+
+@test
+fn one_interval_takes_the_chord_between_the_ends()
+    // For x * x on [0, 1] the chord from (0, 0) to (1, 1) gives an area of one half.
+    assert_eq(trapezoidal_rule(fn(x float) float: x * x, 0.0, 1.0, 1), 0.5)
+
+@test
+fn two_intervals_give_the_known_estimate_for_a_square()
+    // The points 0, 1/2 and 1 give (0 + 2 * 1/4 + 1) / 4 = 3/8 for x * x on [0, 1].
+    assert_eq(trapezoidal_rule(fn(x float) float: x * x, 0.0, 1.0, 2), 0.375)
+
+@test
+fn a_cubic_is_not_exact_with_one_interval()
+    // The integral of x^3 on [0, 1] is 1/4, but one chord estimates it as 1/2.
+    assert(close_to(trapezoidal_rule(fn(x float) float: x * x * x, 0.0, 1.0, 1), 0.5, 0.000000000001))
+
+@test
+fn the_square_estimate_matches_its_closed_form_for_every_interval_count()
+    // With n intervals, the estimate of x * x on [0, 1] is 1 / (2n) + (n - 1)(2n - 1) / (6n^2).
+    for intervals in 1..=50
+        let n = intervals as float
+        let closed_form = 1.0 / (2.0 * n) + (n - 1.0) * (2.0 * n - 1.0) / (6.0 * n * n)
+        assert(close_to(trapezoidal_rule(fn(x float) float: x * x, 0.0, 1.0, intervals), closed_form, 0.000000000001))
+
+@test
+fn a_sine_arch_is_integrated_to_its_closed_form()
+    // The integral of sin on [0, pi] is 2; with 200 intervals the error is about 4e-5.
+    assert(close_to(trapezoidal_rule(fn(x float) float: sin(x), 0.0, PI, 200), 2.0, 0.0001))
+
+@test
+fn doubling_the_intervals_cuts_the_sine_error_about_fourfold()
+    // The error ratio for sin on [0, pi] is 4 + O(h^2), so it is within 0.001 of 4 at these sizes.
+    let coarse = trapezoidal_rule(fn(x float) float: sin(x), 0.0, PI, 50) - 2.0
+    let fine = trapezoidal_rule(fn(x float) float: sin(x), 0.0, PI, 100) - 2.0
+    let ratio = coarse / fine
+    assert(ratio > 3.999 and ratio < 4.001)
+
+@test
+fn doubling_the_intervals_cuts_the_exponential_error_about_fourfold()
+    let exact = E - 1.0
+    let coarse = trapezoidal_rule(fn(x float) float: exp(x), 0.0, 1.0, 1000) - exact
+    let fine = trapezoidal_rule(fn(x float) float: exp(x), 0.0, 1.0, 2000) - exact
+    let ratio = coarse / fine
+    assert(ratio > 3.999 and ratio < 4.001)
+    assert(abs(trapezoidal_rule(fn(x float) float: exp(x), 0.0, 1.0, 1000) - exact) < 0.000001)
+
+@test
+fn an_integral_of_one_over_x_converges_to_the_logarithm()
+    // The integral of 1 / x from 1 to 2 is log(2); 1000 intervals are within 1e-6 of it.
+    assert(close_to(trapezoidal_rule(fn(x float) float: 1.0 / x, 1.0, 2.0, 1000), log(2.0), 0.000001))
+
+@test
+fn reversed_ends_negate_the_integral()
+    // The integral of x from 1 to 0 is minus one half, and a linear function is exact.
+    assert(close_to(trapezoidal_rule(fn(x float) float: x, 1.0, 0.0, 3), -0.5, 0.000000000001))
+
+@test
+fn equal_ends_give_zero()
+    assert_eq(trapezoidal_rule(fn(x float) float: x * x + 5.0, 2.0, 2.0, 4), 0.0)
+
+@test
+fn a_zero_or_negative_interval_count_panics()
+    assert_panics(fn(): trapezoidal_rule(fn(x float) float: x, 0.0, 1.0, 0))
+    assert_panics(fn(): trapezoidal_rule(fn(x float) float: x, 0.0, 1.0, -3))

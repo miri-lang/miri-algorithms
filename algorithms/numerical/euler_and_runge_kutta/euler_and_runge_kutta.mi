@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+
+// Euler and Runge-Kutta methods in Miri: numerical solutions of an ordinary
+// differential equation y' = f(t, y) from a known starting value y(t0) = y0.
+// The time interval is cut into equal steps, and each method predicts the value
+// at the next time from the one before.
+//
+// Euler's method follows the slope at the start of a step for the whole step. It
+// is first order: halving the step roughly halves the error at the end.
+//
+// The classical Runge-Kutta method (RK4) takes four slopes within each step: one
+// at the start, two at the midpoint using the first two estimates, and one at the
+// end, and averages them with weights 1, 2, 2 and 1. It is fourth order: halving
+// the step cuts the error by about 16.
+//
+// Time: O(n) evaluations of f for n steps: one per step for Euler, four for RK4.
+// Space: O(1).
+
+/// Returns the value at `end` of the solution of y' = f(t, y) with y(`start`) =
+/// `initial`, by Euler's method in `steps` equal steps. The step is
+/// (end - start) / steps, so the interval may run backwards. The error is of
+/// order 1 / steps. Stops the program when `steps` is below 1. An interval of
+/// zero length returns `initial`.
+fn euler(f fn(float, float) float, start float, initial float, end float, steps int) float
+    if steps < 1: panic("the number of steps must be at least 1")
+    let step = (end - start) / steps as float
+    var value = initial
+    for index in 0..steps
+        // The time comes from the index rather than by adding the step, so the
+        // rounding does not build up across many steps.
+        let time = start + index as float * step
+        value += step * f(time, value)
+    value
+
+/// Returns the value at `end` of the solution of y' = f(t, y) with y(`start`) =
+/// `initial`, by the classical fourth-order Runge-Kutta method in `steps` equal
+/// steps. The step is (end - start) / steps, so the interval may run backwards.
+/// The error is of order 1 / steps^4 for a smooth `f`. Stops the program when
+/// `steps` is below 1. An interval of zero length returns `initial`.
+fn runge_kutta(f fn(float, float) float, start float, initial float, end float, steps int) float
+    if steps < 1: panic("the number of steps must be at least 1")
+    let step = (end - start) / steps as float
+    var value = initial
+    for index in 0..steps
+        let time = start + index as float * step
+        // Four slopes: the start of the step, two trial midpoints, and the end.
+        let first = f(time, value)
+        let second = f(time + step / 2.0, value + step * first / 2.0)
+        let third = f(time + step / 2.0, value + step * second / 2.0)
+        let fourth = f(time + step, value + step * third)
+        value += step / 6.0 * (first + 2.0 * second + 2.0 * third + fourth)
+    value

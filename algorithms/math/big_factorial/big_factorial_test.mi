@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.big_factorial
+
+/// The number of zeros at the end of `n!`: the sum of the quotients of n by
+/// 5, 25, 125 and so on (Legendre's formula), which counts the factors of 5 and
+/// pairs each with a factor of 2.
+fn legendre_zeros(n int) int
+    var count = 0
+    var power = 5
+    while power <= n
+        count += n / power
+        power *= 5
+    count
+
+/// The number of trailing zeros of `text`.
+fn trailing_zeros(text String) int
+    var count = 0
+    var index = text.length() - 1
+    while index >= 0 and text.substring(index, index + 1) == "0"
+        count += 1
+        index -= 1
+    count
+
+/// The value of `text` modulo `modulus`, read one digit at a time.
+fn residue_of_text(text String, modulus int) int
+    var remainder = 0
+    for character in text
+        remainder = (remainder * 10 + (character.code_at(0) ?? 48) - 48) % modulus
+    remainder
+
+/// The value of n! modulo `modulus`, multiplied one factor at a time.
+fn factorial_residue(n int, modulus int) int
+    var product = 1 % modulus
+    for factor in 2..=n
+        product = product * factor % modulus
+    product
+
+@test
+fn small_factorials_are_known()
+    assert_eq(factorial_text(0), "1")
+    assert_eq(factorial_text(1), "1")
+    assert_eq(factorial_text(2), "2")
+    assert_eq(factorial_text(3), "6")
+    assert_eq(factorial_text(5), "120")
+    assert_eq(factorial_text(10), "3628800")
+
+@test
+fn factorials_up_to_twenty_match_int_arithmetic()
+    var expected = 1
+    for n in 1..=20
+        expected *= n
+        assert_eq(factorial_text(n), f"{expected}")
+
+@test
+fn twenty_five_factorial_is_known()
+    assert_eq(factorial_text(25), "15511210043330985984000000")
+
+@test
+fn a_hundred_factorial_is_known_exactly()
+    assert_eq(factorial_text(100), "93326215443944152681699238856266700490715968264381621468592963895217599993229915608941463976156518286253697920827223758251185210916864000000000000000000000000")
+
+@test
+fn a_hundred_factorial_has_158_digits_and_24_trailing_zeros()
+    let text = factorial_text(100)
+    assert_eq(text.length(), 158)
+    assert_eq(trailing_zeros(text), 24)
+
+@test
+fn trailing_zeros_match_legendre_formula()
+    for n in 1..=200
+        assert_eq(trailing_zeros(factorial_text(n)), legendre_zeros(n))
+
+@test
+fn the_residues_of_large_factorials_match_the_product_of_the_factors()
+    for n in 1..=300
+        assert_eq(residue_of_text(factorial_text(n), 1000000007), factorial_residue(n, 1000000007))
+        assert_eq(residue_of_text(factorial_text(n), 998244353), factorial_residue(n, 998244353))
+
+@test
+fn a_thousand_factorial_has_2568_digits()
+    let text = factorial_text(1000)
+    assert_eq(text.length(), 2568)
+    assert_eq(trailing_zeros(text), legendre_zeros(1000))
+
+@test
+fn the_text_has_only_digits_and_no_leading_zeros()
+    for n in 0..=60
+        let text = factorial_text(n)
+        assert(text.substring(0, 1) != "0")
+        for character in text
+            let code = character.code_at(0) ?? 0
+            assert(code >= 48 and code <= 57)
+
+@test
+fn a_negative_argument_stops_the_program()
+    for n in List([-1, -20])
+        assert_panics(fn(): factorial_text(n))

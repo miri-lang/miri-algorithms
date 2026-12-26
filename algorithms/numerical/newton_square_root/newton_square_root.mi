@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+
+// Square root by Newton's method in Miri (also called Heron's method). The
+// root of x * x = value is found by repeatedly replacing the estimate x with
+// the average of x and value / x. The average is never below the root, so the
+// estimate falls monotonically onto it, and once the estimate is close the
+// error squares at every step, so a few dozen steps reach full precision.
+//
+// The integer root runs the same average in integer arithmetic. It starts
+// above the root and stops at the first step that does not fall, which gives
+// the floor of the root exactly.
+//
+// Time: O(log value) steps for either root.
+// Space: O(1).
+
+use system.math
+
+/// Returns the square root of `value` within a relative `tolerance`: the
+/// result differs from the true root by about `tolerance` times its own size.
+/// A tolerance of zero runs until rounding stops the estimate falling, which
+/// leaves it within a few units in the last place. Returns an error for a
+/// negative `value` or a negative `tolerance`.
+fn square_root(value float, tolerance float) Result<float, String>
+    if value < 0.0: return Result.Err(f"{value} has no real square root")
+    if tolerance < 0.0: return Result.Err(f"the tolerance {tolerance} is negative")
+    if value == 0.0: return Result.Ok(0.0)
+    // Starting at max(value, 1) keeps the first estimate above the root,
+    // whether the value is large or below one.
+    var estimate = max(value, 1.0)
+    while true
+        let next = (estimate + value / estimate) / 2.0
+        if next >= estimate: return Result.Ok(estimate)
+        if estimate - next <= tolerance * next: return Result.Ok(next)
+        estimate = next
+
+/// Returns the largest integer whose square is at most `value`, the floor of
+/// the square root, exactly. Returns an error for a negative `value`.
+fn integer_square_root(value int) Result<int, String>
+    if value < 0: return Result.Err(f"{value} has no real square root")
+    if value == 0: return Result.Ok(0)
+    // 2^32 is above the square root of every int, so the estimate starts above
+    // the answer and the average below never overflows.
+    var estimate = 4294967296
+    var next = (estimate + value / estimate) / 2
+    // Once the estimate is the floor of the root, the average is no smaller.
+    while next < estimate
+        estimate = next
+        next = (estimate + value / estimate) / 2
+    Result.Ok(estimate)

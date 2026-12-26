@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: MIT
+
+// Sums of two squares in Miri. Fermat's theorem on sums of two squares says
+// that a number n is x^2 + y^2 exactly when every prime p congruent to 3
+// modulo 4 divides n to an even power. That decides the question from the
+// factorisation of n alone.
+//
+// A representation is found by the same factorisation, through Gaussian
+// integers x + y i, whose norms x^2 + y^2 multiply. The prime 2 is 1 + i, and
+// a prime p congruent to 1 modulo 4 splits as a product of two Gaussian
+// primes with norm p. Such a factor is found from a square root r of -1 modulo
+// p, by the Euclidean algorithm on p and r, stopped at the first remainder below
+// the square root of p (Hermite and Serret, Cornacchia). A prime p congruent to
+// 3 modulo 4 enters with its square root p^(e/2), since its even power is a
+// square already. Multiplying the factors gives a Gaussian integer of norm n,
+// whose real and imaginary parts are the two squares.
+//
+// Time: O(sqrt(n)) trial divisions to factor n, and O(log^2 p) for each prime
+// p congruent to 1 modulo 4 that divides n.
+// Space: O(log n) prime factors.
+
+use system.collections.list
+use system.math
+
+/// Returns whether `n` is a sum of two squares of whole numbers, zero included.
+/// Zero is 0^2 + 0^2, and one is 0^2 + 1^2. The answer comes from the prime
+/// factors of `n`: a prime congruent to 3 modulo 4 must divide it to an even power.
+fn is_sum_of_two_squares(n int >= 0) bool
+    for (prime, exponent) in prime_powers(n)
+        if prime % 4 == 3 and exponent % 2 == 1: return false
+    true
+
+/// Returns one representation `(a, b)` of `n` as a sum of two squares, with
+/// a <= b and a^2 + b^2 = n, or `None` when there is none. Zero gives (0, 0).
+/// Which representation comes back is not specified when there are several.
+/// The argument must not be negative.
+fn sum_of_two_squares(n int >= 0) (int, int)?
+    if not is_sum_of_two_squares(n): return None
+    if n == 0: return Some((0, 0))
+    // Product of the Gaussian factors, held as real + imaginary i.
+    var real i128 = 1
+    var imaginary i128 = 0
+    for (prime, exponent) in prime_powers(n)
+        if prime % 4 == 3
+            var root i128 = 1
+            for _ in 0..exponent / 2: root *= prime as i128
+            real *= root
+            imaginary *= root
+        else
+            let (x, y) = gaussian_prime_factor(prime)
+            for _ in 0..exponent
+                let next_real = real * x as i128 - imaginary * y as i128
+                imaginary = real * y as i128 + imaginary * x as i128
+                real = next_real
+    let a = -real if real < 0 else real
+    let b = -imaginary if imaginary < 0 else imaginary
+    if a <= b: Some((a as int, b as int))
+    else: Some((b as int, a as int))
+
+/// Returns every representation `(a, b)` of `n` with 0 <= a <= b and
+/// a^2 + b^2 = n, in increasing order of a. The search tries each a up to the
+/// square root of n / 2, so it costs O(sqrt(n)) and is meant for small `n`.
+fn representations(n int >= 0) [(int, int)]
+    var found = List<(int, int)>()
+    let largest_first = integer_square_root(n as i128 / 2) as int
+    for first in 0..=largest_first
+        let rest = n - first * first
+        let second = integer_square_root(rest as i128) as int
+        if second * second == rest: found.push((first, second))
+    found
+
+/// Returns the distinct prime factors of `number`, each with its exponent, by
+/// trial division. A number below 1 has none.
+fn prime_powers(number int) [(int, int)]
+    var remaining = number
+    var powers = List<(int, int)>()
+    var divisor = 2
+    while divisor * divisor <= remaining
+        if remaining % divisor == 0
+            var exponent = 0
+            while remaining % divisor == 0
+                remaining /= divisor
+                exponent += 1
+            powers.push((divisor, exponent))
+        divisor += 1
+    if remaining > 1: powers.push((remaining, 1))
+    powers
+
+/// Returns a Gaussian prime factor `(x, y)` of `prime`, so that x^2 + y^2 equals
+/// `prime`. The prime must be 2 or congruent to 1 modulo 4; for 2 the factor is
+/// (1, 1), and a larger prime is split with a square root of -1.
+fn gaussian_prime_factor(prime int) (int, int)
+    if prime == 2: return (1, 1)
+    // A non-residue c gives c^((p - 1) / 4) whose square is -1 modulo p.
+    let root = power_modulo(least_non_residue(prime), (prime - 1) / 4, prime) as i128
+    // Euclid on (p, root) until the remainder drops below sqrt(p); that
+    // remainder is one of the two squares, and the other is what is left.
+    var first = prime as i128
+    var second = root
+    while second * second > prime as i128
+        let remainder = first % second
+        first = second
+        second = remainder
+    let other = integer_square_root(prime as i128 - second * second)
+    (second as int, other as int)
+
+/// Returns the least quadratic non-residue modulo the odd prime `prime`.
+fn least_non_residue(prime int) int
+    var candidate = 2
+    while power_modulo(candidate, (prime - 1) / 2, prime) != prime - 1
+        candidate += 1
+    candidate
+
+/// Returns the largest integer whose square is at most `value`, for `value`
+/// not negative. The float root is corrected in both directions.
+fn integer_square_root(value i128) i128
+    var root = sqrt(value as float) as i128
+    while root * root > value: root -= 1
+    while (root + 1) * (root + 1) <= value: root += 1
+    root
+
+/// Returns `base` raised to `exponent` modulo `modulus`, by repeated squaring.
+/// The base is already reduced, and the exponent is not negative.
+fn power_modulo(base int, exponent int, modulus int) int
+    var power = 1 % modulus
+    var square = base
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: power = multiply_modulo(power, square, modulus)
+        square = multiply_modulo(square, square, modulus)
+        remaining /= 2
+    power
+
+/// Returns `a * b` modulo `modulus`, for residues `a` and `b` below it, without
+/// overflow.
+fn multiply_modulo(a int, b int, modulus int) int
+    (a as i128 * b as i128 % modulus as i128) as int

@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.polynomial_arithmetic
+
+// The division of a dividend by a divisor that is known to be valid, stopping the test otherwise.
+fn division_of(dividend [int], divisor [int]) Division
+    match divide(dividend, divisor)
+        Result.Ok(division): division
+        Result.Err(message): panic(message)
+
+// Whether a division with this divisor is refused.
+fn is_refused(dividend [int], divisor [int]) bool
+    match divide(dividend, divisor)
+        Result.Ok(_): false
+        Result.Err(_): true
+
+// The coefficients of a generated polynomial with `count` terms, each in -5 to 5.
+fn generated_coefficients(count int, offset int) [int]
+    var coefficients = List<int>()
+    for position in 0..count
+        coefficients.push((position * 37 + offset) % 11 - 5)
+    coefficients
+
+// Whether a polynomial is zero or has a degree below `bound`.
+fn below_degree(coefficients [int], bound int) bool
+    match degree(coefficients)
+        Some(found): found < bound
+        None: true
+
+// The sum of terms of a polynomial at a point, each power found on its own.
+fn naive_evaluate(coefficients [int], x int) int
+    var sum = 0
+    var power = 1
+    for coefficient in coefficients
+        sum += coefficient * power
+        power *= x
+    sum
+
+@test
+fn normalising_strips_the_high_degree_zeros()
+    assert_eq(normalised(List([1, 2, 0, 0])), List([1, 2]))
+    assert_eq(normalised(List([0, 3])), List([0, 3]))
+
+@test
+fn the_zero_polynomial_normalises_to_the_empty_list()
+    assert_eq(normalised(List([0, 0, 0])), List<int>())
+    assert_eq(normalised(List<int>()), List<int>())
+
+@test
+fn the_degree_is_the_power_of_the_top_term()
+    assert_eq(degree(List([1, 2, 0])), Some(1))
+    assert_eq(degree(List([7])), Some(0))
+
+@test
+fn the_zero_polynomial_has_no_degree()
+    assert_eq(degree(List([0, 0])), None)
+    assert_eq(degree(List<int>()), None)
+
+@test
+fn adding_pads_the_shorter_polynomial()
+    assert_eq(add(List([1, 2]), List([0, 0, 3])), List([1, 2, 3]))
+    assert_eq(add(List([0, 0, 3]), List([1, 2])), List([1, 2, 3]))
+
+@test
+fn adding_cancelling_terms_strips_the_zeros()
+    assert_eq(add(List([1, 2]), List([-1, -2])), List<int>())
+    assert_eq(add(List([1, 2, 5]), List([0, 0, -5])), List([1, 2]))
+
+@test
+fn subtracting_a_polynomial_from_itself_gives_zero()
+    assert_eq(subtract(List([4, -1, 9]), List([4, -1, 9])), List<int>())
+
+@test
+fn subtracting_negates_the_terms_of_the_second_polynomial()
+    assert_eq(subtract(List([3, 0, 1]), List([1])), List([2, 0, 1]))
+    assert_eq(subtract(List([0]), List([0, 5])), List([0, -5]))
+
+@test
+fn multiplying_binomials_gives_the_expanded_product()
+    // (1 + x)(1 - x) = 1 - x^2, and (1 + x)^2 = 1 + 2x + x^2.
+    assert_eq(multiply(List([1, 1]), List([1, -1])), List([1, 0, -1]))
+    assert_eq(multiply(List([1, 1]), List([1, 1])), List([1, 2, 1]))
+
+@test
+fn multiplying_by_a_constant_scales_every_term()
+    assert_eq(multiply(List([3]), List([1, -2, 4])), List([3, -6, 12]))
+
+@test
+fn multiplying_by_the_zero_polynomial_gives_zero()
+    assert_eq(multiply(List([1, 2, 3]), List<int>()), List<int>())
+    assert_eq(multiply(List<int>(), List<int>()), List<int>())
+
+@test
+fn dividing_an_exact_multiple_leaves_no_remainder()
+    // x^2 - 1 is (x + 1)(x - 1).
+    let division = division_of(List([-1, 0, 1]), List([-1, 1]))
+    assert_eq(division.quotient, List([1, 1]))
+    assert_eq(division.remainder, List<int>())
+
+@test
+fn dividing_leaves_a_remainder_of_lower_degree()
+    // x^3 + 2 is x (x^2 + 1) + (2 - x).
+    let division = division_of(List([2, 0, 0, 1]), List([1, 0, 1]))
+    assert_eq(division.quotient, List([0, 1]))
+    assert_eq(division.remainder, List([2, -1]))
+
+@test
+fn a_divisor_with_leading_coefficient_minus_one_is_allowed()
+    // x^2 - 1 is (-x - 1)(1 - x).
+    let division = division_of(List([-1, 0, 1]), List([1, -1]))
+    assert_eq(division.quotient, List([-1, -1]))
+    assert_eq(division.remainder, List<int>())
+
+@test
+fn a_dividend_of_lower_degree_is_the_remainder()
+    let division = division_of(List([1, 2]), List([0, 0, 1]))
+    assert_eq(division.quotient, List<int>())
+    assert_eq(division.remainder, List([1, 2]))
+
+@test
+fn dividing_the_zero_polynomial_gives_zero_with_no_remainder()
+    let division = division_of(List<int>(), List([1, 1]))
+    assert_eq(division.quotient, List<int>())
+    assert_eq(division.remainder, List<int>())
+
+@test
+fn dividing_by_the_zero_polynomial_is_refused()
+    assert(is_refused(List([1, 2]), List<int>()))
+    assert(is_refused(List([1, 2]), List([0, 0])))
+
+@test
+fn a_divisor_whose_leading_coefficient_is_not_one_or_minus_one_is_refused()
+    assert(is_refused(List([1, 2]), List([1, 0, 2])))
+    assert(is_refused(List([1, 2]), List([0, 3])))
+
+@test
+fn evaluation_matches_the_sum_of_powers()
+    // x^2 - 3x + 2 is 0 at 1 and 2, and 12 at -2.
+    let coefficients = List([2, -3, 1])
+    assert_eq(evaluate(coefficients, 1), 0)
+    assert_eq(evaluate(coefficients, 2), 0)
+    assert_eq(evaluate(coefficients, -2), 12)
+    for x in -6..7
+        assert_eq(evaluate(coefficients, x), naive_evaluate(coefficients, x))
+
+@test
+fn a_product_evaluates_to_the_product_of_the_values()
+    let first = generated_coefficients(9, 3)
+    let second = generated_coefficients(6, 8)
+    let product = multiply(first, second)
+    for x in -4..5
+        assert_eq(evaluate(product, x), evaluate(first, x) * evaluate(second, x))
+
+@test
+fn the_quotient_and_remainder_recombine_to_the_dividend_on_a_larger_input()
+    // The monic divisor (x^4 + 1)(x^3 - 1) has all its roots on the unit circle,
+    // so the quotient terms stay small enough for an int. The dividend has degree 39.
+    let divisor = List([-1, 0, 0, 1, -1, 0, 0, 1])
+    let dividend = generated_coefficients(40, 5)
+    let division = division_of(dividend, divisor)
+    assert_eq(add(multiply(division.quotient, divisor), division.remainder), normalised(dividend))
+    assert(below_degree(division.remainder, 7))
+    // At |x| = 3 the degree-39 dividend overflows an int, so the points stay within 2.
+    for x in -2..3
+        assert_eq(evaluate(dividend, x), evaluate(division.quotient, x) * evaluate(divisor, x) + evaluate(division.remainder, x))
+
+@test
+fn division_leaves_the_dividend_and_divisor_unchanged()
+    let dividend = List([5, 0, 2, 1])
+    let divisor = List([1, 1])
+    let _ = division_of(dividend, divisor)
+    assert_eq(dividend, List([5, 0, 2, 1]))
+    assert_eq(divisor, List([1, 1]))
