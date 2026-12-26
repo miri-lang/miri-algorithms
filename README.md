@@ -4,9 +4,9 @@
 
 [![CI](https://github.com/miri-lang/miri-algorithms/actions/workflows/ci.yml/badge.svg)](https://github.com/miri-lang/miri-algorithms/actions/workflows/ci.yml)
 
-[Miri](https://miri-lang.org) is a statically typed, natively compiled
-programming language with first-class GPU programming. This repository is a
-library of algorithms written in Miri: sorting, searching, graphs, dynamic
+The [Miri programming language](https://miri-lang.org) is a general-purpose
+compiled language with GPU programming built in. This repository is a library
+of algorithms written in Miri: sorting, searching, graphs, dynamic
 programming, trees, hashing, number theory and more. Each one comes with a
 plain-language statement of the problem, an idiomatic and commented solution,
 and a thorough set of tests.
