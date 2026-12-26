@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+
+// Permutation cycles in Miri. A permutation p of 0..n-1 sends each value i to
+// p[i]. Following p from a value returns to it, so the values split into
+// disjoint cycles. Each cycle is listed from its smallest value, and the
+// cycles are listed by that value; a value fixed by p is a cycle of length 1.
+//
+// The order of p, the least k >= 1 for which applying p k times gives the
+// identity, is the least common multiple of the cycle lengths. The sign of p
+// is -1 when p is an odd permutation: a cycle of length L is a product of
+// L - 1 swaps, so p is a product of n - c swaps, where c is the number of
+// cycles. The inverse sends p[i] back to i.
+//
+// Time: O(n) for the cycles, the sign and the inverse; O(c log n) for the
+// order, where c is the number of cycles.
+// Space: O(n).
+
+use system.collections.list
+
+/// Returns the cycles of `permutation`, a permutation of 0..n-1: each cycle
+/// lists the values in the order `permutation` visits them, starting from the
+/// cycle's smallest value, and the cycles are in order of that smallest
+/// value. It is `None` when `permutation` is not a permutation of 0..n-1.
+fn permutation_cycles(permutation [int]) [[int]]?
+    if not is_permutation(permutation): return None
+    Some(cycles_of(permutation))
+
+/// Returns the order of `permutation`: the least k >= 1 for which applying the
+/// permutation k times is the identity. It is `None` when `permutation` is not
+/// a permutation of 0..n-1, or when the order does not fit in an `int`.
+fn permutation_order(permutation [int]) int?
+    if not is_permutation(permutation): return None
+    let largest = 9223372036854775807 as u128
+    var order = 1
+    for cycle in cycles_of(permutation)
+        let length = cycle.length()
+        // The least common multiple is divided by the gcd before the product
+        // is formed, and the product is held in 128 bits, so an order that
+        // does not fit is seen rather than wrapped.
+        let common = greatest_common_divisor(order, length)
+        let grown = (order / common) as u128 * length as u128
+        if grown > largest: return None
+        order = grown as int
+    Some(order)
+
+/// Returns the sign of `permutation`: 1 when it is an even permutation (a
+/// product of an even number of swaps) and -1 when it is odd. It is `None`
+/// when `permutation` is not a permutation of 0..n-1.
+fn permutation_sign(permutation [int]) int?
+    if not is_permutation(permutation): return None
+    let swaps = permutation.length() - cycles_of(permutation).length()
+    if swaps % 2 == 0: Some(1)
+    else: Some(-1)
+
+/// Returns the inverse of `permutation`, the permutation that undoes it: the
+/// value at index `permutation[i]` of the result is `i`. It is `None` when
+/// `permutation` is not a permutation of 0..n-1.
+fn permutation_inverse(permutation [int]) [int]?
+    if not is_permutation(permutation): return None
+    var inverse = List<int>()
+    inverse.resize(permutation.length(), 0)
+    for value, index in permutation
+        inverse[value] = index
+    Some(inverse)
+
+/// The cycles of `permutation`, which must already be a permutation of
+/// 0..n-1; the public functions check that before calling this.
+fn cycles_of(permutation [int]) [[int]]
+    let length = permutation.length()
+    var visited = List<bool>()
+    visited.resize(length, false)
+    var cycles = List<[int]>()
+    for start in 0..length
+        // Every value below `start` is already in an earlier cycle, so the
+        // cycle that starts here has `start` as its smallest value.
+        if not visited[start]
+            var cycle = List<int>()
+            var current = start
+            while not visited[current]
+                visited[current] = true
+                cycle.push(current)
+                current = permutation[current]
+            cycles.push(cycle)
+    cycles
+
+/// Whether `items` holds each of 0..length-1 exactly once.
+fn is_permutation(items [int]) bool
+    let length = items.length()
+    var seen = List<bool>()
+    seen.resize(length, false)
+    for item in items
+        if item < 0 or item >= length or seen[item]: return false
+        seen[item] = true
+    true
+
+/// Returns the greatest common divisor of two positive integers.
+fn greatest_common_divisor(a int, b int) int
+    var x = a
+    var y = b
+    while y != 0
+        let remainder = x % y
+        x = y
+        y = remainder
+    x

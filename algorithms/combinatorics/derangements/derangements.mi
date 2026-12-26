@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+
+// Derangements in Miri. A derangement is an arrangement of n items in which
+// no item stays where it was. The number of derangements, written !n, comes
+// from the recurrence
+//
+//     !n = (n - 1) * (!(n - 2) + !(n - 1)),   with !0 = 1 and !1 = 0,
+//
+// which says that the item in the first place either pairs with one other
+// place, leaving a smaller derangement on the rest, or takes a place the
+// rest must fill with a derangement too. The derangements themselves are
+// listed by a search that fills each place in turn with an item that is not
+// yet placed and did not start there.
+//
+// Time: O(n) steps for the count; O(n * n!) for the search, which lists every
+// derangement and visits no more partial arrangements than there are orders.
+// Space: O(n) for the count; O(n * !n) for the listed derangements.
+
+use system.collections.list
+
+/// Returns !`n`, the number of derangements of `n` items, or `None` when it
+/// does not fit in an `int`: the largest count that does is !20, so the
+/// answer is `None` for every `n` from 21 on. `n` must not be negative.
+fn derangement_count(n int >= 0) int?
+    if n == 0: return Some(1)
+    // The two most recent counts, !(k - 2) and !(k - 1), start at !0 and !1.
+    var two_before = 1 as u128
+    var one_before = 0 as u128
+    let largest = 9223372036854775807 as u128
+    for k in 2..=n
+        let count = (k - 1) as u128 * (two_before + one_before)
+        // The counts increase from !2 on, so the first overflow settles it.
+        if count > largest: return None
+        two_before = one_before
+        one_before = count
+    Some(one_before as int)
+
+/// The state of one search for derangements. `arrangement` holds the items
+/// placed so far, starting as a copy of `items`, and `taken` marks which
+/// items of `items` are already placed. Every complete arrangement is pushed
+/// onto `found`.
+class DerangementSearch<T>
+    private var items [T]
+    private var taken [bool]
+    private var arrangement [T]
+    var found [[T]]
+
+    fn init(items [T])
+        self.items = items
+        self.taken = List<bool>()
+        self.taken.resize(items.length(), false)
+        self.arrangement = items
+        self.found = List<[T]>()
+
+    /// Places an item into `position` and then into every place after it.
+    fn place(position int)
+        if position == self.items.length()
+            self.found.push(self.arrangement)
+            return
+        for source in 0..self.items.length()
+            // An item may not go back to the place it started in.
+            if source == position or self.taken[source]: continue
+            self.taken[source] = true
+            self.arrangement[position] = self.items[source]
+            self.place(position + 1)
+            self.taken[source] = false
+
+/// Returns every derangement of `items`: each arrangement in which no item
+/// stays at its original position. Items are told apart by position, so equal
+/// items give repeated arrangements, as with permutations. The arrangements
+/// come in lexicographic order of the positions they take from `items`. The
+/// empty list has one derangement, the empty one; a single item has none.
+fn derangements<T>(items [T]) [[T]]
+    var search = DerangementSearch<T>(items)
+    search.place(0)
+    search.found

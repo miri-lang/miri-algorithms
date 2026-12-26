@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.lattice_paths
+
+// Pascal's triangle up to row `last`: row n holds C(n, 0) to C(n, n).
+fn pascal_rows(last int) [[int]]
+    var rows = List([List([1])])
+    for n in 1..=last
+        var row = List([1])
+        for k in 1..n
+            row.push(rows[n - 1][k - 1] + rows[n - 1][k])
+        row.push(1)
+        rows.push(row)
+    rows
+
+// Every sequence of `right` steps to the right and `up` steps up, where true
+// is a step to the right. Brute force: each sequence is one path.
+fn step_sequences(right int, up int) [[bool]]
+    if right == 0 and up == 0: return List([List<bool>()])
+    var sequences = List<[bool]>()
+    if right > 0
+        for rest in step_sequences(right - 1, up)
+            var steps = List([true])
+            for step in rest: steps.push(step)
+            sequences.push(steps)
+    if up > 0
+        for rest in step_sequences(right, up - 1)
+            var steps = List([false])
+            for step in rest: steps.push(step)
+            sequences.push(steps)
+    sequences
+
+// Whether the path with these steps from (0, 0) touches no blocked point and,
+// when `below_diagonal` is set, never goes above the diagonal.
+fn is_clear(steps [bool], blocked [(int, int)], below_diagonal bool) bool
+    var column = 0
+    var row = 0
+    if blocked.contains((column, row)): return false
+    for step in steps
+        if step
+            column += 1
+        else
+            row += 1
+        if blocked.contains((column, row)): return false
+        if below_diagonal and row > column: return false
+    true
+
+// Blocks the points where 7c + 3r is 1 modulo `modulus`, which leaves a few
+// scattered walls in any grid and keeps the origin open.
+fn scattered_walls(columns int, rows int, modulus int) [(int, int)]
+    var walls = List<(int, int)>()
+    for column in 0..=columns
+        for row in 0..=rows
+            if (7 * column + 3 * row) % modulus == 1: walls.push((column, row))
+    walls
+
+@test
+fn open_grids_have_binomially_many_paths()
+    let pascal = pascal_rows(30)
+    for columns in 0..=30
+        for rows in 0..=30 - columns
+            assert_eq(grid_path_count(columns, rows), Some(pascal[columns + rows][columns]))
+
+@test
+fn open_grids_agree_with_enumerating_every_path()
+    for columns in 0..=5
+        for rows in 0..=5
+            assert_eq(grid_path_count(columns, rows), Some(step_sequences(columns, rows).length()))
+
+@test
+fn the_open_grid_count_is_the_largest_that_fits_at_33_by_33()
+    assert_eq(grid_path_count(33, 33), Some(7219428434016265740))
+    assert_eq(grid_path_count(34, 33), None)
+    assert_eq(grid_path_count(0, 9223372036854775807), Some(1))
+    assert_eq(grid_path_count(9223372036854775807, 1), None)
+
+@test
+fn a_table_with_no_walls_gives_the_same_count_as_the_formula()
+    for columns in 0..=12
+        for rows in 0..=12
+            assert_eq(paths_avoiding(columns, rows, List<(int, int)>()), grid_path_count(columns, rows))
+    assert_eq(paths_avoiding(33, 33, List<(int, int)>()), Some(7219428434016265740))
+    assert_eq(paths_avoiding(34, 33, List<(int, int)>()), None)
+    assert_eq(paths_avoiding(60, 60, List<(int, int)>()), None)
+
+@test
+fn walls_agree_with_enumerating_every_path()
+    for columns in 0..=5
+        for rows in 0..=5
+            for modulus in List([2, 3, 4, 5, 7])
+                let walls = scattered_walls(columns, rows, modulus)
+                var clear = 0
+                for steps in step_sequences(columns, rows)
+                    if is_clear(steps, walls, false): clear += 1
+                assert_eq(paths_avoiding(columns, rows, walls), Some(clear))
+
+@test
+fn a_blocked_start_or_finish_gives_zero_and_points_outside_are_ignored()
+    assert_eq(paths_avoiding(3, 3, List([(0, 0)])), Some(0))
+    assert_eq(paths_avoiding(3, 3, List([(3, 3)])), Some(0))
+    assert_eq(paths_avoiding(2, 2, List([(5, 5), (-1, 0), (2, -3)])), Some(6))
+    assert_eq(paths_avoiding(34, 33, List([(34, 32), (33, 33)])), Some(0))
+
+@test
+fn the_diagonal_counts_are_the_catalan_numbers()
+    // OEIS A000108.
+    let published = List([1, 1, 2, 5, 14, 42, 132, 429, 1430, 4862, 16796, 58786, 208012, 742900, 2674440, 9694845, 35357670, 129644790, 477638700, 1767263190, 6564120420])
+    for n in 0..published.length()
+        assert_eq(paths_below_diagonal(n, n), Some(published[n]))
+    assert_eq(paths_below_diagonal(35, 35), Some(3116285494907301262))
+    assert_eq(paths_below_diagonal(36, 36), None)
+
+@test
+fn ballot_counts_follow_the_closed_formula()
+    // The number of paths to (r, u) that stay weakly below the diagonal is
+    // (r - u + 1) / (r + 1) * C(r + u, u) when u <= r.
+    let pascal = pascal_rows(60)
+    for right in 0..=30
+        for up in 0..=right
+            let expected = (right - up + 1) * pascal[right + up][up] / (right + 1)
+            assert_eq(paths_below_diagonal(right, up), Some(expected))
+        for up in right + 1..=right + 3
+            assert_eq(paths_below_diagonal(right, up), Some(0))
+
+@test
+fn the_diagonal_walks_agree_with_enumerating_every_path()
+    for size in 0..=6
+        var below = 0
+        for steps in step_sequences(size, size)
+            if is_clear(steps, List<(int, int)>(), true): below += 1
+        assert_eq(paths_below_diagonal(size, size), Some(below))
+
+@test
+fn negative_arguments_stop_the_program()
+    for n in List([-1, -3])
+        assert_panics(fn(): grid_path_count(n, 2))
+        assert_panics(fn(): paths_avoiding(2, n, List<(int, int)>()))
+        assert_panics(fn(): paths_below_diagonal(n, 2))

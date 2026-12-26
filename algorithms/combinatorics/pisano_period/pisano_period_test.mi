@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.pisano_period
+
+// The Fibonacci numbers 0 to `count` - 1, each reduced modulo `modulus` as it
+// is made, by adding the two before it. Independent of the period search.
+fn residues(count int, modulus int) [int]
+    var found = List<int>()
+    var previous = 0
+    var current = 1 % modulus
+    for _ in 0..count
+        found.push(previous)
+        let next = (previous + current) % modulus
+        previous = current
+        current = next
+    found
+
+// The first k above zero at which the residues are 0 then 1, read from a list
+// made by `residues`: the period by inspection, with no search of pairs.
+fn period_from_residues(modulus int) int
+    let values = residues(6 * modulus + 2, modulus)
+    for k in 1..=6 * modulus
+        if values[k] == 0 and values[k + 1] == 1 % modulus: return k
+    0
+
+@test
+fn the_periods_of_the_first_moduli_are_the_published_terms()
+    // OEIS A001175, from modulus 1 on.
+    let expected = List([1, 3, 8, 6, 20, 24, 16, 12, 24, 60, 10, 24, 28, 48, 40, 24, 36, 24, 18, 60, 16, 30, 48, 24, 100, 84, 72, 48, 14, 120])
+    for modulus in 1..=expected.length()
+        assert_eq(pisano_period(modulus), expected[modulus - 1])
+
+@test
+fn the_residues_repeat_with_the_period_and_not_sooner()
+    for modulus in 1..=60
+        let period = pisano_period(modulus)
+        assert_eq(period, period_from_residues(modulus))
+        let values = residues(2 * period + 2, modulus)
+        for index in 0..=period + 1
+            assert_eq(values[index + period], values[index])
+
+@test
+fn the_period_is_at_most_six_times_the_modulus()
+    for modulus in 1..=200
+        assert(pisano_period(modulus) <= 6 * modulus)
+
+@test
+fn fibonacci_numbers_modulo_small_moduli_match_direct_computation()
+    for modulus in 1..=40
+        let values = residues(501, modulus)
+        for n in 0..=500
+            assert_eq(fibonacci_mod(n, modulus), values[n])
+
+@test
+fn a_huge_index_reduces_to_the_index_within_the_period()
+    // The period of 10 is 60 and 10^18 is 40 modulo 60, so F(10^18) mod 10 is
+    // F(40) mod 10, which is 102334155 mod 10 = 5.
+    assert_eq(fibonacci_mod(1000000000000000000, 10), 5)
+    // The period of 1000 is 1500 and 10^18 is 1000 modulo 1500, so the answer
+    // is F(1000) mod 1000 = 875, not F(40) mod 1000 = 155.
+    assert_eq(fibonacci_mod(1000000000000000000, 1000), 875)
+    assert_eq(fibonacci_mod(40, 1000), 155)
+
+@test
+fn the_recurrence_holds_at_the_largest_indices()
+    // F(n) = F(n - 1) + F(n - 2) holds modulo m for every n, so it is checked
+    // at indices far beyond any table, where the period is what does the work.
+    let largest = 9223372036854775807
+    for modulus in List([2, 3, 7, 10, 97, 1000])
+        for n in List([largest - 1, largest - 1000, 1000000000000000000 + 5])
+            let sum = (fibonacci_mod(n - 1, modulus) + fibonacci_mod(n - 2, modulus)) % modulus
+            assert_eq(fibonacci_mod(n, modulus), sum)
+
+@test
+fn a_modulus_of_one_leaves_every_residue_zero()
+    assert_eq(pisano_period(1), 1)
+    assert_eq(pisano_period(2), 3)
+    for n in 0..=20
+        assert_eq(fibonacci_mod(n, 1), 0)
+
+@test
+fn index_zero_is_zero_for_every_modulus()
+    for modulus in 1..=30
+        assert_eq(fibonacci_mod(0, modulus), 0)
+
+@test
+fn a_negative_index_or_a_modulus_below_one_stops_the_program()
+    for n in List([-1, -40])
+        assert_panics(fn(): fibonacci_mod(n, 7))
+    for modulus in List([0, -5])
+        assert_panics(fn(): pisano_period(modulus))

@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.integer_partitions
+
+// Whether every part of `parts` is odd.
+fn all_odd(parts [int]) bool
+    for part in parts
+        if part % 2 == 0: return false
+    true
+
+// Whether no part of `parts` is repeated.
+fn all_distinct(parts [int]) bool
+    parts.unique().length() == parts.length()
+
+@test
+fn counts_match_the_published_first_terms()
+    // OEIS A000041.
+    let published = List([1, 1, 2, 3, 5, 7, 11, 15, 22, 30, 42, 56, 77, 101, 135, 176, 231, 297, 385, 490, 627, 792, 1002, 1255, 1575, 1958, 2436, 3010, 3718, 4565, 5604])
+    for n in 0..published.length()
+        assert_eq(partition_count(n), Some(published[n]))
+
+@test
+fn the_count_fits_up_to_405_and_not_beyond()
+    assert_eq(partition_count(405), Some(9147679068859117602))
+    assert_eq(partition_count(406), None)
+    assert_eq(partition_count(9223372036854775807), None)
+
+@test
+fn the_count_agrees_with_eulers_pentagonal_recurrence()
+    // p(n) = p(n - 1) + p(n - 2) - p(n - 5) - p(n - 7) + p(n - 12) + p(n - 15) - ...
+    // The offsets are the generalised pentagonal numbers k(3k - 1)/2 and
+    // k(3k + 1)/2 for k = 1, 2, 3, ..., and the sign is + for odd k, - for even k.
+    var known = List([1])
+    for n in 1..=300
+        var total = 0
+        var k = 1
+        while k * (3 * k - 1) / 2 <= n
+            let sign = 1 if k % 2 == 1 else -1
+            total += sign * known[n - k * (3 * k - 1) / 2]
+            if k * (3 * k + 1) / 2 <= n
+                total += sign * known[n - k * (3 * k + 1) / 2]
+            k += 1
+        known.push(total)
+    for n in 0..=300
+        assert_eq(partition_count(n), Some(known[n]))
+
+@test
+fn the_partitions_of_small_numbers_are_listed_in_reverse_lexicographic_order()
+    assert_eq(partitions(0), List([List<int>()]))
+    assert_eq(partitions(1), List([List([1])]))
+    assert_eq(partitions(4), List([List([4]), List([3, 1]), List([2, 2]), List([2, 1, 1]), List([1, 1, 1, 1])]))
+    assert_eq(partitions(5), List([List([5]), List([4, 1]), List([3, 2]), List([3, 1, 1]), List([2, 2, 1]), List([2, 1, 1, 1]), List([1, 1, 1, 1, 1])]))
+
+@test
+fn every_listed_partition_is_valid_and_the_count_agrees()
+    for n in 0..=25
+        let all = partitions(n)
+        assert_eq(all.length(), partition_count(n) ?? 0)
+        assert_eq(all.unique().length(), all.length())
+        for parts in all
+            var total = 0
+            for part, index in parts
+                assert(part >= 1)
+                if index > 0: assert(parts[index - 1] >= part)
+                total += part
+            assert_eq(total, n)
+
+@test
+fn partitions_into_distinct_parts_are_as_many_as_partitions_into_odd_parts()
+    // Euler's identity, checked on the enumeration for every n up to 25.
+    for n in 0..=25
+        var distinct = 0
+        var odd = 0
+        for parts in partitions(n)
+            if all_distinct(parts): distinct += 1
+            if all_odd(parts): odd += 1
+        assert_eq(distinct, odd)
+
+@test
+fn a_negative_n_stops_the_program()
+    for n in List([-1, -4])
+        assert_panics(fn(): partition_count(n))

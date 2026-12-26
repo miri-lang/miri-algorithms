@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq, assert_panics}
+use local.necklace_count
+
+fn power(base int, exponent int) int
+    var product = 1
+    for _ in 0..exponent
+        product *= base
+    product
+
+// Every string of `length` characters, each a digit below `colours`, in the
+// order of counting up in base `colours`.
+fn every_string(length int, colours int) [String]
+    var found = List<String>()
+    var total = power(colours, length)
+    for code in 0..total
+        var text = ""
+        var rest = code
+        for _ in 0..length
+            text = f"{rest % colours}" + text
+            rest /= colours
+        found.push(text)
+    found
+
+fn rotations_of(text String) [String]
+    var turned = List<String>()
+    for start in 0..text.length()
+        turned.push(text.substring(start, text.length()) + text.substring(0, start))
+    turned
+
+fn reversed_text(text String) String
+    var backwards = ""
+    for character in text
+        backwards = character + backwards
+    backwards
+
+// The least string among the rotations of `text`, and among its rotations and
+// reflections when `reflections` is set: one name for each necklace or bracelet.
+fn least_name(text String, reflections bool) String
+    var least = text
+    for turned in rotations_of(text)
+        if turned < least: least = turned
+    if reflections
+        for turned in rotations_of(reversed_text(text))
+            if turned < least: least = turned
+    least
+
+// The number of distinct necklaces (or bracelets) of `length` beads in
+// `colours` colours, found by naming every colouring by its least form.
+fn distinct_names(length int, colours int, reflections bool) int
+    var names = Set<String>()
+    for text in every_string(length, colours)
+        names.add(least_name(text, reflections))
+    names.length()
+
+@test
+fn the_necklace_counts_for_two_colours_are_the_published_terms()
+    // OEIS A000031, from zero beads on.
+    let expected = List([1, 2, 3, 4, 6, 8, 14, 20, 36, 60, 108, 188, 352, 632, 1182, 2192])
+    for length in 0..expected.length()
+        assert_eq(necklace_count(length, 2), Some(expected[length]))
+
+@test
+fn the_bracelet_counts_for_two_colours_are_the_published_terms()
+    // OEIS A000029, from zero beads on.
+    let expected = List([1, 2, 3, 4, 6, 8, 13, 18, 30, 46, 78, 126, 224, 380, 687, 1224])
+    for length in 0..expected.length()
+        assert_eq(bracelet_count(length, 2), Some(expected[length]))
+
+@test
+fn the_counts_agree_with_naming_every_colouring_for_small_rings()
+    for colours in 1..=4
+        for length in 1..=7
+            assert_eq(necklace_count(length, colours), Some(distinct_names(length, colours, false)))
+            assert_eq(bracelet_count(length, colours), Some(distinct_names(length, colours, true)))
+
+@test
+fn a_prime_number_of_beads_follows_the_fermat_identity()
+    // With p prime, the necklaces are the (k^p - k) / p colourings that use
+    // every colour at a non-constant ring, plus the k constant rings.
+    for length in List([2, 3, 5, 7, 11, 13])
+        for colours in 2..=5
+            let constant_rings = colours
+            let others = (power(colours, length) - colours) / length
+            assert_eq(necklace_count(length, colours), Some(others + constant_rings))
+
+@test
+fn a_bracelet_of_a_prime_number_of_beads_adds_the_reflections_once()
+    // For odd p, the p reflections each fix k^((p + 1) / 2) colourings, so the
+    // bracelets are the average of the necklaces and that power.
+    for length in List([3, 5, 7, 11, 13])
+        for colours in 2..=4
+            let necklaces = necklace_count(length, colours) ?? 0
+            let reflected = power(colours, (length + 1) / 2)
+            assert_eq(bracelet_count(length, colours), Some((necklaces + reflected) / 2))
+
+@test
+fn bracelets_are_never_more_than_necklaces_and_never_less_than_half()
+    for length in 1..=30
+        for colours in 2..=3
+            let necklaces = necklace_count(length, colours) ?? 0
+            let bracelets = bracelet_count(length, colours) ?? 0
+            assert(bracelets <= necklaces)
+            assert(2 * bracelets >= necklaces)
+
+@test
+fn the_largest_counts_that_fit_are_answered()
+    assert_eq(necklace_count(69, 2), Some(8555011744329310568))
+    assert_eq(necklace_count(70, 2), None)
+    assert_eq(bracelet_count(70, 2), Some(8432797316853883164))
+    assert_eq(bracelet_count(71, 2), None)
+
+@test
+fn one_colour_or_no_beads_has_one_arrangement()
+    assert_eq(necklace_count(0, 5), Some(1))
+    assert_eq(bracelet_count(0, 5), Some(1))
+    assert_eq(necklace_count(9, 1), Some(1))
+    assert_eq(bracelet_count(9, 1), Some(1))
+    assert_eq(necklace_count(1, 7), Some(7))
+    assert_eq(bracelet_count(1, 7), Some(7))
+
+@test
+fn a_negative_length_or_no_colours_stops_the_program()
+    for length in List([-1, -7])
+        assert_panics(fn(): necklace_count(length, 2))
+        assert_panics(fn(): bracelet_count(length, 2))
+    for colours in List([0, -2])
+        assert_panics(fn(): necklace_count(3, colours))
+        assert_panics(fn(): bracelet_count(3, colours))

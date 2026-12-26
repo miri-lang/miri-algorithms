@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+// Integer partitions in Miri. A partition of n is a way to write n as a sum of
+// positive parts where the order of the parts does not matter, so each
+// partition is kept with its parts in non-increasing order. The count p(n)
+// comes from a table over part sizes: after the parts up to size k are
+// considered, ways[s] is the number of partitions of s into parts no larger
+// than k, and a part of size k is added by ways[s] += ways[s - k]. Every
+// partition is listed by choosing its largest part first and partitioning
+// what is left with parts no larger than that.
+//
+// Time: O(n^2) for the count. Listing a partition costs O(n) for each of its
+// parts, so the listing of all of them takes O(n^2 * p(n)) at most.
+// Space: O(n) for the count; O(n * p(n)) for the listed partitions.
+
+use system.collections.list
+use system.math.{min}
+
+// The largest n whose count p(n) fits in an `int`: p(405) is
+// 9147679068859117602, and p(406) is past the range.
+const LARGEST_COUNTED = 405
+
+/// Returns p(`n`), the number of partitions of `n`, or `None` when it does not
+/// fit in an `int`, which is the case from `n` = 406 on. p(0) is 1. `n` must
+/// not be negative.
+fn partition_count(n int >= 0) int?
+    if n > LARGEST_COUNTED: return None
+    // Every entry the table holds is the count for a smaller total, so it is at
+    // most p(n) <= p(405), and no addition can overflow below 406.
+    var ways = List<int>()
+    ways.resize(n + 1, 0)
+    ways[0] = 1
+    for part in 1..=n
+        for total in part..=n
+            ways[total] += ways[total - part]
+    Some(ways[n])
+
+/// Returns every partition of `n`, each as its parts in non-increasing order,
+/// and the partitions in reverse lexicographic order: for n = 4 they are
+/// [4], [3, 1], [2, 2], [2, 1, 1] and [1, 1, 1, 1]. The partition of 0 is the
+/// empty list, the only one. `n` must not be negative.
+fn partitions(n int >= 0) [[int]]
+    partitions_with_parts_at_most(n, n)
+
+/// Returns the partitions of `total` whose parts are all at most `largest`, in
+/// reverse lexicographic order. The first part is tried from the largest
+/// allowed size down to 1, which gives that order, and it settles the rest:
+/// the remainder is partitioned with parts no larger than the first.
+fn partitions_with_parts_at_most(total int, largest int) [[int]]
+    if total == 0: return List([List<int>()])
+    var found = List<[int]>()
+    let top = min(total, largest)
+    for offset in 0..top
+        let first = top - offset
+        for rest in partitions_with_parts_at_most(total - first, first)
+            var parts = List([first])
+            for part in rest: parts.push(part)
+            found.push(parts)
+    found

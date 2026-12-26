@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+// Look-and-say sequence in Miri. Each term describes the one before it: the
+// previous term is read from left to right, and each run of equal digits is
+// written as its length followed by the digit. "1" is one 1, so the next term
+// is "11"; that is two 1s, so the term after is "21"; that is one 2 and one 1,
+// giving "1211", and so on.
+//
+// A run can be longer than nine digits, so its length is written in full,
+// digit by digit, as "10" for ten 1s. The terms are built from the previous
+// one as text, and the running digit and its count are kept between the
+// characters of a term.
+//
+// Time: O(n) for the next term of a term of n characters, so O(total length)
+// for a sequence of terms.
+// Space: O(n) for the term and the one it describes.
+
+use system.collections.list
+
+const DIGITS = "0123456789"
+
+/// Returns the term that describes `term`, or `None` when `term` is empty or
+/// holds a character that is not a digit.
+fn next_term(term String) String?
+    if not is_digit_string(term): return None
+    Some(describe(term))
+
+/// Returns the first `count` terms of the sequence that begins with `seed`,
+/// the seed itself being the first term. `seed` defaults to "1", the
+/// sequence of OEIS A005150. A count of zero or less gives no terms. The seed
+/// must be a non-empty string of digits; any other seed gives `None`.
+fn look_and_say_terms(count int, seed String = "1") [String]?
+    if not is_digit_string(seed): return None
+    var terms = List<String>()
+    var term = seed
+    for _ in 0..count
+        terms.push(term)
+        term = describe(term)
+    Some(terms)
+
+/// Whether `text` is a non-empty string made only of the digits 0 to 9.
+fn is_digit_string(text String) bool
+    if text.is_empty(): return false
+    for character in text
+        if not DIGITS.contains(character): return false
+    true
+
+// The description of a term that holds only digits. Each run is written as
+// its length, in full, and then its digit; the run in progress is kept until
+// the digit changes.
+fn describe(term String) String
+    var spoken = ""
+    var run_digit = ""
+    var run_length = 0
+    for digit in term
+        if digit == run_digit
+            run_length += 1
+        else
+            if run_length > 0: spoken = spoken + f"{run_length}{run_digit}"
+            run_digit = digit
+            run_length = 1
+    spoken + f"{run_length}{run_digit}"

@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+
+// Gray code in Miri, by reflection. The n-bit reflected Gray code lists the
+// 2^n values of n bits so that each value differs from the one before it in
+// exactly one bit, and the last differs from the first in one bit as well, so
+// the list is a cycle. It is built by doubling: the (n - 1)-bit list is
+// written out, then written again in reverse with the top bit set. Within
+// each half the steps are those of the shorter code, and the seam between the
+// halves changes only the top bit.
+//
+// Converting between a binary value and its Gray code takes one XOR. The Gray
+// code of v is v ^ (v / 2): each bit is XORed with the bit above it. Going
+// back, bit i of the binary value is the XOR of bit i and every bit above it,
+// so the code is XORed with each of its own halvings in turn.
+//
+// Time: O(2^n) to build the sequence; O(log v) for a conversion of v.
+// Space: O(2^n) for the sequence; O(1) for a conversion.
+
+use system.collections.list
+
+/// Returns the `bits`-bit reflected Gray code: 2^`bits` values, starting with
+/// 0, in which consecutive values differ in exactly one bit, and the last and
+/// the first differ in exactly one bit too. `bits` must not be negative; the
+/// list holds 2^`bits` values, so only small values are practical.
+fn gray_code_sequence(bits int >= 0) [int]
+    var codes = List([0])
+    var top_bit = 1
+    for _ in 0..bits
+        let count = codes.length()
+        // The reflected half starts from the last code of the shorter list
+        // with the top bit set, so it sits one bit away from that code.
+        for index in 0..count
+            codes.push(codes[count - 1 - index] | top_bit)
+        top_bit *= 2
+    codes
+
+/// Returns the Gray code of `value`, the code that differs from the code of
+/// `value + 1` in one bit. `value` must not be negative.
+fn binary_to_gray(value int >= 0) int
+    value ^ value / 2
+
+/// Returns the binary value whose Gray code is `code`, the inverse of
+/// `binary_to_gray`. `code` must not be negative.
+fn gray_to_binary(code int >= 0) int
+    var binary = 0
+    var rest = code
+    while rest > 0
+        binary = binary ^ rest
+        rest /= 2
+    binary

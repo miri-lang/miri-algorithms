@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.look_and_say
+
+// Reads a term back into the term it describes: each pair of a count and a
+// digit is expanded. It is the inverse of the description, so a term that
+// describes its predecessor decodes to that predecessor. The counts here are
+// single digits, which holds for every term of the sequence from "1".
+fn decode(term String) String
+    var decoded = ""
+    var index = 0
+    while index + 1 < term.length()
+        let count = term.substring(index, index + 1).to_int() ?? 0
+        decoded = decoded + term.substring(index + 1, index + 2).repeat(count)
+        index += 2
+    decoded
+
+@test
+fn the_first_terms_are_the_published_terms()
+    assert_eq(look_and_say_terms(12), Some(List(["1", "11", "21", "1211", "111221", "312211", "13112221", "1113213211", "31131211131221", "13211311123113112211", "11131221133112132113212221", "3113112221232112111312211312113211"])))
+
+@test
+fn the_term_lengths_follow_the_published_sequence()
+    // OEIS A005341 for the first 24 terms of the sequence from "1".
+    let expected = List([1, 2, 2, 4, 6, 6, 8, 10, 14, 20, 26, 34, 46, 62, 78, 102, 134, 176, 226, 302, 408, 528, 678, 904])
+    let terms = look_and_say_terms(24) ?? List<String>()
+    assert_eq(terms.length(), 24)
+    for index in 0..terms.length()
+        assert_eq(terms[index].length(), expected[index])
+
+@test
+fn each_term_decodes_back_to_the_term_before_it()
+    let terms = look_and_say_terms(30) ?? List<String>()
+    assert_eq(terms.length(), 30)
+    for index in 1..terms.length()
+        assert_eq(decode(terms[index]), terms[index - 1])
+
+@test
+fn a_run_of_ten_or_more_writes_its_whole_length()
+    assert_eq(next_term("1111111111"), Some("101"))
+    assert_eq(next_term("00000000000000"), Some("140"))
+    assert_eq(next_term("55"), Some("25"))
+
+@test
+fn a_seed_of_another_digit_describes_itself_in_turn()
+    assert_eq(look_and_say_terms(4, "7"), Some(List(["7", "17", "1117", "3117"])))
+
+@test
+fn the_default_seed_is_one()
+    assert_eq(look_and_say_terms(5), look_and_say_terms(5, "1"))
+
+@test
+fn a_count_of_zero_or_less_has_no_terms()
+    assert_eq(look_and_say_terms(0), Some(List<String>()))
+    assert_eq(look_and_say_terms(-3), Some(List<String>()))
+
+@test
+fn a_seed_that_is_not_a_string_of_digits_has_no_terms()
+    assert_eq(look_and_say_terms(3, ""), None)
+    assert_eq(look_and_say_terms(3, "1a"), None)
+    assert_eq(look_and_say_terms(3, "-1"), None)
+    assert_eq(look_and_say_terms(3, "١"), None)
+    assert_eq(next_term(""), None)
+    assert_eq(next_term("2 2"), None)
+
+@test
+fn a_term_of_several_runs_is_described_run_by_run()
+    assert_eq(next_term("1223"), Some("112213"))
+    assert_eq(next_term("9"), Some("19"))

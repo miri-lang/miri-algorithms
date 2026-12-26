@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MIT
+
+// Catalan numbers in Miri. The n-th Catalan number C(n) counts the balanced
+// strings of n pairs of parentheses, the binary trees with n + 1 leaves and
+// many other shapes. It is given by two formulas that agree:
+//
+//     recurrence: C(0) = 1 and C(m) = the sum of C(i) * C(m - 1 - i), i < m
+//     binomial:   C(n) = C(2n, n) / (n + 1)
+//
+// The recurrence is used for the exact values, with every term checked against
+// the int range as it is summed. The binomial formula gives the value as a
+// quotient, computed in 128 bits, and is refused past the index where the
+// value stops fitting. Modulo a prime p the quotient is a product with one
+// inverse per step, which is only defined while p exceeds the index.
+//
+// Time: O(n^2) for the recurrence; O(n) for the binomial formula; O(n log p)
+// modulo a prime.
+// Space: O(n) for the recurrence's table of earlier values; O(1) otherwise.
+
+use system.collections.list
+
+/// The largest index whose Catalan number fits in an `int`: C(35) is about
+/// 3.1 * 10^18, and C(36) is about 1.2 * 10^19.
+const LARGEST_EXACT_INDEX = 35
+
+/// The largest value an `int` can hold.
+const LARGEST = 9223372036854775807
+
+/// Returns the `n`-th Catalan number, C(0) = 1, C(1) = 1, C(2) = 2, from the
+/// recurrence C(m) = sum over i < m of C(i) * C(m - 1 - i). Returns `None`
+/// when the value does not fit in an `int`, which first happens at n = 36.
+fn catalan_by_recurrence(n int >= 0) int?
+    var catalans = List([1])
+    for m in 1..=n
+        // Each term is at most C(m), so the sum needs no more than 128 bits
+        // before it is refused.
+        var sum = 0 as u128
+        for i in 0..m
+            sum += catalans[i] as u128 * catalans[m - 1 - i] as u128
+        if sum > LARGEST as u128: return None
+        catalans.push(sum as int)
+    Some(catalans[n])
+
+/// Returns the `n`-th Catalan number from the binomial formula C(2n, n) / (n + 1),
+/// or `None` when it does not fit in an `int`. The central binomial
+/// coefficient is built in 128 bits, which holds it up to n = 35. Past that
+/// index the value is already out of range and grows, so it is refused without
+/// computing anything.
+fn catalan_by_binomial(n int >= 0) int?
+    if n > LARGEST_EXACT_INDEX: return None
+    var central = 1 as u128
+    for i in 0..n
+        central = central * (2 * n - i) as u128 / (i + 1) as u128
+    Some((central / (n + 1) as u128) as int)
+
+/// Returns the `n`-th Catalan number modulo `prime`, for any `n` below the
+/// prime minus one. Each step is C(k) = C(k - 1) * 2 * (2k - 1) / (k + 1),
+/// exact over the integers, with the division done by the inverse of k + 1.
+/// The program stops when `prime` is not above `n + 1`, since then some
+/// divisor is a multiple of the prime and has no inverse.
+fn catalan_modulo_prime(n int >= 0, prime int >= 2) int
+    if prime <= n + 1: panic("the prime must exceed n + 1, so that every divisor has an inverse")
+    var catalan = 1
+    for k in 1..=n
+        let factor = 2 * (2 * k - 1) % prime
+        let inverse = power_modulo(k + 1, prime - 2, prime)
+        catalan = multiply_modulo(multiply_modulo(catalan, factor, prime), inverse, prime)
+    catalan
+
+/// Returns `a * b` modulo `modulus`, for `a` and `b` from 0 up to, not
+/// including, `modulus`. The product is taken in 128 bits.
+fn multiply_modulo(a int, b int, modulus int) int
+    (a as u128 * b as u128 % modulus as u128) as int
+
+/// Returns `base` to the power `exponent` modulo `modulus`, by repeated
+/// squaring, for `base` from 0 up to, not including, `modulus`.
+fn power_modulo(base int, exponent int, modulus int) int
+    var power = 1
+    var factor = base
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: power = multiply_modulo(power, factor, modulus)
+        factor = multiply_modulo(factor, factor, modulus)
+        remaining /= 2
+    power

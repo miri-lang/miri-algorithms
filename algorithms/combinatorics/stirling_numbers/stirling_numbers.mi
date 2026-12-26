@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+
+// Stirling numbers in Miri. There are two triangles, and each entry is built
+// from the two entries above it in the row before.
+//
+// The unsigned Stirling numbers of the first kind c(n, k) count the
+// permutations of n items that have k cycles. Each item either starts a new
+// cycle of its own, or is inserted after one of the n - 1 others:
+//
+//     c(n, k) = c(n - 1, k - 1) + (n - 1) * c(n - 1, k)
+//
+// The Stirling numbers of the second kind S(n, k) count the ways to split n
+// items into k non-empty unlabelled groups. Each item either forms a group of
+// its own, or joins one of the k groups already there:
+//
+//     S(n, k) = S(n - 1, k - 1) + k * S(n - 1, k)
+//
+// Both start from the single 1 of row 0. Row n of each triangle has n + 1
+// entries, with a 0 for every k that cannot occur. Each entry is checked
+// against the int range once it is computed, so a row that does not fit is
+// refused rather than overflowing.
+//
+// Time: O(n^2) for the rows up to n.
+// Space: O(n^2) for the rows kept.
+
+use system.collections.list
+
+/// The largest row of the first-kind triangle that fits in an `int`: its
+/// entries sum to 20!, and 21! is past the range.
+const LARGEST_FIRST_KIND_ROW = 20
+
+/// The largest row of the second-kind triangle that fits in an `int`: its
+/// entries sum to the Bell number B(25), and B(26) is past the range.
+const LARGEST_SECOND_KIND_ROW = 25
+
+/// The largest value an `int` can hold.
+const LARGEST = 9223372036854775807
+
+/// Returns rows 0 to `last` of the unsigned Stirling numbers of the first
+/// kind, so row n has n + 1 entries, c(n, 0) to c(n, n). Returns `None` when
+/// an entry does not fit in an `int`, which first happens in row 21. `last`
+/// must not be negative.
+fn stirling_first_kind_triangle(last int >= 0) [[int]]?
+    var triangle = List([List([1])])
+    for n in 1..=last
+        let previous = triangle[n - 1]
+        var row = List<int>()
+        for k in 0..=n
+            var value = 0 as u128
+            if k > 0: value += previous[k - 1] as u128
+            // previous[k] is an entry of row n - 1 only while k < n.
+            if k < n: value += (n - 1) as u128 * previous[k] as u128
+            if value > LARGEST as u128: return None
+            row.push(value as int)
+        triangle.push(row)
+    Some(triangle)
+
+/// Returns rows 0 to `last` of the Stirling numbers of the second kind, so
+/// row n has n + 1 entries, S(n, 0) to S(n, n). Returns `None` when an entry
+/// does not fit in an `int`, which first happens in row 26. `last` must not be
+/// negative.
+fn stirling_second_kind_triangle(last int >= 0) [[int]]?
+    var triangle = List([List([1])])
+    for n in 1..=last
+        let previous = triangle[n - 1]
+        var row = List<int>()
+        for k in 0..=n
+            var value = 0 as u128
+            if k > 0: value += previous[k - 1] as u128
+            // previous[k] is an entry of row n - 1 only while k < n.
+            if k < n: value += k as u128 * previous[k] as u128
+            if value > LARGEST as u128: return None
+            row.push(value as int)
+        triangle.push(row)
+    Some(triangle)

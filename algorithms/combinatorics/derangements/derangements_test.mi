@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_ne, assert_panics}
+use local.derangements
+
+// The numbers 0 to n - 1 in order.
+fn index_list(n int) [int]
+    var numbers = List<int>()
+    for i in 0..n
+        numbers.push(i)
+    numbers
+
+// Every order of `numbers`, in lexicographic order, by choosing the first
+// number in turn and ordering the rest.
+fn all_orders(numbers [int]) [[int]]
+    if numbers.is_empty(): return List([List<int>()])
+    var orders = List<[int]>()
+    for chosen, position in numbers
+        var rest = List<int>()
+        for other, index in numbers
+            if index != position: rest.push(other)
+        for order in all_orders(rest)
+            var full = List([chosen])
+            for item in order: full.push(item)
+            orders.push(full)
+    orders
+
+// Brute force: filter every order of the positions for the ones that move
+// each position, then read the items off in that order.
+fn brute_derangements<T>(items [T]) [[T]]
+    var found = List<[T]>()
+    for order in all_orders(index_list(items.length()))
+        var moves_every_item = true
+        for source, position in order
+            if source == position: moves_every_item = false
+        if moves_every_item
+            var arrangement = List<T>()
+            for source in order: arrangement.push(items[source])
+            found.push(arrangement)
+    found
+
+@test
+fn counts_match_the_published_first_terms()
+    // OEIS A000166.
+    let published = List([1, 0, 1, 2, 9, 44, 265, 1854, 14833, 133496, 1334961, 14684570, 176214841, 2290792932, 32071101049, 481066515734, 7697064251745, 130850092279664, 2355301661033953, 44750731559645106, 895014631192902121])
+    for n in 0..published.length()
+        assert_eq(derangement_count(n), Some(published[n]))
+
+@test
+fn the_count_for_twenty_items_is_the_largest_that_fits()
+    assert_eq(derangement_count(20), Some(895014631192902121))
+    assert_eq(derangement_count(21), None)
+    assert_eq(derangement_count(9223372036854775807), None)
+
+@test
+fn each_count_is_n_times_the_previous_one_plus_or_minus_one()
+    // The identity !n = n * !(n - 1) + (-1)^n, checked over the whole range
+    // that fits.
+    var previous = 1
+    for n in 1..=20
+        let correction = 1 if n % 2 == 0 else -1
+        let count = derangement_count(n)
+        assert_eq(count, Some(n * previous + correction))
+        previous = n * previous + correction
+
+@test
+fn the_enumeration_has_as_many_items_as_the_count()
+    for n in 0..=8
+        assert_eq(derangements(index_list(n)).length(), derangement_count(n) ?? 0)
+
+@test
+fn the_enumeration_matches_filtering_every_order()
+    for n in 0..=7
+        let items = index_list(n)
+        assert_eq(derangements(items), brute_derangements(items))
+
+@test
+fn three_items_have_two_derangements_in_order()
+    assert_eq(derangements(List([1, 2, 3])), List([List([2, 3, 1]), List([3, 1, 2])]))
+
+@test
+fn strings_are_rearranged_too()
+    let names = List(["a", "b", "c", "d"])
+    let found = derangements(names)
+    assert_eq(found.length(), 9)
+    assert_eq(found.first(), Some(List(["b", "a", "d", "c"])))
+    for arrangement in found
+        for name, position in arrangement
+            assert_ne(name, names[position])
+
+@test
+fn the_empty_list_has_one_derangement_and_one_item_has_none()
+    assert_eq(derangements(List<int>()), List([List<int>()]))
+    assert_eq(derangements(List([7])), List<[int]>())
+
+@test
+fn equal_items_are_not_merged()
+    assert_eq(derangements(List([7, 7])), List([List([7, 7])]))
+    assert_eq(derangements(List([1, 1, 2])), List([List([1, 2, 1]), List([2, 1, 1])]))
+
+@test
+fn the_input_is_left_as_it_was()
+    let items = List([3, 1, 2])
+    derangements(items)
+    assert_eq(items, List([3, 1, 2]))
+
+@test
+fn a_negative_n_stops_the_program()
+    for n in List([-1, -7])
+        assert_panics(fn(): derangement_count(n))

@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.binomial_modulo_prime
+
+/// Returns the rows 0 to `bound` of Pascal's triangle modulo `prime`, each
+/// entry the sum of the two above it. Entries are reduced after each sum, so
+/// a prime below 2^62 keeps every sum inside an `int`.
+fn pascal_rows_modulo(bound int, prime int) [[int]]
+    var rows = List<List<int>>()
+    var row = List([1])
+    for n in 0..=bound
+        if n > 0
+            var next = List([1])
+            for k in 1..n
+                next.push((row[k - 1] + row[k]) % prime)
+            next.push(1)
+            row = next
+        rows.push(row)
+    rows
+
+@test
+fn small_coefficients_are_answered_modulo_a_prime()
+    let table = BinomialTable(1000000007, 200)
+    assert_eq(table.choose(5, 2), 10)
+    assert_eq(table.choose(10, 3), 120)
+    assert_eq(table.choose(100, 50), 538992043)
+    assert_eq(table.choose(200, 100), 407336795)
+
+@test
+fn a_small_prime_reduces_each_coefficient()
+    let table = BinomialTable(7, 6)
+    assert_eq(table.choose(6, 3), 6)
+    assert_eq(table.choose(5, 2), 3)
+    assert_eq(table.choose(4, 4), 1)
+
+@test
+fn choosing_none_or_all_has_one_way()
+    let table = BinomialTable(13, 12)
+    for n in 0..=12
+        assert_eq(table.choose(n, 0), 1)
+        assert_eq(table.choose(n, n), 1)
+
+@test
+fn a_negative_or_too_large_k_has_no_ways()
+    let table = BinomialTable(13, 12)
+    assert_eq(table.choose(12, -1), 0)
+    assert_eq(table.choose(12, 13), 0)
+    assert_eq(table.choose(0, 1), 0)
+    assert_eq(table.choose(0, -3), 0)
+    assert_eq(table.choose(-1, 0), 0)
+
+@test
+fn every_entry_below_the_bound_agrees_with_pascals_rule()
+    // The table is checked against the triangle built by Pascal's rule
+    // modulo the same prime, for every n up to the bound and every k.
+    let prime = 1000000007
+    let bound = 200
+    let rows = pascal_rows_modulo(bound, prime)
+    let table = BinomialTable(prime, bound)
+    for n in 0..=bound
+        for k in 0..=n
+            assert_eq(table.choose(n, k), rows[n][k])
+
+@test
+fn small_primes_agree_with_pascals_rule_up_to_one_below_them()
+    for prime in List([2, 3, 5, 7, 11, 13])
+        let bound = prime - 1
+        let rows = pascal_rows_modulo(bound, prime)
+        let table = BinomialTable(prime, bound)
+        for n in 0..=bound
+            for k in 0..=n
+                assert_eq(table.choose(n, k), rows[n][k])
+
+@test
+fn the_last_row_below_the_prime_alternates_in_sign()
+    // C(p - 1, k) is congruent to (-1)^k modulo a prime p.
+    let prime = 101
+    let table = BinomialTable(prime, prime - 1)
+    for k in 0..=prime - 1
+        let expected = 1 if k % 2 == 0 else prime - 1
+        assert_eq(table.choose(prime - 1, k), expected)
+
+@test
+fn a_prime_near_the_top_of_the_int_range_is_answered()
+    // 2^61 - 1 is prime, and its Pascal sums stay inside an int.
+    let prime = 2305843009213693951
+    let rows = pascal_rows_modulo(60, prime)
+    let table = BinomialTable(prime, 60)
+    for n in 0..=60
+        for k in 0..=n
+            assert_eq(table.choose(n, k), rows[n][k])
+    // The largest prime below 2^63 needs 128-bit products for its factorials.
+    let largest = BinomialTable(9223372036854775783, 100)
+    assert_eq(largest.choose(70, 35), 1505813374405536036)
+    assert_eq(largest.choose(100, 50), 1184508607306697454)
+
+@test
+fn the_bound_is_answered_and_the_next_n_stops_the_program()
+    let table = BinomialTable(13, 12)
+    assert_eq(table.choose(12, 6), 1)
+    assert_panics(fn(): table.choose(13, 6))
+
+@test
+fn a_bound_at_or_above_the_prime_stops_the_program()
+    assert_panics(fn(): BinomialTable(7, 7))
+    assert_panics(fn(): BinomialTable(5, 9))

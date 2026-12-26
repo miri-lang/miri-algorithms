@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-390 algorithms: 390 ready, 0 waiting on a compiler fix.
+410 algorithms: 410 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -68,6 +68,31 @@ Every algorithm and data structure in this library, written in the
 | [Sudoku solver](algorithms/backtracking/sudoku_solver) | O(9^e) in the worst case for e empty cells; in practice the rows, columns and boxes rule out most digits early. | O(1) for a 9 by 9 grid: the grid, the tables and a call stack at most 81 deep. | 9 | ready |
 | [Tower of Hanoi](algorithms/backtracking/tower_of_hanoi) | O(2^n) for the 2^n - 1 moves of n disks. | O(2^n) for the returned moves, plus O(n) of call stack. | 12 | ready |
 | [Word search](algorithms/backtracking/word_search) | O(r * c * 3^k) for r rows, c columns and a word of k letters: after the first step each cell has at most three neighbours not just left. | O(r * c + k) for the marks, the letters and the trail, plus O(k) of call stack. | 12 | ready |
+
+## Combinatorics
+
+| Algorithm | Time | Space | Tests | Status |
+|---|---|---|---|---|
+| [Bell numbers](algorithms/combinatorics/bell_numbers) | O(n^2) additions to build the triangle up to row n - 1. | O(n) for the numbers returned and the one row kept. | 7 | ready |
+| [Binomial coefficients modulo a prime](algorithms/combinatorics/binomial_modulo_prime) | O(bound + log p) to build the tables; O(1) for each query. | O(bound). | 10 | ready |
+| [Catalan numbers](algorithms/combinatorics/catalan_numbers) | O(n^2) for the recurrence; O(n) for the binomial formula; O(n log p) modulo a prime. | O(n) for the recurrence's table of earlier values; O(1) otherwise. | 12 | ready |
+| [Combination rank](algorithms/combinatorics/combination_rank) | O(n^2) to build the triangle, then O(n) to rank or unrank a subset. | O(n^2) for the triangle. | 12 | ready |
+| [de Bruijn sequence](algorithms/combinatorics/de_bruijn_sequence) | O(k^n) symbols are produced, each in amortized constant time. | O(n) for the word and the recursion, plus O(k^n) for the sequence. | 12 | ready |
+| [Derangements](algorithms/combinatorics/derangements) | O(n) steps for the count; O(n * n!) for the search, which lists every derangement and visits no more partial arrangements than there are orders. | O(n) for the count; O(n * !n) for the listed derangements. | 11 | ready |
+| [Gray code](algorithms/combinatorics/gray_code_sequence) | O(2^n) to build the sequence; O(log v) for a conversion of v. | O(2^n) for the sequence; O(1) for a conversion. | 13 | ready |
+| [Inclusion-exclusion](algorithms/combinatorics/inclusion_exclusion) | O(2^m) subsets in the worst case for m divisors, fewer after pruning. | O(m) for the recursion. | 11 | ready |
+| [Integer partitions](algorithms/combinatorics/integer_partitions) | O(n^2) for the count. Listing a partition costs O(n) for each of its parts, so the listing of all of them takes O(n^2 * p(n)) at most. | O(n) for the count; O(n * p(n)) for the listed partitions. | 7 | ready |
+| [Lattice paths](algorithms/combinatorics/lattice_paths) | O(min(columns, rows)) multiplications for the open grid, and O(columns * rows) for the table of the others. | O(columns) for the table; O(columns * rows) for the walls. | 10 | ready |
+| [Look-and-say sequence](algorithms/combinatorics/look_and_say) | O(n) for the next term of a term of n characters, so O(total length) for a sequence of terms. | O(n) for the term and the one it describes. | 9 | ready |
+| [Magic square](algorithms/combinatorics/magic_square) | O(n * n) cells written. | O(n * n) for the square. | 7 | ready |
+| [Necklace and bracelet counts](algorithms/combinatorics/necklace_count) | O(n) multiplications for a sum over the divisors of n, and n is at most about 70 whenever a count fits an `int`. | O(1). | 9 | ready |
+| [Pascal's triangle](algorithms/combinatorics/pascal_triangle) | O(n^2) additions to build the first n rows, or to build row n alone. | O(n) for the rows kept; a single row of n + 1 entries. | 10 | ready |
+| [Permutation cycles](algorithms/combinatorics/permutation_cycles) | O(n) for the cycles, the sign and the inverse; O(c log n) for the order, where c is the number of cycles. | O(n). | 16 | ready |
+| [Permutation rank](algorithms/combinatorics/permutation_rank) | O(n^2) to rank a permutation, and O(n^2) to unrank one. | O(n). | 14 | ready |
+| [Pisano period](algorithms/combinatorics/pisano_period) | O(m) steps to find pi(m), at most 6m; F(n) mod m takes the same. | O(1). | 9 | ready |
+| [Set partitions](algorithms/combinatorics/set_partitions) | O(n * B(n)) to list the partitions of n items; O(n * k) for S(n, k), and O(n^2) for B(n). | O(n) for the labels and the counts; O(n * B(n)) for the listing. | 14 | ready |
+| [Farey sequences and the Stern-Brocot tree](algorithms/combinatorics/stern_brocot_and_farey) | O(|F_n|) terms for the Farey sequence, where |F_n| is about 3n^2 / pi^2; O(p + q) steps for a path to p/q, which is the sum of the continued fraction terms of p/q. | O(|F_n|) for the sequence; O(p + q) for the path. | 11 | ready |
+| [Stirling numbers](algorithms/combinatorics/stirling_numbers) | O(n^2) for the rows up to n. | O(n^2) for the rows kept. | 13 | ready |
 
 ## Data structures
 

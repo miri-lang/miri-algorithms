@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.magic_square
+
+// The magic constant: every line of an n-by-n square of 1 to n * n adds up to
+// n * (n * n + 1) / 2.
+fn magic_constant(order int) int
+    order * (order * order + 1) / 2
+
+// Whether every row, column and both diagonals of `square` add up to the
+// magic constant.
+fn is_magic(square [[int]]) bool
+    let order = square.length()
+    let total = magic_constant(order)
+    var diagonal = 0
+    var anti_diagonal = 0
+    for index in 0..order
+        var row_sum = 0
+        var column_sum = 0
+        for other in 0..order
+            row_sum += square[index][other]
+            column_sum += square[other][index]
+        if row_sum != total or column_sum != total: return false
+        diagonal += square[index][index]
+        anti_diagonal += square[index][order - 1 - index]
+    diagonal == total and anti_diagonal == total
+
+@test
+fn the_three_by_three_square_is_the_classic_one()
+    assert_eq(magic_square(3), Some(List([List([8, 1, 6]), List([3, 5, 7]), List([4, 9, 2])])))
+
+@test
+fn the_five_by_five_square_follows_the_method_from_the_top_middle()
+    let expected = List([List([17, 24, 1, 8, 15]), List([23, 5, 7, 14, 16]), List([4, 6, 13, 20, 22]), List([10, 12, 19, 21, 3]), List([11, 18, 25, 2, 9])])
+    assert_eq(magic_square(5), Some(expected))
+
+@test
+fn the_order_one_square_is_the_single_one()
+    assert_eq(magic_square(1), Some(List([List([1])])))
+
+@test
+fn every_odd_order_up_to_fifteen_adds_up_on_every_line()
+    for order in 1..=15
+        if order % 2 == 0: continue
+        let square = magic_square(order) ?? List<List<int>>()
+        assert_eq(square.length(), order)
+        assert(is_magic(square))
+
+@test
+fn every_odd_order_up_to_fifteen_holds_each_number_once()
+    for order in 1..=15
+        if order % 2 == 0: continue
+        let square = magic_square(order) ?? List<List<int>>()
+        var numbers = List<int>()
+        for row in square
+            assert_eq(row.length(), order)
+            for cell in row
+                numbers.push(cell)
+        numbers.sort()
+        var expected = List<int>()
+        for number in 1..=order * order
+            expected.push(number)
+        assert_eq(numbers, expected)
+
+@test
+fn an_even_or_non_positive_order_has_no_square()
+    assert_eq(magic_square(2), None)
+    assert_eq(magic_square(4), None)
+    assert_eq(magic_square(14), None)
+    assert_eq(magic_square(0), None)
+    assert_eq(magic_square(-3), None)
+
+// Every arrangement of 1 to 9 in a 3-by-3 grid, by Heap's algorithm, checked
+// against the magic sums. Eight of the 9! arrangements are magic squares.
+@test
+fn brute_force_finds_eight_magic_squares_of_order_three()
+    var cells = List([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    var counters = List<int>()
+    counters.resize(9, 0)
+    var magic_count = 0
+    if is_magic_cells(cells): magic_count += 1
+    var index = 0
+    while index < 9
+        // Heap's algorithm: an even position swaps with the first cell, an odd
+        // one with the cell its counter points at. Each swap yields a new
+        // arrangement, and every arrangement is reached once.
+        if counters[index] < index
+            let partner = 0 if index % 2 == 0 else counters[index]
+            let first = cells[partner]
+            cells[partner] = cells[index]
+            cells[index] = first
+            if is_magic_cells(cells): magic_count += 1
+            counters[index] += 1
+            index = 0
+        else
+            counters[index] = 0
+            index += 1
+    assert_eq(magic_count, 8)
+    assert(is_magic(magic_square(3) ?? List<List<int>>()))
+
+// Whether nine numbers, read as three rows of three, form a magic square.
+fn is_magic_cells(cells [int]) bool
+    let sums = List([cells[0] + cells[1] + cells[2], cells[3] + cells[4] + cells[5], cells[6] + cells[7] + cells[8], cells[0] + cells[3] + cells[6], cells[1] + cells[4] + cells[7], cells[2] + cells[5] + cells[8], cells[0] + cells[4] + cells[8], cells[2] + cells[4] + cells[6]])
+    sums.all(fn(sum int) bool: sum == 15)

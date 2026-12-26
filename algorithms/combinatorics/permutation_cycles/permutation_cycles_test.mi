@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.permutation_cycles
+
+fn identity(length int) [int]
+    var items = List<int>()
+    for item in 0..length
+        items.push(item)
+    items
+
+// Every permutation of `items` in lexicographic order: the smallest first
+// item leads, followed by every order of the rest, in turn.
+fn lexicographic_permutations(items [int]) [[int]]
+    if items.is_empty(): return List([List<int>()])
+    var found = List<[int]>()
+    for first in items
+        let others = items.filter(fn(item int) bool: item != first)
+        for tail in lexicographic_permutations(others)
+            var arrangement = List([first])
+            for item in tail
+                arrangement.push(item)
+            found.push(arrangement)
+    found
+
+// Applies `second` after `first`: the value at i is first[second[i]].
+fn compose(first [int], second [int]) [int]
+    var combined = List<int>()
+    for value in second
+        combined.push(first[value])
+    combined
+
+// The number of pairs i < j with items[i] > items[j], counted directly.
+fn inversions(items [int]) int
+    var count = 0
+    for i in 0..items.length()
+        for j in i + 1..items.length()
+            if items[i] > items[j]: count += 1
+    count
+
+// The order by repeated composition until the identity is reached.
+fn order_by_repeated_composition(permutation [int]) int
+    let length = permutation.length()
+    var power = permutation
+    var order = 1
+    while power != identity(length)
+        power = compose(permutation, power)
+        order += 1
+    order
+
+// A permutation of 0..length-1 shuffled by a fixed linear congruential
+// sequence, so that the test is the same on every run.
+fn shuffled(length int, seed int) [int]
+    var items = identity(length)
+    var state = seed
+    for position in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        let other = position + state % (length - position)
+        let moved = items[position]
+        items[position] = items[other]
+        items[other] = moved
+    items
+
+// Consecutive blocks, one per length: each block is one cycle, with the
+// values of the block shifted by one place, and the last value back to the
+// first.
+fn block_cycles(lengths [int]) [int]
+    var permutation = List<int>()
+    var start = 0
+    for length in lengths
+        for offset in 0..length
+            permutation.push(start + (offset + 1) % length)
+        start += length
+    permutation
+
+@test
+fn a_permutation_splits_into_cycles_listed_from_their_smallest_value()
+    // 0 -> 2 -> 0; 1 -> 4 -> 3 -> 1; 5 is fixed.
+    let cycles = permutation_cycles(List([2, 4, 0, 1, 3, 5]))
+    assert_eq(cycles, Some(List([List([0, 2]), List([1, 4, 3]), List([5])])))
+
+@test
+fn a_single_cycle_is_listed_from_zero()
+    assert_eq(permutation_cycles(List([1, 2, 3, 0])), Some(List([List([0, 1, 2, 3])])))
+    assert_eq(permutation_cycles(List([3, 0, 1, 2])), Some(List([List([0, 3, 2, 1])])))
+
+@test
+fn the_identity_is_all_cycles_of_length_one()
+    assert_eq(permutation_cycles(identity(4)), Some(List([List([0]), List([1]), List([2]), List([3])])))
+
+@test
+fn the_empty_permutation_has_no_cycles_order_one_sign_one_and_its_own_inverse()
+    let empty = List<int>()
+    assert_eq(permutation_cycles(empty), Some(List<[int]>()))
+    assert_eq(permutation_order(empty), Some(1))
+    assert_eq(permutation_sign(empty), Some(1))
+    assert_eq(permutation_inverse(empty), Some(empty))
+
+@test
+fn the_order_is_the_least_common_multiple_of_the_cycle_lengths()
+    assert_eq(permutation_order(identity(5)), Some(1))
+    assert_eq(permutation_order(List([1, 0])), Some(2))
+    assert_eq(permutation_order(List([1, 2, 0])), Some(3))
+    assert_eq(permutation_order(List([2, 4, 0, 1, 3, 5])), Some(6))
+    assert_eq(permutation_order(block_cycles(List([4, 6, 5]))), Some(60))
+
+@test
+fn every_permutation_of_up_to_seven_items_has_the_repeated_composition_order()
+    for n in 0..=7
+        for permutation in lexicographic_permutations(identity(n))
+            assert_eq(permutation_order(permutation), Some(order_by_repeated_composition(permutation)))
+
+@test
+fn the_sign_counts_inversions_for_every_permutation_of_up_to_seven_items()
+    for n in 0..=7
+        for permutation in lexicographic_permutations(identity(n))
+            let expected = 1 if inversions(permutation) % 2 == 0 else -1
+            assert_eq(permutation_sign(permutation), Some(expected))
+
+@test
+fn a_transposition_is_odd_and_a_three_cycle_is_even()
+    assert_eq(permutation_sign(List([1, 0, 2, 3])), Some(-1))
+    assert_eq(permutation_sign(List([1, 2, 0, 3])), Some(1))
+    assert_eq(permutation_sign(identity(6)), Some(1))
+
+@test
+fn the_involutions_of_up_to_seven_items_are_counted_as_published()
+    // OEIS A000085: 1, 1, 2, 4, 10, 26, 76, 232 permutations square to the
+    // identity, for n = 0 to 7.
+    let published = List([1, 1, 2, 4, 10, 26, 76, 232])
+    for n in 0..=7
+        var count = 0
+        for permutation in lexicographic_permutations(identity(n))
+            if compose(permutation, permutation) == identity(n): count += 1
+        assert_eq(count, published[n])
+
+@test
+fn the_inverse_undoes_the_permutation_for_every_permutation_of_up_to_six_items()
+    for n in 0..=6
+        for permutation in lexicographic_permutations(identity(n))
+            let inverse = permutation_inverse(permutation) ?? List<int>()
+            assert_eq(compose(permutation, inverse), identity(n))
+            assert_eq(compose(inverse, permutation), identity(n))
+            assert_eq(permutation_inverse(inverse), Some(permutation))
+
+@test
+fn the_cycles_follow_the_permutation_and_cover_every_value_once()
+    let permutation = shuffled(40, 2024)
+    let cycles = permutation_cycles(permutation) ?? List<[int]>()
+    var covered = 0
+    var previous_first = -1
+    for cycle in cycles
+        assert(cycle[0] > previous_first)
+        previous_first = cycle[0]
+        for position in 0..cycle.length()
+            let next = cycle[(position + 1) % cycle.length()]
+            assert_eq(permutation[cycle[position]], next)
+        covered += cycle.length()
+    assert_eq(covered, 40)
+    assert_eq(compose(permutation, permutation_inverse(permutation) ?? List<int>()), identity(40))
+
+@test
+fn a_permutation_of_three_hundred_values_with_cycles_of_length_two_to_seven_has_order_210()
+    // Cycles of lengths 7, 5, 3 and 2, relabelled by a shuffle; 283 values are fixed.
+    // The order is lcm(7, 5, 3, 2) = 210. The sign is -1: 300 - 287 = 13 swaps.
+    var lengths = List([7, 5, 3, 2])
+    for _ in 0..283
+        lengths.push(1)
+    let relabelling = shuffled(300, 77)
+    let inverse = permutation_inverse(relabelling) ?? List<int>()
+    let relabelled = compose(relabelling, compose(block_cycles(lengths), inverse))
+    assert_eq(permutation_order(relabelled), Some(210))
+    assert_eq(permutation_sign(relabelled), Some(-1))
+    assert_eq((permutation_cycles(relabelled) ?? List<[int]>()).length(), 287)
+    assert_eq(order_by_repeated_composition(relabelled), 210)
+
+@test
+fn the_order_fits_at_the_largest_product_of_distinct_primes()
+    // Cycles of lengths 2, 3, 5, ..., 47 (the first fifteen primes): their
+    // lcm is their product, 614889782588491410, which fits an int.
+    let primes = List([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47])
+    assert_eq(permutation_order(block_cycles(primes)), Some(614889782588491410))
+
+@test
+fn an_order_past_the_range_has_no_value()
+    // The first sixteen primes multiply past the largest int; 53 is the sixteenth.
+    let primes = List([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53])
+    assert_eq(permutation_order(block_cycles(primes)), None)
+
+@test
+fn a_list_that_is_not_a_permutation_has_no_cycles_order_sign_or_inverse()
+    for bad in List([List([0, 0, 1]), List([0, 3, 1]), List([-1, 0, 1]), List([1, 2, 3])])
+        assert_eq(permutation_cycles(bad), None)
+        assert_eq(permutation_order(bad), None)
+        assert_eq(permutation_sign(bad), None)
+        assert_eq(permutation_inverse(bad), None)
+
+@test
+fn the_input_is_left_as_it_was()
+    let permutation = List([2, 0, 1])
+    permutation_cycles(permutation)
+    permutation_order(permutation)
+    permutation_sign(permutation)
+    permutation_inverse(permutation)
+    assert_eq(permutation, List([2, 0, 1]))

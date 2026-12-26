@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: MIT
+
+// Magic square in Miri, by the Siamese method. The numbers 1 to n * n are
+// written in order into an n-by-n square, for odd n, so that every row, every
+// column and both diagonals add up to the same total.
+//
+// 1 goes in the middle of the top row. Each following number goes one row up
+// and one column to the right, wrapping round at the edges. When that cell is
+// already taken, the number goes directly below the one before it instead.
+// For an odd order this walk visits every cell exactly once, so every number
+// lands in a cell of its own.
+//
+// Time: O(n * n) cells written.
+// Space: O(n * n) for the square.
+
+use system.collections.list
+
+/// Returns the magic square of order `order`, as a list of rows, or `None`
+/// when `order` is not odd and positive: an even square cannot be built this
+/// way, and no square has an order below 1.
+fn magic_square(order int) [[int]]?
+    if order < 1 or order % 2 == 0: return None
+    var square = List<List<int>>()
+    for _ in 0..order
+        var row = List<int>()
+        row.resize(order, 0)
+        square.push(row)
+    var row = 0
+    var column = order / 2
+    for number in 1..=order * order
+        square[row][column] = number
+        // Stepping up from row 0 wraps to the bottom row, so `+ order - 1`
+        // keeps the remainder non-negative.
+        let up = (row + order - 1) % order
+        let right = (column + 1) % order
+        if square[up][right] == 0
+            row = up
+            column = right
+        else
+            row = (row + 1) % order
+    Some(square)

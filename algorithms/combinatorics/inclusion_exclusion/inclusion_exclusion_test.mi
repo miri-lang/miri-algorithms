@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.inclusion_exclusion
+
+// Brute force: the count of integers from 1 to each n up to `largest`, found
+// by testing every integer against every divisor.
+fn brute_counts(numbers [int], largest int) [int]
+    var counts = List([0])
+    var count = 0
+    for n in 1..=largest
+        for number in numbers
+            if n % number == 0
+                count += 1
+                break
+        counts.push(count)
+    counts
+
+@test
+fn a_few_small_lists_have_the_expected_counts()
+    assert_eq(count_divisible_by_any(List([3, 5]), 10), 5)
+    assert_eq(count_divisible_by_any(List([3, 5]), 100), 47)
+    assert_eq(count_divisible_by_any(List([2, 3]), 12), 8)
+    assert_eq(count_divisible_by_any(List([4, 6]), 12), 4)
+
+@test
+fn an_empty_list_or_an_empty_range_covers_nothing()
+    assert_eq(count_divisible_by_any(List<int>(), 50), 0)
+    assert_eq(count_divisible_by_any(List<int>(), 0), 0)
+    assert_eq(count_divisible_by_any(List([2, 3]), 0), 0)
+
+@test
+fn a_one_in_the_list_covers_every_integer()
+    assert_eq(count_divisible_by_any(List([1, 7, 12]), 50), 50)
+    assert_eq(count_divisible_by_any(List([1]), 9223372036854775807), 9223372036854775807)
+
+@test
+fn a_divisor_equal_to_the_limit_covers_just_itself_and_a_larger_one_covers_nothing()
+    assert_eq(count_divisible_by_any(List([100]), 100), 1)
+    assert_eq(count_divisible_by_any(List([5000, 4000]), 100), 0)
+
+@test
+fn repeated_divisors_change_nothing()
+    assert_eq(count_divisible_by_any(List([4, 4, 6]), 100), count_divisible_by_any(List([4, 6]), 100))
+    assert_eq(count_divisible_by_any(List([4, 4, 6]), 100), 33)
+
+@test
+fn every_limit_up_to_three_thousand_agrees_with_a_direct_loop()
+    let lists = List([List([2, 3, 5, 7]), List([6, 10, 15]), List([12, 18, 30, 45, 64]), List([9, 100, 101]), List([4, 6, 8, 9, 10, 12, 25, 49]), List([13, 26, 39])])
+    for numbers in lists
+        let counts = brute_counts(numbers, 3000)
+        for limit in 0..=3000
+            assert_eq(count_divisible_by_any(numbers, limit), counts[limit])
+
+@test
+fn the_count_for_the_first_fifteen_primes_is_exact_at_their_product()
+    // The primes up to 47 have product 47#. The integers up to 47# that are
+    // coprime to all of them number (2 - 1) * (3 - 1) * ... * (47 - 1), which
+    // is 85287729364992000, so the rest are divisible by one of the primes.
+    let primes = List([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47])
+    assert_eq(count_divisible_by_any(primes, 614889782588491410), 614889782588491410 - 85287729364992000)
+
+@test
+fn the_signed_sums_pass_the_int_range_but_the_count_does_not()
+    // At 15 * 47#, the subsets of odd size add up to about 1.97 * 10^19, past
+    // the int range. The answer is the limit less 15 times the 85287729364992000
+    // integers coprime to 47#, and it fits.
+    let primes = List([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47])
+    assert_eq(count_divisible_by_any(primes, 9223346738827371150), 7944030798352491150)
+
+@test
+fn a_product_of_two_large_divisors_past_the_limit_is_skipped()
+    // The lcm of the two divisors is far above the limit, so only the single
+    // multiples are counted; their lcm would not fit in an int.
+    assert_eq(count_divisible_by_any(List([4294967296, 4294967295]), 9223372036854775807), 4294967295)
+
+@test
+fn the_list_is_left_as_it_was()
+    let numbers = List([6, 4, 9])
+    count_divisible_by_any(numbers, 50)
+    assert_eq(numbers, List([6, 4, 9]))
+
+@test
+fn a_negative_limit_or_a_divisor_below_one_stops_the_program()
+    for limit in List([-1, -9])
+        assert_panics(fn(): count_divisible_by_any(List([2]), limit))
+    assert_panics(fn(): count_divisible_by_any(List([0]), 10))
+    assert_panics(fn(): count_divisible_by_any(List([3, -2]), 10))

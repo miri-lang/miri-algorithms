@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+// Pascal's triangle in Miri. Row n holds the binomial coefficients C(n, 0) up
+// to C(n, n), the number of ways to choose k things out of n. Every entry is
+// the sum of the two entries above it in the row before, so each row is
+// built from the one before it, starting from the single 1 of row 0.
+//
+// A single row needs no table of the rows before it. It is built in place in
+// one list: the new last entry is 1, and the entries before it are updated
+// from the right end to the left, so that each sum still reads the old value
+// of the entry to its left.
+//
+// Every sum is taken in 128 bits so that an entry past the int range is
+// reported as None rather than as an overflow. Row 66 is the largest row
+// whose entries all fit: its middle entry is 7219428434016265740, while row
+// 67 has a middle entry above 2^63.
+//
+// Time: O(n^2) additions to build the first n rows, or to build row n alone.
+// Space: O(n) for the rows kept; a single row of n + 1 entries.
+
+use system.collections.list
+
+/// The largest value an `int` can hold: the bound every sum is checked
+/// against.
+const LARGEST = 9223372036854775807
+
+/// The largest row whose entries all fit in an `int`.
+const LARGEST_FITTING_ROW = 66
+
+/// Returns the first `rows` rows of Pascal's triangle, row 0 being [1], so
+/// row n of the result has n + 1 entries. `rows` of 0 gives no rows. Returns
+/// `None` when an entry does not fit in an `int`, which first happens in row
+/// 67, so `rows` may be at most 67 for a result.
+fn pascal_triangle(rows int >= 0) [[int]]?
+    var triangle = List<List<int>>()
+    var row = List([1])
+    for n in 0..rows
+        if n > 0
+            match next_row(row)
+                Some(next): row = next
+                None: return None
+        triangle.push(row)
+    Some(triangle)
+
+/// Returns row `n` of Pascal's triangle, the entries C(n, 0) up to C(n, n),
+/// or `None` when an entry does not fit in an `int`, which happens from row
+/// 67 on. `n` must not be negative.
+fn pascal_row(n int >= 0) [int]?
+    var row = List([1])
+    for m in 1..=n
+        row.push(1)
+        // Going down from the old last entry, so that row[k - 1] still holds
+        // the entry of the row before.
+        var k = m - 1
+        while k > 0
+            let sum = row[k] as u128 + row[k - 1] as u128
+            if sum > LARGEST as u128: return None
+            row[k] = sum as int
+            k -= 1
+    Some(row)
+
+/// Returns the row after `row`, which must be a row of the triangle: each
+/// inner entry is the sum of the two above it, and the ends are 1. Returns
+/// `None` when a sum does not fit in an `int`.
+fn next_row(row [int]) [int]?
+    var next = List([1])
+    for k in 1..row.length()
+        let sum = row[k - 1] as u128 + row[k] as u128
+        if sum > LARGEST as u128: return None
+        next.push(sum as int)
+    next.push(1)
+    Some(next)

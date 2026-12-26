@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+
+// Permutation rank in Miri, through the factorial number system.
+// The permutations of 0..n-1 are numbered in lexicographic order, from 0 (the
+// identity) to n! - 1 (the reversal). The rank of a permutation is written in
+// factorial base. Its i-th digit, the Lehmer code, counts the items after
+// position i that are smaller than the item there, and that digit has weight
+// (n - 1 - i)!. Horner's rule accumulates the digits from left to right;
+// unranking reads them back by division with remainder, taking each item from
+// those not yet used.
+//
+// Every rank of a list of at most 20 items fits an `int`, because 20! - 1 is
+// the largest one; 21 items already have ranks past the range.
+//
+// Time: O(n^2) to rank a permutation, and O(n^2) to unrank one.
+// Space: O(n).
+
+use system.collections.list
+
+/// The longest list whose ranks all fit in an `int`: 20! is the first
+/// factorial past the range.
+const LARGEST_LENGTH = 20
+
+/// Returns the lexicographic rank of `permutation`, a permutation of 0..n-1,
+/// counting from 0. It is `None` when `permutation` is not such a permutation
+/// (a value repeated, missing or out of range) or when it has more than
+/// `LARGEST_LENGTH` items. The empty list has rank 0.
+fn permutation_rank(permutation [int]) int?
+    let length = permutation.length()
+    if length > LARGEST_LENGTH or not is_permutation(permutation): return None
+    var rank = 0
+    for i in 0..length
+        var smaller_after = 0
+        for j in i + 1..length
+            if permutation[j] < permutation[i]: smaller_after += 1
+        // Horner's rule: each step multiplies the digits so far by the number
+        // of positions left, so the digit at i ends with weight (n - 1 - i)!.
+        rank = rank * (length - i) + smaller_after
+    Some(rank)
+
+/// Returns the permutation of 0..`length`-1 whose lexicographic rank is
+/// `rank`. It is `None` when `length` is negative or greater than
+/// `LARGEST_LENGTH`, and when `rank` is not in 0..length!-1.
+fn permutation_unrank(length int, rank int) [int]?
+    if length < 0 or length > LARGEST_LENGTH: return None
+    if rank < 0 or rank >= factorial(length): return None
+    var available = List<int>()
+    for item in 0..length
+        available.push(item)
+    var permutation = List<int>()
+    var left = rank
+    for i in 0..length
+        // Each item chosen for position i is followed by (length - 1 - i)!
+        // arrangements of the rest, so that is the block the rank is split by.
+        let block = factorial(length - 1 - i)
+        let digit = left / block
+        left = left % block
+        permutation.push(available[digit])
+        available.remove_at(digit)
+    Some(permutation)
+
+/// Returns n!, for n from 0 to `LARGEST_LENGTH`.
+fn factorial(n int) int
+    var product = 1
+    for k in 2..=n
+        product *= k
+    product
+
+/// Whether `items` holds each of 0..length-1 exactly once.
+fn is_permutation(items [int]) bool
+    let length = items.length()
+    var seen = List<bool>()
+    seen.resize(length, false)
+    for item in items
+        if item < 0 or item >= length or seen[item]: return false
+        seen[item] = true
+    true

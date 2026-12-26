@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq}
+use local.stern_brocot_and_farey
+
+fn greatest_common_divisor(a int, b int) int
+    var x = a
+    var y = b
+    while y != 0
+        let remainder = x % y
+        x = y
+        y = remainder
+    x
+
+// The fractions as (numerator, denominator) pairs, for comparing whole sequences.
+fn as_pairs(terms [Fraction]) [(int, int)]
+    var pairs = List<(int, int)>()
+    for term in terms
+        pairs.push((term.numerator, term.denominator))
+    pairs
+
+// Euler's totient by counting the integers below n that share no factor with it.
+fn totient(n int) int
+    var count = 0
+    for candidate in 1..=n
+        if greatest_common_divisor(candidate, n) == 1: count += 1
+    count
+
+// Every fraction p/q with 0 <= p <= q <= order and q >= 1, reduced or not
+// reduced away: the ones that share no factor, sorted by value.
+fn by_brute_force(order int) [(int, int)]
+    var candidates = List<Fraction>()
+    for denominator in 1..=order
+        for numerator in 0..=denominator
+            if greatest_common_divisor(numerator, denominator) == 1
+                candidates.push(Fraction(numerator, denominator))
+    as_pairs(candidates.sorted_by(fn(a Fraction, b Fraction) int: a.numerator * b.denominator - b.numerator * a.denominator))
+
+@test
+fn the_farey_sequence_of_order_five_is_the_textbook_list()
+    assert_eq(as_pairs(farey_sequence(5)), List([(0, 1), (1, 5), (1, 4), (1, 3), (2, 5), (1, 2), (3, 5), (2, 3), (3, 4), (4, 5), (1, 1)]))
+
+@test
+fn the_smallest_orders_are_the_first_terms_of_the_sequence()
+    assert_eq(as_pairs(farey_sequence(1)), List([(0, 1), (1, 1)]))
+    assert_eq(as_pairs(farey_sequence(2)), List([(0, 1), (1, 2), (1, 1)]))
+    assert_eq(as_pairs(farey_sequence(3)), List([(0, 1), (1, 3), (1, 2), (2, 3), (1, 1)]))
+
+@test
+fn the_lengths_follow_the_published_sequence()
+    // OEIS A005728, the number of fractions in the Farey sequence of order n.
+    let expected = List([2, 3, 5, 7, 11, 13, 19, 23, 29, 33])
+    for order in 1..=expected.length()
+        assert_eq(farey_sequence(order).length(), expected[order - 1])
+
+@test
+fn the_length_is_one_plus_the_totients_up_to_the_order()
+    var totient_sum = 1
+    for order in 1..=100
+        totient_sum += totient(order)
+        assert_eq(farey_sequence(order).length(), totient_sum)
+
+@test
+fn the_sequence_agrees_with_sorting_every_reduced_fraction_up_to_thirty()
+    for order in 1..=30
+        assert_eq(as_pairs(farey_sequence(order)), by_brute_force(order))
+
+@test
+fn neighbours_satisfy_the_determinant_identity_and_the_ends_are_fixed()
+    for order in 1..=40
+        let terms = farey_sequence(order)
+        assert_eq(terms[0].numerator, 0)
+        assert_eq(terms[terms.length() - 1].numerator, terms[terms.length() - 1].denominator)
+        for index in 1..terms.length()
+            let before = terms[index - 1]
+            let after = terms[index]
+            assert_eq(before.denominator * after.numerator - before.numerator * after.denominator, 1)
+
+@test
+fn the_path_to_a_fraction_is_its_moves_down_the_tree()
+    assert_eq(path_to(1, 1), List<Move>())
+    assert_eq(path_to(1, 3), List([Move.Left, Move.Left]))
+    assert_eq(path_to(3, 2), List([Move.Right, Move.Left]))
+    assert_eq(path_to(5, 3), List([Move.Right, Move.Left, Move.Right]))
+    assert_eq(path_to(2, 5), List([Move.Left, Move.Left, Move.Right]))
+
+@test
+fn a_path_replayed_from_the_root_finds_its_fraction_again()
+    for numerator in 1..=40
+        for denominator in 1..=40
+            let common = greatest_common_divisor(numerator, denominator)
+            let found = fraction_at(path_to(numerator, denominator))
+            assert_eq(found.numerator, numerator / common)
+            assert_eq(found.denominator, denominator / common)
+
+@test
+fn a_fraction_not_in_lowest_terms_has_the_path_of_its_reduced_form()
+    assert_eq(path_to(2, 4), path_to(1, 2))
+    assert_eq(path_to(6, 9), path_to(2, 3))
+
+@test
+fn the_path_length_is_the_continued_fraction_terms_summed_less_one()
+    // 1/n is n - 1 steps left from the root; n/1 is n - 1 steps right.
+    for n in 1..=50
+        assert_eq(path_to(1, n).length(), n - 1)
+        assert_eq(path_to(n, 1).length(), n - 1)
+    // 3/7 = [0; 2, 3] and 1000/999 = [1; 999] give 4 and 999 moves.
+    assert_eq(path_to(3, 7), List([Move.Left, Move.Left, Move.Right, Move.Right]))
+    assert_eq(path_to(1000, 999).length(), 999)
+
+@test
+fn every_path_of_up_to_eight_moves_names_a_different_reduced_fraction()
+    var seen = Set<String>()
+    for length in 0..=8
+        var count = 1
+        for _ in 0..length
+            count *= 2
+        for code in 0..count
+            var moves = List<Move>()
+            var rest = code
+            for _ in 0..length
+                if rest % 2 == 0
+                    moves.push(Move.Left)
+                else
+                    moves.push(Move.Right)
+                rest /= 2
+            let found = fraction_at(moves)
+            assert_eq(greatest_common_divisor(found.numerator, found.denominator), 1)
+            let is_new = seen.add(f"{found.numerator}/{found.denominator}")
+            assert(is_new)
+            assert_eq(path_to(found.numerator, found.denominator), moves)
+    assert_eq(seen.length(), 511)

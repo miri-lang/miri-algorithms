@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+
+// Necklace and bracelet counts in Miri, by Burnside's lemma. A necklace is a
+// ring of n beads, each one of k colours, where two rings are the same when
+// one turns into the other; a bracelet also counts a ring turned over. The
+// lemma counts the orbits of a group of symmetries: add up, over every
+// symmetry, the colourings that it leaves unchanged, and divide by the size of
+// the group.
+//
+// A rotation by r places leaves its beads in gcd(r, n) cycles, and each cycle
+// takes one colour, so it fixes k^gcd(r, n) colourings. Exactly phi(d) of the
+// rotations have gcd(r, n) = n / d, so the rotations contribute the sum over
+// divisors d of n of phi(d) * k^(n / d), and necklaces are that sum over n.
+//
+// A reflection of an odd ring fixes one bead and cuts n beads into pairs, so
+// it has (n + 1) / 2 cycles. For an even ring, n / 2 reflections pass through
+// two beads (n / 2 + 1 cycles) and n / 2 pass between beads (n / 2 cycles).
+// Adding these fixed colourings to the rotations and dividing by 2n counts
+// the bracelets.
+//
+// The counts are exact in 128-bit integers. Two colours give a necklace count
+// that fits an `int` up to 69 beads and a bracelet count up to 70 beads; a
+// larger count is `None`. With one colour, or with no beads, there is one
+// arrangement.
+//
+// Time: O(n) multiplications for a sum over the divisors of n, and n is at
+// most about 70 whenever a count fits an `int`.
+// Space: O(1).
+
+/// The largest value an `int` can hold, at the width the sums are kept in.
+const LARGEST u128 = 9223372036854775807
+
+/// Returns the number of necklaces of `length` beads in `colours` colours,
+/// that is, colourings counted once per rotation, or `None` when that count
+/// does not fit in an `int`. An empty necklace (`length` 0) gives 1.
+fn necklace_count(length int >= 0, colours int >= 1) int?
+    if length == 0 or colours == 1: return Some(1)
+    let beads = length as u128
+    // The rotation sum is at least colours^length, so the count is at least
+    // colours^length / length. A power past that bound means the count does
+    // not fit, and checking first keeps the sums below 128 bits.
+    if power_up_to(colours as u128, length, beads * LARGEST) == None: return None
+    let count = rotation_total(length, colours as u128) / beads
+    if count > LARGEST: return None
+    Some(count as int)
+
+/// Returns the number of bracelets of `length` beads in `colours` colours,
+/// that is, colourings counted once per rotation and reflection, or `None`
+/// when that count does not fit in an `int`. An empty bracelet gives 1.
+fn bracelet_count(length int >= 0, colours int >= 1) int?
+    if length == 0 or colours == 1: return Some(1)
+    let beads = length as u128
+    let symmetries = 2 * beads
+    // The count is at least colours^length / (2 * length), the same bound as
+    // for necklaces with the symmetry group twice as large.
+    if power_up_to(colours as u128, length, symmetries * LARGEST) == None: return None
+    let fixed = rotation_total(length, colours as u128) + reflection_total(length, colours as u128)
+    let count = fixed / symmetries
+    if count > LARGEST: return None
+    Some(count as int)
+
+// The sum, over the rotations of a ring of `length` beads, of the colourings
+// each one leaves unchanged: phi(d) * colours^(length / d) for each divisor d.
+fn rotation_total(length int, colours u128) u128
+    var total = 0 as u128
+    for divisor in 1..=length
+        if length % divisor == 0
+            total += euler_totient(divisor) as u128 * power(colours, length / divisor)
+    total
+
+// The sum, over the reflections of a ring of `length` beads, of the colourings
+// each one leaves unchanged. See the header for the cycle counts.
+fn reflection_total(length int, colours u128) u128
+    if length % 2 == 1: return length as u128 * power(colours, (length + 1) / 2)
+    let half = length / 2
+    half as u128 * (power(colours, half + 1) + power(colours, half))
+
+// Returns base^exponent, or `None` when it would be larger than `limit`. The
+// test is made before each multiplication, so the power never overflows.
+fn power_up_to(base u128, exponent int, limit u128) u128?
+    var result = 1 as u128
+    for _ in 0..exponent
+        if result > limit / base: return None
+        result *= base
+    Some(result)
+
+// Returns base^exponent. The callers only ask for powers that are below the
+// bound `power_up_to` has already checked.
+fn power(base u128, exponent int) u128
+    var result = 1 as u128
+    for _ in 0..exponent
+        result *= base
+    result
+
+// The number of integers from 1 to `n` that share no factor with `n`.
+fn euler_totient(n int) int
+    var count = 0
+    for candidate in 1..=n
+        if greatest_common_divisor(candidate, n) == 1: count += 1
+    count
+
+fn greatest_common_divisor(a int, b int) int
+    var x = a
+    var y = b
+    while y != 0
+        let remainder = x % y
+        x = y
+        y = remainder
+    x

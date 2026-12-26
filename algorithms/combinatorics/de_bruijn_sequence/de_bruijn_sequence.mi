@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: MIT
+
+// de Bruijn sequence in Miri, by the recursive "db" construction of
+// Fredricksen, Kessler and Maiorana. For an alphabet of k symbols and words
+// of length n, a de Bruijn sequence is a cyclic sequence of k^n symbols in
+// which every word of n symbols appears exactly once when read around the
+// cycle. This construction gives the lexicographically least one.
+//
+// The sequence is built over the indices 0..k-1 by a depth-first walk that
+// fills positions 1..n of a word. Position t copies the symbol `period`
+// places before it, which keeps the word periodic with period `period`; at
+// each point the walk may also take a larger symbol and restart the period at
+// t. A word that is complete is kept when its period divides n, and the kept
+// prefixes, read in the order the walk reaches them, form the sequence.
+//
+// Time: O(k^n) symbols are produced, each in amortized constant time.
+// Space: O(n) for the word and the recursion, plus O(k^n) for the sequence.
+
+use system.collections.list
+
+/// Returns a de Bruijn sequence of `length` symbols over `alphabet`: a cyclic
+/// list of alphabet.length()^`length` symbols in which every word of `length`
+/// symbols appears exactly once when read around the cycle. The sequence is
+/// the lexicographically least one, comparing symbols by their position in
+/// `alphabet`. `length` must be at least 1. It is `None` when `alphabet` is
+/// empty, since no word can be formed. The symbols should be distinct, or
+/// different positions of the sequence cannot be told apart.
+fn de_bruijn_sequence<T>(alphabet [T], length int >= 1) [T]?
+    if alphabet.is_empty(): return None
+    var builder = DeBruijnIndices(alphabet.length(), length)
+    builder.extend(1, 1)
+    var symbols = List<T>()
+    for index in builder.indices
+        symbols.push(alphabet[index])
+    Some(symbols)
+
+/// The state of one run of the db construction over the symbol indices
+/// 0..alphabet_size-1: the word being filled and the indices produced so far.
+class DeBruijnIndices
+    private let alphabet_size int
+    private let word_length int
+    // word[t] is the index at position t, for t from 1 to word_length;
+    // position 0 is never written and is read as 0 by the first period.
+    private var word [int]
+    var indices [int]
+
+    fn init(alphabet_size int, word_length int)
+        self.alphabet_size = alphabet_size
+        self.word_length = word_length
+        var word_slots = List<int>()
+        word_slots.resize(word_length + 1, 0)
+        self.word = word_slots
+        self.indices = List<int>()
+
+    /// Fills positions `t` to `word_length`, given that the word so far has
+    /// period `period`. Positions below `t` are fixed and never change.
+    fn extend(t int, period int)
+        if t > self.word_length
+            // A period that divides the word length gives a whole number of
+            // repeats, and that prefix of the word is part of the sequence.
+            if self.word_length % period == 0
+                for position in 1..=period
+                    self.indices.push(self.word[position])
+        else
+            // The symbol `period` places back is less than t, so this write
+            // cannot change anything the loop below reads.
+            self.word[t] = self.word[t - period]
+            self.extend(t + 1, period)
+            // Each larger symbol starts a new period at t; the smallest
+            // symbol at t is the one copied above, so only larger ones follow.
+            for symbol in self.word[t - period] + 1..self.alphabet_size
+                self.word[t] = symbol
+                self.extend(t + 1, t)

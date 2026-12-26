@@ -71,6 +71,7 @@ memory use and its tests. The library is organised by topic:
 | [Backtracking](algorithms/backtracking) | permutations, N-queens, sudoku solver |
 | [Hashing](algorithms/hashing) | FNV-1a, Adler-32, Bloom filter, LZW compression |
 | [Mathematics](algorithms/math) | greatest common divisor, sieve of Eratosthenes |
+| [Combinatorics](algorithms/combinatorics) | Catalan numbers, integer partitions, Gray code |
 
 Every algorithm lives in its own directory:
 

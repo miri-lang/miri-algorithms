@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+
+// Binomial coefficients modulo a prime in Miri. C(n, k), the number of ways to
+// choose k things out of n, is n! / (k! * (n - k)!). Modulo a prime p, a
+// division is a multiplication by an inverse, and every number from 1 to p - 1
+// has one. So once the factorials and the inverse factorials of every number
+// up to a bound are stored, one query is two multiplications:
+//
+//     C(n, k) = n! * (k!)^-1 * ((n - k)!)^-1   (mod p)
+//
+// The inverse of bound! is (bound!)^(p - 2), by Fermat's little theorem, found
+// by fast exponentiation. Each lower inverse factorial follows from the one
+// above it, since (i - 1)!^-1 = i! ^-1 * i. Products are taken in 128 bits, so
+// every prime an `int` can hold is usable.
+//
+// Time: O(bound + log p) to build the tables; O(1) for each query.
+// Space: O(bound).
+
+use system.collections.list
+
+/// Answers binomial coefficients modulo a prime from precomputed tables of
+/// factorials and inverse factorials. Queries are answered for `n` up to the
+/// bound the table was built with.
+class BinomialTable
+    private var prime int
+    private var bound int
+    private var factorials [int]
+    private var inverse_factorials [int]
+
+    /// Builds the tables for `prime`, for queries with `n` up to `bound`.
+    /// `prime` must be a prime number, and `bound` must be below it, since a
+    /// factorial that the prime divides has no inverse; the program stops
+    /// when `bound` is not below `prime`.
+    fn init(prime int >= 2, bound int >= 0)
+        if bound >= prime: panic("the bound must be below the prime, so that every factorial has an inverse")
+        self.prime = prime
+        self.bound = bound
+        var factorials = List([1])
+        for i in 1..=bound
+            factorials.push(multiply_modulo(factorials[i - 1], i, prime))
+        // One slot per factorial, filled from the top down.
+        var inverses = List<int>()
+        for _ in 0..=bound
+            inverses.push(0)
+        inverses[bound] = power_modulo(factorials[bound], prime - 2, prime)
+        var i = bound
+        while i > 0
+            inverses[i - 1] = multiply_modulo(inverses[i], i, prime)
+            i -= 1
+        self.factorials = factorials
+        self.inverse_factorials = inverses
+
+    /// Returns C(`n`, `k`) modulo the prime: the number of ways to choose `k`
+    /// things out of `n`, or 0 when `k` is negative or greater than `n`.
+    /// Stops the program when `n` is above the bound the table was built for.
+    public fn choose(n int, k int) int
+        if n > self.bound: panic("n must not exceed the bound of the table")
+        if k < 0 or k > n: return 0
+        let numerator = multiply_modulo(self.factorials[n], self.inverse_factorials[k], self.prime)
+        multiply_modulo(numerator, self.inverse_factorials[n - k], self.prime)
+
+/// Returns `a * b` modulo `modulus`, for `a` and `b` from 0 up to, not
+/// including, `modulus`. The product is taken in 128 bits.
+fn multiply_modulo(a int, b int, modulus int) int
+    (a as u128 * b as u128 % modulus as u128) as int
+
+/// Returns `base` to the power `exponent` modulo `modulus`, by repeated
+/// squaring: the exponent is halved at each step, so the number of products
+/// is logarithmic in it.
+fn power_modulo(base int, exponent int, modulus int) int
+    var power = 1
+    var factor = base
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: power = multiply_modulo(power, factor, modulus)
+        factor = multiply_modulo(factor, factor, modulus)
+        remaining /= 2
+    power

@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+
+// Lattice paths in Miri. A monotone lattice path walks from the point (0, 0)
+// of a grid to the opposite corner, taking one unit step right or up at a
+// time, so it has as many right steps as the grid has columns and as many up
+// steps as it has rows. Three counts are computed here:
+//
+// - The paths across an open grid. Each path is a choice of which of its
+//   columns + rows steps go right, so there are C(columns + rows, columns) of
+//   them, computed by the multiplicative formula.
+// - The paths that avoid blocked points. A point is reached from the point to
+//   its left and the point below it, so a table of counts, filled row by row,
+//   gives the answer, with a blocked point holding 0.
+// - The paths that never pass above the diagonal, where a point (c, r) is
+//   allowed when r <= c. These are counted by the same table with every point
+//   above the diagonal blocked, and they give the Catalan numbers on the
+//   diagonal and the ballot numbers off it.
+//
+// Time: O(min(columns, rows)) multiplications for the open grid, and
+// O(columns * rows) for the table of the others.
+// Space: O(columns) for the table; O(columns * rows) for the walls.
+
+use system.collections.list
+use system.math.{min}
+
+/// Returns the number of monotone paths across a grid of `columns` by `rows`
+/// cells, C(columns + rows, columns), or `None` when it does not fit in an
+/// `int`. Both arguments must not be negative.
+fn grid_path_count(columns int >= 0, rows int >= 0) int?
+    let total = columns as u128 + rows as u128
+    let largest = 9223372036854775807 as u128
+    // Choosing from the shorter side gives the same count with fewer steps.
+    let chosen = min(columns, rows)
+    var coefficient = 1 as u128
+    for step in 0..chosen
+        // Each step is C(total, step + 1), an exact division. Those counts
+        // increase while step + 1 stays within half of total, which holds
+        // because `chosen` is the shorter side, so a count past the int range
+        // at some step means the answer is past it too.
+        coefficient = coefficient * (total - step as u128) / (step + 1) as u128
+        if coefficient > largest: return None
+    Some(coefficient as int)
+
+/// Returns the number of monotone paths from (0, 0) to (`columns`, `rows`) that
+/// pass through none of the points in `blocked`, or `None` when that number
+/// does not fit in an `int`. Points outside the grid are ignored, and a blocked
+/// start or finish gives 0. `columns` and `rows` must not be negative.
+fn paths_avoiding(columns int >= 0, rows int >= 0, blocked [(int, int)]) int?
+    // walls[column][row] is true for a blocked point.
+    var walls = List<[bool]>()
+    for column in 0..=columns
+        var cells = List<bool>()
+        cells.resize(rows + 1, false)
+        walls.push(cells)
+    for point in blocked
+        let (column, row) = point
+        if column >= 0 and column <= columns and row >= 0 and row <= rows
+            walls[column][row] = true
+    // ways[column] holds the count of the point below the one being filled
+    // until it is overwritten, so the sum below is the count of the point
+    // from the point under it and the point to its left. The origin starts at
+    // 1, which then carries straight up the first column.
+    let largest = 9223372036854775807 as u128
+    // Counts are clamped at one past the int range: a sum that reaches the
+    // clamp stays past the range, so a clamped count only ever leads to one.
+    let cap = largest + 1
+    var ways = List<u128>()
+    ways.resize(columns + 1, 0)
+    ways[0] = 1
+    for row in 0..=rows
+        for column in 0..=columns
+            var count = ways[column]
+            if column > 0
+                count += ways[column - 1]
+                if count > cap: count = cap
+            if walls[column][row]: count = 0
+            ways[column] = count
+    if ways[columns] >= cap: return None
+    Some(ways[columns] as int)
+
+/// Returns the number of monotone paths from (0, 0) to (`right`, `up`) that
+/// never rise above the diagonal, that is, pass only through points (c, r)
+/// with r <= c. For right = up = n these are the Catalan number C(n), and
+/// for right > up they are the ballot numbers. The answer is 0 when `up` is
+/// greater than `right`, and `None` when it does not fit in an `int`. Both
+/// arguments must not be negative.
+fn paths_below_diagonal(right int >= 0, up int >= 0) int?
+    var above = List<(int, int)>()
+    for column in 0..=right
+        for row in column + 1..=up
+            above.push((column, row))
+    paths_avoiding(right, up, above)

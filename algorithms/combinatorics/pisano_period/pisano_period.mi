@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: MIT
+
+// Pisano period in Miri. Taken modulo m, the Fibonacci numbers repeat. Each
+// pair (F(k), F(k + 1)) of residues determines the pair after it, so the pairs
+// run in a cycle, and the Pisano period pi(m) is the length of the cycle: the
+// least k above zero with F(k) = 0 and F(k + 1) = 1 modulo m. Stepping the pair
+// from (0, 1) finds it, and pi(m) is at most 6m, so the search is bounded.
+//
+// The period gives F(n) modulo m for any n: the residues repeat every pi(m)
+// terms, so only F(n mod pi(m)) is needed, and that index is below 6m.
+//
+// Every residue and every sum of two residues stays below 2m, so the
+// arithmetic fits an `int` for any modulus that the search can finish.
+//
+// Time: O(m) steps to find pi(m), at most 6m; F(n) mod m takes the same.
+// Space: O(1).
+
+/// Returns the Pisano period of `modulus`: the least k above zero such that
+/// F(k) and F(k + 1) are 0 and 1 modulo `modulus`. The period of 1 is 1.
+fn pisano_period(modulus int >= 1) int
+    let one = 1 % modulus
+    var previous = 0
+    var current = one
+    for step in 1..=6 * modulus
+        let next = (previous + current) % modulus
+        previous = current
+        current = next
+        if previous == 0 and current == one: return step
+    panic(f"the Pisano period of {modulus} is more than six times the modulus")
+
+/// Returns F(`n`) modulo `modulus`, counting F(0) = 0 and F(1) = 1. `n` may be
+/// as large as an `int`, since the residues repeat with the Pisano period.
+fn fibonacci_mod(n int >= 0, modulus int >= 1) int
+    let index = n % pisano_period(modulus)
+    var previous = 0
+    var current = 1 % modulus
+    for _ in 0..index
+        let next = (previous + current) % modulus
+        previous = current
+        current = next
+    previous

@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+
+// Combination rank in Miri, by binomial coefficients. The k-element subsets
+// of 0..n-1 are numbered in lexicographic order of their ascending elements,
+// from 0 (the smallest elements, {0, ..., k - 1}) up to C(n, k) - 1.
+//
+// For a subset S with elements a_1 < ... < a_k, the subsets that come before
+// it are counted position by position: those that agree with S up to position
+// i - 1 and take a smaller element at position i. Each such count is a sum of
+// binomial coefficients, which the hockey-stick identity turns into a
+// difference of two coefficients, giving the formula used below. Unranking
+// walks the candidates in order and, at each position, skips the candidates
+// whose block of subsets lies before the rank.
+//
+// The coefficients are read from Pascal's triangle, which builds each entry
+// from two smaller ones and so never overflows for n up to 66: the largest
+// entry in that range is C(66, 33).
+//
+// Time: O(n^2) to build the triangle, then O(n) to rank or unrank a subset.
+// Space: O(n^2) for the triangle.
+
+use system.collections.list
+
+/// The largest universe size whose binomial coefficients all fit an `int`:
+/// C(66, 33) fits and C(67, 33) does not.
+const LARGEST_UNIVERSE = 66
+
+/// Returns the lexicographic rank of `chosen`, a k-element subset of 0..n-1
+/// given as strictly ascending values, counting from 0. It is `None` when `n`
+/// is outside 0..`LARGEST_UNIVERSE`, or when `chosen` is not strictly
+/// ascending or has a value outside 0..n-1. The empty subset has rank 0.
+fn combination_rank(n int, chosen [int]) int?
+    if n < 0 or n > LARGEST_UNIVERSE: return None
+    for index in 0..chosen.length()
+        let value = chosen[index]
+        if value < 0 or value >= n: return None
+        if index > 0 and value <= chosen[index - 1]: return None
+    let binomials = binomial_table(n)
+    let size = chosen.length()
+    var rank = 0
+    // `previous` starts one below every element, so the first block counts the
+    // subsets that begin with something smaller than chosen[0].
+    var previous = -1
+    for index in 0..size
+        let value = chosen[index]
+        let still_needed = size - index
+        // Subsets that agree with `chosen` up to here and take a smaller value
+        // at this position choose their remaining elements from the values
+        // above `previous`: C(n - 1 - previous, still_needed) choices, less the
+        // C(n - value, still_needed) that take `value` or larger.
+        rank += binomials[n - 1 - previous][still_needed] - binomials[n - value][still_needed]
+        previous = value
+    Some(rank)
+
+/// Returns the `rank`-th k-element subset of 0..n-1 in the order that
+/// `combination_rank` uses, as strictly ascending values. It is `None` when
+/// `n` is outside 0..`LARGEST_UNIVERSE`, when `k` is not in 0..n, and when
+/// `rank` is not in 0..C(n, k)-1.
+fn combination_unrank(n int, k int, rank int) [int]?
+    if n < 0 or n > LARGEST_UNIVERSE: return None
+    if k < 0 or k > n: return None
+    let binomials = binomial_table(n)
+    if rank < 0 or rank >= binomials[n][k]: return None
+    var chosen = List<int>()
+    var left = rank
+    var candidate = 0
+    while chosen.length() < k
+        // The subsets whose next element is `candidate` are those that take the
+        // rest of the elements from the values above it.
+        let still_needed = k - chosen.length()
+        let block = binomials[n - 1 - candidate][still_needed - 1]
+        if left < block
+            chosen.push(candidate)
+        else
+            left -= block
+        candidate += 1
+    Some(chosen)
+
+/// Returns Pascal's triangle as a table: `table[m][j]` is C(m, j) for every
+/// m and j from 0 to `size`, and 0 when j is greater than m.
+fn binomial_table(size int) [[int]]
+    var table = List<[int]>()
+    var first = List([1])
+    for _ in 0..size
+        first.push(0)
+    table.push(first)
+    for m in 1..=size
+        var row = List([1])
+        for j in 1..=size
+            row.push(table[m - 1][j - 1] + table[m - 1][j])
+        table.push(row)
+    table

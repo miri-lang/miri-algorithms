@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.combination_rank
+
+// Every `k`-element subset of start..n-1, as ascending lists, in
+// lexicographic order: the smallest element first, then every subset of the
+// larger ones.
+fn subsets_from(start int, n int, k int) [[int]]
+    if k == 0: return List([List<int>()])
+    var found = List<[int]>()
+    for first in start..n
+        for tail in subsets_from(first + 1, n, k - 1)
+            var subset = List([first])
+            for item in tail
+                subset.push(item)
+            found.push(subset)
+    found
+
+fn lexicographic_subsets(n int, k int) [[int]]
+    subsets_from(0, n, k)
+
+// The ascending values from `start` up to `end`, exclusive, as a list.
+fn span(start int, end int) [int]
+    var values = List<int>()
+    for value in start..end
+        values.push(value)
+    values
+
+// The subset `prefix`, then `tail` with each value raised by one.
+fn with_first_element_zero(tail [int]) [int]
+    var subset = List([0])
+    for value in tail
+        subset.push(value + 1)
+    subset
+
+@test
+fn the_six_pairs_of_four_are_ranked_in_order()
+    for subset, rank in lexicographic_subsets(4, 2)
+        assert_eq(combination_rank(4, subset), Some(rank))
+    assert_eq(combination_rank(4, List([2, 3])), Some(5))
+    assert_eq(combination_rank(4, List([1, 3])), Some(4))
+
+@test
+fn the_number_of_subsets_is_the_published_pascal_row()
+    // OEIS A007318, row 10: C(10, k) for k = 0 to 10.
+    let published = List([1, 10, 45, 120, 210, 252, 210, 120, 45, 10, 1])
+    for k in 0..=10
+        assert_eq(lexicographic_subsets(10, k).length(), published[k])
+        assert_eq(combination_unrank(10, k, published[k]), None)
+
+@test
+fn the_empty_subset_has_rank_zero_for_every_universe()
+    assert_eq(combination_rank(0, List<int>()), Some(0))
+    assert_eq(combination_rank(5, List<int>()), Some(0))
+    assert_eq(combination_unrank(0, 0, 0), Some(List<int>()))
+    assert_eq(combination_unrank(5, 0, 0), Some(List<int>()))
+
+@test
+fn the_single_elements_are_ranked_by_their_value()
+    for value in 0..7
+        assert_eq(combination_rank(7, List([value])), Some(value))
+        assert_eq(combination_unrank(7, 1, value), Some(List([value])))
+
+@test
+fn the_first_subset_is_the_smallest_values_and_the_last_is_the_largest()
+    assert_eq(combination_unrank(9, 4, 0), Some(List([0, 1, 2, 3])))
+    assert_eq(combination_unrank(9, 4, 125), Some(List([5, 6, 7, 8])))
+    assert_eq(combination_rank(9, List([0, 1, 2, 3])), Some(0))
+    assert_eq(combination_rank(9, List([5, 6, 7, 8])), Some(125))
+
+@test
+fn every_subset_of_up_to_seven_items_round_trips()
+    for n in 0..=7
+        for k in 0..=n
+            let all = lexicographic_subsets(n, k)
+            for subset, rank in all
+                assert_eq(combination_unrank(n, k, rank), Some(subset))
+                assert_eq(combination_rank(n, subset), Some(rank))
+
+@test
+fn a_subset_starting_with_zero_is_ranked_within_the_smaller_universe()
+    // The subsets that start with 0 come first; the rest of each is a subset of
+    // 1..n-1, ranked in the same order.
+    for n in 1..=9
+        for k in 1..=n
+            for tail in lexicographic_subsets(n - 1, k - 1)
+                assert_eq(combination_rank(n, with_first_element_zero(tail)), combination_rank(n - 1, tail))
+
+@test
+fn the_largest_subsets_of_sixty_six_items_are_ranked_at_the_end()
+    // C(66, 33) = 7219428434016265740 is the largest coefficient that fits.
+    let top = span(33, 66)
+    assert_eq(combination_rank(66, top), Some(7219428434016265739))
+    assert_eq(combination_unrank(66, 33, 7219428434016265739), Some(top))
+    assert_eq(combination_unrank(66, 33, 7219428434016265740), None)
+    assert_eq(combination_rank(66, span(0, 33)), Some(0))
+
+@test
+fn sampled_subsets_of_forty_items_round_trip()
+    // C(40, 20) = 137846528820; the ranks are spread out by a large stride.
+    let total = 137846528820
+    var rank = 0
+    for _ in 0..500
+        let subset = combination_unrank(40, 20, rank) ?? List<int>()
+        assert_eq(combination_rank(40, subset), Some(rank))
+        rank = (rank + 27569305763) % total
+    assert_eq(combination_unrank(40, 20, total - 1), Some(span(20, 40)))
+
+@test
+fn a_subset_that_is_not_ascending_or_is_out_of_range_has_no_rank()
+    assert_eq(combination_rank(5, List([1, 0])), None)
+    assert_eq(combination_rank(5, List([2, 2])), None)
+    assert_eq(combination_rank(5, List([0, 5])), None)
+    assert_eq(combination_rank(5, List([-1, 2])), None)
+    assert_eq(combination_rank(-1, List<int>()), None)
+    assert_eq(combination_rank(67, List<int>()), None)
+
+@test
+fn a_rank_or_size_outside_the_universe_has_no_subset()
+    assert_eq(combination_unrank(4, 2, 6), None)
+    assert_eq(combination_unrank(4, 2, -1), None)
+    assert_eq(combination_unrank(4, 5, 0), None)
+    assert_eq(combination_unrank(4, -1, 0), None)
+    assert_eq(combination_unrank(-1, 0, 0), None)
+    assert_eq(combination_unrank(67, 33, 0), None)
+
+@test
+fn the_input_is_left_as_it_was()
+    let chosen = List([1, 3])
+    combination_rank(4, chosen)
+    assert_eq(chosen, List([1, 3]))
+    assert(combination_unrank(4, 2, 4) == Some(chosen))

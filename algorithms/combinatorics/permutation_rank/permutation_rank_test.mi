@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.permutation_rank
+
+fn identity(length int) [int]
+    var items = List<int>()
+    for item in 0..length
+        items.push(item)
+    items
+
+fn factorial(n int) int
+    var product = 1
+    for k in 2..=n
+        product *= k
+    product
+
+// Every permutation of `items` in lexicographic order: the smallest first
+// item leads, followed by every order of the rest, in turn.
+fn lexicographic_permutations(items [int]) [[int]]
+    if items.is_empty(): return List([List<int>()])
+    var found = List<[int]>()
+    for first in items
+        let others = items.filter(fn(item int) bool: item != first)
+        for tail in lexicographic_permutations(others)
+            var arrangement = List([first])
+            for item in tail
+                arrangement.push(item)
+            found.push(arrangement)
+    found
+
+// The permutation shuffled by a fixed linear congruential sequence, so that
+// the test is the same on every run.
+fn shuffled(length int, seed int) [int]
+    var items = identity(length)
+    var state = seed
+    for position in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        let other = position + state % (length - position)
+        let moved = items[position]
+        items[position] = items[other]
+        items[other] = moved
+    items
+
+// Each value v becomes n - 1 - v. Comparing two lists item by item then
+// reverses the order, so the complement has the mirrored rank.
+fn complement(items [int]) [int]
+    let top = items.length() - 1
+    var mirrored = List<int>()
+    for item in items
+        mirrored.push(top - item)
+    mirrored
+
+@test
+fn the_six_arrangements_of_three_items_are_ranked_in_order()
+    for arrangement, rank in lexicographic_permutations(identity(3))
+        assert_eq(permutation_rank(arrangement), Some(rank))
+
+@test
+fn the_identity_has_rank_zero_and_the_reversal_has_the_last_rank()
+    assert_eq(permutation_rank(identity(5)), Some(0))
+    assert_eq(permutation_rank(List([4, 3, 2, 1, 0])), Some(119))
+
+@test
+fn a_few_arrangements_of_four_items_have_the_ranks_worked_by_hand()
+    assert_eq(permutation_rank(List([3, 0, 1, 2])), Some(18))
+    assert_eq(permutation_rank(List([1, 3, 0, 2])), Some(10))
+    assert_eq(permutation_rank(List([2, 0, 3, 1])), Some(13))
+
+@test
+fn the_empty_list_has_rank_zero_and_rank_zero_is_the_empty_list()
+    assert_eq(permutation_rank(List<int>()), Some(0))
+    assert_eq(permutation_unrank(0, 0), Some(List<int>()))
+
+@test
+fn every_rank_of_up_to_six_items_round_trips()
+    for n in 0..=6
+        let all = lexicographic_permutations(identity(n))
+        assert_eq(all.length(), factorial(n))
+        for arrangement, rank in all
+            assert_eq(permutation_unrank(n, rank), Some(arrangement))
+            assert_eq(permutation_rank(arrangement), Some(rank))
+
+@test
+fn the_number_of_ranks_is_the_published_factorial()
+    // OEIS A000142: 1, 1, 2, 6, 24, 120, 720.
+    let published = List([1, 1, 2, 6, 24, 120, 720])
+    for n in 0..=6
+        var count = 0
+        for rank in 0..factorial(n) + 1
+            if permutation_unrank(n, rank) != None: count += 1
+        assert_eq(count, published[n])
+
+@test
+fn the_largest_length_ranks_the_identity_first_and_the_reversal_last()
+    assert_eq(permutation_rank(identity(20)), Some(0))
+    assert_eq(permutation_unrank(20, 0), Some(identity(20)))
+    let reversed = complement(identity(20))
+    assert_eq(permutation_rank(reversed), Some(2432902008176639999))
+    assert_eq(permutation_unrank(20, 2432902008176639999), Some(reversed))
+
+@test
+fn large_ranks_of_twenty_items_round_trip()
+    for rank in List([1, 12345678901234, 1216451004088320000, 2432902008176639998])
+        let arrangement = permutation_unrank(20, rank)
+        assert_eq(permutation_rank(arrangement ?? List<int>()), Some(rank))
+
+@test
+fn a_rank_past_the_factorial_has_no_permutation()
+    assert_eq(permutation_unrank(3, 6), None)
+    assert_eq(permutation_unrank(0, 1), None)
+    assert_eq(permutation_unrank(20, 2432902008176640000), None)
+
+@test
+fn a_negative_rank_or_length_has_no_permutation()
+    assert_eq(permutation_unrank(3, -1), None)
+    assert_eq(permutation_unrank(-1, 0), None)
+    assert_eq(permutation_unrank(21, 0), None)
+
+@test
+fn a_list_with_a_repeat_or_a_missing_value_has_no_rank()
+    assert_eq(permutation_rank(List([0, 0, 1])), None)
+    assert_eq(permutation_rank(List([1, 2, 3])), None)
+    assert_eq(permutation_rank(List([0, 3, 1])), None)
+    assert_eq(permutation_rank(List([-1, 0, 1])), None)
+    assert_eq(permutation_rank(List([0, 1, 1, 3])), None)
+
+@test
+fn a_list_longer_than_twenty_items_has_no_rank()
+    assert_eq(permutation_rank(identity(21)), None)
+
+@test
+fn complementing_a_permutation_mirrors_its_rank()
+    // The complement reverses lexicographic order, so the two ranks sum to n! - 1.
+    for n in 1..=12
+        for seed in List([1, 7, 99])
+            let items = shuffled(n, seed)
+            let rank = permutation_rank(items) ?? -1
+            assert_eq(permutation_rank(complement(items)), Some(factorial(n) - 1 - rank))
+
+@test
+fn the_input_is_left_as_it_was()
+    let items = List([2, 0, 1])
+    permutation_rank(items)
+    assert_eq(items, List([2, 0, 1]))
+    assert_eq(permutation_rank(items), Some(4))
+    assert(permutation_unrank(3, 4) == Some(items))

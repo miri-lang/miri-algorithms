@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.pascal_triangle
+
+/// Returns 2 to the power `exponent`, by doubling, since there is no shift.
+fn two_to_the(exponent int) int
+    var power = 1
+    for _ in 0..exponent
+        power *= 2
+    power
+
+/// Returns the first `rows` rows, stopping the test when they do not fit.
+fn triangle_of(rows int) [[int]]
+    match pascal_triangle(rows)
+        Some(triangle): triangle
+        None: panic("the rows should fit in an int")
+
+/// Returns the sum of the entries of `row`.
+fn sum_of(row [int]) int
+    var total = 0
+    for entry in row
+        total += entry
+    total
+
+/// Counts the subsets of {0, ..., n - 1} with exactly k elements, by trying
+/// every one of the 2^n subsets as a bit mask.
+fn subsets_of_size(n int, k int) int
+    var count = 0
+    for mask in 0..two_to_the(n)
+        var members = 0
+        var rest = mask
+        while rest > 0
+            members += rest % 2
+            rest /= 2
+        if members == k: count += 1
+    count
+
+@test
+fn the_first_rows_match_the_published_triangle()
+    let expected = List([List([1]), List([1, 1]), List([1, 2, 1]), List([1, 3, 3, 1]), List([1, 4, 6, 4, 1]), List([1, 5, 10, 10, 5, 1]), List([1, 6, 15, 20, 15, 6, 1])])
+    assert_eq(pascal_triangle(7), Some(expected))
+
+@test
+fn zero_rows_is_an_empty_triangle_and_row_zero_is_one()
+    assert_eq(pascal_triangle(0), Some(List<List<int>>()))
+    assert_eq(pascal_row(0), Some(List([1])))
+
+@test
+fn every_entry_counts_the_subsets_of_that_size()
+    let triangle = triangle_of(13)
+    for n in 0..=12
+        for k in 0..=n
+            assert_eq(triangle[n][k], subsets_of_size(n, k))
+
+@test
+fn every_entry_is_the_sum_of_the_two_above_it()
+    let triangle = triangle_of(LARGEST_FITTING_ROW + 1)
+    for n in 1..=LARGEST_FITTING_ROW
+        for k in 1..n
+            assert_eq(triangle[n][k], triangle[n - 1][k - 1] + triangle[n - 1][k])
+
+@test
+fn a_single_row_matches_the_same_row_of_the_triangle()
+    let triangle = triangle_of(LARGEST_FITTING_ROW + 1)
+    for n in 0..=LARGEST_FITTING_ROW
+        assert_eq(pascal_row(n), Some(triangle[n]))
+
+@test
+fn each_row_sums_to_a_power_of_two()
+    let triangle = triangle_of(63)
+    for n in 0..=62
+        assert_eq(sum_of(triangle[n]), two_to_the(n))
+
+@test
+fn each_row_reads_the_same_from_both_ends()
+    let triangle = triangle_of(LARGEST_FITTING_ROW + 1)
+    for n in 0..=LARGEST_FITTING_ROW
+        for k in 0..=n
+            assert_eq(triangle[n][k], triangle[n][n - k])
+
+@test
+fn the_hockey_stick_identity_holds()
+    // The entries C(k, k) up to C(n, k) sum to C(n + 1, k + 1).
+    let triangle = triangle_of(LARGEST_FITTING_ROW + 1)
+    for n in 0..LARGEST_FITTING_ROW
+        for k in 0..=n
+            var column_sum = 0
+            for i in k..=n
+                column_sum += triangle[i][k]
+            assert_eq(column_sum, triangle[n + 1][k + 1])
+
+@test
+fn the_largest_row_that_fits_is_answered_and_the_next_is_refused()
+    assert_eq(LARGEST_FITTING_ROW, 66)
+    let middle = pascal_row(66) ?? List<int>()
+    assert_eq(middle.length(), 67)
+    assert_eq(middle[33], 7219428434016265740)
+    assert_eq(pascal_row(67), None)
+    assert_eq(triangle_of(67)[66][33], 7219428434016265740)
+    assert_eq(pascal_triangle(68), None)
+
+@test
+fn a_negative_count_stops_the_program()
+    for n in List([-1, -5])
+        assert_panics(fn(): pascal_triangle(n))
+        assert_panics(fn(): pascal_row(n))

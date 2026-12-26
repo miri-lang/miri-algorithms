@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MIT
+
+// Inclusion-exclusion in Miri: how many integers from 1 to n are divisible by
+// at least one of a list of numbers. Let A_d be the multiples of d up to n.
+// The union of the sets A_d counts each integer once, and inclusion-exclusion
+// gives its size as a signed sum over the non-empty subsets S of the list:
+//
+//     |union of A_d| = sum over S of (-1)^(|S| + 1) * floor(n / lcm(S))
+//
+// since the multiples of every number in S are the multiples of lcm(S). A
+// subset whose lcm is above n has no multiples up to n, and so does every
+// subset that contains it, so the search skips the whole branch. Duplicates
+// are dropped first: a repeated divisor adds no multiples, only more subsets
+// to visit.
+//
+// The signed sum can pass the int range before the answer does, so the two
+// signs are summed separately in 128 bits; their difference is the count.
+//
+// Time: O(2^m) subsets in the worst case for m divisors, fewer after pruning.
+// Space: O(m) for the recursion.
+
+use system.collections.list
+
+/// Returns how many integers from 1 to `limit` are divisible by at least one
+/// of `numbers`. An empty list covers nothing, and a 1 covers everything. Every
+/// number must be at least 1: a smaller one stops the program. `limit` must
+/// not be negative.
+fn count_divisible_by_any(numbers [int], limit int >= 0) int
+    for number in numbers
+        if number < 1: panic("every divisor must be at least 1")
+    var search = CoveredCount(numbers.unique(), limit)
+    search.visit(0, 1, 0)
+    (search.odd_sized - search.even_sized) as int
+
+/// The state of one inclusion-exclusion search. `odd_sized` and `even_sized`
+/// add up the floor(limit / lcm) of the subsets of an odd and an even size.
+class CoveredCount
+    private var divisors [int]
+    private var limit int
+    var odd_sized u128
+    var even_sized u128
+
+    fn init(divisors [int], limit int)
+        self.divisors = divisors
+        self.limit = limit
+        self.odd_sized = 0
+        self.even_sized = 0
+
+    /// Decides for every divisor from index `next` on whether it joins the subset
+    /// chosen so far, which has least common multiple `multiple` and `size`
+    /// members. The empty subset is not counted.
+    fn visit(next int, multiple int, size int)
+        if next == self.divisors.length()
+            if size == 0: return
+            let multiples = (self.limit / multiple) as u128
+            if size % 2 == 1
+                self.odd_sized += multiples
+            else
+                self.even_sized += multiples
+            return
+        self.visit(next + 1, multiple, size)
+        // A subset whose lcm is past the limit has no multiples up to it, and
+        // neither has any subset that extends it, so this branch is done.
+        if let Some(extended) = least_common_multiple_up_to(multiple, self.divisors[next], self.limit)
+            self.visit(next + 1, extended, size + 1)
+
+/// Returns lcm(`a`, `b`) when it is at most `limit`, and `None` otherwise. The
+/// product is taken in 128 bits, since `a` and `b` may each be near the int
+/// range, and the division by the gcd comes first so that the product is the
+/// lcm itself.
+fn least_common_multiple_up_to(a int, b int, limit int) int?
+    let lcm = (a / greatest_common_divisor(a, b)) as u128 * b as u128
+    if lcm > limit as u128: return None
+    Some(lcm as int)
+
+/// Returns the greatest common divisor of two positive numbers, by Euclid's
+/// method: the remainder shrinks at every step until it is 0.
+fn greatest_common_divisor(a int, b int) int
+    var first = a
+    var second = b
+    while second != 0
+        let remainder = first % second
+        first = second
+        second = remainder
+    first

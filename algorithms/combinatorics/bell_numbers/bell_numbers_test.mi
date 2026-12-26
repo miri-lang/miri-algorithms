@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.bell_numbers
+
+/// Returns the Bell numbers B(0) to B(`last`), stopping the test when they do
+/// not fit.
+fn numbers_up_to(last int) [int]
+    match bell_numbers(last)
+        Some(numbers): numbers
+        None: panic("the Bell numbers should fit in an int")
+
+/// Returns the binomial coefficient C(n, k) for n up to 24, in 128 bits.
+fn choose(n int, k int) u128
+    var coefficient = 1 as u128
+    for i in 0..k
+        coefficient = coefficient * (n - i) as u128 / (i + 1) as u128
+    coefficient
+
+/// Counts the set partitions of n items by trying every labelling of the items
+/// with labels from 0 up to n - 1. A labelling is a partition exactly when each
+/// label is at most one more than the largest label before it, which says that
+/// the blocks are numbered in order of first appearance.
+fn partitions_by_brute_force(n int) int
+    var count = 0
+    var codes = 1
+    for _ in 0..n
+        codes *= n
+    for code in 0..codes
+        var labels = List<int>()
+        var rest = code
+        for _ in 0..n
+            labels.push(rest % n)
+            rest /= n
+        if is_first_appearance_order(labels): count += 1
+    count
+
+/// Returns whether each label is at most one more than the largest label
+/// before it, so that a new block always takes the next number.
+fn is_first_appearance_order(labels [int]) bool
+    var largest = -1
+    var in_order = true
+    for label in labels
+        if label > largest + 1: in_order = false
+        if label > largest: largest = label
+    in_order
+
+@test
+fn the_first_terms_match_the_published_sequence()
+    // OEIS A000110.
+    assert_eq(bell_numbers(10), Some(List([1, 1, 2, 5, 15, 52, 203, 877, 4140, 21147, 115975])))
+
+@test
+fn the_empty_set_has_one_partition()
+    assert_eq(bell_numbers(0), Some(List([1])))
+
+@test
+fn the_numbers_up_to_the_int_range_match_the_published_values()
+    // OEIS A000110, B(0) to B(25).
+    let expected = List([1, 1, 2, 5, 15, 52, 203, 877, 4140, 21147, 115975, 678570, 4213597, 27644437, 190899322, 1382958545, 10480142147, 82864869804, 682076806159, 5832742205057, 51724158235372, 474869816156751, 4506715738447323, 44152005855084346, 445958869294805289, 4638590332229999353])
+    assert_eq(bell_numbers(LARGEST_INDEX), Some(expected))
+
+@test
+fn the_last_number_that_fits_is_answered_and_the_next_is_refused()
+    assert_eq(LARGEST_INDEX, 25)
+    assert_eq(numbers_up_to(25)[25], 4638590332229999353)
+    assert_eq(bell_numbers(26), None)
+    assert_eq(bell_numbers(1000), None)
+
+@test
+fn each_number_is_the_sum_of_the_binomial_multiples_of_the_ones_before()
+    // B(n + 1) = sum over k of C(n, k) * B(k): the block holding element
+    // n + 1 has k of the other n elements, and the rest are partitioned freely.
+    let numbers = numbers_up_to(LARGEST_INDEX)
+    for n in 0..LARGEST_INDEX
+        var total = 0 as u128
+        for k in 0..=n
+            total += choose(n, k) * numbers[k] as u128
+        assert_eq(total, numbers[n + 1] as u128)
+
+@test
+fn the_partitions_are_counted_by_brute_force()
+    let numbers = numbers_up_to(7)
+    for n in 0..=7
+        assert_eq(partitions_by_brute_force(n), numbers[n])
+
+@test
+fn a_negative_index_stops_the_program()
+    for last in List([-1, -5])
+        assert_panics(fn(): bell_numbers(last))

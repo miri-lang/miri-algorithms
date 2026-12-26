@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+// Bell numbers in Miri. B(n) counts the ways to split a set of n items into
+// non-empty groups, the set partitions of n items: B(0) = 1, B(1) = 1,
+// B(2) = 2, B(3) = 5, B(4) = 15 and so on (OEIS A000110). They are built with
+// the Bell triangle, which is also called Aitken's array: each row starts
+// with the last entry of the row before, and each further entry is the sum of
+// the entry to its left and the entry above that one. The first entry of row
+// n is B(n), and the last entry of row n is B(n + 1).
+//
+//     1
+//     1  2
+//     2  3  5
+//     5  7 10 15
+//    15 22 29 37 52
+//
+// Only the row before is kept. The last entry of row n - 1 is B(n), so the
+// triangle is never built past the row that gives the last number asked for.
+// Each sum is checked against the int range before it is stored.
+//
+// Time: O(n^2) additions to build the triangle up to row n - 1.
+// Space: O(n) for the numbers returned and the one row kept.
+
+use system.collections.list
+
+/// The largest index whose Bell number fits in an `int`: B(25) is about
+/// 4.6 * 10^18, and B(26) is about 5.0 * 10^19.
+const LARGEST_INDEX = 25
+
+/// The largest value an `int` can hold.
+const LARGEST = 9223372036854775807
+
+/// Returns the Bell numbers B(0) up to B(`last`), so entry n of the result is
+/// B(n). Returns `None` when a Bell number does not fit in an `int`, which
+/// first happens at `last` = 26. `last` must not be negative.
+fn bell_numbers(last int >= 0) [int]?
+    var numbers = List([1])
+    var row = List([1])
+    for n in 1..=last
+        // B(n) is the last entry of row n - 1.
+        numbers.push(row[row.length() - 1])
+        // Row n is needed only to produce B(n + 1), so the row after the last
+        // one asked for is never built.
+        if n < last
+            match next_row(row)
+                Some(next): row = next
+                None: return None
+    Some(numbers)
+
+/// Returns the row of the Bell triangle after `row`, whose entries are
+/// reached by starting from its last entry and adding the entry above each
+/// one in turn. Returns `None` when a sum does not fit in an `int`.
+fn next_row(row [int]) [int]?
+    var next = List([row[row.length() - 1]])
+    for k in 0..row.length()
+        let sum = next[k] as u128 + row[k] as u128
+        if sum > LARGEST as u128: return None
+        next.push(sum as int)
+    Some(next)

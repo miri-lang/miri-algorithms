@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.catalan_numbers
+
+/// Returns 2 to the power `exponent`, by doubling, since there is no shift.
+fn two_to_the(exponent int) int
+    var power = 1
+    for _ in 0..exponent
+        power *= 2
+    power
+
+/// Counts the strings of `n` pairs of parentheses that are balanced, by trying
+/// all 2^(2n) strings: bit i of the mask set means "(" at position i.
+fn balanced_strings(n int) int
+    var count = 0
+    for mask in 0..two_to_the(2 * n)
+        var depth = 0
+        var balanced = true
+        var rest = mask
+        for _ in 0..2 * n
+            if rest % 2 == 1: depth += 1
+            else: depth -= 1
+            if depth < 0: balanced = false
+            rest /= 2
+        if balanced and depth == 0: count += 1
+    count
+
+@test
+fn the_first_terms_match_the_published_sequence()
+    // OEIS A000108.
+    let expected = List([1, 1, 2, 5, 14, 42, 132, 429, 1430, 4862, 16796])
+    for value, n in expected
+        assert_eq(catalan_by_recurrence(n), Some(value))
+        assert_eq(catalan_by_binomial(n), Some(value))
+
+@test
+fn the_terms_up_to_the_int_range_match_published_values()
+    // OEIS A000108; C(35) is the largest that fits in an int.
+    let expected = List([6564120420, 24466267020, 91482563640, 343059613650, 1289904147324, 4861946401452, 18367353072152, 69533550916004, 263747951750360, 1002242216651368, 3814986502092304, 14544636039226909, 55534064877048198, 212336130412243110, 812944042149730764, 3116285494907301262])
+    for value, offset in expected
+        let n = 20 + offset
+        assert_eq(catalan_by_recurrence(n), Some(value))
+        assert_eq(catalan_by_binomial(n), Some(value))
+
+@test
+fn the_two_formulas_agree_at_every_index_that_fits()
+    for n in 0..=LARGEST_EXACT_INDEX
+        assert_eq(catalan_by_recurrence(n), catalan_by_binomial(n))
+
+@test
+fn the_first_term_past_the_int_range_is_refused_by_both()
+    assert_eq(catalan_by_recurrence(35), Some(3116285494907301262))
+    assert_eq(catalan_by_binomial(35), Some(3116285494907301262))
+    assert_eq(catalan_by_recurrence(36), None)
+    assert_eq(catalan_by_binomial(36), None)
+    assert_eq(catalan_by_recurrence(1000), None)
+    assert_eq(catalan_by_binomial(1000), None)
+
+@test
+fn each_term_is_the_previous_one_times_a_ratio()
+    // C(n + 1) * (n + 2) = C(n) * 2 * (2n + 1), checked in 128 bits.
+    for n in 0..LARGEST_EXACT_INDEX
+        let next = catalan_by_binomial(n + 1) ?? 0
+        let current = catalan_by_binomial(n) ?? 0
+        assert_eq(next as u128 * (n + 2) as u128, current as u128 * (2 * (2 * n + 1)) as u128)
+
+@test
+fn the_balanced_strings_are_counted_by_brute_force()
+    for n in 0..=8
+        assert_eq(balanced_strings(n), catalan_by_binomial(n) ?? 0)
+        assert_eq(balanced_strings(n), catalan_by_recurrence(n) ?? 0)
+
+@test
+fn modulo_a_prime_agrees_with_the_exact_value_while_it_fits()
+    let prime = 1000000007
+    for n in 0..=LARGEST_EXACT_INDEX
+        assert_eq(catalan_modulo_prime(n, prime), (catalan_by_binomial(n) ?? 0) % prime)
+
+@test
+fn modulo_a_small_prime_agrees_with_the_exact_value()
+    for n in 0..=11
+        assert_eq(catalan_modulo_prime(n, 13), (catalan_by_binomial(n) ?? 0) % 13)
+
+@test
+fn modulo_a_prime_agrees_with_the_recurrence_modulo_the_prime_for_larger_n()
+    // The recurrence sum taken modulo the prime needs no division, so it
+    // checks the division-based formula at indices past the int range.
+    let prime = 1000000007
+    var catalans = List([1])
+    for m in 1..=300
+        var sum = 0
+        for i in 0..m
+            sum = (sum + catalans[i] * catalans[m - 1 - i]) % prime
+        catalans.push(sum)
+    for n in 0..=300
+        assert_eq(catalan_modulo_prime(n, prime), catalans[n])
+
+@test
+fn a_large_index_modulo_a_prime_matches_the_published_value()
+    assert_eq(catalan_modulo_prime(1000, 1000000007), 110961515)
+
+@test
+fn a_negative_index_stops_the_program()
+    for n in List([-1, -5])
+        assert_panics(fn(): catalan_by_recurrence(n))
+        assert_panics(fn(): catalan_by_binomial(n))
+        assert_panics(fn(): catalan_modulo_prime(n, 13))
+
+@test
+fn a_prime_not_above_the_index_plus_one_stops_the_program()
+    assert_panics(fn(): catalan_modulo_prime(12, 13))
+    assert_panics(fn(): catalan_modulo_prime(20, 7))

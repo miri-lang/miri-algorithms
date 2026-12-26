@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.set_partitions
+
+// The numbers 0 to n - 1 in order.
+fn index_list(n int) [int]
+    var numbers = List<int>()
+    for i in 0..n
+        numbers.push(i)
+    numbers
+
+// How many blocks of `partition` contain `item`.
+fn occurrences<T>(partition [[T]], item T) int
+    var count = 0
+    for block in partition
+        for member in block
+            if member == item: count += 1
+    count
+
+// The number of items across every block of `partition`.
+fn size_of<T>(partition [[T]]) int
+    var size = 0
+    for block in partition
+        size += block.length()
+    size
+
+// Pascal's triangle up to row `last`, as rows of binomial coefficients.
+fn pascal_rows(last int) [[int]]
+    var rows = List([List([1])])
+    for n in 1..=last
+        var row = List([1])
+        for k in 1..n
+            row.push(rows[n - 1][k - 1] + rows[n - 1][k])
+        row.push(1)
+        rows.push(row)
+    rows
+
+@test
+fn the_partitions_of_three_items_are_in_restricted_growth_order()
+    let expected = List([List([List([1, 2, 3])]), List([List([1, 2]), List([3])]), List([List([1, 3]), List([2])]), List([List([1]), List([2, 3])]), List([List([1]), List([2]), List([3])])])
+    assert_eq(set_partitions(List([1, 2, 3])), expected)
+
+@test
+fn the_empty_set_and_a_single_item_have_one_partition_each()
+    assert_eq(set_partitions(List<int>()), List([List<[int]>()]))
+    assert_eq(set_partitions(List([7])), List([List([List([7])])]))
+
+@test
+fn equal_items_are_told_apart_by_position()
+    assert_eq(set_partitions(List([1, 1])), List([List([List([1, 1])]), List([List([1]), List([1])])]))
+
+@test
+fn the_counts_match_the_published_bell_numbers()
+    // OEIS A000110.
+    let published = List([1, 1, 2, 5, 15, 52, 203, 877, 4140, 21147, 115975, 678570, 4213597])
+    for n in 0..published.length()
+        assert_eq(bell_number(n), Some(published[n]))
+    for n in 0..=8
+        assert_eq(set_partitions(index_list(n)).length(), published[n])
+
+@test
+fn the_bell_number_is_the_largest_that_fits_at_25()
+    assert_eq(bell_number(25), Some(4638590332229999353))
+    assert_eq(bell_number(26), None)
+    assert_eq(bell_number(9223372036854775807), None)
+
+@test
+fn bell_numbers_follow_the_recurrence_over_binomial_coefficients()
+    // B(n + 1) = sum over k of C(n, k) * B(k).
+    let pascal = pascal_rows(24)
+    for n in 0..=24
+        var total = 0
+        for k in 0..=n
+            total += pascal[n][k] * (bell_number(k) ?? 0)
+        assert_eq(bell_number(n + 1), Some(total))
+
+@test
+fn every_partition_covers_each_item_exactly_once_in_non_empty_blocks()
+    let names = List(["a", "b", "c", "d", "e"])
+    let all = set_partitions(names)
+    assert_eq(all.length(), 52)
+    assert_eq(all.unique().length(), all.length())
+    for partition in all
+        for block in partition
+            assert(block.length() > 0)
+        assert_eq(size_of(partition), names.length())
+        for name in names
+            assert_eq(occurrences(partition, name), 1)
+
+@test
+fn the_partitions_into_k_blocks_are_counted_by_the_stirling_numbers()
+    // OEIS A008277: the rows for 4 and 6 items.
+    assert_eq(set_partitions(index_list(4)).length(), 15)
+    for n in 0..=7
+        let all = set_partitions(index_list(n))
+        for k in 0..=n + 1
+            var exactly = 0
+            for partition in all
+                if partition.length() == k: exactly += 1
+            assert_eq(exactly, stirling_second_kind(n, k) ?? -1)
+
+@test
+fn the_stirling_rows_for_four_and_six_items_are_published()
+    assert_eq(stirling_second_kind(4, 0), Some(0))
+    let four = List([1, 7, 6, 1])
+    for k in 1..=4
+        assert_eq(stirling_second_kind(4, k), Some(four[k - 1]))
+    let six = List([1, 31, 90, 65, 15, 1])
+    for k in 1..=6
+        assert_eq(stirling_second_kind(6, k), Some(six[k - 1]))
+
+@test
+fn the_stirling_rows_add_up_to_the_bell_numbers()
+    for n in 0..=25
+        var total = 0
+        for k in 0..=n
+            total += stirling_second_kind(n, k) ?? 0
+        assert_eq(total, bell_number(n) ?? -1)
+
+@test
+fn two_blocks_are_counted_by_a_power_of_two_up_to_64_items()
+    // S(n, 2) = 2^(n - 1) - 1, and 2^63 - 1 is the last one that fits.
+    var power = 1
+    for n in 2..=63
+        power *= 2
+        assert_eq(stirling_second_kind(n, 2), Some(power - 1))
+    assert_eq(stirling_second_kind(64, 2), Some(9223372036854775807))
+    assert_eq(stirling_second_kind(65, 2), None)
+
+@test
+fn the_stirling_numbers_at_the_edges_are_one_zero_or_none()
+    assert_eq(stirling_second_kind(0, 0), Some(1))
+    assert_eq(stirling_second_kind(0, 1), Some(0))
+    assert_eq(stirling_second_kind(5, 0), Some(0))
+    assert_eq(stirling_second_kind(5, 6), Some(0))
+    assert_eq(stirling_second_kind(5, 5), Some(1))
+    assert_eq(stirling_second_kind(9223372036854775807, 1), Some(1))
+    assert_eq(stirling_second_kind(9223372036854775807, 2), None)
+
+@test
+fn the_input_is_left_as_it_was()
+    let items = List([3, 1, 2])
+    set_partitions(items)
+    assert_eq(items, List([3, 1, 2]))
+
+@test
+fn a_negative_argument_stops_the_program()
+    for n in List([-1, -6])
+        assert_panics(fn(): bell_number(n))
+        assert_panics(fn(): stirling_second_kind(n, 0))
+    for k in List([-1, -2])
+        assert_panics(fn(): stirling_second_kind(3, k))

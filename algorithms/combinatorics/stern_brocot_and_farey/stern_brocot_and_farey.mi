@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+
+// Farey sequences and the Stern-Brocot tree in Miri.
+//
+// The Farey sequence of order n lists, in increasing order, every fraction
+// from 0 to 1 whose denominator is at most n, each in lowest terms. Two
+// neighbours a/b and c/d in the sequence satisfy b*c - a*d = 1, and that fixes
+// the term after c/d: with k = (n + b) / d, rounded down, it is
+// (k*c - a) / (k*d - b). The sequence is therefore built in order, in one
+// pass, without any sorting or any test of whether a fraction is reduced.
+//
+// The Stern-Brocot tree holds every positive fraction exactly once, reduced.
+// Its root is 1/1. The two bounds of a node are the nearest fractions above
+// and below it that are already in the tree, starting from 0/1 and 1/0; the
+// node is their mediant, (a + c) / (b + d), and its left child lies between
+// the lower bound and the node, its right child between the node and the upper
+// bound. The path from the root to a fraction is the sequence of left and
+// right moves that reaches it, and replaying the moves finds the fraction
+// again.
+//
+// Time: O(|F_n|) terms for the Farey sequence, where |F_n| is about 3n^2 /
+// pi^2; O(p + q) steps for a path to p/q, which is the sum of the continued
+// fraction terms of p/q.
+// Space: O(|F_n|) for the sequence; O(p + q) for the path.
+
+use system.collections.list
+
+/// A fraction with a positive denominator, held in lowest terms.
+struct Fraction
+    numerator int
+    denominator int
+
+/// A step in the Stern-Brocot tree: `Left` goes to the smaller child of a
+/// node and `Right` to the larger.
+enum Move
+    Left
+    Right
+
+/// Returns the Farey sequence of order `order`: every fraction p/q in lowest
+/// terms with 0 <= p <= q <= `order` and q >= 1, in increasing order, from 0/1
+/// to 1/1. Its length is 1 plus the sum of Euler's totient over 1 to `order`.
+fn farey_sequence(order int >= 1) [Fraction]
+    var terms = List([Fraction(0, 1)])
+    var left = Fraction(0, 1)
+    var right = Fraction(1, order)
+    terms.push(right)
+    // Stop at 1/1, the last term; until then the right term is below 1.
+    while right.numerator < right.denominator
+        let k = (order + left.denominator) / right.denominator
+        let next = Fraction(k * right.numerator - left.numerator, k * right.denominator - left.denominator)
+        terms.push(next)
+        left = right
+        right = next
+    terms
+
+/// Returns the path from the root 1/1 of the Stern-Brocot tree to the node for
+/// `numerator` / `denominator`, as moves from the root. A fraction that is not
+/// in lowest terms gives the path of its reduced form, so 2/4 and 1/2 agree.
+/// The path of 1/1 is empty.
+fn path_to(numerator int >= 1, denominator int >= 1) [Move]
+    let target = reduced(numerator, denominator)
+    var moves = List<Move>()
+    var low = Fraction(0, 1)
+    var high = Fraction(1, 0)
+    var node = mediant(low, high)
+    while not same_value(node, target)
+        // Compare target with node by cross-multiplying, which avoids division.
+        if target.numerator * node.denominator < node.numerator * target.denominator
+            moves.push(Move.Left)
+            high = node
+        else
+            moves.push(Move.Right)
+            low = node
+        node = mediant(low, high)
+    moves
+
+/// Returns the fraction at the end of `path`, the moves from the root 1/1 of
+/// the Stern-Brocot tree. Every path names one positive fraction in lowest
+/// terms, and `fraction_at` undoes `path_to`.
+fn fraction_at(path [Move]) Fraction
+    var low = Fraction(0, 1)
+    var high = Fraction(1, 0)
+    var node = mediant(low, high)
+    for move in path
+        if move == Move.Left
+            high = node
+        else
+            low = node
+        node = mediant(low, high)
+    node
+
+// The mediant of two neighbouring fractions in the tree. Neighbours satisfy
+// the determinant condition, so the mediant is in lowest terms.
+fn mediant(low Fraction, high Fraction) Fraction
+    Fraction(low.numerator + high.numerator, low.denominator + high.denominator)
+
+// The fraction in lowest terms equal to numerator / denominator, both at least 1.
+fn reduced(numerator int, denominator int) Fraction
+    let common = greatest_common_divisor(numerator, denominator)
+    Fraction(numerator / common, denominator / common)
+
+fn same_value(first Fraction, second Fraction) bool
+    first.numerator == second.numerator and first.denominator == second.denominator
+
+fn greatest_common_divisor(a int, b int) int
+    var x = a
+    var y = b
+    while y != 0
+        let remainder = x % y
+        x = y
+        y = remainder
+    x

@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.de_bruijn_sequence
+
+fn power(base int, exponent int) int
+    var product = 1
+    for _ in 0..exponent
+        product *= base
+    product
+
+fn span(start int, end int) [int]
+    var values = List<int>()
+    for value in start..end
+        values.push(value)
+    values
+
+// The `length` digits of `code` in base `base`, most significant first.
+fn digits_of(code int, base int, length int) [int]
+    var digits = List<int>()
+    var rest = code
+    for _ in 0..length
+        digits.push(rest % base)
+        rest /= base
+    digits.reversed()
+
+// Whether every word of `n` digits in base `k` appears exactly once when
+// `sequence` is read around the cycle. The sequence must hold k^n digits, so
+// every window code is below its length and the table has room for it.
+fn every_word_appears_once(sequence [int], k int, n int) bool
+    let length = sequence.length()
+    var seen = List<bool>()
+    seen.resize(length, false)
+    for start in 0..length
+        var code = 0
+        for offset in 0..n
+            code = code * k + sequence[(start + offset) % length]
+        if seen[code]: return false
+        seen[code] = true
+    true
+
+@test
+fn the_binary_sequences_match_the_standard_examples()
+    // The lexicographically least binary de Bruijn sequences; 00010111 is the
+    // standard example for words of three digits.
+    assert_eq(de_bruijn_sequence(List([0, 1]), 1), Some(List([0, 1])))
+    assert_eq(de_bruijn_sequence(List([0, 1]), 2), Some(List([0, 0, 1, 1])))
+    assert_eq(de_bruijn_sequence(List([0, 1]), 3), Some(List([0, 0, 0, 1, 0, 1, 1, 1])))
+    assert_eq(de_bruijn_sequence(List([0, 1]), 4), Some(List([0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1])))
+
+@test
+fn a_ternary_sequence_matches_the_lexicographically_least_one()
+    assert_eq(de_bruijn_sequence(List([0, 1, 2]), 2), Some(List([0, 0, 1, 0, 2, 1, 1, 2, 2])))
+
+@test
+fn a_single_symbol_alphabet_gives_one_symbol_whatever_the_length()
+    assert_eq(de_bruijn_sequence(List(["a"]), 1), Some(List(["a"])))
+    assert_eq(de_bruijn_sequence(List(["a"]), 4), Some(List(["a"])))
+
+@test
+fn words_of_length_one_list_the_alphabet_in_order()
+    assert_eq(de_bruijn_sequence(List([7, 8, 9]), 1), Some(List([7, 8, 9])))
+
+@test
+fn the_length_is_the_alphabet_size_to_the_power_of_the_word_length()
+    for k in 1..=5
+        for n in 1..=5
+            if power(k, n) <= 3125
+                let sequence = de_bruijn_sequence(span(0, k), n) ?? List<int>()
+                assert_eq(sequence.length(), power(k, n))
+
+@test
+fn every_word_appears_exactly_once_around_the_cycle()
+    for n in 1..=10
+        let sequence = de_bruijn_sequence(span(0, 2), n) ?? List<int>()
+        assert(every_word_appears_once(sequence, 2, n))
+    for n in 1..=5
+        let sequence = de_bruijn_sequence(span(0, 3), n) ?? List<int>()
+        assert(every_word_appears_once(sequence, 3, n))
+    for n in 1..=3
+        let sequence = de_bruijn_sequence(span(0, 4), n) ?? List<int>()
+        assert(every_word_appears_once(sequence, 4, n))
+
+@test
+fn the_least_binary_sequence_begins_with_the_word_of_zeros()
+    for n in 1..=10
+        let sequence = de_bruijn_sequence(span(0, 2), n) ?? List<int>()
+        for position in 0..n
+            assert_eq(sequence[position], 0)
+        assert_eq(sequence[n], 1)
+
+@test
+fn the_binary_sequences_are_the_least_found_by_exhaustive_search()
+    // Every sequence of k^n digits is tried in numeric order, which is also
+    // lexicographic order for sequences of one length; the first one in which
+    // every word appears once is the least, and the construction must match it.
+    for n in 1..=4
+        let length = power(2, n)
+        var least = -1
+        for code in 0..power(2, length)
+            let candidate = digits_of(code, 2, length)
+            if every_word_appears_once(candidate, 2, n)
+                least = code
+                break
+        assert_eq(de_bruijn_sequence(span(0, 2), n), Some(digits_of(least, 2, length)))
+    for n in 1..=2
+        let length = power(3, n)
+        var least = -1
+        for code in 0..power(3, length)
+            let candidate = digits_of(code, 3, length)
+            if every_word_appears_once(candidate, 3, n)
+                least = code
+                break
+        assert_eq(de_bruijn_sequence(span(0, 3), n), Some(digits_of(least, 3, length)))
+
+@test
+fn the_symbols_of_another_type_are_used_in_the_alphabet_order()
+    // The binary sequence of three digits, read through the symbols "a" and "b".
+    assert_eq(de_bruijn_sequence(List(["a", "b"]), 3), Some(List(["a", "a", "a", "b", "a", "b", "b", "b"])))
+    assert_eq(de_bruijn_sequence(List(["x", "y", "z"]), 2), Some(List(["x", "x", "y", "x", "z", "y", "y", "z", "z"])))
+
+@test
+fn an_empty_alphabet_has_no_sequence()
+    assert_eq(de_bruijn_sequence(List<int>(), 3), None)
+
+@test
+fn a_word_length_below_one_stops_the_program()
+    for length in List([0, -2])
+        assert_panics(fn(): de_bruijn_sequence(List([1, 2]), length))
+
+@test
+fn the_alphabet_is_left_as_it_was()
+    let alphabet = List(["a", "b"])
+    de_bruijn_sequence(alphabet, 3)
+    assert_eq(alphabet, List(["a", "b"]))
+    assert(de_bruijn_sequence(alphabet, 1) == Some(List(["a", "b"])))
