@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: MIT
+
+// Tic-tac-toe minimax in Miri: the best move and the game value for the side
+// to move on a 3 by 3 board. The board is nine cells read row by row, so cell 4
+// is the centre and cell 2 the top right. Cross moves first, and the side to
+// move follows from the marks already on the board.
+//
+// A position is scored for the side to move: +1 when it can force a win, 0 when
+// best play is a draw, -1 when the opponent can force a win. Negamax computes
+// the score: what one side gains the other loses, so a position is worth the
+// best of the negated values of its replies. Alpha-beta pruning stops a search
+// as soon as a reply proves the position is no better than a bound the caller
+// already has, so the rest of its replies are not read.
+//
+// Time: at most 549,946 positions from the empty board, fewer with pruning.
+// Space: O(9) for the recursion, with one copy of the board per level.
+
+use system.collections.list
+
+/// What a cell of the board holds.
+enum Cell
+    Empty
+    Cross
+    Nought
+
+/// Returns the eight lines of three cells, as the indices of their cells: the
+/// three rows, the three columns and the two diagonals.
+fn lines() [(int, int, int)]
+    List([(0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6)])
+
+/// Returns the mark that completes a line on `board`, or `None` when no line is
+/// complete.
+fn line_mark(board [Cell]) Cell?
+    for line in lines()
+        let (first, second, third) = line
+        if board[first] != Cell.Empty and board[first] == board[second] and board[second] == board[third]: return Some(board[first])
+    None
+
+/// Returns the side to move on `board`: Cross when both sides have made the same
+/// number of moves, Nought when Cross has made one more. Returns an error when
+/// the board is not nine cells, or when its marks cannot come from alternating
+/// play that starts with Cross.
+fn side_to_move(board [Cell]) Result<Cell, String>
+    if board.length() != 9: return Result.Err(f"a board has 9 cells, not {board.length()}")
+    let crosses = count_marks(board, Cell.Cross)
+    let noughts = count_marks(board, Cell.Nought)
+    if crosses == noughts: return Result.Ok(Cell.Cross)
+    if crosses == noughts + 1: return Result.Ok(Cell.Nought)
+    Result.Err(f"{crosses} crosses and {noughts} noughts cannot come from alternating play that starts with Cross")
+
+/// Returns the other side.
+fn opponent(mark Cell) Cell
+    if mark == Cell.Cross: return Cell.Nought
+    Cell.Cross
+
+/// Returns how many cells of `board` hold `mark`.
+fn count_marks(board [Cell], mark Cell) int
+    var count = 0
+    for cell in board
+        if cell == mark: count += 1
+    count
+
+/// Returns the indices of the empty cells of `board`, in order.
+fn empty_cells(board [Cell]) [int]
+    var empty = List<int>()
+    for cell, index in board
+        if cell == Cell.Empty: empty.push(index)
+    empty
+
+/// Returns whether the game on `board` is over: a line is complete, or no cell
+/// is empty.
+fn is_finished(board [Cell]) bool
+    line_mark(board) != None or empty_cells(board).length() == 0
+
+/// Returns the value of `board` for `mover`, the side to move, searched with
+/// alpha-beta pruning: 1 for a forced win, 0 for a forced draw, -1 for a forced
+/// loss. The result is exact when it lies strictly between `alpha` and `beta`.
+/// Otherwise it is only a bound on the value, which is all a caller that
+/// proposed the window needs.
+fn negamax(board [Cell], mover Cell, alpha int, beta int) int
+    // The opponent completed a line with its last move, so `mover` has lost.
+    if line_mark(board) != None: return -1
+    let moves = empty_cells(board)
+    if moves.length() == 0: return 0
+    // Below every real value, so the first reply always sets the best.
+    var best = -2
+    var bound = alpha
+    for index in moves
+        var after = board
+        after[index] = mover
+        let score = -negamax(after, opponent(mover), -beta, -bound)
+        if score > best: best = score
+        if score > bound: bound = score
+        if bound >= beta: break
+    best
+
+/// Returns the game value of `board` for the side to move: 1 when that side can
+/// force a win, 0 when best play is a draw, -1 when the opponent can force a win.
+/// A board is scored as reached by play, so its marks must fit alternating play
+/// that starts with Cross; any other board is an error.
+fn game_value(board [Cell]) Result<int, String>
+    match side_to_move(board)
+        Result.Err(message): Result.Err(message)
+        Result.Ok(mover): Result.Ok(negamax(board, mover, -2, 2))
+
+/// Returns the index of the best move for the side to move on `board`: a move
+/// whose result is best for that side, with the lowest index when moves tie. The
+/// result is `None` when the game is already over. `board` is not changed.
+/// Returns an error when `side_to_move` does.
+fn best_move(board [Cell]) Result<int?, String>
+    match side_to_move(board)
+        Result.Err(message): Result.Err(message)
+        Result.Ok(mover): Result.Ok(best_reply(board, mover))
+
+/// Returns the best move for `mover` on `board`, the lowest index among moves of
+/// equal value, or `None` when the game is over.
+fn best_reply(board [Cell], mover Cell) int?
+    if is_finished(board): return None
+    var best int? = None
+    var best_score = -2
+    for index in empty_cells(board)
+        var after = board
+        after[index] = mover
+        // The reply is searched only as far as it can beat the best so far. A
+        // reply that cannot beat it returns a bound no higher than it, and only a
+        // strictly better score replaces the move, which keeps the lowest index.
+        let score = -negamax(after, opponent(mover), -2, -best_score)
+        if score > best_score
+            best_score = score
+            best = Some(index)
+    best

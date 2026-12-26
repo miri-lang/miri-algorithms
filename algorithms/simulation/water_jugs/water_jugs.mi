@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+
+// Water jugs in Miri: the shortest sequence of moves that leaves an exact target
+// amount in one of two jugs, starting from two empty jugs. A state is the amount
+// in each jug. A move fills a jug from the tap, empties a jug onto the ground, or
+// pours from one jug into the other until the source is empty or the destination
+// is full. Breadth-first search explores the states in order of how many moves
+// reach them, so the first state that holds the target is reached by a shortest
+// sequence. Each state is expanded once, and a record of the move that first
+// reached each state gives the sequence back from the target.
+//
+// Two jugs are the classic puzzle; the states are then pairs of amounts, which
+// fit a grid of (first capacity + 1) by (second capacity + 1) cells. Any number
+// of jugs would widen the state to one amount per jug, and the search would not
+// change.
+//
+// Time: O(a * b) for jugs of capacities a and b: each state is expanded once, with six moves.
+// Space: O(a * b) for the states and the record of how each was reached.
+
+use system.collections.list
+use system.collections.queue
+
+/// One of the two jugs.
+enum Jug
+    First
+    Second
+
+/// One move. `Fill` takes a jug to full from the tap, `Empty` takes it to empty
+/// onto the ground, and `Pour` moves water from the named jug into the other one
+/// until the source is empty or the other jug is full.
+enum Step
+    Fill(Jug)
+    Empty(Jug)
+    Pour(Jug)
+
+/// Returns the shortest sequence of steps that leaves exactly `target` in one of the
+/// two jugs, starting from both jugs empty. The sequence is `Some` with no steps
+/// when `target` is 0, and `None` when no sequence can reach `target`: when it is
+/// more than either capacity, or not a multiple of the greatest common divisor of
+/// the capacities. Returns an error when a capacity is below 1 or the target is negative.
+fn shortest_steps(first_capacity int, second_capacity int, target int) Result<[Step]?, String>
+    if first_capacity < 1 or second_capacity < 1: return Result.Err(f"the jugs hold {first_capacity} and {second_capacity}, and each needs room for at least 1")
+    if target < 0: return Result.Err(f"a target of {target} cannot be measured")
+    // A state is encoded as first * width + second, so every state has its own number.
+    let width = second_capacity + 1
+    let states = (first_capacity + 1) * width
+    // -1 marks a state not reached yet. The start is its own predecessor, which is
+    // where the path read back from the target ends.
+    var came_from = List<int>()
+    came_from.resize(states, -1)
+    var arrived_by = List<Step?>()
+    arrived_by.resize(states, None)
+    came_from[0] = 0
+    let frontier = Queue<int>()
+    frontier.enqueue(0)
+    while let Some(state) = frontier.dequeue()
+        let first = state / width
+        let second = state % width
+        if first == target or second == target: return Result.Ok(Some(path_to(state, came_from, arrived_by)))
+        for step in every_step()
+            let (next_first, next_second) = after(step, first, second, first_capacity, second_capacity)
+            let next = next_first * width + next_second
+            if came_from[next] != -1: continue
+            came_from[next] = state
+            arrived_by[next] = Some(step)
+            frontier.enqueue(next)
+    let no_sequence [Step]? = None
+    Result.Ok(no_sequence)
+
+/// Returns the six steps possible from any state, in a fixed order, so that the
+/// search, and so its answer, is the same on every run.
+fn every_step() [Step]
+    List([Step.Fill(Jug.First), Step.Fill(Jug.Second), Step.Empty(Jug.First), Step.Empty(Jug.Second), Step.Pour(Jug.First), Step.Pour(Jug.Second)])
+
+/// Returns the amounts in the two jugs after `step` is taken from the state with
+/// `first` and `second` in them.
+fn after(step Step, first int, second int, first_capacity int, second_capacity int) (int, int)
+    match step
+        Step.Fill(Jug.First): (first_capacity, second)
+        Step.Fill(Jug.Second): (first, second_capacity)
+        Step.Empty(Jug.First): (0, second)
+        Step.Empty(Jug.Second): (first, 0)
+        Step.Pour(Jug.First)
+            let (first_after, second_after) = poured(first, second, second_capacity)
+            (first_after, second_after)
+        Step.Pour(Jug.Second)
+            let (second_after, first_after) = poured(second, first, first_capacity)
+            (first_after, second_after)
+
+/// Returns the amounts left in the source and the destination after pouring from
+/// `source` into a destination that already holds `destination` and can take
+/// `destination_capacity` in all. The pour stops when the source runs out or the
+/// destination fills, whichever comes first.
+fn poured(source int, destination int, destination_capacity int) (int, int)
+    let room = destination_capacity - destination
+    if source <= room: return (0, destination + source)
+    (source - room, destination_capacity)
+
+/// Returns the steps that lead from both jugs empty to the state `state`, by
+/// following the record of how each state was first reached back to the start.
+fn path_to(state int, came_from [int], arrived_by [Step?]) [Step]
+    var steps = List<Step>()
+    var current = state
+    while came_from[current] != current
+        match arrived_by[current]
+            Some(step): steps.push(step)
+            None: panic("every state but the start was reached by a step")
+        current = came_from[current]
+    steps.reverse()
+    steps

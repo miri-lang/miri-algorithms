@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use system.collections.list
+use local.abelian_sandpile
+
+/// Returns a pile from a height, a width and its counts, and stops the program if
+/// the solution rejects values that are valid here.
+fn pile_from(height int, width int, grains [int]) Pile
+    match pile_of(height, width, grains)
+        Result.Ok(pile): pile
+        Result.Err(message): panic(message)
+
+/// Returns `pile` after dropping `count` grains on (`row`, `column`).
+fn dropped(pile Pile, row int, column int, count int) Pile
+    match drop_grains(pile, row, column, count)
+        Result.Ok(result): result
+        Result.Err(message): panic(message)
+
+/// Returns whether every cell of `pile` holds fewer than four grains. Written
+/// directly, so the check does not depend on the solution's own stability test.
+fn is_stable(pile Pile) bool
+    for grain in pile.grains
+        if grain >= 4: return false
+    true
+
+/// Returns the grains of `pile` as text rows, a space between cells.
+fn rows_text(pile Pile) String
+    var text = ""
+    for row in 0..pile.height
+        for column in 0..pile.width
+            if column > 0: text = text + " "
+            text = text + f"{pile.grains[row * pile.width + column]}"
+        if row + 1 < pile.height: text = text + " / "
+    text
+
+/// Returns the last unstable cell of `pile`, scanning from the end.
+fn last_unstable(pile Pile) int?
+    var index = pile.grains.length() - 1
+    while index >= 0
+        if pile.grains[index] >= 4: return Some(index)
+        index -= 1
+    None
+
+/// Stabilises `pile` by toppling the last unstable cell first, the reverse of the
+/// solution's row-major order.
+fn stabilise_last_first(pile Pile) Pile
+    var current = pile
+    while let Some(index) = last_unstable(current)
+        current = topple(current, index / current.width, index % current.width)
+    current
+
+/// Stabilises `pile` by sweeping every cell, starting at `start` and wrapping
+/// round, until a whole sweep topples nothing. The sweep order differs from the
+/// solution's, which the abelian property says must not change the result.
+fn stabilise_by_sweeps(pile Pile, start int) Pile
+    var current = pile
+    var toppled = true
+    let count = pile.grains.length()
+    while toppled
+        toppled = false
+        for offset in 0..count
+            let index = (start + offset) % count
+            if current.grains[index] >= 4
+                current = topple(current, index / current.width, index % current.width)
+                toppled = true
+    current
+
+@test
+fn the_identity_of_the_three_by_three_sandpile_group_is_stable()
+    // The identity element of the sandpile group on a 3 by 3 grid with the edge
+    // as the sink. Stabilising it changes nothing and loses no grains.
+    let identity = pile_from(3, 3, List([2, 1, 2, 1, 0, 1, 2, 1, 2]))
+    let stable = stabilise(identity)
+    assert_eq(rows_text(stable), "2 1 2 / 1 0 1 / 2 1 2")
+    assert_eq(stable.lost, 0)
+
+@test
+fn adding_the_identity_to_itself_and_stabilising_gives_the_identity()
+    // Twice the identity has 24 grains; the identity keeps 12 of them and the other
+    // 12 fall off the edge. In a group of piles, the identity is its own square.
+    let identity = List([2, 1, 2, 1, 0, 1, 2, 1, 2])
+    var doubled = List<int>()
+    for grain in identity
+        doubled.push(grain * 2)
+    let stable = stabilise(pile_from(3, 3, doubled))
+    assert_eq(rows_text(stable), "2 1 2 / 1 0 1 / 2 1 2")
+    assert_eq(stable.lost, 12)
+
+@test
+fn four_grains_on_a_one_by_one_pile_all_fall_off_the_edge()
+    let stable = dropped(pile_from(1, 1, List([0])), 0, 0, 4)
+    assert_eq(total_grains(stable), 0)
+    assert_eq(stable.lost, 4)
+
+@test
+fn three_grains_on_a_one_by_one_pile_stay_put()
+    let stable = dropped(pile_from(1, 1, List([0])), 0, 0, 3)
+    assert_eq(total_grains(stable), 3)
+    assert_eq(stable.lost, 0)
+
+@test
+fn four_grains_in_the_centre_of_a_three_by_three_pile_reach_the_four_neighbours()
+    let stable = dropped(pile_from(3, 3, List([0, 0, 0, 0, 0, 0, 0, 0, 0])), 1, 1, 4)
+    assert_eq(rows_text(stable), "0 1 0 / 1 0 1 / 0 1 0")
+    assert_eq(stable.lost, 0)
+
+@test
+fn grains_sent_over_the_edge_are_lost()
+    // The middle cell topples: its neighbours above and below are off the grid,
+    // so two of its four grains are lost, and the two on the sides stay on the pile.
+    let stable = stabilise(pile_from(1, 3, List([0, 4, 0])))
+    assert_eq(rows_text(stable), "1 0 1")
+    assert_eq(stable.lost, 2)
+
+@test
+fn a_corner_loses_two_of_its_four_grains()
+    let stable = stabilise(pile_from(2, 2, List([4, 0, 0, 0])))
+    assert_eq(rows_text(stable), "0 1 / 1 0")
+    assert_eq(stable.lost, 2)
+
+@test
+fn a_stable_cell_is_not_toppled()
+    let pile = pile_from(2, 2, List([3, 0, 0, 0]))
+    let after = topple(pile, 0, 0)
+    assert_eq(rows_text(after), "3 0 / 0 0")
+    assert_eq(after.lost, 0)
+
+@test
+fn the_stable_result_has_no_cell_with_four_grains_or_more()
+    let stable = stabilise(pile_from(7, 7, zeros(49)))
+    assert(is_stable(stable), "every cell holds fewer than four grains")
+
+@test
+fn grains_dropped_equal_grains_on_the_pile_plus_grains_lost()
+    // Three hundred grains dropped on pseudo-random cells of a 6 by 6 pile, one
+    // drop at a time. After every drop the grains on the pile and the grains lost
+    // together make up every grain dropped so far.
+    var seed = 11
+    var pile = pile_from(6, 6, zeros(36))
+    var dropped_so_far = 0
+    for _ in 0..300
+        seed = (seed * 75 + 74) % 65537
+        let row = seed % 6
+        let column = seed / 6 % 6
+        pile = dropped(pile, row, column, 1)
+        dropped_so_far += 1
+        assert_eq(total_grains(pile) + pile.lost, dropped_so_far)
+        assert(is_stable(pile), "a dropped pile is stabilised before the next drop")
+
+@test
+fn dropping_grains_one_at_a_time_gives_the_same_pile_as_dropping_them_together()
+    // The abelian property: stabilising after each grain, or once after all of
+    // them, reaches the same stable pile.
+    var one_at_a_time = pile_from(5, 5, zeros(25))
+    for _ in 0..37
+        one_at_a_time = dropped(one_at_a_time, 1, 3, 1)
+    let all_together = dropped(pile_from(5, 5, zeros(25)), 1, 3, 37)
+    assert_eq(rows_text(one_at_a_time), rows_text(all_together))
+    assert_eq(one_at_a_time.lost, all_together.lost)
+
+@test
+fn the_order_of_toppling_does_not_change_the_stable_pile()
+    // Three hundred grains in the middle of a 7 by 7 pile, stabilised in the
+    // solution's row-major order, in reverse, and by sweeps from three different
+    // starting cells. All five reach the same pile and lose the same grains.
+    let heap = pile_from(7, 7, centre_heap(7, 300))
+    let expected = stabilise(heap)
+    assert_eq(rows_text(stabilise_last_first(heap)), rows_text(expected))
+    assert_eq(stabilise_last_first(heap).lost, expected.lost)
+    for start in List([0, 24, 48])
+        let swept = stabilise_by_sweeps(heap, start)
+        assert_eq(rows_text(swept), rows_text(expected))
+        assert_eq(swept.lost, expected.lost)
+
+@test
+fn a_symmetric_pile_stabilises_to_a_symmetric_pile()
+    // A pile dropped at the centre of a square grid is symmetric under reflection
+    // in either middle line and in the diagonal, and the toppling rule respects
+    // all three, so the stable pile does too.
+    let stable = dropped(pile_from(9, 9, zeros(81)), 4, 4, 200)
+    for row in 0..9
+        for column in 0..9
+            let here = stable.grains[row * 9 + column]
+            assert_eq(here, stable.grains[(8 - row) * 9 + column])
+            assert_eq(here, stable.grains[row * 9 + (8 - column)])
+            assert_eq(here, stable.grains[column * 9 + row])
+
+@test
+fn a_drop_off_the_pile_is_an_error()
+    match drop_grains(pile_from(2, 2, List([0, 0, 0, 0])), 2, 0, 1)
+        Result.Ok(_): assert(false, "a cell off the pile must not take grains")
+        Result.Err(message): assert_eq(message, "cell (2, 0) is off the 2 by 2 pile")
+
+@test
+fn a_negative_drop_is_an_error()
+    match drop_grains(pile_from(2, 2, List([0, 0, 0, 0])), 0, 0, -1)
+        Result.Ok(_): assert(false, "a negative count must not drop grains")
+        Result.Err(message): assert_eq(message, "cannot drop -1 grains; the count must not be negative")
+
+@test
+fn a_pile_with_no_cells_is_an_error()
+    match pile_of(0, 3, zeros(0))
+        Result.Ok(_): assert(false, "an empty pile must not be built")
+        Result.Err(message): assert_eq(message, "a pile needs at least one row and one column, not 0 by 3")
+
+@test
+fn a_grain_list_of_the_wrong_length_is_an_error()
+    match pile_of(2, 2, List([1, 2, 3]))
+        Result.Ok(_): assert(false, "three counts must not fill a 2 by 2 pile")
+        Result.Err(message): assert_eq(message, "3 counts do not fill a 2 by 2 pile")
+
+@test
+fn a_negative_count_on_the_pile_is_an_error()
+    match pile_of(1, 2, List([1, -2]))
+        Result.Ok(_): assert(false, "a negative count must not build a pile")
+        Result.Err(message): assert_eq(message, "a cell cannot hold -2 grains; the count must not be negative")
+
+@test
+fn the_pile_passed_in_is_not_changed()
+    let before = pile_from(3, 3, List([0, 0, 0, 0, 0, 0, 0, 0, 0]))
+    let after = dropped(before, 1, 1, 4)
+    assert_eq(rows_text(before), "0 0 0 / 0 0 0 / 0 0 0")
+    assert_eq(rows_text(after), "0 1 0 / 1 0 1 / 0 1 0")
+
+/// Returns `count` zeros, one for each cell of a pile.
+fn zeros(count int) [int]
+    var counts = List<int>()
+    for _ in 0..count
+        counts.push(0)
+    counts
+
+/// Returns a `size` by `size` list of counts, row by row, with `grains` on the
+/// centre cell and zero elsewhere.
+fn centre_heap(size int, grains int) [int]
+    var counts = List<int>()
+    let centre = size / 2
+    for row in 0..size
+        for column in 0..size
+            var count = 0
+            if row == centre and column == centre: count = grains
+            counts.push(count)
+    counts

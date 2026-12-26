@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: MIT
+
+// Bank account in Miri: money held in whole cents, moved by deposits,
+// withdrawals and transfers between two accounts. An account is a value, and
+// every operation is a function that returns the account it produces. The
+// account it was given is left as it was, and a refused operation returns an
+// error and changes nothing, so a caller always holds either the old state or
+// the new one, never a half-finished move.
+//
+// Each account keeps its history in the order the transactions were made. A
+// transfer records the movement on both accounts, so the two balances change
+// by equal and opposite amounts and money is neither created nor lost.
+//
+// Time: O(h) for one operation on an account with h history entries, since the
+// history is copied when it grows.
+// Space: O(h) for the history of each account.
+
+use system.collections.list
+
+/// One entry of an account's history. A transfer is recorded on both accounts,
+/// naming the other account by its id.
+enum Transaction
+    Deposit(int)
+    Withdrawal(int)
+    // The destination's id and the amount, in cents.
+    SentTo(int, int)
+    // The source's id and the amount, in cents.
+    ReceivedFrom(int, int)
+
+/// An account: its id, its balance in cents, and its history of transactions.
+struct Account
+    id int
+    balance int
+    history [Transaction]
+
+/// The two accounts that result from a transfer: the source after it sent the
+/// money and the destination after it received the money.
+struct Transfer
+    source Account
+    destination Account
+
+/// Returns a new account with `id`, no money and an empty history.
+fn open_account(id int) Account
+    Account(id, 0, List<Transaction>())
+
+/// Returns `account` with `amount` cents added. Returns an error when `amount`
+/// is not more than zero.
+fn deposit(account Account, amount int) Result<Account, String>
+    if amount <= 0: return Result.Err(f"a deposit must be more than 0 cents, not {amount}")
+    var history = account.history
+    history.push(Transaction.Deposit(amount))
+    Result.Ok(Account(account.id, account.balance + amount, history))
+
+/// Returns `account` with `amount` cents taken out. Returns an error when
+/// `amount` is not more than zero or is more than the balance.
+fn withdraw(account Account, amount int) Result<Account, String>
+    if amount <= 0: return Result.Err(f"a withdrawal must be more than 0 cents, not {amount}")
+    match shortfall(account, amount)
+        Some(message): Result.Err(message)
+        None
+            var history = account.history
+            history.push(Transaction.Withdrawal(amount))
+            Result.Ok(Account(account.id, account.balance - amount, history))
+
+/// Moves `amount` cents from `source` to `destination`, and returns both
+/// accounts after the move. Returns an error when the two accounts have the
+/// same id, when `amount` is not more than zero, or when `source` does not hold
+/// `amount`.
+fn transfer(source Account, destination Account, amount int) Result<Transfer, String>
+    if source.id == destination.id: return Result.Err(f"cannot transfer from account {source.id} to itself")
+    if amount <= 0: return Result.Err(f"a transfer must be more than 0 cents, not {amount}")
+    match shortfall(source, amount)
+        Some(message): Result.Err(message)
+        None
+            var sent = source.history
+            sent.push(Transaction.SentTo(destination.id, amount))
+            var received = destination.history
+            received.push(Transaction.ReceivedFrom(source.id, amount))
+            let debited = Account(source.id, source.balance - amount, sent)
+            let credited = Account(destination.id, destination.balance + amount, received)
+            Result.Ok(Transfer(debited, credited))
+
+/// Returns an error message when `account` does not hold `amount` cents, and
+/// `None` when it does.
+fn shortfall(account Account, amount int) String?
+    if amount <= account.balance: return None
+    Some(f"account {account.id} holds {account.balance} cents, so it cannot pay out {amount}")

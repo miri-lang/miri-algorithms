@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use system.collections.list
+use local.finite_state_machine
+
+/// Returns the outcome of `event` in `state`, and stops the program if the
+/// machine refuses the event.
+fn outcome_of(state State, event Event) Outcome
+    match transition(state, event)
+        Result.Ok(outcome): outcome
+        Result.Err(message): panic(message)
+
+/// Returns the state after `event` in `state`, and stops the program if the
+/// machine refuses the event.
+fn after(state State, event Event) State
+    outcome_of(state, event).state
+
+/// Returns the message the machine gives for `event` in `state`, and stops the
+/// program if the machine accepts the event.
+fn refusal_of(state State, event Event) String
+    match transition(state, event)
+        Result.Ok(_): panic("the event was accepted when it should have been refused")
+        Result.Err(message): message
+
+/// Returns whether the machine accepts `event` in `state`.
+fn accepts(state State, event Event) bool
+    match transition(state, event)
+        Result.Ok(_): true
+        Result.Err(_): false
+
+/// Returns a text for `state`: "Idle", or "Credit" with the amount in cents.
+fn state_text(state State) String
+    match state
+        State.Idle: "Idle"
+        State.Credit(credit): f"Credit {credit}"
+
+/// Returns the product dispensed by `outcome`, or "nothing".
+fn dispensed_text(outcome Outcome) String
+    match outcome.dispensed
+        Some(product): product_name(product)
+        None: "nothing"
+
+/// Returns one letter per event, in order: "o" when the machine accepts the event
+/// in `state` and "x" when it refuses it.
+fn verdicts(state State, events [Event]) String
+    var line = ""
+    for event in events
+        line = line + ("o" if accepts(state, event) else "x")
+    line
+
+@test
+fn a_purchase_with_coins_dispenses_the_product_and_returns_the_change()
+    let first = after(State.Idle, Event.Coin(100))
+    let second = after(first, Event.Coin(25))
+    let third = after(second, Event.Coin(25))
+    let outcome = outcome_of(third, Event.Select(Product.Chips))
+    assert_eq(state_text(outcome.state), "Idle")
+    assert_eq(dispensed_text(outcome), "Chips")
+    assert_eq(outcome.change, 65)
+
+@test
+fn a_purchase_with_exactly_the_price_returns_no_change()
+    let credit = after(after(after(State.Idle, Event.Coin(100)), Event.Coin(10)), Event.Coin(10))
+    let outcome = outcome_of(credit, Event.Select(Product.Chocolate))
+    assert_eq(state_text(outcome.state), "Idle")
+    assert_eq(dispensed_text(outcome), "Chocolate")
+    assert_eq(outcome.change, 0)
+
+@test
+fn a_purchase_leaves_the_machine_idle_so_the_next_selection_is_refused()
+    let credit = after(State.Idle, Event.Coin(100))
+    let idle = after(credit, Event.Select(Product.Water))
+    assert_eq(state_text(idle), "Idle")
+    assert_eq(refusal_of(idle, Event.Select(Product.Water)), "insert money before selecting a product")
+
+@test
+fn a_cancel_returns_all_the_credit_as_change()
+    let credit = after(after(after(State.Idle, Event.Coin(25)), Event.Coin(10)), Event.Coin(5))
+    let outcome = outcome_of(credit, Event.Cancel)
+    assert_eq(state_text(outcome.state), "Idle")
+    assert_eq(dispensed_text(outcome), "nothing")
+    assert_eq(outcome.change, 40)
+
+@test
+fn a_refund_of_a_single_large_coin_returns_that_coin()
+    let outcome = outcome_of(State.Credit(100), Event.Cancel)
+    assert_eq(outcome.change, 100)
+    assert_eq(state_text(outcome.state), "Idle")
+
+@test
+fn selecting_with_too_little_credit_is_refused_and_keeps_the_credit()
+    let credit = State.Credit(40)
+    assert_eq(refusal_of(credit, Event.Select(Product.Water)), "Water costs 65 cents, and 40 cents are inserted")
+    assert_eq(state_text(credit), "Credit 40")
+
+@test
+fn a_refused_selection_can_be_retried_after_more_money_is_inserted()
+    assert_eq(accepts(State.Credit(40), Event.Select(Product.Water)), false)
+    let credit = after(State.Credit(40), Event.Coin(25))
+    let outcome = outcome_of(credit, Event.Select(Product.Water))
+    assert_eq(dispensed_text(outcome), "Water")
+    assert_eq(outcome.change, 0)
+
+@test
+fn selecting_with_nothing_inserted_is_refused()
+    assert_eq(refusal_of(State.Idle, Event.Select(Product.Chips)), "insert money before selecting a product")
+
+@test
+fn cancelling_with_nothing_inserted_is_refused()
+    assert_eq(refusal_of(State.Idle, Event.Cancel), "nothing to cancel: no money is inserted")
+
+@test
+fn a_coin_of_an_unaccepted_value_is_refused_in_either_state()
+    assert_eq(refusal_of(State.Idle, Event.Coin(7)), "a coin of 7 cents is not accepted; use 5, 10, 25 or 100")
+    assert_eq(refusal_of(State.Credit(25), Event.Coin(50)), "a coin of 50 cents is not accepted; use 5, 10, 25 or 100")
+
+@test
+fn only_the_four_coin_values_are_accepted()
+    for value in 1..31
+        let accepted = value == 5 or value == 10 or value == 25
+        assert_eq(accepts(State.Idle, Event.Coin(value)), accepted)
+    assert_eq(accepts(State.Idle, Event.Coin(100)), true)
+
+@test
+fn the_credit_may_reach_the_maximum_but_not_pass_it()
+    assert_eq(state_text(after(State.Credit(400), Event.Coin(100))), "Credit 500")
+    assert_eq(refusal_of(State.Credit(450), Event.Coin(100)), "inserting 100 cents would take the credit past 500 cents")
+
+@test
+fn every_state_and_event_pair_is_accepted_or_refused_as_the_table_says()
+    // One row per state, one letter per event: "o" accepted, "x" refused. The
+    // events are, in order: a 5 cent coin, a 7 cent coin, a 100 cent coin,
+    // selecting Water (65), selecting Chips (85) and cancelling.
+    let events = List([Event.Coin(5), Event.Coin(7), Event.Coin(100), Event.Select(Product.Water), Event.Select(Product.Chips), Event.Cancel])
+    assert_eq(verdicts(State.Idle, events), "oxoxxx")
+    assert_eq(verdicts(State.Credit(25), events), "oxoxxo")
+    assert_eq(verdicts(State.Credit(120), events), "oxoooo")
+    assert_eq(verdicts(State.Credit(450), events), "oxxooo")

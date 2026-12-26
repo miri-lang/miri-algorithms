@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MIT
+
+// Mastermind scoring in Miri: how a guess at a hidden code is marked. Code and
+// guess are lists of colours, each colour a number, of the same length. Colours
+// may repeat. A black peg is a peg of the guess with the right colour in the
+// right place. A white peg has a right colour in a wrong place. Each peg of the
+// code is matched at most once, so a colour that appears twice in the code is
+// marked by at most two pegs of the guess.
+//
+// Pegs that match in colour, black or white, number the sum over all colours of
+// the smaller of the two counts of that colour. Black pegs are found by position,
+// and the white pegs are what remains of that sum once the black pegs are taken
+// away.
+//
+// Time: O(n) for codes of length n, with a map from colour to count.
+// Space: O(n) for the two count maps, one entry per distinct colour.
+
+use system.collections.map
+use system.math
+
+/// The marks for a guess against a code.
+struct Score
+    black int
+    white int
+
+/// Returns the score of `guess` against `secret`: the black pegs, which have the
+/// right colour in the right place, and the white pegs, which have a right colour in
+/// a wrong place. Returns an error when the two lists differ in length. Neither list
+/// is changed.
+fn score(secret [int], guess [int]) Result<Score, String>
+    if secret.length() != guess.length(): return Result.Err(f"the guess has {guess.length()} pegs but the code has {secret.length()}")
+    var black = 0
+    for colour, index in secret
+        if colour == guess[index]: black += 1
+    var secret_counts = Map<int, int>()
+    for colour in secret
+        secret_counts.set(colour, (secret_counts.get(colour) ?? 0) + 1)
+    var guess_counts = Map<int, int>()
+    for colour in guess
+        guess_counts.set(colour, (guess_counts.get(colour) ?? 0) + 1)
+    // A colour can be matched no more often than either side holds it.
+    var matched = 0
+    for colour in secret_counts
+        matched += min(secret_counts.get(colour) ?? 0, guess_counts.get(colour) ?? 0)
+    Result.Ok(Score(black, matched - black))

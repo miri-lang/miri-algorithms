@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: MIT
+
+// Expression parser in Miri: a recursive descent parser for whole-number
+// arithmetic. It reads source text such as "-2 ^ 2 + (7 - 3) * 4 / 2" into an
+// expression tree, evaluates the tree, and prints it back with only the
+// parentheses the precedence needs. Each level of the grammar is one function,
+// and it calls the level below it for its operands:
+//
+//     expression := product (('+' | '-') product)*
+//     product    := unary (('*' | '/') unary)*
+//     unary      := '-' unary | power
+//     power      := atom ('^' unary)?
+//     atom       := number | '(' expression ')'
+//
+// So * and / bind tighter than + and -, a minus binds looser than ^ (so -2 ^ 2
+// is -(2 ^ 2)), and both + - * / group from the left while ^ groups from the
+// right. The exponent of ^ may carry a minus, as in 2 ^ -1, and is then an
+// error when the tree is evaluated.
+//
+// Time: O(n) to parse n characters, to print a tree of n nodes, and to evaluate
+// it.
+// Space: O(d) recursion depth for a tree of depth d, plus the tree itself.
+
+use system.collections.list
+
+const DIGITS = "0123456789"
+
+const SUM_LEVEL = 1
+const PRODUCT_LEVEL = 2
+const NEGATION_LEVEL = 3
+const POWER_LEVEL = 4
+const ATOM_LEVEL = 5
+
+/// An arithmetic expression over whole numbers. The parser only makes Number
+/// nodes with values of zero or more, since a minus is a Negation node. A Number
+/// holding a negative value is still printed and evaluated like a negation.
+enum Expression
+    Number(int)
+    Negation(Expression)
+    Sum(Expression, Expression)
+    Difference(Expression, Expression)
+    Product(Expression, Expression)
+    Quotient(Expression, Expression)
+    Power(Expression, Expression)
+
+/// A parsed expression and the index of the first character after it.
+struct Parsed
+    expression Expression
+    next int
+
+/// Returns the expression that `source` spells. Spaces between tokens are
+/// ignored. Returns an error naming the position, counting characters from 0, of
+/// the first character that does not fit the grammar, or of a number too large
+/// for an int. An empty source is an error.
+fn parse_expression(source String) Result<Expression, String>
+    var characters = List<String>()
+    for character in source
+        characters.push(character)
+    match parse_sum(characters, 0)
+        Result.Err(message): Result.Err(message)
+        Result.Ok(parsed)
+            let end = skip_spaces(characters, parsed.next)
+            if end < characters.length(): return Result.Err(f"unexpected '{characters[end]}' at position {end}")
+            Result.Ok(parsed.expression)
+
+/// Returns the value of `expression`. Returns an error for a division by zero or
+/// for a power whose exponent is negative. Integer overflow stops the program.
+fn evaluate(expression Expression) Result<int, String>
+    match expression
+        Expression.Number(value): Result.Ok(value)
+        Expression.Negation(inner)
+            match evaluate(inner)
+                Result.Err(message): Result.Err(message)
+                Result.Ok(value): Result.Ok(-value)
+        Expression.Sum(left, right)
+            match evaluate_pair(left, right)
+                Result.Err(message): Result.Err(message)
+                Result.Ok(pair): Result.Ok(pair.0 + pair.1)
+        Expression.Difference(left, right)
+            match evaluate_pair(left, right)
+                Result.Err(message): Result.Err(message)
+                Result.Ok(pair): Result.Ok(pair.0 - pair.1)
+        Expression.Product(left, right)
+            match evaluate_pair(left, right)
+                Result.Err(message): Result.Err(message)
+                Result.Ok(pair): Result.Ok(pair.0 * pair.1)
+        Expression.Quotient(left, right)
+            match evaluate_pair(left, right)
+                Result.Err(message): Result.Err(message)
+                Result.Ok(pair)
+                    if pair.1 == 0: return Result.Err("division by zero")
+                    Result.Ok(pair.0 / pair.1)
+        Expression.Power(left, right)
+            match evaluate_pair(left, right)
+                Result.Err(message): Result.Err(message)
+                Result.Ok(pair)
+                    if pair.1 < 0: return Result.Err("negative exponent")
+                    Result.Ok(power(pair.0, pair.1))
+
+/// Returns the text of `expression`, with spaces around binary operators and
+/// parentheses only where the precedence or the grouping needs them. Parsing the
+/// text gives back the same expression.
+fn to_text(expression Expression) String
+    text_within(expression, SUM_LEVEL)
+
+/// Returns the level of `expression`: how tightly its outermost operator binds.
+/// A negative number binds like a negation.
+fn precedence(expression Expression) int
+    match expression
+        Expression.Number(value) if value < 0: NEGATION_LEVEL
+        Expression.Number(_): ATOM_LEVEL
+        Expression.Negation(_): NEGATION_LEVEL
+        Expression.Sum(_, _): SUM_LEVEL
+        Expression.Difference(_, _): SUM_LEVEL
+        Expression.Product(_, _): PRODUCT_LEVEL
+        Expression.Quotient(_, _): PRODUCT_LEVEL
+        Expression.Power(_, _): POWER_LEVEL
+
+/// Returns the text of `expression` as an operand that binds at least as tightly
+/// as `minimum`. An expression that binds more loosely is put in parentheses.
+fn text_within(expression Expression, minimum int) String
+    let text = expression_text(expression)
+    if precedence(expression) < minimum: f"({text})"
+    else: text
+
+/// Returns the text of `expression` with each operand written at the level its
+/// operator needs. Operators of equal level group from the left, so the right
+/// operand of a sum or product must bind more tightly, while the left one may
+/// match. A power groups from the right, so its left operand must be an atom.
+fn expression_text(expression Expression) String
+    match expression
+        Expression.Number(value): f"{value}"
+        Expression.Negation(inner): f"-{text_within(inner, NEGATION_LEVEL)}"
+        Expression.Sum(left, right): f"{text_within(left, SUM_LEVEL)} + {text_within(right, PRODUCT_LEVEL)}"
+        Expression.Difference(left, right): f"{text_within(left, SUM_LEVEL)} - {text_within(right, PRODUCT_LEVEL)}"
+        Expression.Product(left, right): f"{text_within(left, PRODUCT_LEVEL)} * {text_within(right, NEGATION_LEVEL)}"
+        Expression.Quotient(left, right): f"{text_within(left, PRODUCT_LEVEL)} / {text_within(right, NEGATION_LEVEL)}"
+        Expression.Power(left, right): f"{text_within(left, ATOM_LEVEL)} ^ {text_within(right, NEGATION_LEVEL)}"
+
+/// Returns the values of `left` and `right`, left first, or the first error.
+fn evaluate_pair(left Expression, right Expression) Result<(int, int), String>
+    match evaluate(left)
+        Result.Err(message): Result.Err(message)
+        Result.Ok(left_value)
+            match evaluate(right)
+                Result.Err(message): Result.Err(message)
+                Result.Ok(right_value): Result.Ok((left_value, right_value))
+
+/// Returns `base` raised to `exponent`, which is not negative, by squaring.
+fn power(base int, exponent int) int
+    var product = 1
+    var factor = base
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: product *= factor
+        remaining /= 2
+        // Squaring is needed only while a higher bit of the exponent remains.
+        if remaining > 0: factor *= factor
+    product
+
+/// Returns the index of the first character at or after `position` that is not
+/// a space.
+fn skip_spaces(characters [String], position int) int
+    var index = position
+    while index < characters.length() and characters[index] == " "
+        index += 1
+    index
+
+/// Parses a sum: one or more products joined by + or -.
+fn parse_sum(characters [String], start int) Result<Parsed, String>
+    match parse_product(characters, start)
+        Result.Err(message): Result.Err(message)
+        Result.Ok(first)
+            var expression = first.expression
+            var position = skip_spaces(characters, first.next)
+            while position < characters.length() and (characters[position] == "+" or characters[position] == "-")
+                let is_sum = characters[position] == "+"
+                match parse_product(characters, position + 1)
+                    Result.Err(message): return Result.Err(message)
+                    Result.Ok(right)
+                        if is_sum: expression = Expression.Sum(expression, right.expression)
+                        else: expression = Expression.Difference(expression, right.expression)
+                        position = skip_spaces(characters, right.next)
+            Result.Ok(Parsed(expression, position))
+
+/// Parses a product: one or more unary expressions joined by * or /.
+fn parse_product(characters [String], start int) Result<Parsed, String>
+    match parse_unary(characters, start)
+        Result.Err(message): Result.Err(message)
+        Result.Ok(first)
+            var expression = first.expression
+            var position = skip_spaces(characters, first.next)
+            while position < characters.length() and (characters[position] == "*" or characters[position] == "/")
+                let is_product = characters[position] == "*"
+                match parse_unary(characters, position + 1)
+                    Result.Err(message): return Result.Err(message)
+                    Result.Ok(right)
+                        if is_product: expression = Expression.Product(expression, right.expression)
+                        else: expression = Expression.Quotient(expression, right.expression)
+                        position = skip_spaces(characters, right.next)
+            Result.Ok(Parsed(expression, position))
+
+/// Parses a unary expression: any number of minus signs in front of a power.
+fn parse_unary(characters [String], start int) Result<Parsed, String>
+    let position = skip_spaces(characters, start)
+    if position < characters.length() and characters[position] == "-"
+        match parse_unary(characters, position + 1)
+            Result.Err(message): return Result.Err(message)
+            Result.Ok(inner): return Result.Ok(Parsed(Expression.Negation(inner.expression), inner.next))
+    parse_power(characters, position)
+
+/// Parses a power: an atom, optionally followed by ^ and a unary expression. The
+/// exponent is a unary expression, so 2 ^ 3 ^ 2 groups from the right.
+fn parse_power(characters [String], start int) Result<Parsed, String>
+    match parse_atom(characters, start)
+        Result.Err(message): Result.Err(message)
+        Result.Ok(base)
+            let position = skip_spaces(characters, base.next)
+            if position == characters.length() or characters[position] != "^": return Result.Ok(base)
+            match parse_unary(characters, position + 1)
+                Result.Err(message): Result.Err(message)
+                Result.Ok(exponent): Result.Ok(Parsed(Expression.Power(base.expression, exponent.expression), exponent.next))
+
+/// Parses an atom: a whole number, or a parenthesised expression. Returns an
+/// error naming the position where neither starts.
+fn parse_atom(characters [String], start int) Result<Parsed, String>
+    let position = skip_spaces(characters, start)
+    if position == characters.length(): return Result.Err(f"expected a number or ( at position {position}")
+    if DIGITS.contains(characters[position]): return parse_number(characters, position)
+    if characters[position] != "(": return Result.Err(f"expected a number or ( at position {position}")
+    match parse_sum(characters, position + 1)
+        Result.Err(message): Result.Err(message)
+        Result.Ok(inside)
+            let close = skip_spaces(characters, inside.next)
+            if close == characters.length() or characters[close] != ")": return Result.Err(f"expected ) at position {close}")
+            Result.Ok(Parsed(inside.expression, close + 1))
+
+/// Parses the run of digits at `start` as a whole number. Returns an error when
+/// the value does not fit an int.
+fn parse_number(characters [String], start int) Result<Parsed, String>
+    var end = start
+    var digits = List<String>()
+    while end < characters.length() and DIGITS.contains(characters[end])
+        digits.push(characters[end])
+        end += 1
+    match "".join(digits).to_int()
+        Some(value): Result.Ok(Parsed(Expression.Number(value), end))
+        None: Result.Err(f"number at position {start} is too large for an int")

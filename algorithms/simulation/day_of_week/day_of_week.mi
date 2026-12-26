@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT
+
+// Day of the week in Miri, by Zeller's congruence: a formula that gives the
+// weekday of a date from its day, month and year, with no table of years. The
+// formula counts January and February as months 13 and 14 of the year before,
+// which puts the leap day at the end of the counted year, and then adds the day,
+// the offset of the month, the year within its century and the century. The
+// Gregorian form adds corrections for the leap years of the century and of the
+// four-hundredth year. The Julian form has none, since its leap years fall every
+// fourth year without exception.
+//
+// Time: O(1).
+// Space: O(1).
+
+use system.collections.list
+
+/// The calendar a date is written in: the Gregorian calendar, in use from 1582
+/// in most countries, or the Julian calendar, which it replaced.
+enum Calendar
+    Gregorian
+    Julian
+
+/// The day of the week.
+enum Weekday
+    Sunday
+    Monday
+    Tuesday
+    Wednesday
+    Thursday
+    Friday
+    Saturday
+
+/// Returns the weekday of the date `year`-`month`-`day` in `calendar`. Returns an
+/// error when the date does not exist in that calendar: a year before 1, a month
+/// outside 1 to 12, or a day outside the month, which includes 29 February in a
+/// common year.
+fn weekday(calendar Calendar, year int, month int, day int) Result<Weekday, String>
+    if year < 1: return Result.Err(f"the year must be 1 or later, not {year}")
+    if month < 1 or month > 12: return Result.Err(f"the month must be between 1 and 12, not {month}")
+    let limit = days_in_month(calendar, year, month)
+    if day < 1 or day > limit: return Result.Err(f"day {day} is not in month {month} of {year}, which has {limit} days")
+    Result.Ok(weekday_named(zeller_index(calendar, year, month, day)))
+
+/// Returns whether `year` is a leap year in `calendar`: in the Gregorian calendar
+/// a century year is a leap year only when it is divisible by 400, and in the
+/// Julian calendar every fourth year is.
+fn is_leap_year(calendar Calendar, year int) bool
+    match calendar
+        Calendar.Gregorian: year % 4 == 0 and year % 100 != 0 or year % 400 == 0
+        Calendar.Julian: year % 4 == 0
+
+/// Returns how many days `month` has in `year` of `calendar`. The month must be
+/// between 1 and 12.
+fn days_in_month(calendar Calendar, year int, month int) int
+    match month
+        2: 29 if is_leap_year(calendar, year) else 28
+        4 | 6 | 9 | 11: 30
+        _: 31
+
+/// Returns the weekday of a date that exists, as an index from 0 for Saturday to
+/// 6 for Friday, which is the order the congruence counts in.
+fn zeller_index(calendar Calendar, year int, month int, day int) int
+    // January and February belong to the year before, as months 13 and 14.
+    let counted_month = month + 12 if month <= 2 else month
+    let counted_year = year - 1 if month <= 2 else year
+    let century = counted_year / 100
+    let year_of_century = counted_year % 100
+    // floor(13 * (m + 1) / 5) rises by the length of each month passed, counted
+    // from March as month 3, to within a constant. It stands in for a table of
+    // month lengths.
+    let month_offset = 13 * (counted_month + 1) / 5
+    match calendar
+        Calendar.Gregorian: (day + month_offset + year_of_century + year_of_century / 4 + century / 4 + 5 * century) % 7
+        Calendar.Julian: (day + month_offset + year_of_century + year_of_century / 4 + 5 + 6 * century) % 7
+
+/// Returns the weekday for an index from `zeller_index`.
+fn weekday_named(index int) Weekday
+    let order = List([Weekday.Saturday, Weekday.Sunday, Weekday.Monday, Weekday.Tuesday, Weekday.Wednesday, Weekday.Thursday, Weekday.Friday])
+    order[index]

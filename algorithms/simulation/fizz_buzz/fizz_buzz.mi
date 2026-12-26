@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+
+// FizzBuzz in Miri. Counts from 1 to n and says a word for each rule that
+// divides the number: "Fizz" for a multiple of 3 and "Buzz" for a multiple of
+// 5, so 15 says "FizzBuzz". A number that no rule divides is said as itself.
+// The rules are an ordered list of (divisor, word) pairs, so the same counting
+// serves any set of rules: the words of the rules that divide a number are
+// joined in the order the rules are given.
+//
+// Time: O(n * r) for n numbers and r rules.
+// Space: O(n) for the lines returned.
+
+use system.collections.list
+
+/// A rule that says `word` for each multiple of `divisor`.
+struct Rule
+    divisor int
+    word String
+
+/// Returns the FizzBuzz lines for 1 to `count`: an empty list when `count` is
+/// less than 1.
+fn fizz_buzz(count int) [String]
+    lines_for(count, List([Rule(3, "Fizz"), Rule(5, "Buzz")]))
+
+/// Returns the lines for 1 to `count` under `rules`, one line per number. The
+/// words of the rules that divide a number are joined in rule order, and a
+/// number no rule divides is its own line. Returns an error naming the rule
+/// when a divisor is less than 1. An empty list of rules says the numbers.
+fn fizz_buzz_with(count int, rules [Rule]) Result<[String], String>
+    for rule in rules
+        if rule.divisor < 1: return Result.Err(f"the divisor of {rule.word} must be at least 1, not {rule.divisor}")
+    Result.Ok(lines_for(count, rules))
+
+/// Returns the line for each number from 1 to `count` under `rules`, whose
+/// divisors have already been checked.
+fn lines_for(count int, rules [Rule]) [String]
+    var lines = List<String>()
+    for number in 1..=count
+        lines.push(line_for(number, rules))
+    lines
+
+/// Returns the words of the rules that divide `number`, in rule order, or the
+/// number itself when no rule divides it.
+fn line_for(number int, rules [Rule]) String
+    var line = ""
+    for rule in rules
+        if number % rule.divisor == 0: line += rule.word
+    if line.is_empty(): f"{number}"
+    else: line

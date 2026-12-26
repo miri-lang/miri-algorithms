@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: MIT
+
+// Abelian sandpile in Miri. A rectangle of cells holds piles of grains. A cell
+// with four or more grains is unstable and topples: it gives four grains away,
+// one to each neighbour above, below, left and right. A grain sent beyond the
+// edge of the rectangle is lost. Toppling repeats until every cell holds fewer
+// than four grains, and the result is then stable. Dropping grains on a stable
+// pile and stabilising again is the whole model.
+//
+// The model is abelian: the final stable pile does not depend on the order in
+// which the unstable cells topple, and dropping grains one at a time, with a
+// stabilisation after each, gives the same pile as dropping them all at once.
+// This is what lets the pile be stabilised in any order.
+//
+// Every pile records how many grains it has lost over the edge, so the grains
+// dropped always equal the grains on the grid plus the grains lost.
+//
+// Time: O(t * n) to stabilise a pile of n cells that topples t times, since each
+// toppling scans for the next unstable cell.
+// Space: O(n) for the grains.
+
+use system.collections.list
+
+/// A cell with this many grains or more is unstable and must topple.
+const TOPPLE_THRESHOLD = 4
+
+/// A rectangle of piles, `height` rows by `width` columns. The cell at (row,
+/// column) holds `grains[row * width + column]` grains. `lost` counts the grains
+/// that have toppled over the edge and left the rectangle.
+struct Pile
+    height int
+    width int
+    grains [int]
+    lost int
+
+/// Returns a pile of `height` rows by `width` columns, with `grains` given row by
+/// row. Returns an error when either dimension is below one, when `grains` does
+/// not hold one count per cell, or when a count is negative. The pile may start
+/// unstable; stabilising it is a separate step.
+fn pile_of(height int, width int, grains [int]) Result<Pile, String>
+    if height < 1 or width < 1: return Result.Err(f"a pile needs at least one row and one column, not {height} by {width}")
+    if grains.length() != height * width: return Result.Err(f"{grains.length()} counts do not fill a {height} by {width} pile")
+    for grain in grains
+        if grain < 0: return Result.Err(f"a cell cannot hold {grain} grains; the count must not be negative")
+    Result.Ok(Pile(height, width, grains, 0))
+
+/// Returns whether (`row`, `column`) lies on the pile.
+fn on_grid(pile Pile, row int, column int) bool
+    row >= 0 and row < pile.height and column >= 0 and column < pile.width
+
+/// Returns the number of grains still on the pile. Grains lost over the edge are
+/// not counted.
+fn total_grains(pile Pile) int
+    var total = 0
+    for grain in pile.grains
+        total += grain
+    total
+
+/// Returns the index of the first unstable cell of `pile`, or None when every
+/// cell holds fewer than four grains.
+fn unstable_cell(pile Pile) int?
+    for index in 0..pile.grains.length()
+        if pile.grains[index] >= TOPPLE_THRESHOLD: return Some(index)
+    None
+
+/// Returns `pile` after the cell at (`row`, `column`) topples once. A stable
+/// cell is returned unchanged. A toppling cell gives away four grains, one to
+/// each neighbour, and a grain that would land beyond the edge is counted in
+/// `lost`. The position must lie on the pile, or the program stops.
+fn topple(pile Pile, row int, column int) Pile
+    let index = row * pile.width + column
+    if pile.grains[index] < TOPPLE_THRESHOLD: return pile
+    var grains = pile.grains
+    var lost = pile.lost
+    grains[index] = grains[index] - TOPPLE_THRESHOLD
+    let steps = List([(-1, 0), (1, 0), (0, -1), (0, 1)])
+    for step in steps
+        let (row_step, column_step) = step
+        let neighbour_row = row + row_step
+        let neighbour_column = column + column_step
+        if on_grid(pile, neighbour_row, neighbour_column)
+            grains[neighbour_row * pile.width + neighbour_column] += 1
+        else
+            lost += 1
+    Pile(pile.height, pile.width, grains, lost)
+
+/// Returns the stable pile reached from `pile` by toppling until no cell holds
+/// four grains or more. Cells are chosen in row-major order; the abelian
+/// property means any other order reaches the same pile.
+fn stabilise(pile Pile) Pile
+    var current = pile
+    while let Some(index) = unstable_cell(current)
+        current = topple(current, index / current.width, index % current.width)
+    current
+
+/// Returns the stable pile reached after `count` grains are dropped on the cell
+/// at (`row`, `column`). Returns an error when the cell is off the pile or when
+/// `count` is negative. `pile` is not changed.
+fn drop_grains(pile Pile, row int, column int, count int) Result<Pile, String>
+    if not on_grid(pile, row, column): return Result.Err(f"cell ({row}, {column}) is off the {pile.height} by {pile.width} pile")
+    if count < 0: return Result.Err(f"cannot drop {count} grains; the count must not be negative")
+    var grains = pile.grains
+    let index = row * pile.width + column
+    grains[index] += count
+    Result.Ok(stabilise(Pile(pile.height, pile.width, grains, pile.lost)))

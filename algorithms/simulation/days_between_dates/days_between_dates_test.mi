@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.days_between_dates
+
+/// Returns the number of days from `first` to `second`; stops the test when either date is refused.
+fn days_of(first Date, second Date) int
+    match days_between(first, second)
+        Result.Ok(count): count
+        Result.Err(message): panic(message)
+
+/// Returns the message for a pair of dates that must be refused; stops the test otherwise.
+fn refusal_of(first Date, second Date) String
+    match days_between(first, second)
+        Result.Ok(_): panic("the dates were accepted but should have been refused")
+        Result.Err(message): message
+
+/// Returns the day after `date`, with the Gregorian leap rule written out apart from
+/// the solution so the oracle does not borrow the code it checks.
+fn day_after(date Date) Date
+    var leap = date.year % 4 == 0
+    if date.year % 100 == 0 and date.year % 400 != 0: leap = false
+    var last = 31
+    if date.month == 2: last = 29 if leap else 28
+    if date.month == 4 or date.month == 6 or date.month == 9 or date.month == 11: last = 30
+    if date.day < last: return Date(date.year, date.month, date.day + 1)
+    if date.month < 12: return Date(date.year, date.month + 1, 1)
+    Date(date.year + 1, 1, 1)
+
+@test
+fn the_day_number_of_1_january_of_year_1_is_1()
+    assert_eq(day_number(Date(1, 1, 1)), Result.Ok(1))
+    assert_eq(day_number(Date(1, 12, 31)), Result.Ok(365))
+
+@test
+fn the_same_date_is_zero_days_apart()
+    assert_eq(days_of(Date(2024, 6, 15), Date(2024, 6, 15)), 0)
+
+@test
+fn consecutive_days_are_one_apart()
+    assert_eq(days_of(Date(2023, 12, 31), Date(2024, 1, 1)), 1)
+    assert_eq(days_of(Date(2000, 2, 28), Date(2000, 2, 29)), 1)
+
+@test
+fn a_known_span_from_the_unix_epoch_is_counted_exactly()
+    // 1 January 1970 to 1 January 2000 is 30 years, 7 of them leap years: 10957 days.
+    assert_eq(days_of(Date(1970, 1, 1), Date(2000, 1, 1)), 10957)
+
+@test
+fn a_year_is_365_days_or_366_when_it_has_a_leap_day()
+    assert_eq(days_of(Date(2023, 1, 1), Date(2024, 1, 1)), 365)
+    assert_eq(days_of(Date(2024, 1, 1), Date(2025, 1, 1)), 366)
+
+@test
+fn a_span_across_the_leap_day_of_2024_includes_it()
+    assert_eq(days_of(Date(2024, 2, 28), Date(2024, 3, 1)), 2)
+
+@test
+fn a_span_across_february_of_a_common_year_skips_no_day()
+    assert_eq(days_of(Date(2023, 2, 28), Date(2023, 3, 1)), 1)
+
+@test
+fn the_year_1900_is_not_a_leap_year_but_2000_is()
+    assert_eq(days_of(Date(1900, 2, 28), Date(1900, 3, 1)), 1)
+    assert_eq(days_of(Date(2000, 2, 28), Date(2000, 3, 1)), 2)
+
+@test
+fn the_century_spans_count_their_leap_years()
+    // 1900 to 2000 holds 24 leap years (1904 to 1996); 2000 to 2100 holds 25, from 2000 to 2096.
+    assert_eq(days_of(Date(1900, 1, 1), Date(2000, 1, 1)), 36524)
+    assert_eq(days_of(Date(2000, 1, 1), Date(2100, 1, 1)), 36525)
+
+@test
+fn a_later_second_date_gives_a_positive_count_and_an_earlier_one_a_negative_count()
+    assert_eq(days_of(Date(2024, 3, 1), Date(2024, 2, 28)), -2)
+    assert_eq(days_of(Date(2024, 2, 28), Date(2024, 3, 1)), 2)
+
+@test
+fn the_first_and_last_days_of_year_1_are_valid()
+    assert_eq(days_of(Date(1, 1, 1), Date(1, 12, 31)), 364)
+
+@test
+fn a_date_that_does_not_exist_is_an_error_naming_the_date_that_is_wrong()
+    assert_eq(refusal_of(Date(2000, 1, 1), Date(0, 1, 1)), "the second date is invalid: the year must be 1 or later, not 0")
+    assert_eq(refusal_of(Date(2000, 13, 1), Date(2000, 1, 1)), "the first date is invalid: the month must be between 1 and 12, not 13")
+    assert_eq(refusal_of(Date(2000, 1, 0), Date(2000, 1, 1)), "the first date is invalid: day 0 is not in month 1 of 2000, which has 31 days")
+    assert_eq(refusal_of(Date(1900, 2, 29), Date(1900, 3, 1)), "the first date is invalid: day 29 is not in month 2 of 1900, which has 28 days")
+    assert_eq(refusal_of(Date(2000, 1, 1), Date(2001, 4, 31)), "the second date is invalid: day 31 is not in month 4 of 2001, which has 30 days")
+
+@test
+fn the_dates_given_are_not_changed()
+    let start = Date(2024, 2, 1)
+    let end = Date(2024, 3, 1)
+    assert_eq(days_of(start, end), 29)
+    assert_eq(start.day, 1)
+    assert_eq(end.month, 3)
+
+@test
+fn walking_day_by_day_across_800_years_agrees_with_the_day_count()
+    // Every day after 1 January 1600 is one more day from it, through the Gregorian
+    // leap rule's century years, up to 31 December 2400.
+    let start = Date(1600, 1, 1)
+    var walked = start
+    for steps in 0..292194
+        assert_eq(days_of(start, walked), steps, f"{walked.year}-{walked.month}-{walked.day}")
+        walked = day_after(walked)

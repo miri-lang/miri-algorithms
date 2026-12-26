@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.queue
+use system.collections.set
+use system.testing.{assert, assert_eq}
+use local.tic_tac_toe_minimax
+
+/// Returns the cell a character names: X for Cross, O for Nought, and any other
+/// character for an empty cell.
+fn cell_of(character String) Cell
+    if character == "X": return Cell.Cross
+    if character == "O": return Cell.Nought
+    Cell.Empty
+
+/// Reads a board of nine characters, row by row.
+fn board_of(text String) [Cell]
+    var board = List<Cell>()
+    for character in text
+        board.push(cell_of(character))
+    board
+
+/// Returns the value of `board` from the side to move, or stops the test on an error.
+fn value_of(board [Cell]) int
+    match game_value(board)
+        Result.Ok(value): value
+        Result.Err(message): panic(message)
+
+/// Returns the best move of `board`, or stops the test on an error.
+fn move_of(board [Cell]) int?
+    match best_move(board)
+        Result.Ok(index): index
+        Result.Err(message): panic(message)
+
+/// Returns the side to move, by counting marks: Cross moves when the counts are equal.
+fn mover_of(board [Cell]) Cell
+    var crosses = 0
+    var noughts = 0
+    for cell in board
+        if cell == Cell.Cross: crosses += 1
+        if cell == Cell.Nought: noughts += 1
+    if crosses == noughts: return Cell.Cross
+    Cell.Nought
+
+/// Returns the other side.
+fn other_mark(mark Cell) Cell
+    if mark == Cell.Cross: return Cell.Nought
+    Cell.Cross
+
+/// Returns whether `mark` holds a whole line of `board`, checked against the eight
+/// lines written out here rather than taken from the solution.
+fn has_line(board [Cell], mark Cell) bool
+    // Written out without building a list of lines, because the oracle calls this at every node.
+    for offset in 0..3
+        if board[3 * offset] == mark and board[3 * offset + 1] == mark and board[3 * offset + 2] == mark: return true
+        if board[offset] == mark and board[offset + 3] == mark and board[offset + 6] == mark: return true
+    if board[0] == mark and board[4] == mark and board[8] == mark: return true
+    board[2] == mark and board[4] == mark and board[6] == mark
+
+/// Returns whether the game on `board` is over, by a line or a full board.
+fn is_over(board [Cell]) bool
+    if has_line(board, Cell.Cross) or has_line(board, Cell.Nought): return true
+    for cell in board
+        if cell == Cell.Empty: return false
+    true
+
+/// Returns the value for `mover` of `board` by plain minimax, with no pruning: a
+/// board with a line is a loss for the side to move, and a full board is a draw.
+fn plain_value(board [Cell], mover Cell) int
+    if has_line(board, Cell.Cross) or has_line(board, Cell.Nought): return -1
+    let replies = reply_values(board, mover)
+    if replies.length() == 0: return 0
+    var best = -2
+    for reply in replies
+        let (_, value) = reply
+        if value > best: best = value
+    best
+
+/// Returns each legal reply of `mover` on `board` as (cell, value for `mover`), in
+/// cell order, the value found by plain minimax.
+fn reply_values(board [Cell], mover Cell) [(int, int)]
+    var replies = List<(int, int)>()
+    for index in 0..9
+        if board[index] != Cell.Empty: continue
+        var after = board
+        after[index] = mover
+        replies.push((index, -plain_value(after, other_mark(mover))))
+    replies
+
+/// Packs a board into one int: a base-3 numeral with one digit per cell, so that
+/// positions can be kept in a set.
+fn key(board [Cell]) int
+    var code = 0
+    for cell in board
+        code = code * 3 + digit(cell)
+    code
+
+fn digit(cell Cell) int
+    match cell
+        Cell.Empty: 0
+        Cell.Cross: 1
+        Cell.Nought: 2
+
+/// Returns every position reachable from the empty board by alternating play, each
+/// reached once. A line of play stops at a win or a full board.
+fn reachable_positions() [[Cell]]
+    var start = List<Cell>()
+    for _ in 0..9
+        start.push(Cell.Empty)
+    var seen = Set<int>()
+    seen.add(key(start))
+    let frontier = Queue<[Cell]>()
+    frontier.enqueue(start)
+    var positions = List<[Cell]>()
+    while let Some(board) = frontier.dequeue()
+        positions.push(board)
+        if is_over(board): continue
+        let mover = mover_of(board)
+        for index in 0..9
+            if board[index] != Cell.Empty: continue
+            var after = board
+            after[index] = mover
+            if seen.add(key(after)): frontier.enqueue(after)
+    positions
+
+@test
+fn the_empty_board_is_a_draw()
+    assert_eq(value_of(board_of(".........")), 0)
+
+@test
+fn the_first_move_on_the_empty_board_is_the_lowest_corner()
+    assert_eq(move_of(board_of(".........")) ?? -1, 0)
+
+@test
+fn a_win_in_one_is_taken()
+    let board = board_of("XX.OO....")
+    assert_eq(move_of(board) ?? -1, 2)
+    assert_eq(value_of(board), 1)
+
+@test
+fn a_threat_is_blocked_when_the_block_saves_the_game()
+    // Nought has to block the top row at cell 2. Any other move lets Cross win.
+    let board = board_of("XX..O....")
+    assert_eq(move_of(board) ?? -1, 2)
+    assert_eq(value_of(board), 0)
+
+@test
+fn a_position_with_two_threats_is_lost_for_the_side_to_move()
+    // Cross has two threats, at cells 2 and 4, and Nought can block only one of them.
+    let board = board_of("XX.O..O.X")
+    assert_eq(value_of(board), -1)
+    assert_eq(move_of(board) ?? -1, 2)
+
+@test
+fn a_finished_game_has_no_move_and_is_lost_for_the_side_to_move()
+    let board = board_of("XXXOO....")
+    assert_eq(move_of(board) ?? -1, -1)
+    assert_eq(value_of(board), -1)
+
+@test
+fn a_full_board_with_no_line_has_no_move_and_is_a_draw()
+    let board = board_of("XOXXOOOXX")
+    assert_eq(move_of(board) ?? -1, -1)
+    assert_eq(value_of(board), 0)
+
+@test
+fn a_board_that_is_not_nine_cells_is_an_error()
+    match game_value(board_of("XO"))
+        Result.Err(message): assert(message.length() > 0)
+        Result.Ok(value): panic(f"a board of two cells was scored {value}")
+
+@test
+fn marks_that_cannot_come_from_alternating_play_are_an_error()
+    match best_move(board_of("XX......."))
+        Result.Err(message): assert(message.length() > 0)
+        Result.Ok(index): panic(f"two crosses and no nought gave move {index}")
+
+@test
+fn the_callers_board_is_left_unchanged()
+    let board = board_of("XX.OO....")
+    let _move = best_move(board)
+    let _value = game_value(board)
+    assert_eq(board, board_of("XX.OO...."))
+
+@test
+fn the_reachable_positions_are_the_known_5478()
+    assert_eq(reachable_positions().length(), 5478)
+
+/// Returns how many cells of `board` hold a mark.
+fn marks_on(board [Cell]) int
+    var count = 0
+    for cell in board
+        if cell != Cell.Empty: count += 1
+    count
+
+/// Checks the value and the best move of every reachable position with `marks` marks
+/// against plain minimax. Each position's replies are searched once, plainly, and the
+/// value and the move both come from those replies. A finished board has no move.
+fn check_positions_with(marks int)
+    for board in reachable_positions()
+        if marks_on(board) != marks: continue
+        if is_over(board)
+            assert_eq(value_of(board), plain_value(board, mover_of(board)))
+            assert_eq(move_of(board) ?? -1, -1)
+            continue
+        let replies = reply_values(board, mover_of(board))
+        var best_index = -1
+        var best_value = -2
+        for reply in replies
+            let (index, value) = reply
+            if value > best_value
+                best_value = value
+                best_index = index
+        assert_eq(value_of(board), best_value)
+        assert_eq(move_of(board) ?? -1, best_index)
+
+@test
+fn positions_with_no_marks_match_plain_minimax()
+    check_positions_with(0)
+
+@test
+fn positions_with_one_mark_match_plain_minimax()
+    check_positions_with(1)
+
+@test
+fn positions_with_two_marks_match_plain_minimax()
+    check_positions_with(2)
+
+@test
+fn positions_with_three_marks_match_plain_minimax()
+    check_positions_with(3)
+
+@test
+fn positions_with_four_marks_match_plain_minimax()
+    check_positions_with(4)
+
+@test
+fn positions_with_five_marks_match_plain_minimax()
+    check_positions_with(5)
+
+@test
+fn positions_with_six_marks_match_plain_minimax()
+    check_positions_with(6)
+
+@test
+fn positions_with_seven_marks_match_plain_minimax()
+    check_positions_with(7)
+
+@test
+fn positions_with_eight_marks_match_plain_minimax()
+    check_positions_with(8)
+
+@test
+fn positions_with_nine_marks_match_plain_minimax()
+    check_positions_with(9)

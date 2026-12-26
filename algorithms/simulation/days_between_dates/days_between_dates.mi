@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+
+// Days between two dates in Miri. Each Gregorian date is turned into a day
+// number: the count of days from 1 January of year 1, which is day 1. The days
+// between two dates are then the difference of their day numbers, so no
+// calendar arithmetic is needed beyond the day number itself. The number is
+// built from whole years, 365 days each plus one for every leap year before
+// them, then the days of the months before the date's month, then the day of
+// the month. A leap year is divisible by 4, except a century year, which must
+// also be divisible by 400.
+//
+// Time: O(1) for each date.
+// Space: O(1).
+
+use system.collections.list
+
+/// A date in the Gregorian calendar.
+struct Date
+    year int
+    month int
+    day int
+
+/// Returns the day number of `date`: the count of days from 1 January of year 1
+/// to it, which is 1 for that day. Returns an error when the date does not exist,
+/// which is a year below 1, a month outside 1 to 12, or a day outside its month.
+fn day_number(date Date) Result<int, String>
+    if date.year < 1: return Result.Err(f"the year must be 1 or later, not {date.year}")
+    if date.month < 1 or date.month > 12: return Result.Err(f"the month must be between 1 and 12, not {date.month}")
+    let limit = days_in_month(date.year, date.month)
+    if date.day < 1 or date.day > limit: return Result.Err(f"day {date.day} is not in month {date.month} of {date.year}, which has {limit} days")
+    // The years before this one are counted in whole: every fourth year is a leap
+    // year, except the century years that are not divisible by 400.
+    let earlier = date.year - 1
+    let whole_years = earlier * 365 + earlier / 4 - earlier / 100 + earlier / 400
+    let leap_day = 1 if is_leap_year(date.year) and date.month > 2 else 0
+    Result.Ok(whole_years + days_before_month(date.month) + leap_day + date.day)
+
+/// Returns the number of days from `first` to `second`: positive when `second` is
+/// later, zero for the same date, and negative when `second` is earlier. Returns an
+/// error when either date does not exist.
+fn days_between(first Date, second Date) Result<int, String>
+    match day_number(first)
+        Result.Err(message): Result.Err(f"the first date is invalid: {message}")
+        Result.Ok(start)
+            match day_number(second)
+                Result.Err(message): Result.Err(f"the second date is invalid: {message}")
+                Result.Ok(end): Result.Ok(end - start)
+
+/// Returns whether `year` is a leap year in the Gregorian calendar.
+fn is_leap_year(year int) bool
+    year % 4 == 0 and year % 100 != 0 or year % 400 == 0
+
+/// Returns how many days `month` has in `year`. The month must be between 1 and 12.
+fn days_in_month(year int, month int) int
+    match month
+        2: 29 if is_leap_year(year) else 28
+        4 | 6 | 9 | 11: 30
+        _: 31
+
+/// Returns how many days of a common year fall before the first day of `month`.
+/// The leap day is added by the caller for the months after February.
+fn days_before_month(month int) int
+    let before = List([0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334])
+    before[month - 1]

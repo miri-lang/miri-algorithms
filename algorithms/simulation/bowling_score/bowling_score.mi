@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+
+// Bowling score in Miri: the score of a full game of ten-pin bowling, from the
+// list of rolls in the order they were made, each the number of pins it knocked
+// down. A game has ten frames. In frames 1 to 9 a bowler rolls once or twice,
+// and in the tenth up to three times. A strike is ten pins with the first roll
+// and ends a frame at once; a spare is ten pins across two rolls. A strike is
+// worth ten plus the next two rolls, a spare ten plus the next roll, and any
+// other frame is worth the pins it knocked down. The tenth frame's bonus rolls
+// are counted once, as its own pins, so it is just the sum of its rolls.
+//
+// The rolls are checked as they are read: a roll outside 0 to 10, a frame that
+// knocks down more than ten pins while ten stand, a game that ends before its
+// frames are finished, and rolls after the tenth frame are all errors.
+//
+// Time: O(n) for n rolls.
+// Space: O(1).
+
+const PINS = 10
+
+/// Returns the score of the game whose rolls are `rolls`. Returns an error when a
+/// roll is not from 0 to 10 pins, when a frame knocks down more pins than stand,
+/// when the rolls end before the tenth frame is finished, or when rolls follow it.
+/// `rolls` is not changed.
+fn bowling_score(rolls [int]) Result<int, String>
+    for roll, index in rolls
+        if roll < 0 or roll > PINS: return Result.Err(f"roll {index + 1} knocks down {roll} pins, but a roll knocks down 0 to 10")
+    var score = 0
+    var position = 0
+    for frame_number in 1..=9
+        if position >= rolls.length(): return unfinished(frame_number)
+        if rolls[position] == PINS
+            // A strike is scored with the next two rolls, which may belong to later frames.
+            if position + 2 >= rolls.length(): return unfinished(frame_number)
+            score += PINS + rolls[position + 1] + rolls[position + 2]
+            position += 1
+        else
+            if position + 1 >= rolls.length(): return unfinished(frame_number)
+            let first = rolls[position]
+            let second = rolls[position + 1]
+            if first + second > PINS: return Result.Err(f"frame {frame_number} knocks down {first + second} pins, but only {PINS} stand")
+            if first + second == PINS
+                // A spare is scored with the next roll.
+                if position + 2 >= rolls.length(): return unfinished(frame_number)
+                score += PINS + rolls[position + 2]
+            else
+                score += first + second
+            position += 2
+    tenth_frame(rolls, position, score)
+
+/// Returns the score of the tenth frame, which starts at `position`, added to
+/// `score`, the total of frames 1 to 9. Its bonus rolls count as its own pins.
+fn tenth_frame(rolls [int], position int, score int) Result<int, String>
+    if position >= rolls.length(): return unfinished(10)
+    var used = 2
+    let first = rolls[position]
+    if first == PINS
+        if position + 2 >= rolls.length(): return unfinished(10)
+        let second = rolls[position + 1]
+        let third = rolls[position + 2]
+        // After a strike the rack is reset, so the second and third rolls share a
+        // fresh rack: they cannot knock down more than ten between them, unless the
+        // second is itself a strike, which leaves the third a rack of its own.
+        if second != PINS and second + third > PINS: return Result.Err(f"frame 10 knocks down {second + third} pins, but only {PINS} stand")
+        used = 3
+    else
+        if position + 1 >= rolls.length(): return unfinished(10)
+        let second = rolls[position + 1]
+        if first + second > PINS: return Result.Err(f"frame 10 knocks down {first + second} pins, but only {PINS} stand")
+        if first + second == PINS
+            if position + 2 >= rolls.length(): return unfinished(10)
+            used = 3
+    let extra = rolls.length() - position - used
+    if extra > 0: return Result.Err(f"{extra} roll(s) follow the tenth frame, which ends the game")
+    var total = score
+    for index in position..position + used
+        total += rolls[index]
+    Result.Ok(total)
+
+/// Returns the error for a game whose rolls end before `frame_number` is finished.
+fn unfinished(frame_number int) Result<int, String>
+    Result.Err(f"the game is incomplete: frame {frame_number} is not finished")

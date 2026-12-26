@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MIT
+
+// Elementary cellular automaton in Miri, in the form Stephen Wolfram named
+// after the rule number. A row of cells, each alive or dead, becomes the next
+// row by one rule applied to every cell at once: a cell's new state depends
+// only on its own state and the states of its two neighbours, so there are
+// eight possible neighbourhoods. The rule number, from 0 to 255, is the
+// outcome table written in binary: bit i of the number is the new state for
+// the neighbourhood whose three cells, read left to right, form the binary
+// digits of i. Rule 30 and rule 110 give patterns that look random and
+// structured, rule 90 gives Pascal's triangle modulo two, and rule 184 moves
+// cells without creating or destroying any.
+//
+// The edges of the row are handled by one of two rules. In the dead edge
+// mode, the cells beyond the ends are always dead. In the wrapping mode, the
+// row is a ring and the left neighbour of the first cell is the last cell.
+//
+// Time: O(w) for each row of w cells; O(g * w) for a history of g rows.
+// Space: O(g * w) for the history; O(w) for one row.
+
+use system.collections.list
+
+/// What lies beyond the ends of the row.
+enum Edge
+    Dead
+    Wrap
+
+/// Returns the eight outcomes of `rule` as a table indexed by the neighbourhood.
+/// Entry i is true when bit i of the rule number is set, so the entry for the
+/// neighbourhood (left, centre, right) is at index 4 * left + 2 * centre + right.
+/// The rule must be from 0 to 255.
+fn outcome_table(rule int) [bool]
+    var outcomes = List<bool>()
+    var remaining = rule
+    for _ in 0..8
+        outcomes.push(remaining % 2 == 1)
+        remaining = remaining / 2
+    outcomes
+
+/// Returns the state of the cell at `column`, which may lie beyond the row. The
+/// edge decides what is there: a dead cell, or a wrapped-round cell.
+fn cell_at(row [bool], column int, edge Edge) bool
+    let width = row.length()
+    if column >= 0 and column < width: return row[column]
+    match edge
+        Edge.Dead: false
+        Edge.Wrap: row[(column + width) % width]
+
+/// Returns the row after one step, given the outcome table of the rule. Every
+/// cell is decided from the row before, so the new row is built in one pass.
+fn next_row(row [bool], outcomes [bool], edge Edge) [bool]
+    var next = List<bool>()
+    for column in 0..row.length()
+        var index = 0
+        if cell_at(row, column - 1, edge): index += 4
+        if row[column]: index += 2
+        if cell_at(row, column + 1, edge): index += 1
+        next.push(outcomes[index])
+    next
+
+/// Returns the row after one step of `rule` from `row`. Returns an error when
+/// the rule is not from 0 to 255. `row` is not changed.
+fn step(row [bool], rule int, edge Edge) Result<[bool], String>
+    if rule < 0 or rule > 255: return Result.Err(f"rule {rule} is not between 0 and 255")
+    Result.Ok(next_row(row, outcome_table(rule), edge))
+
+/// Returns the history of `rule` from `first`: `generations` rows, the first of
+/// which is `first` itself, and each later row is the step of the row before it.
+/// Zero generations gives no rows. Returns an error when the rule is not from 0
+/// to 255, or when `generations` is negative.
+fn history(first [bool], rule int, edge Edge, generations int) Result<[[bool]], String>
+    if rule < 0 or rule > 255: return Result.Err(f"rule {rule} is not between 0 and 255")
+    if generations < 0: return Result.Err(f"cannot show {generations} generations; the count must not be negative")
+    let outcomes = outcome_table(rule)
+    var rows = List<[bool]>()
+    var row = first
+    for _ in 0..generations
+        rows.push(row)
+        row = next_row(row, outcomes, edge)
+    Result.Ok(rows)

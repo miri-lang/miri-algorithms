@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.change_making
+
+/// Returns the change that must be possible; stops the test when it is refused.
+fn change_of(till [Coin], amount int) Change
+    match make_change(till, amount)
+        Result.Ok(change): change
+        Result.Err(message): panic(message)
+
+/// Returns the message for change that must be refused; stops the test otherwise.
+fn refusal_of(till [Coin], amount int) String
+    match make_change(till, amount)
+        Result.Ok(_): panic(f"change of {amount} was given but should have been refused")
+        Result.Err(message): message
+
+/// Returns how many coins of `value` are in `coins`.
+fn count_of_value(coins [int], value int) int
+    var count = 0
+    for coin in coins
+        if coin == value: count += 1
+    count
+
+/// Returns the fewest coins that make `amount` from `till`, by searching every number of
+/// each coin type, or `None` when no combination makes it. Slow, and plainly right.
+fn brute_fewest(till [Coin], position int, amount int) int?
+    if position == till.length(): return Some(0) if amount == 0 else None
+    let coin = till[position]
+    var best int? = None
+    for taken in 0..=coin.count
+        if taken * coin.value > amount: break
+        if let Some(rest) = brute_fewest(till, position + 1, amount - taken * coin.value)
+            let candidate = rest + taken
+            match best
+                Some(current)
+                    if candidate < current: best = Some(candidate)
+                None: best = Some(candidate)
+    best
+
+@test
+fn a_limited_till_can_force_more_coins_than_an_unlimited_one()
+    // Unlimited coins would make 6 as 3 + 3. With one 3 in the till, it is 4 + 1 + 1.
+    let till = List([Coin(4, 1), Coin(3, 1), Coin(1, 3)])
+    let change = change_of(till, 6)
+    assert_eq(change.coins, List([4, 1, 1]))
+    assert_eq(change.remaining, List([Coin(4, 0), Coin(3, 1), Coin(1, 1)]))
+
+@test
+fn the_largest_coin_first_is_not_always_fewest_when_the_till_is_limited()
+    // Greedy takes the 10 and then two 1s, three coins. The two 6s make 12 in two.
+    let till = List([Coin(10, 1), Coin(6, 2), Coin(1, 10)])
+    let change = change_of(till, 12)
+    assert_eq(change.coins, List([6, 6]))
+    assert_eq(change.remaining, List([Coin(10, 1), Coin(6, 0), Coin(1, 10)]))
+
+@test
+fn the_fewest_coins_are_given_from_a_well_stocked_till()
+    let till = List([Coin(25, 4), Coin(10, 2), Coin(5, 1), Coin(1, 10)])
+    let change = change_of(till, 41)
+    assert_eq(change.coins, List([25, 10, 5, 1]))
+    assert_eq(change.remaining, List([Coin(25, 3), Coin(10, 1), Coin(5, 0), Coin(1, 9)]))
+
+@test
+fn exact_change_that_the_till_cannot_make_is_an_error()
+    assert_eq(refusal_of(List([Coin(5, 1)]), 10), "exact change of 10 cents cannot be made from this till")
+    assert_eq(refusal_of(List([Coin(4, 2)]), 3), "exact change of 3 cents cannot be made from this till")
+
+@test
+fn an_empty_till_cannot_make_any_positive_amount()
+    assert_eq(refusal_of(List<Coin>(), 1), "exact change of 1 cents cannot be made from this till")
+
+@test
+fn two_coin_types_of_the_same_value_are_used_as_one_pool_of_coins()
+    // The till holds one 5-cent coin in each of two types; 10 cents needs both.
+    let change = change_of(List([Coin(5, 1), Coin(5, 1)]), 10)
+    assert_eq(change.coins, List([5, 5]))
+    assert_eq(change.remaining, List([Coin(5, 0), Coin(5, 0)]))
+
+@test
+fn no_change_is_given_for_zero_cents_and_the_till_stays_as_it_was()
+    let till = List([Coin(5, 2), Coin(1, 1)])
+    let change = change_of(till, 0)
+    assert_eq(change.coins, List<int>())
+    assert_eq(change.remaining, till)
+
+@test
+fn an_empty_till_makes_zero_cents_with_no_coins()
+    let change = change_of(List<Coin>(), 0)
+    assert_eq(change.coins, List<int>())
+    assert_eq(change.remaining, List<Coin>())
+
+@test
+fn a_negative_amount_is_an_error()
+    assert_eq(refusal_of(List([Coin(5, 2)]), -5), "the amount must be 0 or more, not -5")
+
+@test
+fn a_coin_worth_less_than_a_cent_or_a_negative_count_is_an_error()
+    assert_eq(refusal_of(List([Coin(0, 2)]), 0), "a coin must be worth at least 1 cent, not 0")
+    assert_eq(refusal_of(List([Coin(5, -1)]), 5), "a till cannot hold a negative count of 5-cent coins, not -1")
+
+@test
+fn the_till_given_is_not_changed()
+    let till = List([Coin(10, 2), Coin(5, 1), Coin(1, 5)])
+    let change = change_of(till, 16)
+    assert_eq(change.coins, List([10, 5, 1]))
+    assert_eq(till[0].count, 2)
+    assert_eq(till[1].count, 1)
+    assert_eq(till[2].count, 5)
+
+@test
+fn the_change_and_the_remaining_till_always_account_for_every_coin()
+    let till = List([Coin(20, 3), Coin(10, 2), Coin(2, 9), Coin(1, 4)])
+    // Fewest for 47: 20 + 20 + 2 + 2 + 2 + 1, six coins.
+    let change = change_of(till, 47)
+    var sum = 0
+    for coin in change.coins
+        sum += coin
+    assert_eq(sum, 47)
+    assert_eq(change.coins, List([20, 20, 2, 2, 2, 1]))
+    assert_eq(change.remaining, List([Coin(20, 1), Coin(10, 2), Coin(2, 6), Coin(1, 3)]))
+    for position in 0..till.length()
+        let given = count_of_value(change.coins, till[position].value)
+        assert_eq(change.remaining[position].count + given, till[position].count)
+
+@test
+fn a_generated_till_gives_as_few_coins_as_brute_force_search_finds()
+    let values = List([1, 2, 3, 5, 7, 10])
+    var state = 2027
+    var solved = 0
+    for round in 0..600
+        var till = List<Coin>()
+        // Each coin type has a different value, so a value's coins are all one type's.
+        for position in 0..round % 4 + 1
+            let value = values[(round + position) % values.length()]
+            state = (state * 75 + 74) % 65537
+            till.push(Coin(value, state % 5))
+        state = (state * 75 + 74) % 65537
+        let amount = state % 31
+        let expected = brute_fewest(till, 0, amount)
+        match make_change(till, amount)
+            Result.Ok(change)
+                solved += 1
+                assert_eq(change.coins.length(), expected ?? -1, f"round {round}")
+                for position in 0..till.length()
+                    let given = count_of_value(change.coins, till[position].value)
+                    assert(given <= till[position].count, f"round {round}")
+                    assert_eq(change.remaining[position].count + given, till[position].count, f"round {round}")
+            Result.Err(_)
+                assert_eq(expected, None, f"round {round}")
+    assert(solved > 100)

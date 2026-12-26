@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: MIT
+
+// River crossing in Miri: a farmer must take a wolf, a goat and a cabbage across
+// a river in a boat that holds the farmer and at most one of them. Left together
+// on a bank without the farmer, the wolf eats the goat and the goat eats the
+// cabbage. The task is the shortest sequence of crossings that moves all four
+// across without leaving such a pair unattended.
+//
+// A situation records the bank of each of the four: index 0 is the farmer, and
+// indices 1 to 3 are the wolf, the goat and the cabbage. Breadth-first search
+// visits the situations in order of how many crossings reach them, so the first
+// situation with all four on the far bank is reached by a shortest sequence. Each
+// situation is expanded once, and the crossings that reached it travel with it.
+//
+// The river has sixteen situations, so the search does a fixed amount of work for
+// these rules: each situation tries four crossings.
+//
+// Time: O(s) for the s situations reachable without an unattended pair, with four crossings each.
+// Space: O(s) for the situations seen and the queue of journeys that reach them.
+
+use system.collections.list
+use system.collections.queue
+use system.collections.set
+
+/// One of the two banks of the river.
+enum Bank
+    Near
+    Far
+
+/// A passenger the farmer can take across besides himself.
+enum Passenger
+    Wolf
+    Goat
+    Cabbage
+
+/// One crossing of the boat: the farmer rows alone, or takes one passenger from
+/// his bank.
+enum Crossing
+    Alone
+    With(Passenger)
+
+/// A situation reached by some crossings, together with those crossings in order.
+struct Journey
+    situation [Bank]
+    crossings [Crossing]
+
+/// Returns the shortest sequence of crossings that moves the farmer, the wolf, the
+/// goat and the cabbage from the near bank to the far bank, with no unattended pair
+/// at any point. Returns `None` when no such sequence exists, which the rules of
+/// the puzzle never give.
+fn shortest_crossings() [Crossing]?
+    let start = List([Bank.Near, Bank.Near, Bank.Near, Bank.Near])
+    let goal = List([Bank.Far, Bank.Far, Bank.Far, Bank.Far])
+    var seen = Set<int>()
+    seen.add(key(start))
+    let frontier = Queue<Journey>()
+    frontier.enqueue(Journey(start, List<Crossing>()))
+    while let Some(journey) = frontier.dequeue()
+        if journey.situation == goal: return Some(journey.crossings)
+        for crossing in every_crossing()
+            if let Some(next) = after(journey.situation, crossing)
+                if not is_safe(next): continue
+                if seen.add(key(next))
+                    var crossings = journey.crossings
+                    crossings.push(crossing)
+                    frontier.enqueue(Journey(next, crossings))
+    None
+
+/// Returns the four crossings the boat can make, in a fixed order, so that the
+/// search, and so its answer, is the same on every run.
+fn every_crossing() [Crossing]
+    List([Crossing.Alone, Crossing.With(Passenger.Wolf), Crossing.With(Passenger.Goat), Crossing.With(Passenger.Cabbage)])
+
+/// Returns the index in a situation of the bank of `passenger`: the wolf is 1, the goat 2
+/// and the cabbage 3, with the farmer at 0.
+fn slot(passenger Passenger) int
+    match passenger
+        Passenger.Wolf: 1
+        Passenger.Goat: 2
+        Passenger.Cabbage: 3
+
+/// Returns the bank across the river from `bank`.
+fn opposite(bank Bank) Bank
+    if bank == Bank.Near: return Bank.Far
+    Bank.Near
+
+/// Returns the situation after the boat makes `crossing` from `situation`, or `None`
+/// when the passenger is not on the farmer's bank and so cannot board. The
+/// situation is not checked for safety here.
+fn after(situation [Bank], crossing Crossing) [Bank]?
+    let leaving = situation[0]
+    var next = situation
+    next[0] = opposite(leaving)
+    match crossing
+        Crossing.Alone: Some(next)
+        Crossing.With(passenger)
+            if situation[slot(passenger)] != leaving: return None
+            next[slot(passenger)] = opposite(leaving)
+            Some(next)
+
+/// Returns whether no unattended pair is left in `situation`: the wolf and the goat
+/// are not on one bank away from the farmer, and neither are the goat and the cabbage.
+fn is_safe(situation [Bank]) bool
+    let farmer = situation[0]
+    let wolf = situation[1]
+    let goat = situation[2]
+    let cabbage = situation[3]
+    if wolf == goat and goat != farmer: return false
+    if goat == cabbage and cabbage != farmer: return false
+    true
+
+/// Returns a number that identifies `situation`, one bit per bank, so that
+/// situations can be kept in a set.
+fn key(situation [Bank]) int
+    var code = 0
+    for bank in situation
+        code = code * 2
+        if bank == Bank.Far: code += 1
+    code

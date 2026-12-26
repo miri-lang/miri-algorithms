@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-494 algorithms: 494 ready, 0 waiting on a compiler fix.
+518 algorithms: 518 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -456,6 +456,35 @@ Every algorithm and data structure in this library, written in the
 | [Ternary search](algorithms/searching/ternary_search) | O(log n) calls of the function for a range of n integers. | O(1). | 10 | ready |
 | [Top k frequent elements](algorithms/searching/top_k_frequent) | O(n) on average, for the counting and the n + 1 buckets. | O(n) for the counts and the buckets. | 13 | ready |
 | [Upper bound](algorithms/searching/upper_bound) | O(log n) comparisons. | O(1). | 12 | ready |
+
+## Simulation
+
+| Algorithm | Time | Space | Tests | Status |
+|---|---|---|---|---|
+| [Abelian sandpile](algorithms/simulation/abelian_sandpile) | O(t * n) to stabilise a pile of n cells that topples t times, since each toppling scans for the next unstable cell. | O(n) for the grains. | 19 | ready |
+| [Bank account](algorithms/simulation/bank_account) | O(h) for one operation on an account with h history entries, since the history is copied when it grows. | O(h) for the history of each account. | 16 | ready |
+| [Ten-pin bowling score](algorithms/simulation/bowling_score) | O(n) for n rolls. | O(1). | 16 | ready |
+| [Change making with a limited till](algorithms/simulation/change_making) | O(k * a * c) for k coin types, an amount a and at most c coins of a type. | O(k * a) for the number of each type taken for each amount. | 13 | ready |
+| [Day of the week](algorithms/simulation/day_of_week) | O(1). | O(1). | 12 | ready |
+| [Days between two dates](algorithms/simulation/days_between_dates) | O(1) for each date. | O(1). | 14 | ready |
+| [Elementary cellular automaton](algorithms/simulation/elementary_cellular_automaton) | O(w) for each row of w cells; O(g * w) for a history of g rows. | O(g * w) for the history; O(w) for one row. | 14 | ready |
+| [Expression parser](algorithms/simulation/expression_parser) | O(n) to parse n characters, to print a tree of n nodes, and to evaluate it. | O(d) recursion depth for a tree of depth d, plus the tree itself. | 20 | ready |
+| [Finite state machine](algorithms/simulation/finite_state_machine) | O(1) per event. | O(1). | 13 | ready |
+| [FizzBuzz](algorithms/simulation/fizz_buzz) | O(n * r) for n numbers and r rules. | O(n) for the lines returned. | 8 | ready |
+| [Conway's Game of Life](algorithms/simulation/game_of_life) | O(h * w) per generation for a grid of h rows and w columns. | O(h * w) for the new generation. | 17 | ready |
+| [Langton's ant](algorithms/simulation/langtons_ant) | O(s) expected for s steps, since each step is a set lookup and an update. | O(s) for the black cells the ant has painted. | 10 | ready |
+| [Mastermind scoring](algorithms/simulation/mastermind_scoring) | O(n) for codes of length n, with a map from colour to count. | O(n) for the two count maps, one entry per distinct colour. | 13 | ready |
+| [Maze generation](algorithms/simulation/maze_generation) | O(r * c) for a grid of r rows and c columns: each cell is carved into once and has its four neighbours looked at while it is on the stack. | O(r * c) for the passages, the visited cells and the stack. | 14 | ready |
+| [Reverse Polish calculator](algorithms/simulation/reverse_polish_calculator) | O(n) for n words, and O(log e) for a power with exponent e. | O(n) for the stack. | 13 | ready |
+| [River crossing](algorithms/simulation/river_crossing) | O(s) for the s situations reachable without an unattended pair, with four crossings each. | O(s) for the situations seen and the queue of journeys that reach them. | 9 | ready |
+| [Shunting-yard algorithm](algorithms/simulation/shunting_yard) | O(n) for n tokens, since each token is pushed and popped at most once. | O(n) for the output and the operator stack. | 16 | ready |
+| [Slide and merge](algorithms/simulation/slide_and_merge) | O(r * c) for a board of r rows and c columns: each row or column is read once. | O(r * c) for the board returned. | 18 | ready |
+| [Stack machine](algorithms/simulation/stack_machine) | O(s) for s steps executed, each step O(1) amortized. | O(n) for the stack and the output. | 17 | ready |
+| [Tic-tac-toe minimax](algorithms/simulation/tic_tac_toe_minimax) | at most 549,946 positions from the empty board, fewer with pruning. | O(9) for the recursion, with one copy of the board per level. | 21 | ready |
+| [Token bucket](algorithms/simulation/token_bucket) | O(1) for each request. | O(1). | 14 | ready |
+| [Tokenizer](algorithms/simulation/tokenizer) | O(n) for a source of n characters. | O(n) for the tokens returned. | 10 | ready |
+| [Turing machine](algorithms/simulation/turing_machine) | O(1) per step, plus O(s) for a run of s steps in all. | O(s) for the cells the head has visited in s steps. | 18 | ready |
+| [Water jugs](algorithms/simulation/water_jugs) | O(a * b) for jugs of capacities a and b: each state is expanded once, with six moves. | O(a * b) for the states and the record of how each was reached. | 11 | ready |
 
 ## Sorting
 

@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: MIT
+
+// Turing machine in Miri, a deterministic one. A machine has a finite set of
+// states and a table of rules. In its current state, reading the symbol under
+// its head, a rule says which symbol to write, which way to move the head, and
+// which state to enter next. The machine runs until it enters the halting
+// state, or until it has taken a given number of steps, in which case the run
+// is an error: a machine may never halt.
+//
+// The tape is unbounded in both directions and blank everywhere it has not been
+// written. It is kept as two stacks, one of the cells to the left of the head
+// and one of the cells to the right, each with its nearest cell on top. A move
+// pushes the cell left behind onto the other stack and takes the next cell from
+// its own, so a move costs the same wherever the head is. Blank is the symbol 0.
+//
+// Time: O(1) per step, plus O(s) for a run of s steps in all.
+// Space: O(s) for the cells the head has visited in s steps.
+
+use system.collections.list
+use system.collections.map
+
+/// The symbol every cell holds before it is written.
+const BLANK = 0
+
+/// Which way the head moves after a rule is applied; Stay leaves it on its cell.
+enum Move
+    Left
+    Right
+    Stay
+
+/// What a rule does: the symbol to write, the move, and the state to enter.
+struct Action
+    write int
+    move Move
+    next String
+
+/// A deterministic machine: the rules keyed by (state, symbol read), the state it
+/// starts in, and the state that halts it.
+struct Machine
+    rules {(String, int): Action}
+    start String
+    halt String
+
+/// The tape and the head. `left` holds the cells to the left of the head with
+/// the nearest on top, which is the last element; `right` holds the cells to the
+/// right the same way. `head` is the symbol under the head.
+struct Tape
+    left [int]
+    head int
+    right [int]
+
+/// A run that reached the halting state: the number of steps taken, and the tape
+/// it left behind.
+struct Halted
+    steps int
+    tape Tape
+
+/// Returns a tape with every cell blank and the head on a blank cell.
+fn blank_tape() Tape
+    Tape(List<int>(), BLANK, List<int>())
+
+/// Returns a tape holding `symbols` from left to right, with the head on the cell
+/// at index `head`. Returns an error when `head` is not an index of `symbols`.
+fn tape_from(symbols [int], head int) Result<Tape, String>
+    if head < 0 or head >= symbols.length(): return Result.Err(f"head {head} is outside a tape of {symbols.length()} cells")
+    var left = List<int>()
+    for index in 0..head
+        left.push(symbols[index])
+    // The nearest cell on the right must end up on top, so the far end is pushed first.
+    var right = List<int>()
+    var index = symbols.length() - 1
+    while index > head
+        right.push(symbols[index])
+        index -= 1
+    Result.Ok(Tape(left, symbols[head], right))
+
+/// Returns every cell the tape holds, from the leftmost to the rightmost. A cell
+/// the head has visited is included even when it is still blank.
+fn cells(tape Tape) [int]
+    var all = List<int>()
+    for symbol in tape.left
+        all.push(symbol)
+    all.push(tape.head)
+    var index = tape.right.length() - 1
+    while index >= 0
+        all.push(tape.right[index])
+        index -= 1
+    all
+
+/// Returns how many cells of `tape` hold `symbol`.
+fn count_symbol(tape Tape, symbol int) int
+    var count = 0
+    for cell in cells(tape)
+        if cell == symbol: count += 1
+    count
+
+/// Returns the tape with the head one cell to the left. The cell past the left
+/// end of the tape is blank.
+fn move_left(tape Tape) Tape
+    var right = tape.right
+    right.push(tape.head)
+    var left = tape.left
+    let head = left.pop() ?? BLANK
+    Tape(left, head, right)
+
+/// Returns the tape with the head one cell to the right. The cell past the right
+/// end of the tape is blank.
+fn move_right(tape Tape) Tape
+    var left = tape.left
+    left.push(tape.head)
+    var right = tape.right
+    let head = right.pop() ?? BLANK
+    Tape(left, head, right)
+
+/// Returns the tape after `action` is applied to it: the head writes its symbol,
+/// then moves.
+fn apply(tape Tape, action Action) Tape
+    let written = Tape(tape.left, action.write, tape.right)
+    match action.move
+        Move.Left: move_left(written)
+        Move.Right: move_right(written)
+        Move.Stay: written
+
+/// Returns the halted run of `machine` on `tape`, from its start state. The run
+/// stops when the machine enters its halting state, and returns the number of
+/// steps taken, counting the step that enters it. Returns an error when the
+/// machine reaches a state and symbol with no rule, when it has taken
+/// `step_limit` steps without halting, or when `step_limit` is negative. `tape` is
+/// not changed.
+fn run(machine Machine, tape Tape, step_limit int) Result<Halted, String>
+    if step_limit < 0: return Result.Err(f"cannot run for {step_limit} steps; the limit must not be negative")
+    var state = machine.start
+    var current = tape
+    var steps = 0
+    while state != machine.halt
+        if steps == step_limit: return Result.Err(f"no halt within {step_limit} steps; stopped in state {state}")
+        match machine.rules.get((state, current.head))
+            None: return Result.Err(f"no rule for state {state} reading {current.head}")
+            Some(action)
+                current = apply(current, action)
+                state = action.next
+                steps += 1
+    Result.Ok(Halted(steps, current))

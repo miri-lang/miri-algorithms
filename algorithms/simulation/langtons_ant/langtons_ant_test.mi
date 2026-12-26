@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use system.collections.list
+use local.langtons_ant
+
+/// Returns the world after `steps` steps, and stops the program if the solution
+/// reports an error for a count that is valid here.
+fn world_at(steps int) World
+    match world_after(steps)
+        Result.Ok(world): world
+        Result.Err(message): panic(message)
+
+/// The heading as a number: 0 for North, then 1, 2 and 3 for East, South and
+/// West, each a quarter turn clockwise on from the last.
+fn heading_of(direction Direction) int
+    match direction
+        Direction.North: 0
+        Direction.East: 1
+        Direction.South: 2
+        Direction.West: 3
+
+/// The ant's state on a dense grid, for comparison with the solution.
+struct DenseRun
+    black [[bool]]
+    row int
+    column int
+    heading int
+
+/// Runs the ant for `steps` steps on a dense square grid that is centred on the
+/// start and large enough that the ant cannot leave it. Each cell is a plain
+/// flag and each step is an if-else on that flag, so the code is independent of
+/// the set-based solution.
+fn dense_run(steps int) DenseRun
+    let margin = steps + 1
+    let size = 2 * margin + 1
+    var black = List<[bool]>()
+    for _ in 0..size
+        var cells = List<bool>()
+        for _ in 0..size
+            cells.push(false)
+        black.push(cells)
+    var row = margin
+    var column = margin
+    var heading = 0
+    let row_steps = List([-1, 0, 1, 0])
+    let column_steps = List([0, 1, 0, -1])
+    for _ in 0..steps
+        if black[row][column]
+            heading = (heading + 3) % 4
+            black[row][column] = false
+        else
+            heading = (heading + 1) % 4
+            black[row][column] = true
+        row += row_steps[heading]
+        column += column_steps[heading]
+    DenseRun(black, row - margin, column - margin, heading)
+
+@test
+fn the_ant_starts_facing_north_on_a_white_grid()
+    let world = world_at(0)
+    assert_eq(world.black.length(), 0)
+    assert_eq(world.ant.row, 0)
+    assert_eq(world.ant.column, 0)
+    assert_eq(heading_of(world.ant.direction), 0)
+
+@test
+fn the_first_step_paints_the_start_cell_and_turns_the_ant_east()
+    // The ant stands on a white cell, so it turns a quarter to the right (East),
+    // paints the cell it leaves and moves east.
+    let world = world_at(1)
+    assert_eq(world.black.length(), 1)
+    assert(world.black.contains((0, 0)), "the start cell is painted black")
+    assert_eq(world.ant.row, 0)
+    assert_eq(world.ant.column, 1)
+    assert_eq(heading_of(world.ant.direction), 1)
+
+@test
+fn the_first_four_steps_paint_a_two_by_two_block_and_return_the_ant_to_the_start()
+    let world = world_at(4)
+    assert_eq(world.black.length(), 4)
+    assert(world.black.contains((0, 0)), "(0, 0) is black")
+    assert(world.black.contains((0, 1)), "(0, 1) is black")
+    assert(world.black.contains((1, 0)), "(1, 0) is black")
+    assert(world.black.contains((1, 1)), "(1, 1) is black")
+    assert_eq(world.ant.row, 0)
+    assert_eq(world.ant.column, 0)
+    assert_eq(heading_of(world.ant.direction), 0)
+
+@test
+fn the_fifth_step_turns_left_on_a_black_cell_and_whitens_it()
+    // Back on the black start cell, the ant turns a quarter to the left (West),
+    // paints the cell white again and moves west.
+    let world = world_at(5)
+    assert_eq(world.black.length(), 3)
+    assert_eq(world.black.contains((0, 0)), false)
+    assert_eq(world.ant.row, 0)
+    assert_eq(world.ant.column, -1)
+    assert_eq(heading_of(world.ant.direction), 3)
+
+@test
+fn a_negative_step_count_is_an_error()
+    match world_after(-3)
+        Result.Ok(_): assert(false, "a negative count must not give a world")
+        Result.Err(message): assert_eq(message, "cannot run -3 steps; the count must not be negative")
+
+@test
+fn the_world_passed_in_is_not_changed()
+    let before = world_at(3)
+    let after = step(before)
+    assert_eq(before.black.length(), 3)
+    assert_eq(before.ant.row, 1)
+    assert_eq(before.ant.column, 0)
+    assert_eq(after.black.length(), 4)
+
+@test
+fn the_ant_agrees_with_a_dense_grid_for_three_hundred_steps()
+    let run = dense_run(300)
+    let world = world_at(300)
+    assert_eq(world.ant.row, run.row)
+    assert_eq(world.ant.column, run.column)
+    assert_eq(heading_of(world.ant.direction), run.heading)
+    var dense_count = 0
+    for row in 0..run.black.length()
+        for column in 0..run.black.length()
+            let painted = run.black[row][column]
+            if painted: dense_count += 1
+            let margin = (run.black.length() - 1) / 2
+            assert_eq(world.black.contains((row - margin, column - margin)), painted)
+    assert_eq(world.black.length(), dense_count)
+
+@test
+fn after_eleven_thousand_steps_the_ant_has_painted_834_cells()
+    // The count comes from an independent simulation of the rules. The
+    // highway has started by then, so the count is well into its growth.
+    let world = world_at(11000)
+    assert_eq(world.black.length(), 834)
+    assert_eq(world.ant.row, 14)
+    assert_eq(world.ant.column, -34)
+    assert_eq(heading_of(world.ant.direction), 2)
+
+@test
+fn the_highway_repeats_every_104_steps_moving_two_cells_diagonally()
+    // Past step 10 000 the ant is on the highway. Each 104-step period moves it
+    // two rows down and two columns left, and paints exactly 12 more cells.
+    var period = 0
+    while period < 4
+        let now = world_at(10000 + 104 * period)
+        let later = world_at(10000 + 104 * (period + 1))
+        assert_eq(later.ant.row - now.ant.row, 2)
+        assert_eq(later.ant.column - now.ant.column, -2)
+        assert_eq(heading_of(later.ant.direction), heading_of(now.ant.direction))
+        assert_eq(later.black.length() - now.black.length(), 12)
+        period += 1
+
+@test
+fn the_count_at_ten_thousand_steps_is_720()
+    assert_eq(world_at(10000).black.length(), 720)

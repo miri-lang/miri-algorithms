@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+
+// Langton's ant in Miri. An ant walks an unbounded grid of white cells. On a
+// white cell it turns a quarter to the right, paints the cell black and steps
+// forward. On a black cell it turns a quarter to the left, paints the cell
+// white and steps forward. Only the black cells are stored, in a set, so the
+// grid never has to be bounded. From a blank start the ant builds a chaotic
+// pattern for about ten thousand steps, then settles into a highway: a
+// repeating motif of period 104 that moves the ant two cells diagonally every
+// period.
+//
+// Rows grow downwards, so North is one row up. The ant starts at (0, 0) facing
+// North on an all-white grid. Each state is a new value; the world passed in is
+// never changed.
+//
+// Time: O(s) expected for s steps, since each step is a set lookup and an
+// update.
+// Space: O(s) for the black cells the ant has painted.
+
+use system.collections.set
+
+/// The way the ant faces.
+enum Direction
+    North
+    East
+    South
+    West
+
+/// Where the ant is and which way it faces. Rows grow downwards and columns to
+/// the right.
+struct Ant
+    row int
+    column int
+    direction Direction
+
+/// The ant and the set of black cells, each cell a (row, column) pair. A cell
+/// that is not in `black` is white.
+struct World
+    ant Ant
+    black {(int, int)}
+
+/// Returns the direction a quarter turn clockwise from `direction`.
+fn turn_right(direction Direction) Direction
+    match direction
+        Direction.North: Direction.East
+        Direction.East: Direction.South
+        Direction.South: Direction.West
+        Direction.West: Direction.North
+
+/// Returns the direction a quarter turn anticlockwise from `direction`. Three
+/// clockwise quarter turns make one anticlockwise, so one function serves both.
+fn turn_left(direction Direction) Direction
+    turn_right(turn_right(turn_right(direction)))
+
+/// Returns `ant` moved one cell forward in the direction it faces.
+fn move_forward(ant Ant) Ant
+    match ant.direction
+        Direction.North: Ant(ant.row - 1, ant.column, ant.direction)
+        Direction.East: Ant(ant.row, ant.column + 1, ant.direction)
+        Direction.South: Ant(ant.row + 1, ant.column, ant.direction)
+        Direction.West: Ant(ant.row, ant.column - 1, ant.direction)
+
+/// Returns the world before any step: every cell white, and the ant at (0, 0)
+/// facing North.
+fn start() World
+    World(Ant(0, 0, Direction.North), Set<(int, int)>())
+
+/// Returns the world one step after `world`. The ant turns according to the
+/// colour of the cell it stands on, flips that cell, and then moves. The cell
+/// it flips is the one it stood on, so the turn is decided before the move.
+fn step(world World) World
+    let cell = (world.ant.row, world.ant.column)
+    var black = world.black
+    var direction = world.ant.direction
+    if black.contains(cell)
+        direction = turn_left(direction)
+        black.remove(cell)
+    else
+        direction = turn_right(direction)
+        black.add(cell)
+    let moved = move_forward(Ant(world.ant.row, world.ant.column, direction))
+    World(moved, black)
+
+/// Returns the world `steps` steps after the start. Zero steps returns the
+/// start itself. Returns an error when `steps` is negative.
+fn world_after(steps int) Result<World, String>
+    if steps < 0: return Result.Err(f"cannot run {steps} steps; the count must not be negative")
+    var world = start()
+    for _ in 0..steps
+        world = step(world)
+    Result.Ok(world)

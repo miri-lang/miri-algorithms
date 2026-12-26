@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.bank_account
+
+/// Returns the account after a deposit or withdrawal that must succeed; stops the test otherwise.
+fn account_of(result Result<Account, String>) Account
+    match result
+        Result.Ok(account): account
+        Result.Err(message): panic(message)
+
+/// Returns the transfer that must succeed; stops the test otherwise.
+fn transfer_of(result Result<Transfer, String>) Transfer
+    match result
+        Result.Ok(moved): moved
+        Result.Err(message): panic(message)
+
+/// Returns the message of an operation that must be refused; stops the test otherwise.
+fn refusal_of_account(result Result<Account, String>) String
+    match result
+        Result.Ok(_): panic("the operation was accepted but should have been refused")
+        Result.Err(message): message
+
+/// Returns the message of a transfer that must be refused; stops the test otherwise.
+fn refusal_of_transfer(result Result<Transfer, String>) String
+    match result
+        Result.Ok(_): panic("the transfer was accepted but should have been refused")
+        Result.Err(message): message
+
+/// Returns an account with `id` holding `cents`, made by one deposit.
+fn funded(id int, cents int) Account
+    account_of(deposit(open_account(id), cents))
+
+@test
+fn a_new_account_has_no_money_and_no_history()
+    let account = open_account(7)
+    assert_eq(account.id, 7)
+    assert_eq(account.balance, 0)
+    assert_eq(account.history, List<Transaction>())
+
+@test
+fn a_deposit_adds_to_the_balance_and_is_recorded()
+    let account = account_of(deposit(open_account(1), 2550))
+    assert_eq(account.balance, 2550)
+    assert_eq(account.history, List([Transaction.Deposit(2550)]))
+
+@test
+fn a_deposit_of_zero_or_less_is_refused()
+    assert_eq(refusal_of_account(deposit(open_account(1), 0)), "a deposit must be more than 0 cents, not 0")
+    assert_eq(refusal_of_account(deposit(open_account(1), -5)), "a deposit must be more than 0 cents, not -5")
+
+@test
+fn a_withdrawal_takes_money_out_and_is_recorded()
+    let account = account_of(withdraw(funded(1, 1000), 300))
+    assert_eq(account.balance, 700)
+    assert_eq(account.history, List([Transaction.Deposit(1000), Transaction.Withdrawal(300)]))
+
+@test
+fn a_withdrawal_of_the_whole_balance_leaves_none()
+    let account = account_of(withdraw(funded(1, 1000), 1000))
+    assert_eq(account.balance, 0)
+
+@test
+fn a_withdrawal_beyond_the_balance_is_refused()
+    assert_eq(refusal_of_account(withdraw(funded(4, 1000), 1001)), "account 4 holds 1000 cents, so it cannot pay out 1001")
+    assert_eq(refusal_of_account(withdraw(open_account(4), 1)), "account 4 holds 0 cents, so it cannot pay out 1")
+
+@test
+fn a_withdrawal_of_zero_or_less_is_refused()
+    assert_eq(refusal_of_account(withdraw(funded(1, 1000), 0)), "a withdrawal must be more than 0 cents, not 0")
+    assert_eq(refusal_of_account(withdraw(funded(1, 1000), -1)), "a withdrawal must be more than 0 cents, not -1")
+
+@test
+fn a_transfer_moves_money_and_records_it_on_both_accounts()
+    let moved = transfer_of(transfer(funded(1, 5000), open_account(2), 1234))
+    assert_eq(moved.source.balance, 3766)
+    assert_eq(moved.destination.balance, 1234)
+    assert_eq(moved.source.history, List([Transaction.Deposit(5000), Transaction.SentTo(2, 1234)]))
+    assert_eq(moved.destination.history, List([Transaction.ReceivedFrom(1, 1234)]))
+
+@test
+fn a_transfer_of_the_whole_balance_is_allowed()
+    let moved = transfer_of(transfer(funded(1, 800), funded(2, 200), 800))
+    assert_eq(moved.source.balance, 0)
+    assert_eq(moved.destination.balance, 1000)
+
+@test
+fn a_transfer_to_the_same_account_is_refused()
+    let account = funded(3, 500)
+    assert_eq(refusal_of_transfer(transfer(account, account, 100)), "cannot transfer from account 3 to itself")
+
+@test
+fn a_transfer_beyond_the_source_balance_is_refused()
+    assert_eq(refusal_of_transfer(transfer(funded(1, 100), open_account(2), 101)), "account 1 holds 100 cents, so it cannot pay out 101")
+
+@test
+fn a_transfer_of_zero_or_less_is_refused()
+    assert_eq(refusal_of_transfer(transfer(funded(1, 100), open_account(2), 0)), "a transfer must be more than 0 cents, not 0")
+    assert_eq(refusal_of_transfer(transfer(funded(1, 100), open_account(2), -40)), "a transfer must be more than 0 cents, not -40")
+
+@test
+fn the_history_keeps_the_transactions_in_the_order_they_were_made()
+    var account = open_account(9)
+    account = account_of(deposit(account, 100))
+    account = account_of(withdraw(account, 30))
+    account = account_of(deposit(account, 5))
+    assert_eq(account.history, List([Transaction.Deposit(100), Transaction.Withdrawal(30), Transaction.Deposit(5)]))
+    assert_eq(account.balance, 75)
+
+@test
+fn a_refused_withdrawal_leaves_the_account_unchanged()
+    let account = funded(1, 40)
+    let refused = withdraw(account, 50)
+    assert_eq(refusal_of_account(refused), "account 1 holds 40 cents, so it cannot pay out 50")
+    assert_eq(account.balance, 40)
+    assert_eq(account.history, List([Transaction.Deposit(40)]))
+
+@test
+fn the_account_given_to_an_operation_is_not_changed()
+    let account = funded(1, 1000)
+    let after = account_of(withdraw(account, 250))
+    assert_eq(account.balance, 1000)
+    assert_eq(account.history, List([Transaction.Deposit(1000)]))
+    assert_eq(after.balance, 750)
+
+@test
+fn a_generated_run_of_transfers_conserves_money_and_matches_a_plain_model()
+    let account_count = 5
+    var accounts = List<Account>()
+    var model = List<int>()
+    for id in 1..=account_count
+        accounts.push(funded(id, 10000))
+        model.push(10000)
+    var state = 4321
+    var accepted = 0
+    for step in 0..3000
+        state = (state * 75 + 74) % 65537
+        let source = state % account_count
+        state = (state * 75 + 74) % 65537
+        let destination = state % account_count
+        state = (state * 75 + 74) % 65537
+        let amount = state % 4000 - 200
+        let expected = source != destination and amount > 0 and amount <= model[source]
+        match transfer(accounts[source], accounts[destination], amount)
+            Result.Ok(moved)
+                assert(expected, f"step {step} should have been refused")
+                accounts.set(source, moved.source)
+                accounts.set(destination, moved.destination)
+                model.set(source, model[source] - amount)
+                model.set(destination, model[destination] + amount)
+                accepted += 1
+            Result.Err(_): assert(not expected, f"step {step} should have been accepted")
+        var total = 0
+        for index in 0..account_count
+            assert_eq(accounts[index].balance, model[index], f"step {step} account {index}")
+            assert(accounts[index].balance >= 0)
+            total += accounts[index].balance
+        assert_eq(total, 50000, f"step {step} conserves money")
+    assert(accepted > 1000)

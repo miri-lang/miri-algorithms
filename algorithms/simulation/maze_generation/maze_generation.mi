@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: MIT
+
+// Maze generation in Miri: a perfect maze on a grid of rows and columns, carved by
+// randomised depth-first search. The carving starts at the top left cell. From the
+// current cell it picks one unvisited neighbour at random, opens the wall between
+// them and moves there. When a cell has no unvisited neighbour the carving backs up
+// to the cell it came from. The path is kept on an explicit stack, so no recursion
+// is needed however large the grid is.
+//
+// Each cell is entered once, so the open passages form a tree: exactly one route
+// joins any two cells, with no loops and no closed-off areas. A grid of n cells
+// has n - 1 passages.
+//
+// The randomness is an argument. `random(draw, bound)` returns a number from 0 up
+// to bound - 1 for the draw with the given number, counting from 0, and the same
+// source always carves the same maze. The file includes one source, `seeded_choice`,
+// built on the splitmix64 mixing function.
+//
+// Time: O(r * c) for a grid of r rows and c columns: each cell is carved into once
+// and has its four neighbours looked at while it is on the stack.
+// Space: O(r * c) for the passages, the visited cells and the stack.
+
+use system.collections.list
+use system.math
+
+// The constants of the splitmix64 mixing function: the golden-ratio gamma that
+// spaces the draws apart, and the two multipliers of its finaliser.
+const GOLDEN_GAMMA u64 = 11400714819323198485
+const FIRST_MIX_MULTIPLIER u64 = 13787848793156543929
+const SECOND_MIX_MULTIPLIER u64 = 10723151780598845931
+
+/// The four sides of a cell.
+enum Direction
+    North
+    East
+    South
+    West
+
+/// A perfect maze of `rows` by `columns` cells, numbered from 0 in reading order
+/// (left to right, then top to bottom). `east[i]` is true when cell `i` has an open
+/// passage to the cell on its right, and `south[i]` when it has one to the cell below.
+/// The passages to the left and above are the same flags read from the other cell.
+struct Maze
+    rows int
+    columns int
+    east [bool]
+    south [bool]
+
+/// Returns the four directions, in the fixed order the carving tries them.
+fn all_directions() [Direction]
+    List([Direction.North, Direction.East, Direction.South, Direction.West])
+
+/// Returns the cell next to `index` in `direction` on a grid of `rows` by `columns`
+/// cells, or `None` when that side of the cell is the outer edge of the grid.
+fn neighbour(rows int, columns int, index int, direction Direction) int?
+    let row = index / columns
+    let column = index % columns
+    if direction == Direction.North and row > 0: return Some(index - columns)
+    if direction == Direction.South and row < rows - 1: return Some(index + columns)
+    if direction == Direction.West and column > 0: return Some(index - 1)
+    if direction == Direction.East and column < columns - 1: return Some(index + 1)
+    None
+
+/// Returns whether `maze` has an open passage from cell `index` in `direction`. A side on
+/// the outer edge of the grid is never open.
+fn is_open(maze Maze, index int, direction Direction) bool
+    match neighbour(maze.rows, maze.columns, index, direction)
+        None: false
+        Some(next)
+            match direction
+                Direction.East: maze.east[index]
+                Direction.West: maze.east[next]
+                Direction.South: maze.south[index]
+                Direction.North: maze.south[next]
+
+/// Returns a maze of `rows` by `columns` cells, carved by randomised depth-first
+/// search from the top left cell. `random(draw, bound)` must return a number from 0
+/// up to `bound` - 1; `draw` counts the choices made so far, from 0. A value outside
+/// that range stops the program. Returns an error when `rows` or `columns` is below 1.
+fn generate_maze(rows int, columns int, random fn(int, int) int) Result<Maze, String>
+    if rows < 1 or columns < 1: return Result.Err(f"a maze needs at least one row and one column, not {rows} by {columns}")
+    let cells = rows * columns
+    var visited = List<bool>()
+    visited.resize(cells, false)
+    var east = List<bool>()
+    east.resize(cells, false)
+    var south = List<bool>()
+    south.resize(cells, false)
+    var stack = List<int>()
+    stack.push(0)
+    visited[0] = true
+    var draws = 0
+    while stack.length() > 0
+        let current = stack[stack.length() - 1]
+        var options = List<(Direction, int)>()
+        for direction in all_directions()
+            if let Some(next) = neighbour(rows, columns, current, direction)
+                if not visited[next]: options.push((direction, next))
+        // A cell with no unvisited neighbour is finished: the walk backs up to
+        // the cell below it on the stack.
+        if options.length() == 0
+            stack.pop()
+            continue
+        let pick = random(draws, options.length())
+        draws += 1
+        if pick < 0 or pick >= options.length(): panic(f"the random source gave {pick} for {options.length()} choices")
+        let (direction, next) = options[pick]
+        // Each passage is stored once, on the cell to its east or to its south.
+        match direction
+            Direction.East: east[current] = true
+            Direction.West: east[next] = true
+            Direction.South: south[current] = true
+            Direction.North: south[next] = true
+        visited[next] = true
+        stack.push(next)
+    Result.Ok(Maze(rows, columns, east, south))
+
+/// Returns the maze as text. Each cell is three characters wide, walls are drawn
+/// with `+`, `-` and `|`, and an open passage is a space. The text has a wall line
+/// above each row of cells, then the row, and a closing wall line at the
+/// bottom, every line ending in a newline.
+fn render(maze Maze) String
+    var text = ""
+    for row in 0..maze.rows
+        text += horizontal_wall(maze, row, Direction.North)
+        text += vertical_wall(maze, row)
+    text += horizontal_wall(maze, maze.rows - 1, Direction.South)
+    text
+
+/// Returns the wall line on the `side` of row `row`, with a gap for each open passage.
+fn horizontal_wall(maze Maze, row int, side Direction) String
+    var line = "+"
+    for column in 0..maze.columns
+        let index = row * maze.columns + column
+        if is_open(maze, index, side): line += "   "
+        else: line += "---"
+        line += "+"
+    line + "\n"
+
+/// Returns the line of cells in `row`, with the walls between them: a space where
+/// the passage is open and a bar where it is closed. The left and right edges are walls.
+fn vertical_wall(maze Maze, row int) String
+    var line = "|"
+    for column in 0..maze.columns
+        let index = row * maze.columns + column
+        line += "   "
+        if is_open(maze, index, Direction.East): line += " "
+        else: line += "|"
+    line + "\n"
+
+/// Returns a choice from 0 up to `bound` - 1 for the draw numbered `draw` of the
+/// sequence for `seed`. The same seed and draw always give the same choice, and
+/// different draws of one seed are unrelated. It is the source to pass to
+/// `generate_maze`: `generate_maze(10, 12, fn(draw int, bound int):
+/// seeded_choice(7, draw, bound))`.
+/// `bound` must be at least 1.
+fn seeded_choice(seed u64, draw int, bound int) int
+    // The golden-ratio gamma spreads consecutive draws across the 64-bit range.
+    var mixed = wrapping_add(seed, wrapping_mul(draw as u64, GOLDEN_GAMMA))
+    // Each xor with a right shift folds the high bits into the low ones, and the
+    // right shift of an unsigned value is its division by a power of two.
+    mixed = wrapping_mul(mixed ^ mixed / 1073741824, FIRST_MIX_MULTIPLIER)
+    mixed = wrapping_mul(mixed ^ mixed / 134217728, SECOND_MIX_MULTIPLIER)
+    mixed = mixed ^ mixed / 2147483648
+    (mixed % bound as u64) as int

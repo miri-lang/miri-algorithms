@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use local.reverse_polish_calculator
+
+/// Returns an expression of `steps` operations in postfix order, and its value,
+/// built together so the value does not depend on the code under test. A number
+/// from -9 to 9 is pushed when fewer than two values wait or a small random
+/// choice says so; otherwise two values are combined by + - *, and * is used
+/// only while its result stays small. Any values left at the end are added.
+fn generated_rpn(seed int, steps int) (String, int)
+    var state = seed
+    var words = List<String>()
+    var values = List<int>()
+    for step in 0..steps
+        state = (state * 75 + 74) % 65537
+        if values.length() < 2 or state % 3 == 0
+            let number = state % 19 - 9
+            words.push(f"{number}")
+            values.push(number)
+        else
+            let right = values[values.length() - 1]
+            let left = values[values.length() - 2]
+            values.pop()
+            values.pop()
+            let product = left * right
+            if product < 1000000 and product > -1000000
+                words.push("*")
+                values.push(product)
+            else
+                words.push("+")
+                values.push(left + right)
+    while values.length() > 1
+        let right = values[values.length() - 1]
+        let left = values[values.length() - 2]
+        values.pop()
+        values.pop()
+        words.push("+")
+        values.push(left + right)
+    (" ".join(words), values[0])
+
+@test
+fn a_sum_of_two_numbers_is_their_sum()
+    assert_eq(evaluate_rpn("3 4 +"), Result.Ok(7))
+
+@test
+fn the_classic_example_is_fourteen()
+    assert_eq(evaluate_rpn("5 1 2 + 4 * + 3 -"), Result.Ok(14))
+    assert_eq(evaluate_rpn("2 3 4 * +"), Result.Ok(14))
+
+@test
+fn the_left_operand_comes_first_for_subtraction()
+    assert_eq(evaluate_rpn("10 2 -"), Result.Ok(8))
+    assert_eq(evaluate_rpn("2 10 -"), Result.Ok(-8))
+
+@test
+fn division_truncates_toward_zero()
+    assert_eq(evaluate_rpn("7 2 /"), Result.Ok(3))
+    assert_eq(evaluate_rpn("-7 2 /"), Result.Ok(-3))
+    assert_eq(evaluate_rpn("7 -2 /"), Result.Ok(-3))
+
+@test
+fn a_power_raises_the_left_operand_to_the_right_one()
+    assert_eq(evaluate_rpn("2 10 ^"), Result.Ok(1024))
+    assert_eq(evaluate_rpn("-2 3 ^"), Result.Ok(-8))
+    assert_eq(evaluate_rpn("2 0 ^"), Result.Ok(1))
+    assert_eq(evaluate_rpn("0 0 ^"), Result.Ok(1))
+
+@test
+fn extra_spaces_are_ignored()
+    assert_eq(evaluate_rpn("  3   4  +  "), Result.Ok(7))
+
+@test
+fn an_empty_expression_is_an_error()
+    assert_eq(evaluate_rpn(""), Result.Err("the expression is empty"))
+    assert_eq(evaluate_rpn("   "), Result.Err("the expression is empty"))
+
+@test
+fn an_operator_with_too_few_operands_is_an_error()
+    assert_eq(evaluate_rpn("+"), Result.Err("the operator + at position 0 needs two operands"))
+    assert_eq(evaluate_rpn("1 +"), Result.Err("the operator + at position 1 needs two operands"))
+
+@test
+fn leftover_operands_are_an_error()
+    assert_eq(evaluate_rpn("1 2"), Result.Err("the expression leaves 2 values, not one"))
+    assert_eq(evaluate_rpn("1 2 3 +"), Result.Err("the expression leaves 2 values, not one"))
+
+@test
+fn a_division_by_zero_is_an_error()
+    assert_eq(evaluate_rpn("1 0 /"), Result.Err("division by zero at position 2"))
+
+@test
+fn an_unknown_word_is_an_error_naming_it()
+    assert_eq(evaluate_rpn("1 x +"), Result.Err("unknown token 'x' at position 1"))
+    assert_eq(evaluate_rpn("1.5 2 +"), Result.Err("unknown token '1.5' at position 0"))
+
+@test
+fn a_negative_exponent_is_an_error()
+    assert_eq(evaluate_rpn("2 -1 ^"), Result.Err("negative exponent at position 2"))
+
+@test
+fn generated_expressions_evaluate_to_the_value_built_alongside_them()
+    for seed in 1..=150
+        let generated = generated_rpn(seed, 5 + seed % 20)
+        assert_eq(evaluate_rpn(generated.0), Result.Ok(generated.1))

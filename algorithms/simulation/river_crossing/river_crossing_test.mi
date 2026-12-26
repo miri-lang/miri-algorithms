@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.queue
+use system.collections.set
+use system.testing.{assert, assert_eq, assert_panics}
+use local.river_crossing
+
+/// Returns the shortest plan, or stops the test when the solution finds none.
+fn plan() [Crossing]
+    match shortest_crossings()
+        Some(crossings): crossings
+        None: panic("the puzzle was refused")
+
+/// Returns the name the test uses for a passenger.
+fn name_of(passenger Passenger) String
+    match passenger
+        Passenger.Wolf: "wolf"
+        Passenger.Goat: "goat"
+        Passenger.Cabbage: "cabbage"
+
+/// Returns whether `name` is on the far bank of `far`, where the farmer's name is "farmer".
+fn is_far(far Set<String>, name String) bool
+    far.contains(name)
+
+/// Returns a copy of `far` with `name` moved to the other bank.
+fn toggled(far Set<String>, name String) Set<String>
+    var next = far.clone()
+    if not next.remove(name): next.add(name)
+    next
+
+/// Returns whether the bank layout leaves no unattended pair: the wolf and the goat,
+/// or the goat and the cabbage, are not on one bank without the farmer.
+fn is_safe_layout(far Set<String>) bool
+    let farmer = is_far(far, "farmer")
+    let wolf = is_far(far, "wolf")
+    let goat = is_far(far, "goat")
+    let cabbage = is_far(far, "cabbage")
+    if wolf == goat and goat != farmer: return false
+    if goat == cabbage and cabbage != farmer: return false
+    true
+
+/// Plays `crossings` from the near bank and returns the far bank at the end. Each
+/// crossing is checked on its own: the farmer and any passenger must be on the bank
+/// he leaves, and the layout after the crossing must leave no unattended pair.
+/// Panics, naming the step, when a crossing breaks either rule.
+fn far_bank_after(crossings [Crossing]) Set<String>
+    var far = Set<String>()
+    var step = 0
+    for crossing in crossings
+        step += 1
+        let farmer_was_far = is_far(far, "farmer")
+        match crossing
+            Crossing.Alone: far = toggled(far, "farmer")
+            Crossing.With(passenger)
+                let name = name_of(passenger)
+                if is_far(far, name) != farmer_was_far: panic(f"step {step} takes the {name} from a bank the farmer is not on")
+                far = toggled(toggled(far, "farmer"), name)
+        if not is_safe_layout(far): panic(f"after step {step} a passenger is left with the one it eats")
+    far
+
+/// Returns the fewest crossings that take all four across, by breadth-first search
+/// over the sixteen layouts. A layout is a number whose bits are 1 for the farmer,
+/// 2 for the wolf, 4 for the goat and 8 for the cabbage, set when on the far bank.
+fn fewest_crossings_by_search() int
+    var distance = List<int>()
+    distance.resize(16, -1)
+    distance[0] = 0
+    let frontier = Queue<int>()
+    frontier.enqueue(0)
+    while let Some(layout) = frontier.dequeue()
+        if layout == 15: return distance[layout]
+        // The passenger's bit, or 0 when the farmer rows alone. The farmer's bit always flips.
+        for passenger_bit in List([0, 2, 4, 8])
+            if passenger_bit > 0
+                if layout / passenger_bit % 2 != layout % 2: continue
+            let next = layout ^ (1 + passenger_bit)
+            if not layout_is_safe(next): continue
+            if distance[next] != -1: continue
+            distance[next] = distance[layout] + 1
+            frontier.enqueue(next)
+    -1
+
+/// Returns whether a layout numbered as in `fewest_crossings_by_search` is safe.
+fn layout_is_safe(layout int) bool
+    let farmer = layout % 2
+    let wolf = layout / 2 % 2
+    let goat = layout / 4 % 2
+    let cabbage = layout / 8 % 2
+    if wolf == goat and goat != farmer: return false
+    if goat == cabbage and cabbage != farmer: return false
+    true
+
+@test
+fn the_shortest_plan_has_seven_crossings()
+    assert_eq(plan().length(), 7)
+
+@test
+fn the_search_agrees_that_no_shorter_plan_exists()
+    assert_eq(fewest_crossings_by_search(), 7)
+    assert_eq(plan().length(), fewest_crossings_by_search())
+
+@test
+fn the_first_crossing_takes_the_goat()
+    match plan()[0]
+        Crossing.With(Passenger.Goat): assert(true)
+        _: panic("the first crossing of a shortest plan does not take the goat")
+
+@test
+fn every_layout_on_the_plan_is_safe_and_ends_with_everything_across()
+    let far = far_bank_after(plan())
+    assert_eq(far.length(), 4)
+    assert(is_far(far, "farmer") and is_far(far, "wolf") and is_far(far, "goat") and is_far(far, "cabbage"))
+
+@test
+fn the_textbook_seven_crossings_are_a_safe_plan()
+    let textbook = List([Crossing.With(Passenger.Goat), Crossing.Alone, Crossing.With(Passenger.Wolf), Crossing.With(Passenger.Goat), Crossing.With(Passenger.Cabbage), Crossing.Alone, Crossing.With(Passenger.Goat)])
+    assert_eq(far_bank_after(textbook).length(), 4)
+
+@test
+fn taking_the_wolf_first_leaves_the_goat_and_cabbage_unattended()
+    assert_panics(fn(): far_bank_after(List([Crossing.With(Passenger.Wolf)])))
+
+@test
+fn taking_the_cabbage_first_leaves_the_wolf_and_goat_unattended()
+    assert_panics(fn(): far_bank_after(List([Crossing.With(Passenger.Cabbage)])))
+
+@test
+fn a_passenger_on_the_other_bank_cannot_board()
+    assert_panics(fn(): far_bank_after(List([Crossing.Alone, Crossing.With(Passenger.Goat)])))
+
+@test
+fn a_layout_with_the_wolf_and_goat_on_the_far_bank_without_the_farmer_is_unsafe()
+    var far = Set<String>()
+    far.add("wolf")
+    far.add("goat")
+    assert(not is_safe_layout(far))
+    far.add("farmer")
+    assert(is_safe_layout(far))

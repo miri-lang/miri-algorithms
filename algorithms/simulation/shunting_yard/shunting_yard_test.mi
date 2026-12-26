@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.shunting_yard
+
+/// Returns the tokens of a space-separated infix text such as "( 1 + 2 ) * 3".
+fn tokens_from(text String) [Token]
+    var tokens = List<Token>()
+    for word in text.split(" ")
+        if word.is_empty(): continue
+        tokens.push(token_from(word))
+    tokens
+
+/// Returns the token that a single word of infix text stands for.
+fn token_from(word String) Token
+    match word
+        "+": Token.Plus
+        "-": Token.Minus
+        "*": Token.Star
+        "/": Token.Slash
+        "^": Token.Caret
+        "(": Token.LeftParen
+        ")": Token.RightParen
+        _: match word.to_int()
+            Some(value): Token.Number(value)
+            None: panic(f"not a token: {word}")
+
+/// Returns the postfix text of the infix `text`, or stops the test with the
+/// error message.
+fn postfix_text(text String) String
+    match to_postfix(tokens_from(text))
+        Result.Ok(postfix): tokens_text(postfix)
+        Result.Err(message): panic(message)
+
+/// Returns the value of postfix `tokens` for + - * /, evaluated on a stack.
+/// Independent of the code under test.
+fn evaluate_postfix(tokens [Token]) int
+    var stack = List<int>()
+    for token in tokens
+        match token
+            Token.Number(value): stack.push(value)
+            _
+                let right = stack[stack.length() - 1]
+                let left = stack[stack.length() - 2]
+                stack.pop()
+                stack.pop()
+                stack.push(apply(token, left, right))
+    stack[0]
+
+/// Returns `left` combined by the operator `token` with `right`.
+fn apply(token Token, left int, right int) int
+    match token
+        Token.Plus: left + right
+        Token.Minus: left - right
+        Token.Star: left * right
+        _: panic("only + - * are generated")
+
+/// Returns the value of infix `tokens` for + - * and parentheses, by recursive
+/// descent: a sum of products, a product of atoms, an atom a number or a
+/// parenthesised sum. Independent of the code under test.
+fn evaluate_infix(tokens [Token]) int
+    sum_at(tokens, 0).0
+
+/// Returns the value of the sum starting at `start`, and the index after it.
+fn sum_at(tokens [Token], start int) (int, int)
+    var value = product_at(tokens, start)
+    var position = value.1
+    while position < tokens.length() and is_plus_or_minus(tokens[position])
+        let next = product_at(tokens, position + 1)
+        if tokens[position] == Token.Plus: value = (value.0 + next.0, next.1)
+        else: value = (value.0 - next.0, next.1)
+        position = value.1
+    value
+
+/// Returns the value of the product starting at `start`, and the index after it.
+fn product_at(tokens [Token], start int) (int, int)
+    var value = atom_at(tokens, start)
+    var position = value.1
+    while position < tokens.length() and tokens[position] == Token.Star
+        let next = atom_at(tokens, position + 1)
+        value = (value.0 * next.0, next.1)
+        position = value.1
+    value
+
+/// Returns the value of the atom starting at `start`, and the index after it.
+fn atom_at(tokens [Token], start int) (int, int)
+    match tokens[start]
+        Token.Number(value): (value, start + 1)
+        _
+            let inside = sum_at(tokens, start + 1)
+            (inside.0, inside.1 + 1)
+
+/// Returns whether `token` is + or -.
+fn is_plus_or_minus(token Token) bool
+    token == Token.Plus or token == Token.Minus
+
+/// Returns an infix expression of `count` numbers from 1 to 9, with + - * between
+/// them and some runs of two or three numbers wrapped in parentheses. The
+/// parentheses never overlap, so every result is well formed.
+fn generated_infix(seed int, count int) String
+    var state = seed
+    var opening = List<int>()
+    var closing = List<int>()
+    for operand in 0..count
+        opening.push(0)
+        closing.push(0)
+    var operand = 0
+    while operand < count - 1
+        state = (state * 75 + 74) % 65537
+        if state % 3 == 0
+            var last = operand + 1 + state % 2
+            if last > count - 1: last = count - 1
+            opening[operand] += 1
+            closing[last] += 1
+            operand = last + 1
+        else
+            operand += 1
+    var words = List<String>()
+    for index in 0..count
+        state = (state * 75 + 74) % 65537
+        for paren in 0..opening[index]
+            words.push("(")
+        words.push(f"{1 + state % 9}")
+        for paren in 0..closing[index]
+            words.push(")")
+        if index + 1 < count
+            state = (state * 75 + 74) % 65537
+            let operators = ["+", "-", "*"]
+            words.push(operators[state % 3])
+    " ".join(words)
+
+@test
+fn a_textbook_expression_converts_to_its_known_postfix_order()
+    assert_eq(postfix_text("3 + 4 * 2 / ( 1 - 5 ) ^ 2 ^ 3"), "3 4 2 * 1 5 - 2 3 ^ ^ / +")
+
+@test
+fn multiplication_binds_tighter_than_addition()
+    assert_eq(postfix_text("1 + 2 * 3"), "1 2 3 * +")
+    assert_eq(postfix_text("1 * 2 + 3"), "1 2 * 3 +")
+
+@test
+fn parentheses_override_the_precedence()
+    assert_eq(postfix_text("( 1 + 2 ) * 3"), "1 2 + 3 *")
+
+@test
+fn subtraction_and_division_associate_to_the_left()
+    assert_eq(postfix_text("8 - 3 - 2"), "8 3 - 2 -")
+    assert_eq(postfix_text("8 / 4 / 2"), "8 4 / 2 /")
+    assert_eq(postfix_text("1 - 2 + 3"), "1 2 - 3 +")
+
+@test
+fn a_power_associates_to_the_right()
+    assert_eq(postfix_text("2 ^ 3 ^ 2"), "2 3 2 ^ ^")
+    assert_eq(postfix_text("( 2 ^ 3 ) ^ 2"), "2 3 ^ 2 ^")
+
+@test
+fn a_single_number_and_nested_parentheses_pass_through()
+    assert_eq(postfix_text("42"), "42")
+    assert_eq(postfix_text("( ( 7 ) )"), "7")
+
+@test
+fn an_unmatched_left_parenthesis_is_an_error()
+    assert_eq(to_postfix(tokens_from("( 1 + 2")), Result.Err("unmatched ( at position 0"))
+
+@test
+fn an_unmatched_right_parenthesis_is_an_error()
+    assert_eq(to_postfix(tokens_from("1 + 2 )")), Result.Err("unmatched ) at position 3"))
+
+@test
+fn two_numbers_with_no_operator_between_them_are_an_error()
+    assert_eq(to_postfix(tokens_from("1 2")), Result.Err("expected an operator at position 1"))
+    assert_eq(to_postfix(tokens_from("1 ( 2 )")), Result.Err("expected an operator at position 1"))
+
+@test
+fn an_expression_ending_in_an_operator_is_an_error()
+    assert_eq(to_postfix(tokens_from("1 +")), Result.Err("expected an operand at position 2"))
+
+@test
+fn an_empty_expression_is_an_error()
+    assert_eq(to_postfix(List<Token>()), Result.Err("expected an operand at position 0"))
+
+@test
+fn a_leading_minus_is_refused_because_unary_minus_is_not_supported()
+    assert_eq(to_postfix(tokens_from("- 1")), Result.Err("expected an operand before the operator at position 0"))
+    assert_eq(to_postfix(tokens_from("2 * - 3")), Result.Err("expected an operand before the operator at position 2"))
+
+@test
+fn an_empty_pair_of_parentheses_is_an_error()
+    assert_eq(to_postfix(tokens_from("( )")), Result.Err("expected an operand before ) at position 1"))
+
+@test
+fn the_input_tokens_are_left_as_they_were()
+    let tokens = tokens_from("( 1 + 2 ) * 3")
+    match to_postfix(tokens)
+        Result.Ok(postfix): assert_eq(tokens_text(postfix), "1 2 + 3 *")
+        Result.Err(message): panic(message)
+    assert_eq(tokens_text(tokens), "( 1 + 2 ) * 3")
+
+@test
+fn generated_expressions_have_the_same_value_in_both_forms()
+    for seed in 1..=120
+        let count = 2 + seed % 12
+        let tokens = tokens_from(generated_infix(seed, count))
+        match to_postfix(tokens)
+            Result.Ok(postfix): assert_eq(evaluate_postfix(postfix), evaluate_infix(tokens))
+            Result.Err(message): panic(message)
+
+@test
+fn the_postfix_form_keeps_every_operand_and_operator_and_drops_the_parentheses()
+    for seed in 1..=60
+        let count = 3 + seed % 9
+        let tokens = tokens_from(generated_infix(seed, count))
+        var kept = 0
+        for token in tokens
+            match token
+                Token.LeftParen | Token.RightParen: continue
+                _: kept += 1
+        match to_postfix(tokens)
+            Result.Ok(postfix): assert_eq(postfix.length(), kept)
+            Result.Err(message): panic(message)

@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: MIT
+
+// Shunting-yard algorithm in Miri: Dijkstra's method for turning an infix
+// expression, with numbers, the binary operators + - * / ^ and parentheses, into
+// postfix order, also called reverse Polish notation, where each operator follows
+// its operands. Numbers go straight to the output. Operators wait on a stack, and
+// before an operator is pushed, every operator on the stack that it does not bind
+// more tightly than is written out. A left parenthesis waits on the stack as a
+// barrier until its right partner arrives, and it is never written out.
+//
+// ^ is right-associative, so only an operator of strictly greater precedence is
+// written out before an incoming ^; every other operator is left-associative.
+// A minus is always binary: a minus with no operand before it is an error, so
+// unary minus is not supported.
+//
+// Time: O(n) for n tokens, since each token is pushed and popped at most once.
+// Space: O(n) for the output and the operator stack.
+
+use system.collections.list
+
+/// A token of an infix expression: a number, a binary operator or a parenthesis.
+enum Token
+    Number(int)
+    Plus
+    Minus
+    Star
+    Slash
+    Caret
+    LeftParen
+    RightParen
+
+/// An operator or parenthesis waiting on the stack, with the index of its token
+/// in the expression, for error messages.
+struct Pending
+    token Token
+    position int
+
+/// Returns the tokens in postfix order: the numbers and operators of `tokens`,
+/// with every parenthesis removed. The input is not changed. Returns an error
+/// naming the index of the token (counting from 0) where the expression goes
+/// wrong: a number or a left parenthesis after an operand, an operator or right
+/// parenthesis where an operand is expected (so a minus with nothing before it is
+/// refused), a right parenthesis with no left partner, a left parenthesis with no
+/// right partner, or an expression that ends where an operand is expected. An
+/// empty expression is an error for the same reason.
+fn to_postfix(tokens [Token]) Result<[Token], String>
+    var output = List<Token>()
+    var operators = List<Pending>()
+    var expects_operand = true
+    for token, position in tokens
+        match token
+            Token.Number(_)
+                if not expects_operand: return Result.Err(f"expected an operator at position {position}")
+                output.push(token)
+                expects_operand = false
+            Token.LeftParen
+                if not expects_operand: return Result.Err(f"expected an operator at position {position}")
+                operators.push(Pending(token, position))
+            Token.RightParen
+                if expects_operand: return Result.Err(f"expected an operand before ) at position {position}")
+                while let Some(top) = operators.last()
+                    if is_left_paren(top.token): break
+                    output.push(top.token)
+                    operators.pop()
+                if operators.is_empty(): return Result.Err(f"unmatched ) at position {position}")
+                operators.pop()
+                expects_operand = false
+            _
+                if expects_operand: return Result.Err(f"expected an operand before the operator at position {position}")
+                while let Some(top) = operators.last()
+                    if not pops_first(top.token, token): break
+                    output.push(top.token)
+                    operators.pop()
+                operators.push(Pending(token, position))
+                expects_operand = true
+    if expects_operand: return Result.Err(f"expected an operand at position {tokens.length()}")
+    while let Some(top) = operators.last()
+        if is_left_paren(top.token): return Result.Err(f"unmatched ( at position {top.position}")
+        output.push(top.token)
+        operators.pop()
+    Result.Ok(output)
+
+/// Returns the text of `tokens` in order, with one space between tokens: a
+/// number as its digits, an operator or parenthesis as its character.
+fn tokens_text(tokens [Token]) String
+    var parts = List<String>()
+    for token in tokens
+        parts.push(token_text(token))
+    " ".join(parts)
+
+/// Returns the text of one token.
+fn token_text(token Token) String
+    match token
+        Token.Number(value): f"{value}"
+        Token.Plus: "+"
+        Token.Minus: "-"
+        Token.Star: "*"
+        Token.Slash: "/"
+        Token.Caret: "^"
+        Token.LeftParen: "("
+        Token.RightParen: ")"
+
+/// Returns whether the operator `top`, on the stack, is written out before
+/// `incoming` is pushed. An operator that binds more tightly always is, and one
+/// that binds equally is too unless `incoming` is right-associative. A left
+/// parenthesis never is.
+fn pops_first(top Token, incoming Token) bool
+    if is_left_paren(top): return false
+    let top_precedence = precedence(top)
+    let incoming_precedence = precedence(incoming)
+    if is_right_associative(incoming): return top_precedence > incoming_precedence
+    top_precedence >= incoming_precedence
+
+/// Returns how tightly an operator binds: + and - together, then * and /, then
+/// ^. A parenthesis binds least of all, so it is never written out early.
+fn precedence(token Token) int
+    match token
+        Token.Plus: 1
+        Token.Minus: 1
+        Token.Star: 2
+        Token.Slash: 2
+        Token.Caret: 3
+        _: 0
+
+/// Returns whether `token` is the ^ operator, which groups from the right.
+fn is_right_associative(token Token) bool
+    match token
+        Token.Caret: true
+        _: false
+
+/// Returns whether `token` is a left parenthesis.
+fn is_left_paren(token Token) bool
+    match token
+        Token.LeftParen: true
+        _: false

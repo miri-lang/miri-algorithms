@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+
+// Change making from a limited till in Miri. A cashier holds a fixed number of
+// each coin and gives change with the fewest coins that make the amount exactly,
+// using no coin more often than the till holds it. The limit is what makes this
+// different from change from an unlimited supply: the largest coin first is then
+// not always best, so the choice is made by dynamic programming over the counts.
+//
+// The coin types are added one at a time. After the first k types, `fewest[s]` is
+// the fewest coins of those types that make s cents, or `None` when they cannot.
+// Adding a type of value v with count c, each amount s takes the best of j coins
+// of that type, for j from 0 to c, on top of the best way to make s - j * v with
+// the types before it. The number j is kept for each amount, so the coins are
+// read back from the last type to the first.
+//
+// Time: O(k * a * c) for k coin types, an amount a and at most c coins of a type.
+// Space: O(k * a) for the number of each type taken for each amount.
+
+use system.collections.list
+
+/// A coin type in the till: its value in cents, and how many of its coins the till holds.
+struct Coin
+    value int
+    count int
+
+/// The change given and the till left afterwards. `coins` holds the value of each
+/// coin given, grouped by coin type in the order of the till, and `remaining`
+/// gives the till's coin types in the same order with the counts left.
+struct Change
+    coins [int]
+    remaining [Coin]
+
+/// Returns the change for `amount` cents from `till`: the fewest coins of the till
+/// that make `amount` exactly, and the till that is left. The coins given are
+/// chosen by counting, so among several ways with the same number of coins one
+/// of them is returned. Returns an error when `amount` is negative, when a coin is
+/// worth less than 1 cent or the till holds a negative number of one, or when no
+/// combination of the till's coins makes `amount`. The till is not changed.
+fn make_change(till [Coin], amount int) Result<Change, String>
+    if amount < 0: return Result.Err(f"the amount must be 0 or more, not {amount}")
+    for coin in till
+        if coin.value < 1: return Result.Err(f"a coin must be worth at least 1 cent, not {coin.value}")
+        if coin.count < 0: return Result.Err(f"a till cannot hold a negative count of {coin.value}-cent coins, not {coin.count}")
+    // Before any coin type is added, only 0 cents is made, and with no coins.
+    var fewest = List<int?>()
+    for s in 0..=amount
+        fewest.push(Some(0) if s == 0 else None)
+    var taken_by_type = List<[int]>()
+    for coin in till
+        let (next, taken) = add_coin_type(fewest, coin)
+        fewest = next
+        taken_by_type.push(taken)
+    if fewest[amount] == None
+        return Result.Err(f"exact change of {amount} cents cannot be made from this till")
+    // Read the choices back from the last coin type to the first, each one for
+    // the amount left after the types after it.
+    var used = List<int>()
+    for _ in 0..till.length()
+        used.push(0)
+    var left = amount
+    var position = till.length()
+    while position > 0
+        position -= 1
+        let taken = taken_by_type[position][left]
+        used.set(position, taken)
+        left -= taken * till[position].value
+    var coins = List<int>()
+    var remaining = List<Coin>()
+    for position in 0..till.length()
+        let coin = till[position]
+        for _ in 0..used[position]
+            coins.push(coin.value)
+        remaining.push(Coin(coin.value, coin.count - used[position]))
+    Result.Ok(Change(coins, remaining))
+
+/// Returns, for each amount, the fewest coins that make it from the coin types
+/// before `coin` together with `coin`, and how many of `coin` that best way takes.
+/// `fewest` is the same table for the types before `coin`. An amount that cannot
+/// be made is `None`.
+fn add_coin_type(fewest [int?], coin Coin) ([int?], [int])
+    var next = List<int?>()
+    var taken = List<int>()
+    for s in 0..fewest.length()
+        var best = fewest[s]
+        var best_taken = 0
+        for j in 1..=coin.count
+            // Taking j coins of this type needs j * value cents, so the amount must cover them.
+            if j * coin.value > s: break
+            let candidate = plus(fewest[s - j * coin.value], j)
+            if fewer(candidate, best)
+                best = candidate
+                best_taken = j
+        next.push(best)
+        taken.push(best_taken)
+    (next, taken)
+
+/// Returns `coins` with `extra` more coins counted, or `None` when `coins` is `None`.
+fn plus(coins int?, extra int) int?
+    match coins
+        Some(number): Some(number + extra)
+        None: None
+
+/// Returns whether `candidate` is a smaller count than `best`. A count is smaller
+/// than no count at all, and no count is never smaller.
+fn fewer(candidate int?, best int?) bool
+    match (candidate, best)
+        (Some(count), Some(current)): count < current
+        (Some(_), None): true
+        _: false

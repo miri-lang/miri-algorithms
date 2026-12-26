@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.stack_machine
+
+/// Returns the output of `program` with a generous step limit, or stops the test
+/// with the error message.
+fn output_of(program [Instruction]) [int]
+    match run(program, 10000)
+        Result.Ok(output): output
+        Result.Err(message): panic(message)
+
+/// Returns the error message of `program`, or stops the test when it runs.
+fn error_of(program [Instruction], step_limit int) String
+    match run(program, step_limit)
+        Result.Ok(_): panic("expected an error")
+        Result.Err(message): message
+
+/// Returns the instructions of a program that counts down from `start` to 1,
+/// writing each value: the loop writes the top value, adds -1, and jumps back
+/// while the value is not zero.
+fn countdown_program(start int) [Instruction]
+    List([Instruction.Push(start), Instruction.Output, Instruction.Push(-1), Instruction.Add, Instruction.Duplicate, Instruction.JumpIfZero(7), Instruction.Jump(1), Instruction.Halt])
+
+/// Returns the instructions that compute n! and write it. The stack holds the
+/// running product below the counter n, and each pass multiplies the product by
+/// n and counts n down by one.
+fn factorial_program(n int) [Instruction]
+    List([Instruction.Push(1), Instruction.Push(n), Instruction.Duplicate, Instruction.JumpIfZero(11), Instruction.Swap, Instruction.Over, Instruction.Multiply, Instruction.Swap, Instruction.Push(-1), Instruction.Add, Instruction.Jump(2), Instruction.Pop, Instruction.Output, Instruction.Halt])
+
+@test
+fn arithmetic_combines_the_two_values_on_top_with_the_lower_one_on_the_left()
+    assert_eq(output_of(List([Instruction.Push(7), Instruction.Push(5), Instruction.Subtract, Instruction.Output])), List([2]))
+    assert_eq(output_of(List([Instruction.Push(6), Instruction.Push(7), Instruction.Multiply, Instruction.Output])), List([42]))
+    assert_eq(output_of(List([Instruction.Push(2), Instruction.Push(3), Instruction.Add, Instruction.Output])), List([5]))
+
+@test
+fn division_truncates_toward_zero()
+    assert_eq(output_of(List([Instruction.Push(-7), Instruction.Push(2), Instruction.Divide, Instruction.Output])), List([-3]))
+    assert_eq(output_of(List([Instruction.Push(7), Instruction.Push(-2), Instruction.Divide, Instruction.Output])), List([-3]))
+
+@test
+fn swap_exchanges_the_two_top_values()
+    assert_eq(output_of(List([Instruction.Push(1), Instruction.Push(2), Instruction.Swap, Instruction.Output, Instruction.Pop, Instruction.Output])), List([1, 2]))
+
+@test
+fn over_copies_the_second_value_to_the_top()
+    assert_eq(output_of(List([Instruction.Push(3), Instruction.Push(4), Instruction.Over, Instruction.Output, Instruction.Add, Instruction.Output])), List([3, 7]))
+
+@test
+fn duplicate_copies_the_top_value()
+    assert_eq(output_of(List([Instruction.Push(9), Instruction.Duplicate, Instruction.Multiply, Instruction.Output])), List([81]))
+
+@test
+fn a_countdown_loop_writes_each_value_once()
+    assert_eq(output_of(countdown_program(3)), List([3, 2, 1]))
+
+@test
+fn a_countdown_of_one_hundred_writes_every_value_in_order()
+    let output = output_of(countdown_program(100))
+    assert_eq(output.length(), 100)
+    for index in 0..100
+        assert_eq(output[index], 100 - index)
+
+@test
+fn factorial_of_each_small_number_is_written()
+    for n in 0..=12
+        var expected = 1
+        for factor in 2..=n
+            expected *= factor
+        assert_eq(output_of(factorial_program(n)), List([expected]))
+
+@test
+fn a_program_that_runs_past_its_last_instruction_halts()
+    assert_eq(output_of(List([Instruction.Push(4), Instruction.Output])), List([4]))
+
+@test
+fn a_jump_to_the_position_after_the_last_instruction_halts()
+    assert_eq(output_of(List([Instruction.Push(4), Instruction.Output, Instruction.Jump(3)])), List([4]))
+
+@test
+fn popping_an_empty_stack_is_an_error_naming_the_instruction()
+    assert_eq(error_of(List([Instruction.Pop]), 100), "stack underflow at instruction 0")
+
+@test
+fn an_arithmetic_instruction_with_one_value_is_an_error()
+    assert_eq(error_of(List([Instruction.Push(1), Instruction.Add]), 100), "stack underflow at instruction 1")
+
+@test
+fn a_jump_if_zero_with_an_empty_stack_is_an_error()
+    assert_eq(error_of(List([Instruction.JumpIfZero(0)]), 100), "stack underflow at instruction 0")
+
+@test
+fn dividing_by_zero_is_an_error_naming_the_instruction()
+    assert_eq(error_of(List([Instruction.Push(1), Instruction.Push(0), Instruction.Divide]), 100), "division by zero at instruction 2")
+
+@test
+fn a_jump_outside_the_program_is_an_error()
+    assert_eq(error_of(List([Instruction.Jump(5)]), 100), "jump to 5 is outside the program at instruction 0")
+    assert_eq(error_of(List([Instruction.Push(0), Instruction.JumpIfZero(-1)]), 100), "jump to -1 is outside the program at instruction 1")
+
+@test
+fn a_program_that_never_halts_stops_at_the_step_limit()
+    assert_eq(error_of(List([Instruction.Jump(0)]), 50), "the program did not halt within 50 steps")
+
+@test
+fn running_a_program_twice_gives_the_same_output()
+    let program = countdown_program(5)
+    assert_eq(output_of(program), List([5, 4, 3, 2, 1]))
+    assert_eq(output_of(program), List([5, 4, 3, 2, 1]))
+    assert_eq(program.length(), 8)

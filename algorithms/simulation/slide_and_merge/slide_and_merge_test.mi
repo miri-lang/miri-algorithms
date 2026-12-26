@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.slide_and_merge
+
+/// Returns the board after a move, or stops the test on an error.
+fn moved(board [[int]], direction Direction) BoardMove
+    match move_board(board, direction)
+        Result.Ok(result): result
+        Result.Err(message): panic(message)
+
+/// Returns the tiles of `row` after a move to the left, as an oracle: each tile in
+/// turn either merges into the last tile written, when that tile is equal and was not
+/// itself a merge, or is written as a new tile. Returns the tiles and the points.
+fn oracle_slide(row [int]) (int, [int])
+    var written = List<int>()
+    var merged_last = false
+    var points = 0
+    for tile in row
+        if tile == 0: continue
+        let last = written.length() - 1
+        if last >= 0 and not merged_last and written[last] == tile
+            written.set(last, tile * 2)
+            points += tile * 2
+            merged_last = true
+        else
+            written.push(tile)
+            merged_last = false
+    while written.length() < row.length()
+        written.push(0)
+    (points, written)
+
+/// Returns the board after a move in `direction`, computed the slow way: each line
+/// of the board in that direction is read out, slid by `oracle_slide`, and written back
+/// into the same cells. Returns the board and the points.
+fn oracle_move(board [[int]], direction Direction) ([[int]], int)
+    let rows = board.length()
+    let columns = board[0].length()
+    var result = List<[int]>()
+    for row in 0..rows
+        var line = List<int>()
+        for column in 0..columns
+            line.push(0)
+        result.push(line)
+    var points = 0
+    for index in 0..line_count(direction, rows, columns)
+        var cells = List<int>()
+        for position in 0..line_length(direction, rows, columns)
+            cells.push(cell_on_line(board, direction, index, position))
+        let (line_points, slid) = oracle_slide(cells)
+        points += line_points
+        for position in 0..line_length(direction, rows, columns)
+            let (row, column) = cell_position(direction, index, position, rows, columns)
+            result[row][column] = slid[position]
+    (result, points)
+
+/// Returns the number of lines in `direction`: the rows for a move left or
+/// right, the columns for a move up or down.
+fn line_count(direction Direction, rows int, columns int) int
+    match direction
+        Direction.Left: rows
+        Direction.Right: rows
+        Direction.Up: columns
+        Direction.Down: columns
+
+/// Returns the number of cells in each line in `direction`.
+fn line_length(direction Direction, rows int, columns int) int
+    match direction
+        Direction.Left: columns
+        Direction.Right: columns
+        Direction.Up: rows
+        Direction.Down: rows
+
+/// Returns the tile at `position` along a line, the line read from the side the
+/// tiles slide toward: the left end of a row, the right end, the top of a column or the bottom.
+fn cell_on_line(board [[int]], direction Direction, index int, position int) int
+    let (row, column) = cell_position(direction, index, position, board.length(), board[0].length())
+    board[row][column]
+
+/// Returns the row and column of the cell at `position` on line `index`, in the order
+/// the tiles slide: a row read from the side the tiles move toward, and likewise a column.
+fn cell_position(direction Direction, index int, position int, rows int, columns int) (int, int)
+    match direction
+        Direction.Left: (index, position)
+        Direction.Right: (index, columns - 1 - position)
+        Direction.Up: (position, index)
+        Direction.Down: (rows - 1 - position, index)
+
+/// Returns a tile from a generator: 0 or a power of two from 2 to 16.
+fn tile_from(seed int) int
+    let choices = List([0, 2, 4, 8, 16])
+    choices[seed / 65536 % 5]
+
+/// Returns the next value of a linear congruential sequence, used for test boards.
+fn next_seed(seed int) int
+    (seed * 1103515245 + 12345) % 2147483648
+
+@test
+fn four_equal_tiles_merge_in_pairs_from_the_front()
+    let row = slide_row(List([2, 2, 2, 2]))
+    assert_eq(row.tiles, List([4, 4, 0, 0]))
+    assert_eq(row.points, 8)
+
+@test
+fn a_merged_pair_is_not_merged_again_with_the_next_equal_tile()
+    let row = slide_row(List([4, 4, 8, 0]))
+    assert_eq(row.tiles, List([8, 8, 0, 0]))
+    assert_eq(row.points, 8)
+
+@test
+fn tiles_close_up_before_they_merge()
+    let row = slide_row(List([2, 0, 2, 0]))
+    assert_eq(row.tiles, List([4, 0, 0, 0]))
+    assert_eq(row.points, 4)
+
+@test
+fn a_tile_merges_with_the_one_that_follows_it_and_not_the_one_before()
+    let row = slide_row(List([2, 4, 4, 8]))
+    assert_eq(row.tiles, List([2, 8, 8, 0]))
+    assert_eq(row.points, 8)
+
+@test
+fn two_pairs_each_merge_once()
+    let row = slide_row(List([2, 2, 4, 4]))
+    assert_eq(row.tiles, List([4, 8, 0, 0]))
+    assert_eq(row.points, 12)
+
+@test
+fn a_row_of_equal_large_tiles_scores_each_merge()
+    let row = slide_row(List([8, 8, 8, 8]))
+    assert_eq(row.tiles, List([16, 16, 0, 0]))
+    assert_eq(row.points, 32)
+
+@test
+fn a_row_that_cannot_slide_or_merge_is_unchanged_and_scores_nothing()
+    let row = slide_row(List([2, 4, 8, 16]))
+    assert_eq(row.tiles, List([2, 4, 8, 16]))
+    assert_eq(row.points, 0)
+
+@test
+fn an_empty_row_and_a_single_tile_row_stay_as_they_are()
+    assert_eq(slide_row(List<int>()).tiles, List<int>())
+    assert_eq(slide_row(List([4])).tiles, List([4]))
+    assert_eq(slide_row(List([0, 0, 0])).tiles, List([0, 0, 0]))
+
+@test
+fn a_move_left_slides_and_merges_every_row()
+    let result = moved(List([List([2, 0, 2, 0]), List([0, 4, 0, 4]), List([8, 8, 0, 0]), List([0, 2, 2, 2])]), Direction.Left)
+    assert_eq(result.board, List([List([4, 0, 0, 0]), List([8, 0, 0, 0]), List([16, 0, 0, 0]), List([4, 2, 0, 0])]))
+    assert_eq(result.points, 32)
+
+@test
+fn a_move_right_slides_and_merges_toward_the_right_end()
+    let result = moved(List([List([2, 0, 2, 0]), List([0, 4, 0, 4]), List([8, 8, 0, 0]), List([0, 2, 2, 2])]), Direction.Right)
+    assert_eq(result.board, List([List([0, 0, 0, 4]), List([0, 0, 0, 8]), List([0, 0, 0, 16]), List([0, 0, 2, 4])]))
+    assert_eq(result.points, 32)
+
+@test
+fn a_move_up_slides_and_merges_toward_the_top_row()
+    let result = moved(List([List([2, 0, 2, 0]), List([0, 4, 0, 4]), List([8, 8, 0, 0]), List([0, 2, 2, 2])]), Direction.Up)
+    assert_eq(result.board, List([List([2, 4, 4, 4]), List([8, 8, 0, 2]), List([0, 2, 0, 0]), List([0, 0, 0, 0])]))
+    assert_eq(result.points, 4)
+
+@test
+fn a_move_down_slides_and_merges_toward_the_bottom_row()
+    let result = moved(List([List([2, 0, 2, 0]), List([0, 4, 0, 4]), List([8, 8, 0, 0]), List([0, 2, 2, 2])]), Direction.Down)
+    assert_eq(result.board, List([List([0, 0, 0, 0]), List([0, 4, 0, 0]), List([2, 8, 0, 4]), List([8, 2, 4, 2])]))
+    assert_eq(result.points, 4)
+
+@test
+fn a_move_that_changes_nothing_returns_the_same_board_in_every_direction()
+    let board = List([List([2, 4]), List([8, 16])])
+    for direction in List([Direction.Left, Direction.Right, Direction.Up, Direction.Down])
+        let result = moved(board, direction)
+        assert_eq(result.board, board)
+        assert_eq(result.points, 0)
+
+@test
+fn a_board_moves_the_same_as_the_slow_oracle_on_generated_boards()
+    var seed = 9
+    for trial in 0..200
+        var board = List<[int]>()
+        for row in 0..4
+            var line = List<int>()
+            for column in 0..4
+                seed = next_seed(seed)
+                line.push(tile_from(seed))
+            board.push(line)
+        for direction in List([Direction.Left, Direction.Right, Direction.Up, Direction.Down])
+            let result = moved(board, direction)
+            let (expected, points) = oracle_move(board, direction)
+            assert_eq(result.board, expected)
+            assert_eq(result.points, points)
+
+@test
+fn a_move_keeps_the_sum_of_the_tiles()
+    var seed = 31
+    var board = List<[int]>()
+    for row in 0..3
+        var line = List<int>()
+        for column in 0..5
+            seed = next_seed(seed)
+            line.push(tile_from(seed))
+        board.push(line)
+    var before = 0
+    for row in board
+        for tile in row
+            before += tile
+    for direction in List([Direction.Left, Direction.Right, Direction.Up, Direction.Down])
+        let result = moved(board, direction)
+        var after = 0
+        for row in result.board
+            for tile in row
+                after += tile
+        assert_eq(after, before)
+
+@test
+fn a_board_with_rows_of_different_lengths_is_an_error()
+    match move_board(List([List([2, 2]), List([4])]), Direction.Left)
+        Result.Err(message): assert(message.length() > 0)
+        Result.Ok(result): panic(f"a ragged board was moved to {result.board.length()} rows")
+
+@test
+fn a_negative_tile_is_an_error()
+    match move_board(List([List([2, -2])]), Direction.Left)
+        Result.Err(message): assert(message.length() > 0)
+        Result.Ok(result): panic(f"a negative tile was moved to {result.board.length()} rows")
+
+@test
+fn the_caller_board_is_left_unchanged()
+    let board = List([List([2, 2, 0, 0]), List([0, 4, 4, 0])])
+    let _result = moved(board, Direction.Left)
+    assert_eq(board, List([List([2, 2, 0, 0]), List([0, 4, 4, 0])]))

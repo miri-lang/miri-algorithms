@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: MIT
+
+// Reverse Polish calculator in Miri: evaluates whole-number arithmetic written
+// in postfix order, where each operator follows its two operands, so the
+// expression needs no parentheses. A stack holds the numbers: a number is
+// pushed, and an operator pops its right and left operands and pushes the
+// result. The expression 5 1 2 + 4 * + 3 - is 14.
+//
+// Words are separated by spaces, and extra spaces are ignored. Division
+// truncates toward zero, so -7 / 2 is -3, the same rule as the language's own
+// integer division. The power operator ^ takes a left operand and a right
+// operand that is not negative, and 0 ^ 0 is 1. A result too large for an int
+// stops the program, as any integer overflow does.
+//
+// Time: O(n) for n words, and O(log e) for a power with exponent e.
+// Space: O(n) for the stack.
+
+use system.collections.list
+
+/// The operators of the calculator.
+enum Operator
+    Add
+    Subtract
+    Multiply
+    Divide
+    Power
+
+/// Returns the value of the postfix `expression`. Returns an error when a word
+/// is neither a whole number nor an operator, when an operator has fewer than
+/// two operands, when the expression leaves more or fewer than one value, when
+/// a division has a zero divisor, or when a power has a negative exponent. The
+/// error names the position of the word, counting from 0. An expression with no
+/// words is an error.
+fn evaluate_rpn(expression String) Result<int, String>
+    var stack = List<int>()
+    for word, position in words_of(expression)
+        match word.to_int()
+            Some(value): stack.push(value)
+            None
+                match operator_of(word)
+                    None: return Result.Err(f"unknown token '{word}' at position {position}")
+                    Some(operator)
+                        if stack.length() < 2: return Result.Err(f"the operator {word} at position {position} needs two operands")
+                        let right = stack[stack.length() - 1]
+                        let left = stack[stack.length() - 2]
+                        stack.pop()
+                        stack.pop()
+                        match apply(operator, left, right)
+                            Result.Ok(value): stack.push(value)
+                            Result.Err(message): return Result.Err(f"{message} at position {position}")
+    if stack.is_empty(): return Result.Err("the expression is empty")
+    if stack.length() > 1: return Result.Err(f"the expression leaves {stack.length()} values, not one")
+    Result.Ok(stack[0])
+
+/// Returns the words of `expression`, the pieces between spaces that are not
+/// empty.
+fn words_of(expression String) [String]
+    var words = List<String>()
+    for piece in expression.split(" ")
+        if not piece.is_empty(): words.push(piece)
+    words
+
+/// Returns the operator that `word` stands for, or None when it is not one.
+fn operator_of(word String) Operator?
+    match word
+        "+": Some(Operator.Add)
+        "-": Some(Operator.Subtract)
+        "*": Some(Operator.Multiply)
+        "/": Some(Operator.Divide)
+        "^": Some(Operator.Power)
+        _: None
+
+/// Returns `left` combined with `right` by `operator`. Returns an error for a
+/// zero divisor, or for a negative exponent.
+fn apply(operator Operator, left int, right int) Result<int, String>
+    match operator
+        Operator.Add: Result.Ok(left + right)
+        Operator.Subtract: Result.Ok(left - right)
+        Operator.Multiply: Result.Ok(left * right)
+        Operator.Divide
+            if right == 0: return Result.Err("division by zero")
+            Result.Ok(left / right)
+        Operator.Power
+            if right < 0: return Result.Err("negative exponent")
+            Result.Ok(power(left, right))
+
+/// Returns `base` raised to `exponent`, which is not negative, by squaring: the
+/// bits of the exponent say which powers of the base to multiply together.
+fn power(base int, exponent int) int
+    var product = 1
+    var factor = base
+    var remaining = exponent
+    while remaining > 0
+        if remaining % 2 == 1: product *= factor
+        remaining /= 2
+        // Squaring is needed only while a higher bit of the exponent remains.
+        if remaining > 0: factor *= factor
+    product

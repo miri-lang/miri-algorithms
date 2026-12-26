@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.water_jugs
+
+/// Returns the shortest steps for the two jugs and the target, or stops the test on an error.
+fn plan(first_capacity int, second_capacity int, target int) [Step]?
+    match shortest_steps(first_capacity, second_capacity, target)
+        Result.Ok(steps): steps
+        Result.Err(message): panic(message)
+
+/// Returns the greatest common divisor of two positive numbers, by Euclid's method.
+fn gcd(a int, b int) int
+    var remainder = a
+    var divisor = b
+    while divisor != 0
+        let rest = remainder % divisor
+        remainder = divisor
+        divisor = rest
+    remainder
+
+/// Pours one unit at a time from `source` into `destination` until the source is
+/// empty or the destination holds `destination_capacity`. Used as the oracle for
+/// the solution's pour, which moves the whole amount at once.
+fn pour_by_units(source int, destination int, destination_capacity int) (int, int)
+    var left = source
+    var into = destination
+    while left > 0 and into < destination_capacity
+        left -= 1
+        into += 1
+    (left, into)
+
+/// Returns the amounts in the two jugs after one step, simulated by moving water a
+/// unit at a time. Panics when a step would leave a jug outside its capacity.
+fn simulate_step(step Step, first int, second int, first_capacity int, second_capacity int) (int, int)
+    var next_first = first
+    var next_second = second
+    match step
+        Step.Fill(Jug.First): next_first = first_capacity
+        Step.Fill(Jug.Second): next_second = second_capacity
+        Step.Empty(Jug.First): next_first = 0
+        Step.Empty(Jug.Second): next_second = 0
+        Step.Pour(Jug.First)
+            let (left, filled) = pour_by_units(first, second, second_capacity)
+            next_first = left
+            next_second = filled
+        Step.Pour(Jug.Second)
+            let (left, filled) = pour_by_units(second, first, first_capacity)
+            next_second = left
+            next_first = filled
+    if next_first < 0 or next_first > first_capacity or next_second < 0 or next_second > second_capacity
+        panic(f"the step leaves {next_first} and {next_second} outside the jugs of {first_capacity} and {second_capacity}")
+    (next_first, next_second)
+
+/// Returns whether taking `steps` from two empty jugs leaves `target` in one of them,
+/// simulating every step.
+fn measures(steps [Step], first_capacity int, second_capacity int, target int) bool
+    var first = 0
+    var second = 0
+    for step in steps
+        let (next_first, next_second) = simulate_step(step, first, second, first_capacity, second_capacity)
+        first = next_first
+        second = next_second
+    first == target or second == target
+
+/// Returns whether a target can be measured by two jugs: it must fit in one of them,
+/// and must be a multiple of the greatest common divisor of the capacities.
+fn gcd_allows(first_capacity int, second_capacity int, target int) bool
+    target <= max_of(first_capacity, second_capacity) and target % gcd(first_capacity, second_capacity) == 0
+
+/// Returns the larger of two numbers.
+fn max_of(a int, b int) int
+    if a > b: return a
+    b
+
+@test
+fn the_classic_three_and_five_measure_four_in_six_steps()
+    let steps = plan(3, 5, 4) ?? List<Step>()
+    assert_eq(steps.length(), 6)
+    assert(measures(steps, 3, 5, 4))
+
+@test
+fn a_target_of_zero_needs_no_steps()
+    assert_eq(plan(3, 5, 0) ?? List<Step>(), List<Step>())
+
+@test
+fn a_target_equal_to_a_capacity_needs_one_fill()
+    assert_eq(plan(3, 5, 5) ?? List<Step>(), List([Step.Fill(Jug.Second)]))
+    assert_eq(plan(3, 5, 3) ?? List<Step>(), List([Step.Fill(Jug.First)]))
+
+@test
+fn a_target_larger_than_both_jugs_is_impossible()
+    assert_eq(plan(3, 5, 6) ?? List<Step>(), List<Step>())
+    match shortest_steps(3, 5, 6)
+        Result.Ok(None): assert(true)
+        Result.Ok(Some(steps)): panic(f"a target of 6 was measured in {steps.length()} steps")
+        Result.Err(message): panic(message)
+
+@test
+fn a_target_that_is_not_a_multiple_of_the_gcd_is_impossible()
+    match shortest_steps(4, 6, 3)
+        Result.Ok(None): assert(true)
+        Result.Ok(Some(steps)): panic(f"a target of 3 was measured in {steps.length()} steps")
+        Result.Err(message): panic(message)
+
+@test
+fn the_plan_for_coprime_jugs_measures_every_target_up_to_the_larger_jug()
+    for target in 0..=7
+        let steps = plan(2, 7, target)
+        assert(steps != None)
+        assert(measures(steps ?? List<Step>(), 2, 7, target))
+
+@test
+fn an_empty_jug_capacity_is_an_error()
+    match shortest_steps(0, 5, 2)
+        Result.Err(message): assert(message.length() > 0)
+        Result.Ok(_): panic("a jug of capacity 0 was accepted")
+
+@test
+fn a_negative_target_is_an_error()
+    match shortest_steps(3, 5, -1)
+        Result.Err(message): assert(message.length() > 0)
+        Result.Ok(_): panic("a negative target was accepted")
+
+@test
+fn every_plan_for_small_jugs_agrees_with_the_gcd_criterion_and_measures_its_target()
+    for first_capacity in 1..=7
+        for second_capacity in 1..=7
+            for target in 0..=first_capacity + second_capacity + 1
+                let steps = plan(first_capacity, second_capacity, target)
+                let allowed = gcd_allows(first_capacity, second_capacity, target)
+                assert_eq(steps != None, allowed)
+                if allowed: assert(measures(steps ?? List<Step>(), first_capacity, second_capacity, target))
+
+@test
+fn the_plan_never_leaves_a_jug_outside_its_capacity()
+    let steps = plan(7, 11, 2) ?? List<Step>()
+    assert(measures(steps, 7, 11, 2))
+
+@test
+fn the_first_step_fills_a_jug_because_both_start_empty()
+    let steps = plan(3, 5, 4) ?? List<Step>()
+    match steps[0]
+        Step.Fill(_): assert(true)
+        _: panic("the first step from two empty jugs is not a fill")

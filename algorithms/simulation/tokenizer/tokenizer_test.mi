@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.tokenizer
+
+/// Returns the tokens of `source`, or stops the test with the error message.
+fn tokens_of(source String) [PositionedToken]
+    match tokenize(source)
+        Result.Ok(tokens): tokens
+        Result.Err(message): panic(message)
+
+@test
+fn canonical_source_gives_back_the_same_text()
+    let source = "1 + 2 * ( x - 3 ) ^ y / 4"
+    assert_eq(to_text(tokens_of(source)), source)
+
+@test
+fn text_read_back_from_tokens_tokenizes_to_the_same_tokens()
+    let tokens = tokens_of("  ((12+x_1)*  7 ) - ab/3 ")
+    let text = to_text(tokens)
+    assert_eq(text, "( ( 12 + x_1 ) * 7 ) - ab / 3")
+    assert_eq(to_text(tokens_of(text)), text)
+
+@test
+fn a_run_of_digits_is_one_whole_number()
+    let tokens = tokens_of("1234 + 56")
+    assert_eq(tokens.length(), 3)
+    match tokens[0].token
+        Token.Number(value): assert_eq(value, 1234)
+        _: panic("expected a number")
+    assert_eq(to_text(tokens), "1234 + 56")
+
+@test
+fn identifiers_hold_letters_digits_and_underscores()
+    let tokens = tokens_of("rate_2 * _x")
+    assert_eq(tokens.length(), 3)
+    match tokens[0].token
+        Token.Identifier(name): assert_eq(name, "rate_2")
+        _: panic("expected an identifier")
+    match tokens[2].token
+        Token.Identifier(name): assert_eq(name, "_x")
+        _: panic("expected an identifier")
+
+@test
+fn each_token_carries_the_position_of_its_first_character()
+    let tokens = tokens_of("  12+x")
+    assert_eq(tokens[0].position, 2)
+    assert_eq(tokens[1].position, 4)
+    assert_eq(tokens[2].position, 5)
+
+@test
+fn an_empty_or_blank_source_has_no_tokens()
+    assert_eq(tokens_of("").length(), 0)
+    assert_eq(tokens_of(" \t \n").length(), 0)
+
+@test
+fn an_unknown_character_is_an_error_naming_its_position()
+    assert_eq(tokenize("1 + 2 $ 3"), Result.Err("unexpected character '$' at position 6"))
+
+@test
+fn a_decimal_point_is_an_error_because_numbers_are_whole()
+    assert_eq(tokenize("2.5"), Result.Err("unexpected character '.' at position 1"))
+
+@test
+fn a_number_too_large_for_an_int_is_an_error()
+    assert_eq(tokenize("99999999999999999999 + 1"), Result.Err("number at position 0 is too large for an int"))
+
+@test
+fn a_generated_source_gives_back_its_pieces()
+    let pieces = ["12", "+", "x", "*", "(", ")", "-", "/", "^", "ab_9", "0", "7", "-", "Z"]
+    var state = 17
+    var source = ""
+    var expected = List<String>()
+    for index in 0..400
+        state = (state * 75 + 74) % 65537
+        expected.push(pieces[state % pieces.length()])
+        source += expected[index]
+        for space in 0..1 + state % 3
+            source += " "
+    assert_eq(to_text(tokens_of(source)), " ".join(expected))

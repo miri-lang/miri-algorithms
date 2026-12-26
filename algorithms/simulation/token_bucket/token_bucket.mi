@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+
+// Token bucket in Miri: a rate limiter that lets a short burst through and then
+// holds requests to a steady rate. The bucket holds up to `capacity` tokens and
+// gains `tokens_per_second` of them as time passes, never beyond its capacity. A
+// request for tokens is allowed when the bucket holds enough, and those tokens
+// are taken out; otherwise it is refused and the bucket keeps what it has.
+//
+// Time is an argument, in whole milliseconds, so the bucket never reads a clock
+// and the same requests at the same times always give the same answers. The level
+// is kept in millitokens, thousandths of a token. At `tokens_per_second` the
+// bucket gains exactly that many millitokens per millisecond, so refilling is
+// exact integer arithmetic and no fraction of a token is lost to rounding.
+//
+// Time: O(1) for each request.
+// Space: O(1).
+
+const MILLITOKENS_PER_TOKEN = 1000
+
+/// A token bucket. `millitokens` is the level now, `last_ms` the time it was last
+/// brought up to date, and the level never exceeds `capacity` whole tokens.
+struct TokenBucket
+    capacity int
+    tokens_per_second int
+    millitokens int
+    last_ms int
+
+/// The bucket after a request, and whether the request was allowed.
+struct Acquisition
+    bucket TokenBucket
+    allowed bool
+
+/// Returns a full bucket of `capacity` tokens that refills at `tokens_per_second`,
+/// whose clock starts at `now_ms`. Returns an error when `capacity` is below 1 or
+/// `tokens_per_second` is negative; zero means the bucket never refills.
+fn new_bucket(capacity int, tokens_per_second int, now_ms int) Result<TokenBucket, String>
+    if capacity < 1: return Result.Err(f"a bucket holds at least 1 token, not {capacity}")
+    if tokens_per_second < 0: return Result.Err(f"a bucket refills at a rate of 0 or more, not {tokens_per_second}")
+    Result.Ok(TokenBucket(capacity, tokens_per_second, capacity * MILLITOKENS_PER_TOKEN, now_ms))
+
+/// Returns `bucket` brought up to `now_ms`: the tokens gained since its last update,
+/// capped at its capacity. Returns an error when `now_ms` is before that update.
+fn refill(bucket TokenBucket, now_ms int) Result<TokenBucket, String>
+    if now_ms < bucket.last_ms
+        return Result.Err(f"time went backwards: {now_ms} ms is before the last update at {bucket.last_ms} ms")
+    let elapsed = now_ms - bucket.last_ms
+    let limit = bucket.capacity * MILLITOKENS_PER_TOKEN
+    let room = limit - bucket.millitokens
+    // The gain is multiplied out only when it is known to stay within the room.
+    // Otherwise the bucket is full, and a very long idle period is not multiplied,
+    // which could overflow.
+    var level = limit
+    if bucket.tokens_per_second == 0
+        level = bucket.millitokens
+    else if elapsed <= room / bucket.tokens_per_second
+        level = bucket.millitokens + elapsed * bucket.tokens_per_second
+    Result.Ok(TokenBucket(bucket.capacity, bucket.tokens_per_second, level, now_ms))
+
+/// Asks for `tokens` at `now_ms`. The bucket is refilled first, then the request is
+/// allowed, and its tokens taken out, when the bucket holds them. A refused request
+/// changes nothing but the refill. Returns an error when `tokens` is below 1, when
+/// it is more than the capacity, which no refill could meet, or when `now_ms` is
+/// before the bucket's last update.
+fn try_acquire(bucket TokenBucket, tokens int, now_ms int) Result<Acquisition, String>
+    if tokens < 1: return Result.Err(f"a request asks for at least 1 token, not {tokens}")
+    if tokens > bucket.capacity
+        return Result.Err(f"a request for {tokens} tokens can never be met by a bucket of capacity {bucket.capacity}")
+    match refill(bucket, now_ms)
+        Result.Err(message): Result.Err(message)
+        Result.Ok(refreshed)
+            let cost = tokens * MILLITOKENS_PER_TOKEN
+            if refreshed.millitokens < cost
+                return Result.Ok(Acquisition(refreshed, false))
+            let left = TokenBucket(refreshed.capacity, refreshed.tokens_per_second, refreshed.millitokens - cost, refreshed.last_ms)
+            Result.Ok(Acquisition(left, true))

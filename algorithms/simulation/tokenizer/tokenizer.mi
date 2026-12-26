@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: MIT
+
+// Tokenizer in Miri: turns arithmetic source text into a list of tokens, each
+// with the position of its first character. A run of digits is a whole number,
+// a letter or underscore starts an identifier that may continue with letters,
+// digits and underscores, and each operator or bracket character is a token of
+// its own. Whitespace separates tokens and is otherwise skipped. Numbers are
+// whole numbers, with no decimal point, so a number too large for an int is an
+// error, as is a character that starts no token. The error names its position.
+//
+// Positions count characters from 0, so they stay right when the source holds
+// characters that take more than one byte.
+//
+// Time: O(n) for a source of n characters.
+// Space: O(n) for the tokens returned.
+
+use system.collections.list
+
+const DIGITS = "0123456789"
+const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+const NAME_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789"
+const WHITESPACE = " \t\r\n"
+
+/// One token of arithmetic: a whole number, an identifier, an operator or a
+/// bracket.
+enum Token
+    Number(int)
+    Plus
+    Minus
+    Star
+    Slash
+    Caret
+    LeftParen
+    RightParen
+    Identifier(String)
+
+/// A token and the position, counting characters from 0, of its first
+/// character.
+struct PositionedToken
+    token Token
+    position int
+
+/// A token found in the source, and the position just after its last character.
+struct Scan
+    token Token
+    end int
+
+/// Returns the tokens of `source` in order, each with its position. Whitespace
+/// is skipped. Returns an error naming the position of the first character that
+/// starts no token, or of a number too large for an int. An empty source, or one
+/// with only whitespace, has no tokens.
+fn tokenize(source String) Result<[PositionedToken], String>
+    var characters = List<String>()
+    for character in source
+        characters.push(character)
+    var tokens = List<PositionedToken>()
+    var position = 0
+    while position < characters.length()
+        if WHITESPACE.contains(characters[position])
+            position += 1
+        else
+            match token_at(characters, position)
+                Result.Err(message): return Result.Err(message)
+                Result.Ok(found)
+                    tokens.push(PositionedToken(found.token, position))
+                    position = found.end
+    Result.Ok(tokens)
+
+/// Returns the source text of `tokens`: each token's text, separated by single
+/// spaces. Tokenizing the result gives the same tokens back.
+fn to_text(tokens [PositionedToken]) String
+    var parts = List<String>()
+    for positioned in tokens
+        parts.push(token_text(positioned.token))
+    " ".join(parts)
+
+/// Returns the text of one token: the digits of a number, the name of an
+/// identifier, or the operator or bracket character.
+fn token_text(token Token) String
+    match token
+        Token.Number(value): f"{value}"
+        Token.Plus: "+"
+        Token.Minus: "-"
+        Token.Star: "*"
+        Token.Slash: "/"
+        Token.Caret: "^"
+        Token.LeftParen: "("
+        Token.RightParen: ")"
+        Token.Identifier(name): name
+
+/// Returns the token that starts at `position` and where it ends. Returns an
+/// error when the character there starts no token.
+fn token_at(characters [String], position int) Result<Scan, String>
+    let character = characters[position]
+    if DIGITS.contains(character): return number_at(characters, position)
+    if LETTERS.contains(character): return identifier_at(characters, position)
+    match symbol_token(character)
+        Some(token): Result.Ok(Scan(token, position + 1))
+        None: Result.Err(f"unexpected character '{character}' at position {position}")
+
+/// Returns the token of a single-character operator or bracket, if `character`
+/// is one.
+fn symbol_token(character String) Token?
+    match character
+        "+": Some(Token.Plus)
+        "-": Some(Token.Minus)
+        "*": Some(Token.Star)
+        "/": Some(Token.Slash)
+        "^": Some(Token.Caret)
+        "(": Some(Token.LeftParen)
+        ")": Some(Token.RightParen)
+        _: None
+
+/// Returns the whole number whose digits start at `start`. Returns an error
+/// when its value does not fit an int.
+fn number_at(characters [String], start int) Result<Scan, String>
+    let end = run_end(characters, start, DIGITS)
+    match text_between(characters, start, end).to_int()
+        Some(value): Result.Ok(Scan(Token.Number(value), end))
+        None: Result.Err(f"number at position {start} is too large for an int")
+
+/// Returns the identifier that starts at `start`: a letter or underscore, then
+/// any letters, digits and underscores.
+fn identifier_at(characters [String], start int) Result<Scan, String>
+    let end = run_end(characters, start + 1, NAME_CHARACTERS)
+    Result.Ok(Scan(Token.Identifier(text_between(characters, start, end)), end))
+
+/// Returns the first position at or after `start` whose character is not in
+/// `allowed`, or the length of `characters` when every one is.
+fn run_end(characters [String], start int, allowed String) int
+    var end = start
+    while end < characters.length() and allowed.contains(characters[end])
+        end += 1
+    end
+
+/// Returns the characters from `start` up to `end`, joined.
+fn text_between(characters [String], start int, end int) String
+    var parts = List<String>()
+    for index in start..end
+        parts.push(characters[index])
+    "".join(parts)

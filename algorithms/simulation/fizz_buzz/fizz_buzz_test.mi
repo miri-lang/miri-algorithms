@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.fizz_buzz
+
+/// The line FizzBuzz says for `number`, written as a chain of plain checks so
+/// the function under test is compared with a different shape of code.
+fn expected_line(number int) String
+    if number % 15 == 0: return "FizzBuzz"
+    if number % 3 == 0: return "Fizz"
+    if number % 5 == 0: return "Buzz"
+    f"{number}"
+
+@test
+fn the_first_fifteen_lines_are_the_classic_sequence()
+    let expected = List(["1", "2", "Fizz", "4", "Buzz", "Fizz", "7", "8", "Fizz", "Buzz", "11", "Fizz", "13", "14", "FizzBuzz"])
+    assert_eq(fizz_buzz(15), expected)
+
+@test
+fn a_count_below_one_gives_no_lines()
+    assert_eq(fizz_buzz(0).length(), 0)
+    assert_eq(fizz_buzz(-4).length(), 0)
+
+@test
+fn a_single_line_is_the_number_one()
+    assert_eq(fizz_buzz(1), List(["1"]))
+
+@test
+fn the_words_follow_the_order_of_the_rules()
+    let rules = List([Rule(5, "Buzz"), Rule(3, "Fizz")])
+    match fizz_buzz_with(15, rules)
+        Result.Ok(lines)
+            assert_eq(lines[14], "BuzzFizz")
+            assert_eq(lines[2], "Fizz")
+        Result.Err(message): panic(message)
+
+@test
+fn a_seventh_rule_adds_its_word_to_each_multiple_of_seven()
+    let rules = List([Rule(3, "Fizz"), Rule(5, "Buzz"), Rule(7, "Bazz")])
+    match fizz_buzz_with(21, rules)
+        Result.Ok(lines)
+            assert_eq(lines[6], "Bazz")
+            assert_eq(lines[20], "FizzBazz")
+            assert_eq(lines[12], "13")
+        Result.Err(message): panic(message)
+
+@test
+fn an_empty_rule_list_says_every_number_as_itself()
+    assert_eq(fizz_buzz_with(3, List<Rule>()), Result.Ok(List(["1", "2", "3"])))
+
+@test
+fn a_divisor_below_one_is_an_error_naming_the_word()
+    let rules = List([Rule(3, "Fizz"), Rule(0, "Zap")])
+    assert_eq(fizz_buzz_with(10, rules), Result.Err("the divisor of Zap must be at least 1, not 0"))
+
+@test
+fn the_lines_agree_with_plain_checks_up_to_one_thousand()
+    match fizz_buzz_with(1000, List([Rule(3, "Fizz"), Rule(5, "Buzz")]))
+        Result.Ok(lines)
+            assert_eq(lines.length(), 1000)
+            for number in 1..=1000
+                assert_eq(lines[number - 1], expected_line(number))
+        Result.Err(message): panic(message)

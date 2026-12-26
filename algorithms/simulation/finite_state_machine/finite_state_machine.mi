@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+// Finite state machine in Miri, shown as a vending machine. The machine is in
+// one of finitely many states, and each event it receives moves it to the next
+// state and may produce an output. Here the states are Idle, with no money
+// inserted, and Credit, with some money inserted and not yet spent. The events
+// are coins, a selection of a product, and a cancellation. The transition
+// function takes a state and an event and returns the next state with the
+// outputs: the product dispensed and the change returned. An event that makes
+// no sense in the current state is an error, and the state is left as it was.
+//
+// The machine holds no state of its own. Each step is a function from the
+// state and the event to the next state, so a caller keeps the current state
+// and passes it in with each event. Money is in cents, and the machine holds
+// at most MAX_CREDIT cents at a time.
+//
+// Time: O(1) per event.
+// Space: O(1).
+
+/// The most money the machine holds at once, in cents.
+const MAX_CREDIT = 500
+
+/// What the machine sells.
+enum Product
+    Water
+    Chips
+    Chocolate
+
+/// Where the machine is: Idle with nothing inserted, or Credit holding the
+/// amount in cents inserted so far, which is always at least one coin.
+enum State
+    Idle
+    Credit(int)
+
+/// What the customer does: inserts a coin of a value in cents, selects a
+/// product, or cancels and takes the money back.
+enum Event
+    Coin(int)
+    Select(Product)
+    Cancel
+
+/// What a successful event leaves behind: the next state, the product dispensed
+/// if any, and the change returned in cents, which for a cancellation is the
+/// whole credit.
+struct Outcome
+    state State
+    dispensed Product?
+    change int
+
+/// Returns the price of `product` in cents.
+fn price(product Product) int
+    match product
+        Product.Water: 65
+        Product.Chips: 85
+        Product.Chocolate: 120
+
+/// Returns the name of `product` as shown to the customer.
+fn product_name(product Product) String
+    match product
+        Product.Water: "Water"
+        Product.Chips: "Chips"
+        Product.Chocolate: "Chocolate"
+
+/// Returns whether the machine accepts a coin of `value` cents: 5, 10, 25 or 100.
+fn is_coin(value int) bool
+    value == 5 or value == 10 or value == 25 or value == 100
+
+/// Returns the money in cents that `state` holds: zero when Idle.
+fn credit_of(state State) int
+    match state
+        State.Idle: 0
+        State.Credit(credit): credit
+
+/// Returns the state and outputs after `state` receives `event`. An error
+/// describes an event the state does not accept; the caller keeps the state it
+/// had.
+fn transition(state State, event Event) Result<Outcome, String>
+    match event
+        Event.Coin(value): insert_coin(state, value)
+        Event.Select(product): select_product(state, product)
+        Event.Cancel: cancel(state)
+
+/// Returns the outcome of inserting a coin of `value` cents. A coin is refused
+/// when it is not a valid denomination or when it would take the credit past
+/// MAX_CREDIT.
+fn insert_coin(state State, value int) Result<Outcome, String>
+    if not is_coin(value): return Result.Err(f"a coin of {value} cents is not accepted; use 5, 10, 25 or 100")
+    let credit = credit_of(state) + value
+    if credit > MAX_CREDIT: return Result.Err(f"inserting {value} cents would take the credit past {MAX_CREDIT} cents")
+    Result.Ok(Outcome(State.Credit(credit), None, 0))
+
+/// Returns the outcome of selecting `product`. The product is dispensed when the
+/// credit covers its price, and the rest of the credit is returned as change.
+/// Selecting with no money inserted, or with too little, is an error.
+fn select_product(state State, product Product) Result<Outcome, String>
+    let credit = credit_of(state)
+    // Idle holds no credit, and a credit is never zero, so no money is the Idle state.
+    if credit == 0: return Result.Err("insert money before selecting a product")
+    if credit < price(product): return Result.Err(f"{product_name(product)} costs {price(product)} cents, and {credit} cents are inserted")
+    Result.Ok(Outcome(State.Idle, Some(product), credit - price(product)))
+
+/// Returns the outcome of cancelling: the whole credit is returned as change and
+/// the machine goes back to Idle. Cancelling with nothing inserted is an error.
+fn cancel(state State) Result<Outcome, String>
+    match state
+        State.Idle: Result.Err("nothing to cancel: no money is inserted")
+        State.Credit(credit): Result.Ok(Outcome(State.Idle, None, credit))

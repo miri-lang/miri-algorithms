@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.queue
+use system.testing.{assert, assert_eq, assert_panics}
+use local.maze_generation
+
+/// Returns the maze for `rows` by `columns` carved with `source`, or stops the test on an error.
+fn carve(rows int, columns int, source fn(int, int) int) Maze
+    match generate_maze(rows, columns, source)
+        Result.Ok(maze): maze
+        Result.Err(message): panic(message)
+
+/// Returns a maze carved from the seeded source with the given seed.
+fn seeded_maze(rows int, columns int, seed u64) Maze
+    carve(rows, columns, fn(draw int, bound int): seeded_choice(seed, draw, bound))
+
+/// Returns how many passages the maze has: each open east or south side, counted once.
+fn passage_count(maze Maze) int
+    var count = 0
+    for index in 0..maze.rows * maze.columns
+        if maze.east[index]: count += 1
+        if maze.south[index]: count += 1
+    count
+
+/// Returns the number of cells reached from cell 0 by walking open passages, found by
+/// breadth-first search. Walks use the solution's `is_open` and move one cell at a time.
+fn reachable_cells(maze Maze) int
+    var seen = List<bool>()
+    seen.resize(maze.rows * maze.columns, false)
+    seen[0] = true
+    var count = 0
+    let frontier = Queue<int>()
+    frontier.enqueue(0)
+    while let Some(index) = frontier.dequeue()
+        count += 1
+        for direction in List([Direction.North, Direction.East, Direction.South, Direction.West])
+            if not is_open(maze, index, direction): continue
+            match neighbour(maze.rows, maze.columns, index, direction)
+                Some(next)
+                    if not seen[next]
+                        seen[next] = true
+                        frontier.enqueue(next)
+                None: panic("an open side leads off the grid")
+    count
+
+@test
+fn a_scripted_source_that_always_takes_the_first_choice_carves_a_known_two_by_two_maze()
+    let maze = carve(2, 2, fn(draw int, bound int): 0)
+    assert_eq(render(maze), "+---+---+\n|       |\n+---+   +\n|       |\n+---+---+\n")
+
+@test
+fn a_scripted_source_that_always_takes_the_last_choice_carves_a_different_known_maze()
+    let maze = carve(2, 2, fn(draw int, bound int): bound - 1)
+    assert_eq(render(maze), "+---+---+\n|   |   |\n+   +   +\n|       |\n+---+---+\n")
+
+@test
+fn a_single_cell_is_a_closed_room()
+    let maze = carve(1, 1, fn(draw int, bound int): 0)
+    assert_eq(passage_count(maze), 0)
+    assert_eq(render(maze), "+---+\n|   |\n+---+\n")
+
+@test
+fn a_single_row_is_a_corridor_of_passages()
+    let maze = carve(1, 4, fn(draw int, bound int): 0)
+    assert_eq(passage_count(maze), 3)
+    assert_eq(render(maze), "+---+---+---+---+\n|               |\n+---+---+---+---+\n")
+
+@test
+fn a_maze_of_n_cells_has_exactly_n_minus_one_passages()
+    for rows in 1..=6
+        for columns in 1..=6
+            let maze = seeded_maze(rows, columns, 99)
+            assert_eq(passage_count(maze), rows * columns - 1)
+
+@test
+fn every_cell_of_a_generated_maze_is_reachable_from_the_start()
+    let maze = seeded_maze(10, 12, 7)
+    assert_eq(reachable_cells(maze), 120)
+
+@test
+fn a_large_maze_is_a_spanning_tree_with_no_cell_cut_off()
+    let maze = seeded_maze(30, 40, 2026)
+    assert_eq(passage_count(maze), 30 * 40 - 1)
+    assert_eq(reachable_cells(maze), 30 * 40)
+
+@test
+fn the_same_seed_carves_the_same_maze()
+    assert_eq(render(seeded_maze(8, 8, 5)), render(seeded_maze(8, 8, 5)))
+
+@test
+fn different_seeds_carve_different_mazes()
+    assert(render(seeded_maze(8, 8, 1)) != render(seeded_maze(8, 8, 2)))
+
+@test
+fn a_one_by_one_maze_render_has_a_wall_all_round()
+    assert_eq(render(seeded_maze(1, 1, 3)), "+---+\n|   |\n+---+\n")
+
+@test
+fn a_grid_with_no_rows_or_no_columns_is_an_error()
+    match generate_maze(0, 5, fn(draw int, bound int): 0)
+        Result.Err(message): assert(message.length() > 0)
+        Result.Ok(maze): panic(f"a grid with no rows was carved into {maze.columns} columns")
+    match generate_maze(3, 0, fn(draw int, bound int): 0)
+        Result.Err(message): assert(message.length() > 0)
+        Result.Ok(maze): panic(f"a grid with no columns was carved into {maze.rows} rows")
+
+@test
+fn a_source_outside_its_range_stops_the_program()
+    assert_panics(fn(): carve_with_bad_source())
+
+/// Carves a maze from a source that answers with the bound itself, which is out of range.
+fn carve_with_bad_source()
+    match generate_maze(2, 2, fn(draw int, bound int): bound)
+        Result.Ok(maze): assert(maze.rows > 0)
+        Result.Err(message): panic(message)
+
+@test
+fn every_passage_is_recorded_from_both_of_its_cells()
+    let maze = seeded_maze(6, 7, 11)
+    for index in 0..maze.rows * maze.columns
+        for direction in List([Direction.East, Direction.South])
+            match neighbour(maze.rows, maze.columns, index, direction)
+                Some(next)
+                    let back = opposite_side(direction)
+                    assert_eq(is_open(maze, index, direction), is_open(maze, next, back))
+                None: assert(not is_open(maze, index, direction))
+
+/// Returns the side of a neighbour that faces back: the cell to the east of a cell has the
+/// cell on its west, and the cell below has the cell above on its north.
+fn opposite_side(direction Direction) Direction
+    if direction == Direction.East: return Direction.West
+    Direction.North
+
+@test
+fn the_seeded_choice_stays_within_its_bound()
+    for draw in 0..2000
+        let choice = seeded_choice(4, draw, 3)
+        assert(choice >= 0 and choice < 3)

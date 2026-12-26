@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MIT
+
+// Stack machine in Miri: an interpreter for a small instruction set over a stack
+// of whole numbers, the way a virtual machine runs code. An instruction pushes,
+// pops, copies or reorders the top of the stack, adds, subtracts, multiplies or
+// divides the two top values, jumps, writes the top value to the output, or
+// halts. The program counter starts at the first instruction and moves to the
+// next one after each instruction, except for a jump, which sets it to a
+// target. A jump to the position just past the last instruction halts the
+// program, as does running past the last instruction.
+//
+// Each instruction that needs values checks the stack first, so an underflow is
+// an error naming the instruction, not a stop of the program. Division truncates
+// toward zero, as the language's own integer division does. A step limit stops a
+// program that would not halt.
+//
+// Time: O(s) for s steps executed, each step O(1) amortized.
+// Space: O(n) for the stack and the output.
+
+use system.collections.list
+
+/// One instruction of the machine. `Jump` and `JumpIfZero` name the index of the
+/// instruction to continue at. `JumpIfZero` pops its value and jumps when it is
+/// zero. `Over` copies the second value to the top, and `Output` writes the top
+/// value without removing it.
+enum Instruction
+    Push(int)
+    Pop
+    Add
+    Subtract
+    Multiply
+    Divide
+    Duplicate
+    Swap
+    Over
+    Jump(int)
+    JumpIfZero(int)
+    Output
+    Halt
+
+/// Returns the output of `program`, run from its first instruction until it
+/// halts. Returns an error when the program runs more than `step_limit`
+/// instructions, when an instruction finds too few values on the stack, when a
+/// division has a zero divisor, or when a jump leaves the program. The program
+/// is not changed, so running it again gives the same output.
+fn run(program [Instruction], step_limit int) Result<[int], String>
+    var machine = Machine(program)
+    machine.execute(step_limit)
+
+/// The state of a running program: the instructions, the program counter, the
+/// stack and the output written so far. Its methods change only these fields.
+class Machine
+    private var program [Instruction]
+    private var counter int
+    private var stack [int]
+    private var output [int]
+
+    fn init(program [Instruction])
+        self.program = program
+        self.counter = 0
+        self.stack = List<int>()
+        self.output = List<int>()
+
+    /// Runs until the program halts, returning the output. `step_limit` is the
+    /// most instructions that may run before an error is returned.
+    public fn execute(step_limit int) Result<[int], String>
+        var steps = 0
+        while self.counter < self.program.length()
+            if steps == step_limit: return Result.Err(f"the program did not halt within {step_limit} steps")
+            steps += 1
+            match self.step()
+                Result.Err(message): return Result.Err(message)
+                Result.Ok(running)
+                    if not running: break
+        Result.Ok(self.output)
+
+    /// Carries out the instruction at the program counter. Returns false for
+    /// Halt, and true otherwise.
+    private fn step() Result<bool, String>
+        match self.program[self.counter]
+            Instruction.Halt: Result.Ok(false)
+            Instruction.Push(value)
+                self.stack.push(value)
+                self.advance()
+            Instruction.Pop
+                if self.stack.is_empty(): return Result.Err(self.underflow())
+                self.stack.pop()
+                self.advance()
+            Instruction.Duplicate
+                if self.stack.is_empty(): return Result.Err(self.underflow())
+                self.stack.push(self.stack[self.stack.length() - 1])
+                self.advance()
+            Instruction.Over
+                if self.stack.length() < 2: return Result.Err(self.underflow())
+                self.stack.push(self.stack[self.stack.length() - 2])
+                self.advance()
+            Instruction.Swap
+                if self.stack.length() < 2: return Result.Err(self.underflow())
+                let top = self.stack.length() - 1
+                let upper = self.stack[top]
+                self.stack.set(top, self.stack[top - 1])
+                self.stack.set(top - 1, upper)
+                self.advance()
+            Instruction.Output
+                if self.stack.is_empty(): return Result.Err(self.underflow())
+                self.output.push(self.stack[self.stack.length() - 1])
+                self.advance()
+            Instruction.Jump(target): self.jump(target)
+            Instruction.JumpIfZero(target)
+                if self.stack.is_empty(): return Result.Err(self.underflow())
+                let value = self.stack[self.stack.length() - 1]
+                self.stack.pop()
+                if value == 0: return self.jump(target)
+                self.advance()
+            _: self.arithmetic(self.program[self.counter])
+
+    /// Replaces the two top values with the result of the arithmetic instruction
+    /// `instruction`, the lower value on the left. Returns an error for a zero
+    /// divisor.
+    private fn arithmetic(instruction Instruction) Result<bool, String>
+        if self.stack.length() < 2: return Result.Err(self.underflow())
+        let right = self.stack[self.stack.length() - 1]
+        let left = self.stack[self.stack.length() - 2]
+        self.stack.pop()
+        self.stack.pop()
+        match instruction
+            Instruction.Add: self.stack.push(left + right)
+            Instruction.Subtract: self.stack.push(left - right)
+            Instruction.Multiply: self.stack.push(left * right)
+            _
+                if right == 0: return Result.Err(f"division by zero at instruction {self.counter}")
+                self.stack.push(left / right)
+        self.advance()
+
+    /// Sets the program counter to `target`. Returns an error when the target is
+    /// outside the program, which is every position after its last instruction.
+    private fn jump(target int) Result<bool, String>
+        if target < 0 or target > self.program.length()
+            return Result.Err(f"jump to {target} is outside the program at instruction {self.counter}")
+        self.counter = target
+        Result.Ok(true)
+
+    /// Moves the program counter to the next instruction.
+    private fn advance() Result<bool, String>
+        self.counter += 1
+        Result.Ok(true)
+
+    /// Returns the error for an instruction that needs more values than the stack
+    /// holds.
+    private fn underflow() String
+        f"stack underflow at instruction {self.counter}"

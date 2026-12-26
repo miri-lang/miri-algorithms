@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use system.collections.list
+use system.collections.map
+use local.turing_machine
+
+/// Returns the binary increment machine. It starts on the least significant bit,
+/// the rightmost, and in state "carry" turns each 1 into 0 and moves left. The
+/// first 0, or the blank cell past the left end, becomes 1 and the machine halts.
+fn increment_machine() Machine
+    var rules = Map<(String, int), Action>()
+    rules.set(("carry", 1), Action(0, Move.Left, "carry"))
+    rules.set(("carry", BLANK), Action(1, Move.Stay, "halt"))
+    Machine(rules, "carry", "halt")
+
+/// Returns the two-state busy beaver of Radó: 1 step writes four 1s in six steps.
+fn two_state_busy_beaver() Machine
+    var rules = Map<(String, int), Action>()
+    rules.set(("A", BLANK), Action(1, Move.Right, "B"))
+    rules.set(("A", 1), Action(1, Move.Left, "B"))
+    rules.set(("B", BLANK), Action(1, Move.Left, "A"))
+    rules.set(("B", 1), Action(1, Move.Right, "H"))
+    Machine(rules, "A", "H")
+
+/// Returns the three-state busy beaver: it halts after 13 steps with six 1s,
+/// counting the step that enters the halting state.
+fn three_state_busy_beaver() Machine
+    var rules = Map<(String, int), Action>()
+    rules.set(("A", BLANK), Action(1, Move.Right, "B"))
+    rules.set(("A", 1), Action(1, Move.Left, "C"))
+    rules.set(("B", BLANK), Action(1, Move.Left, "A"))
+    rules.set(("B", 1), Action(1, Move.Right, "B"))
+    rules.set(("C", BLANK), Action(1, Move.Left, "B"))
+    rules.set(("C", 1), Action(1, Move.Right, "H"))
+    Machine(rules, "A", "H")
+
+/// Returns the tape holding `symbols` with the head at `head`, and stops the
+/// program if the solution rejects them.
+fn tape_of(symbols [int], head int) Tape
+    match tape_from(symbols, head)
+        Result.Ok(tape): tape
+        Result.Err(message): panic(message)
+
+/// Returns the halted run of `machine` on `tape` within `limit` steps, and stops
+/// the program if the run does not halt.
+fn halted_on(machine Machine, tape Tape, limit int) Halted
+    match run(machine, tape, limit)
+        Result.Ok(halted): halted
+        Result.Err(message): panic(message)
+
+/// Returns the value of the binary digits in `bits`, most significant first.
+/// Independent of the machine: it is ordinary arithmetic.
+fn value_of(bits [int]) int
+    var value = 0
+    for bit in bits
+        value = value * 2 + bit
+    value
+
+@test
+fn incrementing_1011_gives_1100()
+    let halted = halted_on(increment_machine(), tape_of(List([1, 0, 1, 1]), 3), 100)
+    assert_eq(cells(halted.tape), List([1, 1, 0, 0]))
+    assert_eq(halted.steps, 3)
+
+@test
+fn incrementing_0111_gives_1000()
+    let halted = halted_on(increment_machine(), tape_of(List([0, 1, 1, 1]), 3), 100)
+    assert_eq(cells(halted.tape), List([1, 0, 0, 0]))
+    assert_eq(halted.steps, 4)
+
+@test
+fn incrementing_1111_writes_a_new_leading_one_past_the_left_end()
+    let halted = halted_on(increment_machine(), tape_of(List([1, 1, 1, 1]), 3), 100)
+    assert_eq(cells(halted.tape), List([1, 0, 0, 0, 0]))
+    assert_eq(halted.steps, 5)
+
+@test
+fn incrementing_zero_gives_one()
+    let halted = halted_on(increment_machine(), tape_of(List([0]), 0), 100)
+    assert_eq(cells(halted.tape), List([1]))
+    assert_eq(halted.steps, 1)
+
+@test
+fn counting_by_repeated_increments_matches_ordinary_arithmetic()
+    // Each increment starts again from the least significant bit of the last
+    // result, so the machine is run one hundred times in a row.
+    var bits = List<int>()
+    bits.push(0)
+    for expected in 1..101
+        let halted = halted_on(increment_machine(), tape_of(bits, bits.length() - 1), 1000)
+        bits = cells(halted.tape)
+        assert_eq(value_of(bits), expected)
+
+@test
+fn the_two_state_busy_beaver_halts_after_six_steps_with_four_ones()
+    let halted = halted_on(two_state_busy_beaver(), blank_tape(), 100)
+    assert_eq(halted.steps, 6)
+    assert_eq(count_symbol(halted.tape, 1), 4)
+
+@test
+fn the_two_state_busy_beaver_writes_on_both_sides_of_the_start()
+    // It writes at cells -2 to 1, so the tape reaches two cells left of the start
+    // and one cell right of it.
+    let halted = halted_on(two_state_busy_beaver(), blank_tape(), 100)
+    assert_eq(cells(halted.tape), List([1, 1, 1, 1]))
+
+@test
+fn the_three_state_busy_beaver_halts_after_thirteen_steps_with_six_ones()
+    let halted = halted_on(three_state_busy_beaver(), blank_tape(), 100)
+    assert_eq(halted.steps, 13)
+    assert_eq(count_symbol(halted.tape, 1), 6)
+
+@test
+fn the_step_limit_is_inclusive_of_the_halting_step()
+    // The three-state beaver halts on its thirteenth step: a limit of thirteen is
+    // enough, and a limit of twelve is not.
+    match run(three_state_busy_beaver(), blank_tape(), 13)
+        Result.Ok(halted): assert_eq(halted.steps, 13)
+        Result.Err(message): panic(message)
+    match run(three_state_busy_beaver(), blank_tape(), 12)
+        Result.Ok(_): assert(false, "twelve steps must not be enough")
+        Result.Err(message): assert_eq(message, "no halt within 12 steps; stopped in state C")
+
+@test
+fn a_machine_that_never_halts_is_stopped_at_the_step_limit()
+    var rules = Map<(String, int), Action>()
+    rules.set(("A", BLANK), Action(BLANK, Move.Right, "A"))
+    let machine = Machine(rules, "A", "H")
+    match run(machine, blank_tape(), 50)
+        Result.Ok(_): assert(false, "a machine that loops must not halt")
+        Result.Err(message): assert_eq(message, "no halt within 50 steps; stopped in state A")
+
+@test
+fn a_state_with_no_rule_for_the_symbol_read_is_an_error()
+    var rules = Map<(String, int), Action>()
+    rules.set(("A", BLANK), Action(1, Move.Right, "B"))
+    let machine = Machine(rules, "A", "H")
+    match run(machine, blank_tape(), 10)
+        Result.Ok(_): assert(false, "state B has no rule and must not run")
+        Result.Err(message): assert_eq(message, "no rule for state B reading 0")
+
+@test
+fn a_negative_step_limit_is_an_error()
+    match run(two_state_busy_beaver(), blank_tape(), -1)
+        Result.Ok(_): assert(false, "a negative limit must not run the machine")
+        Result.Err(message): assert_eq(message, "cannot run for -1 steps; the limit must not be negative")
+
+@test
+fn a_machine_that_starts_in_its_halting_state_takes_no_steps()
+    var rules = Map<(String, int), Action>()
+    let machine = Machine(rules, "H", "H")
+    let halted = halted_on(machine, tape_of(List([1, 0, 1]), 1), 0)
+    assert_eq(halted.steps, 0)
+    assert_eq(cells(halted.tape), List([1, 0, 1]))
+
+@test
+fn a_head_outside_the_symbols_is_an_error()
+    match tape_from(List([1, 0]), 2)
+        Result.Ok(_): assert(false, "a head past the end must not give a tape")
+        Result.Err(message): assert_eq(message, "head 2 is outside a tape of 2 cells")
+    match tape_from(List<int>(), 0)
+        Result.Ok(_): assert(false, "an empty tape has no cell for the head")
+        Result.Err(message): assert_eq(message, "head 0 is outside a tape of 0 cells")
+
+@test
+fn a_tape_holds_the_symbols_it_was_built_from()
+    let symbols = List([1, 0, 0, 1, 1])
+    assert_eq(cells(tape_of(symbols, 2)), symbols)
+
+@test
+fn moving_left_and_then_right_returns_the_head_to_its_cell()
+    let tape = tape_of(List([1, 0, 1]), 1)
+    let back = move_right(move_left(tape))
+    assert_eq(cells(back), List([1, 0, 1]))
+    assert_eq(back.head, 0)
+
+@test
+fn a_blank_tape_is_one_blank_cell_under_the_head()
+    assert_eq(cells(blank_tape()), List([BLANK]))
+    assert_eq(count_symbol(blank_tape(), 1), 0)
+
+@test
+fn the_tape_passed_in_is_not_changed()
+    let tape = tape_of(List([1, 0, 1, 1]), 3)
+    let halted = halted_on(increment_machine(), tape, 100)
+    assert_eq(cells(tape), List([1, 0, 1, 1]))
+    assert_eq(cells(halted.tape), List([1, 1, 0, 0]))

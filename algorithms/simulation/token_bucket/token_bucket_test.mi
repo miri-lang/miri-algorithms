@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.token_bucket
+
+/// Returns the bucket that a construction must produce; stops the test otherwise.
+fn bucket_of(result Result<TokenBucket, String>) TokenBucket
+    match result
+        Result.Ok(bucket): bucket
+        Result.Err(message): panic(message)
+
+/// Returns the acquisition that a request must produce; stops the test otherwise.
+fn acquisition_of(result Result<Acquisition, String>) Acquisition
+    match result
+        Result.Ok(acquisition): acquisition
+        Result.Err(message): panic(message)
+
+/// Returns the message of a request that must be refused with an error; stops the test otherwise.
+fn refusal_of(result Result<Acquisition, String>) String
+    match result
+        Result.Ok(_): panic("the request was accepted but should have been an error")
+        Result.Err(message): message
+
+/// Returns the bucket that a refill must produce; stops the test otherwise.
+fn refilled_bucket(bucket TokenBucket, now_ms int) TokenBucket
+    match refill(bucket, now_ms)
+        Result.Ok(brought_up_to_date): brought_up_to_date
+        Result.Err(message): panic(message)
+
+/// Makes one request on `bucket` and returns the allowed flag and the bucket after it.
+fn request(bucket TokenBucket, tokens int, now_ms int) Acquisition
+    acquisition_of(try_acquire(bucket, tokens, now_ms))
+
+/// Makes a request of one token at each of `times` in turn, and returns for each
+/// whether it was allowed. The bucket is threaded through the requests.
+fn allowed_at(bucket TokenBucket, times [int]) [bool]
+    var current = bucket
+    var allowed = List<bool>()
+    for now_ms in times
+        let answer = request(current, 1, now_ms)
+        allowed.push(answer.allowed)
+        current = answer.bucket
+    allowed
+
+/// Returns the number of whole tokens in `bucket` after a refill to `now_ms`.
+fn whole_tokens_at(bucket TokenBucket, now_ms int) int
+    refilled_bucket(bucket, now_ms).millitokens / 1000
+
+/// A plain model of the same rule that works one millisecond at a time: each
+/// millisecond adds `tokens_per_second` millitokens and caps the level at the
+/// capacity. It is slow and obviously right, so the solution can be checked against it.
+fn stepwise_allowed(capacity int, tokens_per_second int, requests [(int, int)]) [bool]
+    var level = capacity * 1000
+    var clock = 0
+    var answers = List<bool>()
+    for request_index in 0..requests.length()
+        let (now_ms, tokens) = requests[request_index]
+        while clock < now_ms
+            clock += 1
+            level = level + tokens_per_second
+            if level > capacity * 1000: level = capacity * 1000
+        if level >= tokens * 1000
+            level -= tokens * 1000
+            answers.push(true)
+        else
+            answers.push(false)
+    answers
+
+@test
+fn a_new_bucket_starts_full()
+    let bucket = bucket_of(new_bucket(5, 1, 0))
+    assert_eq(whole_tokens_at(bucket, 0), 5)
+    assert_eq(allowed_at(bucket, List([0, 0, 0, 0, 0, 0])), List([true, true, true, true, true, false]))
+
+@test
+fn a_burst_up_to_the_capacity_is_allowed_and_then_refused()
+    let bucket = bucket_of(new_bucket(3, 1, 0))
+    let first = request(bucket, 1, 0)
+    let second = request(first.bucket, 1, 0)
+    let third = request(second.bucket, 1, 0)
+    let fourth = request(third.bucket, 1, 0)
+    assert_eq(List([first.allowed, second.allowed, third.allowed, fourth.allowed]), List([true, true, true, false]))
+
+@test
+fn a_steady_rate_allows_one_request_per_interval()
+    // Two tokens a second is one token every 500 ms; a request at 499 ms finds only
+    // 499 millitokens of the 1000 it needs.
+    let bucket = bucket_of(new_bucket(1, 2, 0))
+    assert_eq(allowed_at(bucket, List([0, 499, 500, 999, 1000, 1500])), List([true, false, true, false, true, true]))
+
+@test
+fn a_fractional_rate_keeps_every_fraction_of_a_token()
+    // Three tokens a second is one token every 333 and a third milliseconds: 999
+    // millitokens at 333 ms, not yet enough, then 1002 at 334 ms, which is.
+    let bucket = bucket_of(new_bucket(10, 3, 0))
+    var drained = bucket
+    for _ in 0..10
+        drained = request(drained, 1, 0).bucket
+    assert_eq(whole_tokens_at(drained, 333), 0)
+    assert_eq(allowed_at(drained, List([333, 334, 667])), List([false, true, true]))
+
+@test
+fn a_refused_request_keeps_the_tokens_gained_so_far()
+    // A refused request at 500 ms keeps the 500 millitokens gained, so 500 ms more
+    // is enough for the token at 1000 ms.
+    let bucket = bucket_of(new_bucket(1, 1, 0))
+    let drained = request(bucket, 1, 0).bucket
+    let refused = request(drained, 1, 500)
+    assert_eq(refused.allowed, false)
+    assert_eq(request(refused.bucket, 1, 1000).allowed, true)
+
+@test
+fn a_multi_token_request_takes_that_many_tokens()
+    let bucket = bucket_of(new_bucket(10, 1, 0))
+    let taken = request(bucket, 4, 0)
+    assert_eq(taken.allowed, true)
+    assert_eq(whole_tokens_at(taken.bucket, 0), 6)
+    assert_eq(request(taken.bucket, 7, 0).allowed, false)
+    assert_eq(request(taken.bucket, 6, 0).allowed, true)
+
+@test
+fn a_long_idle_period_refills_only_up_to_the_capacity()
+    let bucket = bucket_of(new_bucket(4, 1, 0))
+    let drained = request(request(bucket, 4, 0).bucket, 1, 0)
+    assert_eq(drained.allowed, false)
+    let rested = refilled_bucket(drained.bucket, 1000000000000)
+    assert_eq(rested.millitokens, 4000)
+    assert_eq(allowed_at(rested, List([1000000000000, 1000000000000, 1000000000000, 1000000000000, 1000000000000])), List([true, true, true, true, false]))
+
+@test
+fn a_bucket_with_no_refill_rate_never_gains_tokens()
+    let bucket = bucket_of(new_bucket(2, 0, 0))
+    assert_eq(allowed_at(bucket, List([0, 0, 1000000, 1000000])), List([true, true, false, false]))
+
+@test
+fn time_going_backwards_is_an_error()
+    let bucket = bucket_of(new_bucket(2, 1, 100))
+    assert_eq(refusal_of(try_acquire(bucket, 1, 50)), "time went backwards: 50 ms is before the last update at 100 ms")
+
+@test
+fn a_request_for_zero_or_less_tokens_is_an_error()
+    let bucket = bucket_of(new_bucket(2, 1, 0))
+    assert_eq(refusal_of(try_acquire(bucket, 0, 0)), "a request asks for at least 1 token, not 0")
+    assert_eq(refusal_of(try_acquire(bucket, -3, 0)), "a request asks for at least 1 token, not -3")
+
+@test
+fn a_request_above_the_capacity_is_an_error_even_after_a_long_wait()
+    let bucket = bucket_of(new_bucket(2, 1000, 0))
+    assert_eq(refusal_of(try_acquire(bucket, 3, 1000000)), "a request for 3 tokens can never be met by a bucket of capacity 2")
+
+@test
+fn a_bucket_needs_a_capacity_of_at_least_one_and_a_rate_of_zero_or_more()
+    assert_eq(new_bucket(0, 1, 0), Result.Err("a bucket holds at least 1 token, not 0"))
+    assert_eq(new_bucket(3, -1, 0), Result.Err("a bucket refills at a rate of 0 or more, not -1"))
+
+@test
+fn the_bucket_given_to_a_request_is_not_changed()
+    let bucket = bucket_of(new_bucket(3, 1, 0))
+    let after = request(bucket, 2, 0)
+    assert_eq(bucket.millitokens, 3000)
+    assert_eq(after.bucket.millitokens, 1000)
+
+@test
+fn a_generated_request_stream_matches_the_millisecond_by_millisecond_model()
+    let capacity = 7
+    let rate = 40
+    var bucket = bucket_of(new_bucket(capacity, rate, 0))
+    var requests = List<(int, int)>()
+    var clock = 0
+    var state = 99
+    for _ in 0..600
+        state = (state * 75 + 74) % 65537
+        clock += state % 40
+        state = (state * 75 + 74) % 65537
+        requests.push((clock, state % 3 + 1))
+    var expected = stepwise_allowed(capacity, rate, requests)
+    var allowed_count = 0
+    for request_index in 0..requests.length()
+        let (now_ms, tokens) = requests[request_index]
+        let answer = request(bucket, tokens, now_ms)
+        assert_eq(answer.allowed, expected[request_index], f"request {request_index} at {now_ms} ms")
+        if answer.allowed: allowed_count += 1
+        bucket = answer.bucket
+    assert(allowed_count > 100 and allowed_count < requests.length() - 100)

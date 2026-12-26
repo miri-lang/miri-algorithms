@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+
+// Conway's Game of Life in Miri. The world is a bounded rectangle of cells,
+// each alive or dead. Every generation is computed from the one before at
+// once: a live cell with two or three live neighbours stays alive, a dead cell
+// with exactly three live neighbours comes alive, and every other cell is dead
+// in the next generation. Cells outside the rectangle are dead, so a pattern
+// that reaches an edge loses the cells that would have lived beyond it.
+//
+// Each generation is a new grid; the grid passed in is never changed.
+//
+// Time: O(h * w) per generation for a grid of h rows and w columns.
+// Space: O(h * w) for the new generation.
+
+use system.collections.list
+
+/// A rectangle of cells, `height` rows by `width` columns. The cell at (row,
+/// column) is `alive[row * width + column]`, so the cells are stored row by row.
+struct Grid
+    height int
+    width int
+    alive [bool]
+
+/// Returns the grid whose rows are `rows`, with `true` for a live cell. Returns
+/// an error when the rows do not all have the same length. A list with no rows
+/// gives an empty grid.
+fn grid_from_rows(rows [[bool]]) Result<Grid, String>
+    if rows.is_empty(): return Result.Ok(Grid(0, 0, List<bool>()))
+    let width = rows[0].length()
+    var alive = List<bool>()
+    for row, index in rows
+        if row.length() != width: return Result.Err(f"row {index} has {row.length()} cells, but row 0 has {width}")
+        for cell in row
+            alive.push(cell)
+    Result.Ok(Grid(rows.length(), width, alive))
+
+/// Returns whether the cell at (`row`, `column`) is alive. A cell outside the
+/// grid is dead.
+fn is_alive(grid Grid, row int, column int) bool
+    if row < 0 or row >= grid.height or column < 0 or column >= grid.width: return false
+    grid.alive[row * grid.width + column]
+
+/// Returns how many of the eight cells around (`row`, `column`) are alive. The
+/// cell itself is not counted, and neighbours outside the grid are dead.
+fn live_neighbours(grid Grid, row int, column int) int
+    var count = 0
+    for row_offset in -1..2
+        for column_offset in -1..2
+            // The offset (0, 0) is the cell itself, which is not its own neighbour.
+            if row_offset == 0 and column_offset == 0: continue
+            if is_alive(grid, row + row_offset, column + column_offset): count += 1
+    count
+
+/// Returns whether a cell is alive in the next generation, given whether it is
+/// alive now and how many of its neighbours are alive.
+fn next_state(alive bool, neighbours int) bool
+    if alive: return neighbours == 2 or neighbours == 3
+    neighbours == 3
+
+/// Returns the generation that follows `grid`. Every cell is decided from the
+/// current generation, so the order in which cells are visited does not matter.
+fn next_generation(grid Grid) Grid
+    var alive = List<bool>()
+    for row in 0..grid.height
+        for column in 0..grid.width
+            alive.push(next_state(is_alive(grid, row, column), live_neighbours(grid, row, column)))
+    Grid(grid.height, grid.width, alive)
+
+/// Returns the generation that is `steps` generations after `grid`. Zero steps
+/// returns `grid` unchanged. Returns an error when `steps` is negative.
+fn generations(grid Grid, steps int) Result<Grid, String>
+    if steps < 0: return Result.Err(f"cannot run {steps} generations; the count must not be negative")
+    var current = grid
+    for _ in 0..steps
+        current = next_generation(current)
+    Result.Ok(current)
+
+/// Returns how many cells of `grid` are alive.
+fn population(grid Grid) int
+    var count = 0
+    for cell in grid.alive
+        if cell: count += 1
+    count

@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MIT
+
+// Slide and merge in Miri: one move of the 2048 puzzle on a board of tiles, where
+// a tile is a positive number and 0 is an empty cell. A row moves toward the left
+// by sliding its tiles as far as they go, and each tile that meets an equal tile
+// merges with it into one tile of twice the value, scoring that value. A tile
+// merges at most once in a move, and the merges are taken from the front of the
+// row, so [2, 2, 2, 2] becomes [4, 4, 0, 0] and not [8, 0, 0, 0].
+//
+// The other three directions reuse the left move. Reversing every row turns a
+// move to the right into a move to the left and back again. Transposing the board
+// turns its columns into rows, so a move up is a move left on the transpose, and
+// a move down is a reversed transpose.
+//
+// Time: O(r * c) for a board of r rows and c columns: each row or column is read once.
+// Space: O(r * c) for the board returned.
+
+use system.collections.list
+
+/// The direction in which the tiles slide.
+enum Direction
+    Left
+    Right
+    Up
+    Down
+
+/// A row after a move to the left, and the points its merges scored.
+struct RowMove
+    tiles [int]
+    points int
+
+/// A board after a move, and the points its merges scored.
+struct BoardMove
+    board [[int]]
+    points int
+
+/// Returns `row` after a move to the left, with the points its merges scored. The
+/// result has as many cells as `row`: the tiles are closed up at the front and the
+/// freed cells at the back are 0. A tile merges with the tile after it when they are
+/// equal, and a tile that was itself made by a merge does not merge again in the same move.
+fn slide_row(row [int]) RowMove
+    var packed = List<int>()
+    for tile in row
+        if tile != 0: packed.push(tile)
+    var tiles = List<int>()
+    var points = 0
+    var index = 0
+    while index < packed.length()
+        if index + 1 < packed.length() and packed[index] == packed[index + 1]
+            let merged = packed[index] * 2
+            tiles.push(merged)
+            points += merged
+            index += 2
+        else
+            tiles.push(packed[index])
+            index += 1
+    while tiles.length() < row.length()
+        tiles.push(0)
+    RowMove(tiles, points)
+
+/// Returns the board after one move in `direction`, with the points its merges
+/// scored. A board is a list of rows, all of one length; 0 is an empty cell. A move
+/// that changes nothing returns the same board with 0 points. Returns an error when
+/// the rows differ in length or a tile is negative. `board` is not changed.
+fn move_board(board [[int]], direction Direction) Result<BoardMove, String>
+    var columns = 0
+    if board.length() > 0: columns = board[0].length()
+    for row, index in board
+        if row.length() != columns: return Result.Err(f"row {index} has {row.length()} cells, but row 0 has {columns}")
+        for tile in row
+            if tile < 0: return Result.Err(f"row {index} holds the tile {tile}, and a tile cannot be negative")
+    // A board without columns has no tiles to move, and transposing it would lose its rows.
+    if columns == 0: return Result.Ok(BoardMove(board, 0))
+    match direction
+        Direction.Left: Result.Ok(slide_rows(board))
+        Direction.Right
+            let moved = slide_rows(reversed_rows(board))
+            Result.Ok(BoardMove(reversed_rows(moved.board), moved.points))
+        Direction.Up
+            let moved = slide_rows(transposed(board))
+            Result.Ok(BoardMove(transposed(moved.board), moved.points))
+        Direction.Down
+            let moved = slide_rows(reversed_rows(transposed(board)))
+            Result.Ok(BoardMove(transposed(reversed_rows(moved.board)), moved.points))
+
+/// Slides every row of `rows` to the left and adds up the points.
+fn slide_rows(rows [[int]]) BoardMove
+    var slid = List<[int]>()
+    var points = 0
+    for row in rows
+        let moved = slide_row(row)
+        slid.push(moved.tiles)
+        points += moved.points
+    BoardMove(slid, points)
+
+/// Returns `rows` with every row reversed, so that the cell at the right end of
+/// each row comes first.
+fn reversed_rows(rows [[int]]) [[int]]
+    var flipped = List<[int]>()
+    for row in rows
+        flipped.push(row.reversed())
+    flipped
+
+/// Returns the transpose of `rows`: the row at index i holds column i of `rows`, so
+/// a board of r rows and c columns becomes one of c rows and r columns.
+fn transposed(rows [[int]]) [[int]]
+    var columns = 0
+    if rows.length() > 0: columns = rows[0].length()
+    var flipped = List<[int]>()
+    for column in 0..columns
+        var line = List<int>()
+        for row in rows
+            line.push(row[column])
+        flipped.push(line)
+    flipped

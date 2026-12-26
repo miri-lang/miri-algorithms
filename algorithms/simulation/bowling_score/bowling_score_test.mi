@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.bowling_score
+
+/// Returns the score of a game that must be valid; stops the test when it is refused.
+fn score_of(rolls [int]) int
+    match bowling_score(rolls)
+        Result.Ok(total): total
+        Result.Err(message): panic(message)
+
+/// Returns the message for a game that must be refused; stops the test otherwise.
+fn refusal_of(rolls [int]) String
+    match bowling_score(rolls)
+        Result.Ok(total): panic(f"the game was scored {total} but should have been refused")
+        Result.Err(message): message
+
+/// Returns whether `rolls` is refused as a game.
+fn refused(rolls [int]) bool
+    match bowling_score(rolls)
+        Result.Ok(_): false
+        Result.Err(_): true
+
+/// Returns `count` rolls that each knock down `pins` pins.
+fn repeated(pins int, count int) [int]
+    var rolls = List<int>()
+    for _ in 0..count
+        rolls.push(pins)
+    rolls
+
+/// Returns `count` rolls of `pins` pins followed by the rolls of `tail`.
+fn followed_by(pins int, count int, tail [int]) [int]
+    var rolls = repeated(pins, count)
+    for roll in tail
+        rolls.push(roll)
+    rolls
+
+/// Returns the sum of the rolls of one frame.
+fn pins_in(frame_rolls [int]) int
+    var total = 0
+    for roll in frame_rolls
+        total += roll
+    total
+
+/// Returns the frames of a generated game, as lists of rolls: frames 1 to 9 hold
+/// one roll for a strike and two otherwise, and frame 10 holds all of its rolls.
+/// The same seed always gives the same game, and every game is a valid one.
+fn generated_frames(seed int) [[int]]
+    var state = seed
+    var frames = List<[int]>()
+    for _ in 0..9
+        state = (state * 75 + 74) % 65537
+        let first = state % 11
+        if first == 10
+            frames.push(List([10]))
+        else
+            state = (state * 75 + 74) % 65537
+            let second = state % (11 - first)
+            frames.push(List([first, second]))
+    state = (state * 75 + 74) % 65537
+    let first = state % 11
+    state = (state * 75 + 74) % 65537
+    if first == 10
+        let second = state % 11
+        state = (state * 75 + 74) % 65537
+        let third = state % 11 if second == 10 else state % (11 - second)
+        frames.push(List([first, second, third]))
+    else
+        let second = state % (11 - first)
+        if first + second == 10
+            state = (state * 75 + 74) % 65537
+            frames.push(List([first, second, state % 11]))
+        else
+            frames.push(List([first, second]))
+    frames
+
+/// Returns the rolls of `frames` in order, one list entry per roll.
+fn rolls_of(frames [[int]]) [int]
+    var rolls = List<int>()
+    for frame_rolls in frames
+        for roll in frame_rolls
+            rolls.push(roll)
+    rolls
+
+/// Returns the score of a game given by its frames. Each frame counts its own pins,
+/// and a strike or spare adds the bonus rolls that follow it, found by their
+/// position in the game. This is written apart from the solution, which reads the
+/// rolls with a cursor.
+fn score_of_frames(frames [[int]]) int
+    let rolls = rolls_of(frames)
+    var total = 0
+    var start = 0
+    for frame_index in 0..9
+        let frame_rolls = frames[frame_index]
+        let finish = start + frame_rolls.length()
+        total += pins_in(frame_rolls)
+        if frame_rolls.length() == 1
+            total += rolls[finish] + rolls[finish + 1]
+        else if pins_in(frame_rolls) == 10
+            total += rolls[finish]
+        start = finish
+    total + pins_in(frames[9])
+
+@test
+fn a_perfect_game_of_twelve_strikes_scores_300()
+    assert_eq(score_of(repeated(10, 12)), 300)
+
+@test
+fn a_game_of_spares_scores_ten_plus_the_next_roll_in_each_frame()
+    assert_eq(score_of(repeated(5, 21)), 150)
+
+@test
+fn a_game_of_gutters_scores_nothing()
+    assert_eq(score_of(repeated(0, 20)), 0)
+
+@test
+fn a_game_of_open_frames_scores_the_pins_knocked_down()
+    var rolls = List<int>()
+    for _ in 0..10
+        rolls.push(9)
+        rolls.push(0)
+    assert_eq(score_of(rolls), 90)
+
+@test
+fn the_classic_example_game_scores_133()
+    assert_eq(score_of(List([1, 4, 4, 5, 6, 4, 5, 5, 10, 0, 1, 7, 3, 6, 4, 10, 2, 8, 6])), 133)
+
+@test
+fn a_strike_in_the_tenth_frame_is_followed_by_its_two_bonus_rolls()
+    assert_eq(score_of(followed_by(10, 9, List([10, 7, 3]))), 287)
+
+@test
+fn a_strike_in_the_tenth_frame_gives_a_fresh_rack_for_its_bonus_rolls()
+    assert_eq(score_of(followed_by(10, 9, List([10, 3, 4]))), 280)
+    assert_eq(score_of(followed_by(10, 9, List([10, 10, 4]))), 294)
+
+@test
+fn a_spare_in_the_tenth_frame_is_followed_by_its_one_bonus_roll()
+    assert_eq(score_of(followed_by(0, 18, List([5, 5, 5]))), 15)
+    assert_eq(score_of(followed_by(10, 9, List([5, 5, 10]))), 275)
+
+@test
+fn an_open_tenth_frame_has_no_bonus_roll()
+    assert_eq(score_of(followed_by(10, 9, List([3, 4]))), 257)
+
+@test
+fn a_roll_outside_zero_to_ten_pins_is_an_error()
+    assert_eq(refusal_of(List([11, 0])), "roll 1 knocks down 11 pins, but a roll knocks down 0 to 10")
+    assert_eq(refusal_of(List([0, -1])), "roll 2 knocks down -1 pins, but a roll knocks down 0 to 10")
+
+@test
+fn a_frame_knocking_down_more_than_ten_pins_is_an_error()
+    assert_eq(refusal_of(List([7, 4])), "frame 1 knocks down 11 pins, but only 10 stand")
+    assert_eq(refusal_of(List([0, 0, 3, 8])), "frame 2 knocks down 11 pins, but only 10 stand")
+
+@test
+fn a_tenth_frame_knocking_down_more_than_ten_pins_is_an_error()
+    assert_eq(refusal_of(followed_by(0, 18, List([5, 6]))), "frame 10 knocks down 11 pins, but only 10 stand")
+    assert_eq(refusal_of(followed_by(0, 18, List([10, 7, 6]))), "frame 10 knocks down 13 pins, but only 10 stand")
+
+@test
+fn a_game_with_no_rolls_or_too_few_is_an_error()
+    assert_eq(refusal_of(List<int>()), "the game is incomplete: frame 1 is not finished")
+    assert_eq(refusal_of(followed_by(0, 16, List([10]))), "the game is incomplete: frame 9 is not finished")
+    assert_eq(refusal_of(repeated(0, 19)), "the game is incomplete: frame 10 is not finished")
+    assert_eq(refusal_of(followed_by(0, 18, List([5, 5]))), "the game is incomplete: frame 10 is not finished")
+    assert_eq(refusal_of(followed_by(10, 10, List([10]))), "the game is incomplete: frame 10 is not finished")
+
+@test
+fn a_game_with_rolls_after_the_tenth_frame_is_an_error()
+    assert_eq(refusal_of(repeated(0, 21)), "1 roll(s) follow the tenth frame, which ends the game")
+    assert_eq(refusal_of(repeated(5, 22)), "1 roll(s) follow the tenth frame, which ends the game")
+    assert_eq(refusal_of(followed_by(0, 18, List([1, 2, 3, 4]))), "2 roll(s) follow the tenth frame, which ends the game")
+
+@test
+fn the_rolls_given_are_not_changed()
+    let rolls = List([1, 4, 4, 5, 6, 4, 5, 5, 10, 0, 1, 7, 3, 6, 4, 10, 2, 8, 6])
+    assert_eq(score_of(rolls), 133)
+    assert_eq(rolls.length(), 19)
+    assert_eq(rolls[8], 10)
+    assert_eq(rolls[18], 6)
+
+@test
+fn generated_games_score_as_their_frames_say_and_reject_a_roll_either_way()
+    var checked = 0
+    for seed in 1..=400
+        let frames = generated_frames(seed)
+        let rolls = rolls_of(frames)
+        assert_eq(score_of(rolls), score_of_frames(frames), f"seed {seed}")
+        // A game ends with its tenth frame, so one roll less leaves it
+        // unfinished and one roll more follows it.
+        assert(refused(rolls.take(rolls.length() - 1)), f"seed {seed} without its last roll")
+        var longer = rolls.clone()
+        longer.push(0)
+        assert(refused(longer), f"seed {seed} with a roll after it")
+        checked += 1
+    assert_eq(checked, 400)

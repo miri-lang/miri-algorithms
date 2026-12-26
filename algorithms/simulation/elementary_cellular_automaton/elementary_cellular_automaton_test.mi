@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use system.collections.list
+use local.elementary_cellular_automaton
+
+/// Builds a row from text, where '#' is a live cell and any other character is
+/// dead.
+fn row_of(text String) [bool]
+    var cells = List<bool>()
+    for character in text
+        cells.push(character == "#")
+    cells
+
+/// Renders a row as text, '#' for a live cell.
+fn text_of(row [bool]) String
+    var text = ""
+    for cell in row
+        text = text + ("#" if cell else ".")
+    text
+
+/// Renders each row of a history as text.
+fn texts_of(rows [[bool]]) [String]
+    var texts = List<String>()
+    for row in rows
+        texts.push(text_of(row))
+    texts
+
+/// Returns the first `generations` rows of `rule` from `first`, and stops the
+/// program if the solution reports an error for values that are valid here.
+fn rows_of(first [bool], rule int, edge Edge, generations int) [[bool]]
+    match history(first, rule, edge, generations)
+        Result.Ok(rows): rows
+        Result.Err(message): panic(message)
+
+/// Returns a row of `width` dead cells with the single cell at `position` alive.
+fn single_cell(width int, position int) [bool]
+    var cells = List<bool>()
+    for column in 0..width
+        cells.push(column == position)
+    cells
+
+/// Returns the first `generations` rows of Pascal's triangle taken modulo two,
+/// each centred in `width` cells: row n has an entry C(n, k) at offset 2k - n from
+/// the centre, and a live cell wherever that entry is odd. Independent of the
+/// cellular automaton: it counts binomial coefficients, not neighbours.
+fn pascal_modulo_two(generations int, width int) [String]
+    var coefficients = List<int>()
+    coefficients.push(1)
+    var texts = List<String>()
+    for n in 0..generations
+        var text = ""
+        for position in 0..width
+            let twice = position - width / 2 + n
+            var cell = "."
+            if twice >= 0 and twice % 2 == 0
+                if twice / 2 <= n and coefficients[twice / 2] % 2 == 1: cell = "#"
+            text = text + cell
+        texts.push(text)
+        var next = List<int>()
+        for k in 0..n + 2
+            var entry = 0
+            if k >= 1: entry += coefficients[k - 1]
+            if k <= n: entry += coefficients[k]
+            next.push(entry)
+        coefficients = next
+    texts
+
+@test
+fn rule_30_from_a_single_cell_grows_its_familiar_triangle()
+    let rows = rows_of(single_cell(11, 5), 30, Edge.Dead, 5)
+    assert_eq(texts_of(rows), List([".....#.....", "....###....", "...##..#...", "..##.####..", ".##..#...#."]))
+
+@test
+fn rule_30_centre_column_is_the_published_random_sequence()
+    // The centre column of rule 30 from a single cell, the sequence used as a
+    // random source in practice. The first forty values are listed here.
+    let rows = rows_of(single_cell(81, 40), 30, Edge.Dead, 40)
+    var column = ""
+    for row in rows
+        column = column + ("1" if row[40] else "0")
+    assert_eq(column, "1101110011000101100100111010111001110101")
+
+@test
+fn rule_90_from_a_single_cell_draws_sierpinski_triangle()
+    // Rule 90 is Pascal's triangle taken modulo two, so each row is checked
+    // against the binomial coefficients.
+    let rows = rows_of(single_cell(15, 7), 90, Edge.Dead, 8)
+    assert_eq(texts_of(rows), pascal_modulo_two(8, 15))
+
+@test
+fn rule_110_from_a_single_cell_at_the_right_edge_grows_leftwards()
+    let rows = rows_of(single_cell(20, 19), 110, Edge.Dead, 8)
+    assert_eq(texts_of(rows), List(["...................#", "..................##", ".................###", "................##.#", "...............#####", "..............##...#", ".............###..##", "............##.#.###"]))
+
+@test
+fn rule_184_conserves_the_number_of_live_cells_on_a_ring()
+    // Cells move but are never created or destroyed on a ring. The row is a
+    // deterministic scatter of cells, and every row of the history has the same
+    // number of live cells as the first.
+    var seed = 7
+    var cells = List<bool>()
+    for _ in 0..19
+        seed = (seed * 75 + 74) % 65537
+        cells.push(seed % 2 == 0)
+    var live = 0
+    for cell in cells
+        if cell: live += 1
+    let rows = rows_of(cells, 184, Edge.Wrap, 40)
+    for row in rows
+        var count = 0
+        for cell in row
+            if cell: count += 1
+        assert_eq(count, live)
+
+@test
+fn rule_0_kills_every_cell_in_one_step()
+    assert_eq(texts_of(rows_of(row_of("#.##.#"), 0, Edge.Wrap, 2)), List(["#.##.#", "......"]))
+
+@test
+fn rule_255_fills_every_cell_in_one_step()
+    assert_eq(texts_of(rows_of(row_of("#...#"), 255, Edge.Dead, 2)), List(["#...#", "#####"]))
+
+@test
+fn a_wrapping_row_takes_its_first_cell_neighbour_from_the_end()
+    // Cell 0 has a live neighbour only through the wrap, so the wrapped row and
+    // the dead-edged row differ in their first cell.
+    assert_eq(texts_of(rows_of(row_of("...#"), 90, Edge.Wrap, 2)), List(["...#", "#.#."]))
+    assert_eq(texts_of(rows_of(row_of("...#"), 90, Edge.Dead, 2)), List(["...#", "..#."]))
+
+@test
+fn a_rule_outside_zero_to_255_is_an_error()
+    match step(row_of("#"), 256, Edge.Dead)
+        Result.Ok(_): assert(false, "rule 256 must not give a row")
+        Result.Err(message): assert_eq(message, "rule 256 is not between 0 and 255")
+    match history(row_of("#"), -1, Edge.Dead, 3)
+        Result.Ok(_): assert(false, "rule -1 must not give a history")
+        Result.Err(message): assert_eq(message, "rule -1 is not between 0 and 255")
+
+@test
+fn a_negative_number_of_generations_is_an_error()
+    match history(row_of("#"), 30, Edge.Dead, -2)
+        Result.Ok(_): assert(false, "a negative count must not give a history")
+        Result.Err(message): assert_eq(message, "cannot show -2 generations; the count must not be negative")
+
+@test
+fn zero_generations_gives_no_rows()
+    assert_eq(rows_of(row_of("#"), 30, Edge.Dead, 0).length(), 0)
+
+@test
+fn one_generation_is_the_first_row_alone()
+    assert_eq(texts_of(rows_of(row_of("..#.."), 30, Edge.Dead, 1)), List(["..#.."]))
+
+@test
+fn an_empty_row_stays_empty()
+    assert_eq(rows_of(row_of(""), 30, Edge.Wrap, 3).length(), 3)
+    assert_eq(text_of(rows_of(row_of(""), 30, Edge.Wrap, 3)[2]), "")
+
+@test
+fn the_row_passed_in_is_not_changed()
+    let first = row_of("...#...")
+    let next = step(first, 30, Edge.Dead)
+    assert_eq(text_of(first), "...#...")
+    match next
+        Result.Ok(row): assert_eq(text_of(row), "..###..")
+        Result.Err(message): panic(message)
