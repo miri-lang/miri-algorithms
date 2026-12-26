@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+
+// String radix sort in Miri, most significant character first. The texts
+// are split into buckets by their first character, and each bucket is sorted
+// by its second character, and so on. A bucket of texts that have ended comes
+// before every other bucket, so a text sorts before any text that extends it.
+//
+// Texts are ordered by code point, not by the bytes of their encoding or by
+// any locale. A character is read as three base-128 digits, most significant
+// first: 21 bits hold every code point up to 0x10FFFF, and comparing digit by
+// digit is comparing code points. Digit 0 marks the end of a text, and the
+// character digits are shifted up by one to leave room for it.
+//
+// Time: O(S) digit reads for S characters in all, three per character, plus
+// 129 bucket slots for each group the recursion forms.
+// Space: O(S) for the characters of the texts, beyond the returned list.
+
+use system.collections.list
+
+/// The number of buckets at one digit: the end-of-text bucket and the 128
+/// digit values.
+const BUCKETS = 129
+
+/// A text held together with the code point of each of its characters, so
+/// that the sort reads a character by its position without scanning the text.
+struct Word
+    text String
+    codes [int]
+
+/// Returns the elements of `texts` in ascending order by code point. A text
+/// sorts before every text that starts with it, so "ab" comes after "a" and
+/// before "b". The empty text sorts first. The caller's list is left as it was.
+fn radix_sort_strings(texts [String]) [String]
+    var words = List<Word>()
+    for text in texts
+        var codes = List<int>()
+        for character in text
+            codes.push(character.code_at(0) ?? 0)
+        words.push(Word(text, codes))
+    var sorted = List<String>()
+    for word in sort_group(words, 0)
+        sorted.push(word.text)
+    sorted
+
+/// Returns `words` in ascending order. Every word in the group already agrees
+/// on the digits before `depth`, so only the digits from `depth` on decide the
+/// order.
+fn sort_group(words [Word], depth int) [Word]
+    if words.length() < 2: return words
+    var buckets = List<List<Word>>()
+    for _ in 0..BUCKETS
+        buckets.push(List<Word>())
+    for word in words
+        buckets[digit_at(word, depth)].push(word)
+    var sorted = List<Word>()
+    for bucket, digit in buckets
+        // A word in the end bucket has the same characters as every other word
+        // there, so the bucket needs no further sorting.
+        if digit == 0
+            for word in bucket
+                sorted.push(word)
+        else
+            for word in sort_group(bucket, depth + 1)
+                sorted.push(word)
+    sorted
+
+/// Returns the digit of `word` at `depth`, where each character contributes
+/// three digits, most significant first. Digit 0 means the word has ended
+/// before `depth`; every character digit is one more than its value.
+fn digit_at(word Word, depth int) int
+    let character = depth / 3
+    if character >= word.codes.length(): return 0
+    let code = word.codes[character]
+    if depth % 3 == 0: return code / 16384 + 1
+    if depth % 3 == 1: return code / 128 % 128 + 1
+    code % 128 + 1

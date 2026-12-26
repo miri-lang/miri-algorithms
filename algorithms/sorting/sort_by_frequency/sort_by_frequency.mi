@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+
+// Sort by frequency in Miri. Orders the items of a list by how often each one
+// occurs, the most frequent first. A map counts the occurrences, and each
+// distinct item goes into a bucket for its count. The buckets are emitted from
+// the highest count down, so the items are ordered without comparing them.
+// Items that occur equally often keep the order of their first appearance,
+// because the distinct items are bucketed in that order.
+//
+// Items are compared for equality and hashed; they are not ordered by value.
+//
+// Time: O(n) expected: one map lookup per item, then one pass over the buckets.
+// Space: O(n) for the counts, the distinct items and the buckets.
+
+use system.collections.list
+use system.collections.map
+
+/// Returns the items of `items` ordered by how often each occurs, the most
+/// frequent first. Items that occur equally often come in the order in which
+/// they first appear in `items`. Every occurrence is kept.
+fn sort_by_frequency<T implements Hashable and Equatable>(items [T]) [T]
+    var counts = Map<T, int>()
+    var distinct = List<T>()
+    for item in items
+        let seen = counts.get(item) ?? 0
+        if seen == 0: distinct.push(item)
+        counts.set(item, seen + 1)
+    // A count can be at most the length of `items`, so each count has a bucket.
+    var buckets = List<[T]>()
+    for _ in 0..=items.length()
+        buckets.push(List<T>())
+    for item in distinct
+        let occurrences = counts.get(item) ?? 0
+        var bucket = buckets[occurrences]
+        bucket.push(item)
+        buckets[occurrences] = bucket
+    var sorted = List<T>()
+    var level = items.length()
+    while level >= 1
+        for item in buckets[level]
+            for _ in 0..level
+                sorted.push(item)
+        level -= 1
+    sorted

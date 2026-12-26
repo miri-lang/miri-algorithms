@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+
+// Bucket sort in Miri. The range [0, 1) is cut into as many equal buckets as
+// there are values: bucket i takes the values from i / n up to, but not
+// including, (i + 1) / n. Each value goes straight to its bucket, the buckets
+// are visited in order, and each one is sorted with insertion sort. When the
+// values are spread evenly over the range, a bucket holds about one value, so
+// the insertion sorts cost little and the whole sort is linear.
+//
+// Values are placed in input order and insertion sort is stable, so equal
+// values keep their order.
+//
+// Time: O(n) expected for values spread evenly over [0, 1); O(n^2) in the
+// worst case, when all values fall into one bucket.
+// Space: O(n) for the buckets, beyond the returned list.
+
+use system.collections.list
+
+/// Returns the values in ascending order. Every value must be at least 0 and
+/// below 1; a value outside that range, and NaN, is refused with an error that
+/// names its position. The empty list sorts to the empty list. The caller's
+/// list is left as it was.
+fn bucket_sort(values [float]) Result<[float], String>
+    let count = values.length()
+    var buckets = List<List<float>>()
+    for _ in 0..count
+        buckets.push(List<float>())
+    for value, index in values
+        // Written as a conjunction that holds for values in range. NaN fails
+        // both comparisons, so the negated form refuses it too.
+        if not (value >= 0.0 and value < 1.0): return Result.Err(f"element {index} is {value}, outside the range [0, 1)")
+        buckets[bucket_index(value, count)].push(value)
+    var sorted = List<float>()
+    for bucket in buckets
+        for value in insertion_sort(bucket)
+            sorted.push(value)
+    Result.Ok(sorted)
+
+/// Returns the bucket of `value` when [0, 1) is cut into `count` equal parts.
+/// `value` must be in [0, 1). The product can round up to `count` for a value
+/// just below 1, so the last bucket takes that case.
+fn bucket_index(value float, count int) int
+    let index = (value * count as float) as int
+    if index < count: index
+    else: count - 1
+
+/// Returns `items` in ascending order, keeping equal items in their order.
+/// Each bucket holds few values, so the quadratic cost of insertion sort is
+/// small there.
+fn insertion_sort(items [float]) [float]
+    var sorted = items
+    for i in 1..sorted.length()
+        let key = sorted[i]
+        var slot = i
+        while slot > 0 and sorted[slot - 1] > key
+            sorted[slot] = sorted[slot - 1]
+            slot -= 1
+        sorted[slot] = key
+    sorted

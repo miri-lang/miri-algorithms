@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+
+// American flag sort in Miri: an in-place most significant digit radix sort
+// in base ten. The list is split into ten buckets by one decimal digit, and
+// each bucket is then sorted by the next digit. The buckets are not built in
+// a second list: a counting pass works out where each bucket starts, and then
+// each value that is out of place is swapped into its bucket, following the
+// chain of swaps from the bucket being filled. Every value is moved into its
+// final place directly, so no second list is needed.
+//
+// Negative numbers are moved to the front by one partition pass. Their digits
+// are complemented, so sorting by digit gives ascending value: -1 has the
+// largest complemented digits and comes last among the negatives.
+//
+// The sort is not stable: a swap can carry equal values past each other. Equal
+// integers cannot be told apart, so the order of equal values is not visible.
+//
+// Time: O(19 n) for n integers, one pass per decimal place of an int, each
+// touching every value once or a few times.
+// Space: O(1) beyond the copy of the list, plus the recursion, at most 19
+// levels deep.
+
+use system.collections.list
+
+/// The place of the top decimal digit: 10^18 is the largest place an int has.
+const TOP_PLACE = 1000000000000000000
+
+/// Returns the elements of `items` in ascending order. Every int is accepted,
+/// including negative numbers and the smallest int. The caller's list is left
+/// as it was; the sorted elements come back in a new list.
+fn american_flag_sort(items [int]) [int]
+    let flag = FlagSorter(items)
+    flag.sort_all()
+    flag.sorted_values()
+
+/// Sorts a copy of a list in place, bucket by bucket, recursively. The list is
+/// a field of the class, so the recursion writes to the one copy.
+class FlagSorter
+    private var values [int]
+
+    fn init(items [int])
+        self.values = items
+
+    /// Sorts the whole list: the negative values first, then the others.
+    public fn sort_all()
+        let boundary = self.partition_negatives()
+        self.sort_range(0, boundary, TOP_PLACE)
+        self.sort_range(boundary, self.values.length(), TOP_PLACE)
+
+    /// Returns the sorted list.
+    public fn sorted_values() [int]
+        self.values
+
+    /// Moves every negative value to the front, and returns the index of the
+    /// first value that is not negative.
+    private fn partition_negatives() int
+        var boundary = 0
+        for index in 0..self.values.length()
+            if self.values[index] < 0
+                self.swap(index, boundary)
+                boundary += 1
+        boundary
+
+    /// Sorts the values from `start` up to `end`, which all share their digits
+    /// above `place`, by the digit at `place`, then each bucket by the digits
+    /// below it.
+    private fn sort_range(start int, end int, place int)
+        if end - start < 2 or place == 0: return
+        var counts = List<int>()
+        counts.resize(10, 0)
+        for index in start..end
+            counts[digit_of(self.values[index], place)] += 1
+        // starts[digit] is where that digit's bucket begins, and starts[10] is
+        // the end of the range.
+        var starts = List<int>()
+        var before = start
+        for digit in 0..10
+            starts.push(before)
+            before += counts[digit]
+        starts.push(end)
+        // next[digit] is the first slot of the bucket not yet holding its own
+        // value. Everything before it in the bucket is in place.
+        var next = starts.clone()
+        for digit in 0..10
+            while next[digit] < starts[digit + 1]
+                let target = digit_of(self.values[next[digit]], place)
+                if target == digit
+                    next[digit] += 1
+                else
+                    // The value at the front of this bucket belongs to another
+                    // bucket. Swapping it into that bucket's next free slot is
+                    // always possible: that bucket still lacks one value.
+                    self.swap(next[digit], next[target])
+                    next[target] += 1
+        if place == 1: return
+        for digit in 0..10
+            self.sort_range(starts[digit], starts[digit + 1], place / 10)
+
+    /// Exchanges the values at two indices.
+    private fn swap(first int, second int)
+        let held = self.values[first]
+        self.values[first] = self.values[second]
+        self.values[second] = held
+
+/// Returns the digit of `value` at `place`, from 0 to 9. The remainder of a
+/// negative value is negated, so the number itself is never negated: the
+/// smallest int has no positive counterpart. A negative value's digit is
+/// complemented (9 minus its magnitude digit), which orders negatives by value.
+fn digit_of(value int, place int) int
+    let digit = value / place % 10
+    if value < 0: 9 + digit
+    else: digit

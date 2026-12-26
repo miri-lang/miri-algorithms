@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: MIT
+
+// Strand sort in Miri. Pulls a strand out of the items that are left and
+// merges it into the sorted result, until nothing is left. A strand is a
+// non-decreasing subsequence: one scan of the remaining items keeps the first
+// item and every later item that is not smaller than the last one kept. The
+// items the scan passes over stay, in their order, for the next strand.
+//
+// The sort is stable. A strand skips an item only when the last item it kept
+// is larger than that item, and every item it keeps afterwards is at least as
+// large as that last one. So a strand never keeps, after an item it skipped,
+// an item equal to it, and equal items from different strands keep their input
+// order. A merge takes from the result, which holds the earlier strands, when
+// the two items are equal.
+//
+// Time: O(n) for a list that is already in order, since one strand is the
+// whole list; O(n^2) in the worst case, when every strand holds one item.
+// Space: O(n) for the strands and the result.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order.
+fn strand_sort<T>(items [T]) [T]
+    var sorted = List<T>()
+    var remaining = items
+    while not remaining.is_empty()
+        let split = split_strand(remaining)
+        sorted = merge(sorted, split.0)
+        remaining = split.1
+    sorted
+
+/// Returns the first strand of `items` and the items it leaves behind, each in
+/// their original order. The strand starts with the first item; `items` must
+/// not be empty.
+fn split_strand<T>(items [T]) ([T], [T])
+    var strand = List<T>()
+    var leftover = List<T>()
+    for item in items
+        if strand.is_empty() or not (item < strand[strand.length() - 1])
+            strand.push(item)
+        else
+            leftover.push(item)
+    (strand, leftover)
+
+/// Merges two ascending lists into one ascending list. A tie takes from `left`,
+/// so equal items keep the order they had in the input.
+fn merge<T>(left [T], right [T]) [T]
+    var merged = List<T>()
+    merged.reserve(left.length() + right.length())
+    var l = 0
+    var r = 0
+    while l < left.length() and r < right.length()
+        if right[r] < left[l]
+            merged.push(right[r])
+            r += 1
+        else
+            merged.push(left[l])
+            l += 1
+    while l < left.length()
+        merged.push(left[l])
+        l += 1
+    while r < right.length()
+        merged.push(right[r])
+        r += 1
+    merged

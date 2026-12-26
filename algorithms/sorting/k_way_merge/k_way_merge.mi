@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MIT
+
+// K-way merge sort in Miri, the pattern behind external sorting. The list is
+// cut into runs of a fixed length, and each run is sorted on its own with
+// insertion sort, which is quick for short runs that fit in memory. Then all
+// the sorted runs are merged in one pass: a min-heap holds one cursor per run,
+// pointing at the run's next unmerged element. Each step takes the smallest
+// cursor, emits its element, and moves that cursor one place on, until every
+// run is used up.
+//
+// The sort is stable. Equal elements keep their input order inside a run,
+// because insertion sort only moves an element past larger ones. Runs are
+// contiguous slices in input order, so when two cursors hold equal elements,
+// the one from the earlier run is taken first.
+//
+// Time: O(n r) for the insertion sorts, with runs of length r, and O(n log k)
+// for the merge of k = n / r runs; so O(n (r + log(n / r))) overall.
+// Space: O(n) for the sorted runs and the result, O(k) for the heap.
+
+use system.collections.list
+use system.math.{min}
+
+/// Returns the elements of `items` in ascending order, sorted in runs of
+/// `run_length` elements, the last run possibly shorter. The sort is stable.
+/// `run_length` must be at least 1; any smaller value is an error.
+fn k_way_merge_sort<T>(items [T], run_length int) Result<[T], String>
+    if run_length < 1: return Result.Err(f"run length {run_length} is less than 1")
+    var runs = List<[T]>()
+    var start = 0
+    while start < items.length()
+        var run = List<T>()
+        for index in start..min(start + run_length, items.length())
+            run.push(items[index])
+        runs.push(insertion_sort(run))
+        start += run_length
+    Result.Ok(merge_runs(runs))
+
+/// Returns the elements of `run` in ascending order. Each element is lifted out
+/// and shifted past the larger elements before it; equal elements stay in order.
+fn insertion_sort<T>(run [T]) [T]
+    var sorted = run
+    for index in 1..sorted.length()
+        let key = sorted[index]
+        var slot = index
+        while slot > 0 and sorted[slot - 1] > key
+            sorted[slot] = sorted[slot - 1]
+            slot -= 1
+        sorted[slot] = key
+    sorted
+
+/// Merges sorted runs into one ascending list. The heap holds one cursor per
+/// run that still has elements, so it never holds more than the number of runs.
+fn merge_runs<T>(runs [[T]]) [T]
+    var merged = List<T>()
+    let frontier = CursorHeap<T>()
+    for run, index in runs
+        if not run.is_empty(): frontier.push(Cursor(run[0], index, 0))
+    while let Some(cursor) = frontier.pop()
+        merged.push(cursor.head)
+        let next = cursor.position + 1
+        if next < runs[cursor.run].length(): frontier.push(Cursor(runs[cursor.run][next], cursor.run, next))
+    merged
+
+/// A read position in one of the runs: the element it points at, the index of
+/// the run, and the position of that element within the run.
+struct Cursor<T>
+    head T
+    run int
+    position int
+
+/// A binary min-heap of cursors: a complete binary tree stored level by level
+/// in a list, the children of index i at 2i + 1 and 2i + 2. A cursor comes
+/// before another when its element is smaller, or the elements are equal and
+/// its run comes first in the input.
+class CursorHeap<T>
+    private var cursors [Cursor<T>]
+
+    fn init()
+        self.cursors = List<Cursor<T>>()
+
+    /// Adds `cursor` to the heap.
+    public fn push(cursor Cursor<T>)
+        self.cursors.push(cursor)
+        var child = self.cursors.length() - 1
+        while child > 0
+            let parent = (child - 1) / 2
+            if not self.precedes(child, parent): break
+            self.swap(parent, child)
+            child = parent
+
+    /// Removes and returns the first cursor, or `None` when the heap is empty.
+    public fn pop() Cursor<T>?
+        if self.cursors.is_empty(): return None
+        self.swap(0, self.cursors.length() - 1)
+        let first = self.cursors.pop()
+        var parent = 0
+        forever
+            let left = 2 * parent + 1
+            let right = left + 1
+            var earliest = parent
+            if left < self.cursors.length() and self.precedes(left, earliest): earliest = left
+            if right < self.cursors.length() and self.precedes(right, earliest): earliest = right
+            if earliest == parent: break
+            self.swap(parent, earliest)
+            parent = earliest
+        first
+
+    /// True when the cursor at index `first` comes before the one at `second`.
+    /// Only `<` is used, so that equal elements are told apart by their run.
+    private fn precedes(first int, second int) bool
+        let a = self.cursors[first]
+        let b = self.cursors[second]
+        if a.head < b.head: return true
+        if b.head < a.head: return false
+        a.run < b.run
+
+    private fn swap(first int, second int)
+        let held = self.cursors[first]
+        self.cursors[first] = self.cursors[second]
+        self.cursors[second] = held

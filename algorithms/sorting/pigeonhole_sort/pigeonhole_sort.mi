@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+
+// Pigeonhole sort in Miri. The integers are known to fall into a range no wider
+// than a stated limit, so one hole is set aside for every value in the range
+// from the smallest to the largest. Each number is dropped into the hole for
+// its value and counted there; reading the holes from the smallest value up
+// gives the numbers back in order, each one repeated as often as it was seen.
+//
+// The range is found from the input itself, so the limit is what keeps the
+// holes from taking more memory than the input is worth: an input that spans
+// more than MAXIMUM_SPAN values is refused with an error.
+//
+// Integers are equal only when they are identical, so the order of equal
+// values is not visible and the sort's stability is not a concern.
+//
+// Time: O(n + r) for n integers spanning r values, r at most MAXIMUM_SPAN.
+// Space: O(r) for the holes, beyond the returned list.
+
+use system.collections.list
+
+/// The widest range of values the sort accepts, counted in values: the holes
+/// take one slot each.
+const MAXIMUM_SPAN = 1000000
+
+/// Returns the elements of `items` in ascending order. Every int is accepted,
+/// but the smallest and largest of them must be no more than MAXIMUM_SPAN
+/// values apart, counting both ends; otherwise an error reports the span. The
+/// empty list sorts to the empty list. The caller's list is left as it was.
+fn pigeonhole_sort(items [int]) Result<[int], String>
+    if items.is_empty(): return Result.Ok(List<int>())
+    var smallest = items[0]
+    var largest = items[0]
+    for item in items
+        if item < smallest: smallest = item
+        if item > largest: largest = item
+    if not fits_span(smallest, largest, MAXIMUM_SPAN)
+        return Result.Err(f"the values run from {smallest} to {largest}, a span wider than {MAXIMUM_SPAN}")
+    var holes = List<int>()
+    holes.resize(largest - smallest + 1, 0)
+    for item in items
+        holes[item - smallest] += 1
+    var sorted = List<int>()
+    for hole, offset in holes
+        for _ in 0..hole
+            sorted.push(offset + smallest)
+    Result.Ok(sorted)
+
+/// Returns whether the values from `low` to `high`, both included, number at
+/// most `limit`, which must be positive. The difference of two ints can
+/// overflow, so the test avoids subtracting across zero: when `low` is
+/// negative, `low + limit` cannot overflow.
+fn fits_span(low int, high int, limit int) bool
+    if low < 0: high < low + limit
+    else: high - low < limit

@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+
+// Counting sort in Miri. Each element has an integer key in a stated range
+// [low, high]. The sort counts how many elements have each key, turns those
+// counts into the position where each key's run begins, and then places every
+// element at the next free position of its key. Elements are placed in input
+// order within a key, so the sort is stable: equal keys keep their order.
+//
+// A key outside [low, high] has no count slot, so it is refused with an error
+// instead of being sorted.
+//
+// Time: O(n + k) for n elements and k = high - low + 1 keys; `key` is called
+// once for each element.
+// Space: O(n + k) for the keys, the counts and the placed positions.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order of `key(item)`. Every key
+/// must lie in [low, high], and `low` must not exceed `high`; otherwise an
+/// error is returned, naming the first element whose key is out of range. Equal
+/// keys keep their order in `items`. The range is held as a list of counts, so
+/// it should be no wider than the keys actually need. The caller's list is
+/// left as it was.
+fn counting_sort<T>(items [T], key fn(T) int, low int, high int) Result<[T], String>
+    if low > high: return Result.Err(f"the key range [{low}, {high}] is empty")
+    var offsets = List<int>()
+    for item, index in items
+        let slot = key(item)
+        if slot < low or slot > high: return Result.Err(f"element {index} has key {slot}, outside [{low}, {high}]")
+        offsets.push(slot - low)
+    let width = high - low + 1
+    var counts = List<int>()
+    counts.resize(width, 0)
+    for offset in offsets
+        counts[offset] += 1
+    // Each count becomes the position of the first element with that key: the
+    // total of all smaller keys' counts. Running totals give it in one pass.
+    var before = 0
+    for offset in 0..width
+        let count = counts[offset]
+        counts[offset] = before
+        before += count
+    // Positions are written into `order` rather than into the elements
+    // themselves, because the elements have no placeholder value of type T.
+    var order = List<int>()
+    order.resize(items.length(), 0)
+    for offset, index in offsets
+        order.set(counts[offset], index)
+        counts[offset] += 1
+    var sorted = List<T>()
+    for index in order
+        sorted.push(items[index])
+    Result.Ok(sorted)

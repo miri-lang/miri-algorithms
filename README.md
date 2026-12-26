@@ -58,7 +58,7 @@ memory use and its tests. The library is organised by topic:
 
 | Topic | Examples |
 |---|---|
-| [Sorting](algorithms/sorting) | insertion sort, merge sort |
+| [Sorting](algorithms/sorting) | insertion sort, merge sort, radix sort, bitonic sorting network |
 | [Searching](algorithms/searching) | binary search, lower bound |
 | [Arrays](algorithms/arrays) | two sum, maximum subarray, merge intervals |
 | [Strings](algorithms/strings) | Knuth–Morris–Pratt search, suffix array, Burrows–Wheeler transform |

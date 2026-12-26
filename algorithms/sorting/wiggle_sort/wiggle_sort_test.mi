@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.wiggle_sort
+
+/// Returns true when a[0] <= a[1] >= a[2] <= a[3] and so on.
+fn is_weak_zigzag(values [int]) bool
+    for index in 0..values.length() - 1
+        let first = values[index]
+        let second = values[index + 1]
+        if index % 2 == 0 and first > second: return false
+        if index % 2 == 1 and first < second: return false
+    true
+
+/// Returns true when a[0] < a[1] > a[2] < a[3] and so on.
+fn is_strict_zigzag(values [int]) bool
+    for index in 0..values.length() - 1
+        let first = values[index]
+        let second = values[index + 1]
+        if index % 2 == 0 and first >= second: return false
+        if index % 2 == 1 and first <= second: return false
+    true
+
+/// Returns true when `values` in ascending order equal `other` in ascending
+/// order, so one is a rearrangement of the other.
+fn same_values(values [int], other [int]) bool
+    var first = values
+    first.sort()
+    var second = other
+    second.sort()
+    first == second
+
+/// Returns 3 raised to `exponent`.
+fn power_of_three(exponent int) int
+    var power = 1
+    for _ in 0..exponent
+        power *= 3
+    power
+
+/// Returns the list of `length` digits of `code` in base three, so every code
+/// below 3^length names one list of zeros, ones and twos.
+fn base_three_list(code int, length int) [int]
+    var digits = List<int>()
+    var remaining = code
+    for _ in 0..length
+        digits.push(remaining % 3)
+        remaining /= 3
+    digits
+
+/// Returns true when some ordering of `remaining`, after `placed`, is a strict
+/// zigzag. It tries every ordering, so it is the oracle for `strict_wiggle_sort`.
+fn some_order_is_strict(placed [int], remaining [int]) bool
+    if remaining.is_empty(): return is_strict_zigzag(placed)
+    for chosen in 0..remaining.length()
+        var rest = List<int>()
+        for value, position in remaining
+            if position != chosen: rest.push(value)
+        var extended = placed
+        extended.push(remaining[chosen])
+        if some_order_is_strict(extended, rest): return true
+    false
+
+/// Returns true when `strict_wiggle_sort` finds an arrangement of `values`.
+fn has_strict_arrangement(values [int]) bool
+    match strict_wiggle_sort(values)
+        Some(_): true
+        None: false
+
+@test
+fn arranges_an_unordered_list()
+    assert_eq(wiggle_sort(List([3, 5, 2, 1, 6, 4])), List([3, 5, 1, 6, 2, 4]))
+
+@test
+fn an_empty_list_stays_empty()
+    assert(wiggle_sort(List<int>()).is_empty())
+
+@test
+fn a_single_element_is_unchanged()
+    assert_eq(wiggle_sort(List([42])), List([42]))
+
+@test
+fn a_sorted_list_is_rearranged_into_a_zigzag()
+    assert_eq(wiggle_sort(List([1, 2, 3, 4])), List([1, 3, 2, 4]))
+
+@test
+fn a_reversed_list_is_rearranged_into_a_zigzag()
+    assert_eq(wiggle_sort(List([4, 3, 2, 1])), List([3, 4, 1, 2]))
+
+@test
+fn equal_neighbours_are_allowed()
+    assert_eq(wiggle_sort(List([-1, -1, 5, 5])), List([-1, 5, -1, 5]))
+
+@test
+fn negative_numbers_are_arranged_like_any_others()
+    assert_eq(wiggle_sort(List([0, -5, 3, -1])), List([-5, 3, -1, 0]))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let input = List([3, 1, 2])
+    let arranged = wiggle_sort(input)
+    assert_eq(input, List([3, 1, 2]))
+    assert_eq(arranged, List([1, 3, 2]))
+
+@test
+fn every_list_of_up_to_six_values_from_zero_to_two_becomes_a_weak_zigzag()
+    for length in 0..7
+        for code in 0..power_of_three(length)
+            let input = base_three_list(code, length)
+            let arranged = wiggle_sort(input)
+            assert(is_weak_zigzag(arranged), f"input {code} of length {length}")
+            assert(same_values(arranged, input), f"input {code} of length {length}")
+
+@test
+fn a_longer_list_becomes_a_weak_zigzag_with_the_same_values()
+    var items = List<int>()
+    var value = 29
+    for _ in 0..1000
+        value = (value * 41 + 3) % 997
+        items.push(value)
+    let arranged = wiggle_sort(items)
+    assert(is_weak_zigzag(arranged))
+    assert(same_values(arranged, items))
+
+@test
+fn strict_form_arranges_distinct_values()
+    assert_eq(strict_wiggle_sort(List([1, 2, 3, 4, 5])), Some(List([3, 5, 2, 4, 1])))
+
+@test
+fn strict_form_arranges_a_list_with_repeats()
+    assert_eq(strict_wiggle_sort(List([1, 5, 1, 1, 6, 4])), Some(List([1, 6, 1, 5, 1, 4])))
+
+@test
+fn strict_form_arranges_a_list_with_equal_values_split_between_the_halves()
+    assert_eq(strict_wiggle_sort(List([1, 3, 2, 2, 3, 1])), Some(List([2, 3, 1, 3, 1, 2])))
+
+@test
+fn strict_form_of_an_empty_list_is_the_empty_list()
+    assert_eq(strict_wiggle_sort(List<int>()), Some(List<int>()))
+
+@test
+fn strict_form_of_a_single_element_is_that_element()
+    assert_eq(strict_wiggle_sort(List([7])), Some(List([7])))
+
+@test
+fn strict_form_of_two_equal_values_is_impossible()
+    assert_eq(strict_wiggle_sort(List([1, 1])), None)
+
+@test
+fn strict_form_of_three_equal_values_is_impossible()
+    assert_eq(strict_wiggle_sort(List([4, 4, 4])), None)
+
+@test
+fn strict_form_is_impossible_when_the_median_value_fills_both_halves()
+    assert_eq(strict_wiggle_sort(List([1, 2, 2, 2, 3])), None)
+
+@test
+fn strict_form_is_impossible_when_the_larger_values_are_too_many_for_the_peaks()
+    assert_eq(strict_wiggle_sort(List([2, 2, 2, 2, 1, 1])), None)
+
+@test
+fn strict_form_leaves_the_argument_as_it_was()
+    let input = List([1, 5, 1, 1, 6, 4])
+    let arranged = strict_wiggle_sort(input)
+    assert_eq(input, List([1, 5, 1, 1, 6, 4]))
+    assert_eq(arranged, Some(List([1, 6, 1, 5, 1, 4])))
+
+@test
+fn strict_form_of_a_longer_list_of_distinct_values_is_a_strict_zigzag()
+    var items = List<int>()
+    for index in 0..1000
+        items.push(index * 37 % 1001)
+    match strict_wiggle_sort(items)
+        Some(arranged)
+            assert(is_strict_zigzag(arranged))
+            assert(same_values(arranged, items))
+        None: assert(false, "distinct values always have a strict arrangement")
+
+@test
+fn strict_form_is_possible_exactly_when_some_ordering_is_strict()
+    for length in 0..6
+        for code in 0..power_of_three(length)
+            let values = base_three_list(code, length)
+            let possible = some_order_is_strict(List<int>(), values)
+            assert_eq(has_strict_arrangement(values), possible)

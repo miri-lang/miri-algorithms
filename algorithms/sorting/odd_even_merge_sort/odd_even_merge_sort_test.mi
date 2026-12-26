@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.odd_even_merge_sort
+
+/// Returns true when `values` never decreases.
+fn is_ascending(values [int]) bool
+    for index in 1..values.length()
+        if values[index - 1] > values[index]: return false
+    true
+
+/// Returns 2 raised to `exponent`.
+fn power_of_two(exponent int) int
+    var power = 1
+    for _ in 0..exponent
+        power *= 2
+    power
+
+/// Returns log2 of `length`, which the callers pass as a power of two.
+fn log_two(length int) int
+    var exponent = 0
+    while power_of_two(exponent) < length
+        exponent += 1
+    exponent
+
+/// Returns the zero-one list of `length` positions whose position `i` holds
+/// bit `i` of `mask`, so every mask below 2^length names one input.
+fn zero_one_input(mask int, length int) [int]
+    var bits = List<int>()
+    var remaining = mask
+    for _ in 0..length
+        bits.push(remaining % 2)
+        remaining /= 2
+    bits
+
+/// Returns the network for `length`, which the callers pass as a power of two.
+fn network_for(length int) [(int, int)]
+    match odd_even_merge_network(length)
+        Result.Ok(network): network
+        Result.Err(message): panic(message)
+
+/// Returns the comparator count of Batcher's bitonic network for `length`
+/// elements, n/2 * log n * (log n + 1) / 2, for comparing against this network.
+fn bitonic_comparator_count(length int) int
+    let exponent = log_two(length)
+    length / 2 * exponent * (exponent + 1) / 2
+
+/// A record ordered by its key alone, so two records can compare equal and
+/// still be told apart by their labels.
+class Record implements Comparable
+    key int
+    label String
+
+    public fn compare(other Self) int
+        self.key - other.key
+
+/// Returns the labels of `records`, in their order.
+fn labels(records [Record]) [String]
+    var order = List<String>()
+    for record in records
+        order.push(record.label)
+    order
+
+@test
+fn equal_items_can_leave_their_input_order()
+    let records = List([Record(0, "a"), Record(1, "b"), Record(0, "c"), Record(0, "d")])
+    match odd_even_merge_sort(records)
+        Result.Ok(sorted): assert_eq(labels(sorted), List(["a", "d", "c", "b"]))
+        Result.Err(message): panic(message)
+
+@test
+fn sorts_an_unordered_list()
+    assert_eq(odd_even_merge_sort(List([6, 2, 8, 1, 7, 3, 5, 4])), Result.Ok(List([1, 2, 3, 4, 5, 6, 7, 8])))
+
+@test
+fn an_empty_list_stays_empty()
+    assert_eq(odd_even_merge_sort(List<int>()), Result.Ok(List<int>()))
+
+@test
+fn a_single_element_is_already_sorted()
+    assert_eq(odd_even_merge_sort(List([42])), Result.Ok(List([42])))
+
+@test
+fn a_sorted_list_is_unchanged()
+    assert_eq(odd_even_merge_sort(List([1, 2, 3, 4])), Result.Ok(List([1, 2, 3, 4])))
+
+@test
+fn a_reversed_list_is_sorted()
+    assert_eq(odd_even_merge_sort(List([8, 7, 6, 5, 4, 3, 2, 1])), Result.Ok(List([1, 2, 3, 4, 5, 6, 7, 8])))
+
+@test
+fn duplicates_are_kept()
+    assert_eq(odd_even_merge_sort(List([3, 1, 3, 2, 1, 2, 3, 1])), Result.Ok(List([1, 1, 1, 2, 2, 3, 3, 3])))
+
+@test
+fn negative_numbers_sort_below_zero()
+    assert_eq(odd_even_merge_sort(List([0, -5, 3, -1])), Result.Ok(List([-5, -1, 0, 3])))
+
+@test
+fn the_largest_and_smallest_values_reach_the_ends()
+    assert_eq(odd_even_merge_sort(List([10, 1000000000, 0, -1000000000])), Result.Ok(List([-1000000000, 0, 10, 1000000000])))
+
+@test
+fn lengths_that_are_not_powers_of_two_are_an_error()
+    assert_eq(odd_even_merge_sort(List([3, 1, 2])), Result.Err("3 is not a power of two"))
+    assert_eq(odd_even_merge_sort(List([5, 4, 3, 2, 1, 0])), Result.Err("6 is not a power of two"))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let input = List([3, 1, 2, 0])
+    let sorted = odd_even_merge_sort(input)
+    assert_eq(input, List([3, 1, 2, 0]))
+    assert_eq(sorted, Result.Ok(List([0, 1, 2, 3])))
+
+@test
+fn strings_sort_alphabetically()
+    assert_eq(odd_even_merge_sort(List(["delta", "alpha", "charlie", "bravo"])), Result.Ok(List(["alpha", "bravo", "charlie", "delta"])))
+
+@test
+fn the_network_for_four_elements_has_five_comparators()
+    assert_eq(network_for(4).length(), 5)
+
+@test
+fn the_network_for_eight_elements_has_nineteen_comparators()
+    assert_eq(network_for(8).length(), 19)
+
+@test
+fn the_network_for_sixteen_elements_has_sixty_three_comparators()
+    assert_eq(network_for(16).length(), 63)
+
+@test
+fn the_network_uses_fewer_comparators_than_bitonic_for_every_size_from_four_to_thirty_two()
+    var length = 4
+    while length <= 32
+        assert(network_for(length).length() < bitonic_comparator_count(length), f"length {length}")
+        length *= 2
+
+@test
+fn every_comparator_has_a_lower_and_a_higher_position_in_range()
+    for pair in network_for(16)
+        assert(pair.0 >= 0 and pair.1 < 16, f"positions {pair.0} and {pair.1}")
+        assert(pair.0 < pair.1, f"positions {pair.0} and {pair.1} are not in order")
+
+@test
+fn the_network_sorts_every_zero_one_input_up_to_sixteen_elements()
+    var length = 1
+    while length <= 16
+        let network = network_for(length)
+        for mask in 0..power_of_two(length)
+            let sorted = apply_network(zero_one_input(mask, length), network)
+            assert(is_ascending(sorted), f"input {mask} of length {length} is not sorted")
+        length *= 2
+
+@test
+fn agrees_with_the_standard_sort_on_a_longer_list()
+    var items = List<int>()
+    var value = 23
+    for _ in 0..1024
+        value = (value * 37 + 11) % 2003
+        items.push(value)
+    var expected = items
+    expected.sort()
+    assert_eq(odd_even_merge_sort(items), Result.Ok(expected))

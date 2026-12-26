@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT
+
+// Wiggle sort in Miri. Rearranges integers into a zigzag, so that the list
+// rises and falls: a[0] <= a[1] >= a[2] <= a[3] and so on. This is the weak
+// form, which allows equal neighbours. The strict form, a[0] < a[1] > a[2] <
+// a[3] ..., is also here: it is built from the sorted list and checked, and
+// returns None when no arrangement of the values can be strict.
+//
+// The weak form needs no sorting. One pass over the pairs, left to right,
+// swaps any pair that breaks its pattern. A swap only moves the element the
+// earlier pair already compared against, in the direction that keeps that pair
+// in order, so each pair fixed earlier stays fixed.
+//
+// The strict form sorts a copy, then deals the smaller half into the even
+// positions and the larger half into the odd ones, each half from its largest
+// element down, so that equal values are as far apart as the layout allows.
+// The result is checked, and the check decides between Some and None. The tests
+// compare that decision with trying every ordering of small lists.
+//
+// Time: O(n) for the weak form; O(n log n) for the strict form, which sorts.
+// Space: O(n) for the copy each form returns.
+
+/// Returns a copy of `items` arranged so that a[0] <= a[1] >= a[2] <= a[3] and
+/// so on. Every list has such an arrangement, and equal values are allowed.
+fn wiggle_sort(items [int]) [int]
+    var arranged = items
+    for index in 0..arranged.length() - 1
+        let out_of_order = if index % 2 == 0
+            arranged[index] > arranged[index + 1]
+        else
+            arranged[index] < arranged[index + 1]
+        if out_of_order
+            let held = arranged[index]
+            arranged[index] = arranged[index + 1]
+            arranged[index + 1] = held
+    arranged
+
+/// Returns a copy of `items` arranged so that a[0] < a[1] > a[2] < a[3] and so
+/// on, or None when no ordering of the values has that shape. Equal values can
+/// make it impossible: two equal items cannot stand on either side of a
+/// comparison that must be strict.
+fn strict_wiggle_sort(items [int]) [int]?
+    var sorted = items
+    sorted.sort()
+    let count = sorted.length()
+    // The smallest ceil(count / 2) values go to the even positions, the rest to
+    // the odd ones, each half reversed so the largest of each sits next to the
+    // other half's smallest.
+    let valleys = (count + 1) / 2
+    var arranged = sorted
+    for index in 0..valleys
+        arranged[2 * index] = sorted[valleys - 1 - index]
+    for index in 0..count / 2
+        arranged[2 * index + 1] = sorted[count - 1 - index]
+    for index in 0..count - 1
+        let in_order = if index % 2 == 0
+            arranged[index] < arranged[index + 1]
+        else
+            arranged[index] > arranged[index + 1]
+        if not in_order: return None
+    Some(arranged)

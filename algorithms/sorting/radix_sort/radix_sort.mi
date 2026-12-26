@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+
+// Radix sort in Miri, least significant digit first. The integers are sorted
+// one decimal digit at a time, from the units digit up to the digit of the
+// largest place an int holds. Each pass is a stable counting sort on one
+// digit, so once the pass for a digit is done, the numbers are in order of
+// the digits up to and including it; after the last pass they are in order.
+//
+// Negative numbers are sorted by the digits of their magnitude, which are
+// taken without negating the number, so the smallest int needs no special
+// case. Sorting by magnitude puts the negatives in descending value, so they
+// are reversed, and placed before the non-negative numbers, which are sorted
+// by magnitude directly.
+//
+// Time: O(n) for n integers, with a fixed 19 passes over them: an int has at
+// most 19 decimal digits.
+// Space: O(n) for the passes, beyond the returned list.
+
+use system.collections.list
+
+/// The number of decimal digit positions an int needs: the largest magnitude
+/// is 9223372036854775808, which has 19 digits.
+const DIGIT_POSITIONS = 19
+
+/// Returns the elements of `items` in ascending order. Every int is accepted:
+/// negative numbers and the smallest int included. The caller's list is left as
+/// it was. Integers are equal only when they are identical, so the sort's
+/// stability is not visible in the result.
+fn radix_sort(items [int]) [int]
+    var negatives = List<int>()
+    var others = List<int>()
+    for item in items
+        if item < 0
+            negatives.push(item)
+        else
+            others.push(item)
+    var sorted = sort_by_magnitude(negatives).reversed()
+    for item in sort_by_magnitude(others)
+        sorted.push(item)
+    sorted
+
+/// Returns `values` ordered by the magnitude of each one: the passes run from
+/// the units digit up, and each keeps the order the earlier ones made.
+fn sort_by_magnitude(values [int]) [int]
+    var ordered = values
+    var place = 1
+    for position in 0..DIGIT_POSITIONS
+        ordered = sort_by_digit(ordered, place)
+        // The last place is 10^18. Multiplying once more would overflow the int.
+        if position < DIGIT_POSITIONS - 1
+            place *= 10
+    ordered
+
+/// Returns `values` stably ordered by the digit of each magnitude at `place`,
+/// a power of ten. This is a counting sort on ten digit values.
+fn sort_by_digit(values [int], place int) [int]
+    var counts = List<int>()
+    counts.resize(10, 0)
+    for value in values
+        counts[magnitude_digit(value, place)] += 1
+    // Each count becomes the position where its digit's first element goes.
+    var before = 0
+    for digit in 0..10
+        let count = counts[digit]
+        counts[digit] = before
+        before += count
+    // Every position is written below, so the input serves as the list to
+    // write into: the first write copies it, and the caller's list is not touched.
+    var ordered = values
+    for value in values
+        let digit = magnitude_digit(value, place)
+        ordered.set(counts[digit], value)
+        counts[digit] += 1
+    ordered
+
+/// Returns the decimal digit of the magnitude of `value` at `place`. For a
+/// negative value the remainder is negated, so the number itself is never
+/// negated: negating the smallest int would overflow.
+fn magnitude_digit(value int, place int) int
+    let digit = value / place % 10
+    if value < 0: -digit
+    else: digit

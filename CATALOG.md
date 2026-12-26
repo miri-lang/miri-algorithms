@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-482 algorithms: 482 ready, 0 waiting on a compiler fix.
+494 algorithms: 494 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -461,30 +461,42 @@ Every algorithm and data structure in this library, written in the
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
+| [American flag sort](algorithms/sorting/american_flag_sort) | O(19 n) for n integers, one pass per decimal place of an int, each touching every value once or a few times. | O(1) beyond the copy of the list, plus the recursion, at most 19 levels deep. | 14 | ready |
 | [Binary insertion sort](algorithms/sorting/binary_insertion_sort) | O(n log n) comparisons, but O(n^2) moves in the worst case. | O(1) beyond the returned list. | 12 | ready |
+| [Bitonic sort](algorithms/sorting/bitonic_sort) | O(n log^2 n) comparisons in every case; the network has n/2 * log n * (log n + 1) / 2 comparators. | O(n log^2 n) for the comparator list, beyond the returned list. Not stable: a comparator can carry an element past an equal one. | 17 | ready |
 | [Bottom-up merge sort](algorithms/sorting/bottom_up_merge_sort) | O(n log n) in every case. | O(n) for the list each pass writes, O(1) beyond it. | 13 | ready |
 | [Bubble sort](algorithms/sorting/bubble_sort) | O(n^2) comparisons and swaps; O(n) when the input is already sorted. | O(1) beyond the returned list. | 11 | ready |
+| [Bucket sort](algorithms/sorting/bucket_sort) | O(n) expected for values spread evenly over [0, 1); O(n^2) in the worst case, when all values fall into one bucket. | O(n) for the buckets, beyond the returned list. | 18 | ready |
 | [Cocktail shaker sort](algorithms/sorting/cocktail_shaker_sort) | O(n^2) comparisons and swaps; O(n) when the input is already sorted. | O(1) beyond the returned list. | 13 | ready |
 | [Comb sort](algorithms/sorting/comb_sort) | O(n^2) comparisons in the worst case. | O(1) beyond the returned list. | 13 | ready |
+| [Counting sort](algorithms/sorting/counting_sort) | O(n + k) for n elements and k = high - low + 1 keys; `key` is called once for each element. | O(n + k) for the keys, the counts and the placed positions. | 16 | ready |
 | [Cycle sort](algorithms/sorting/cycle_sort) | O(n^2) comparisons; the writes are at most one per element that is out of place. | O(1) beyond the returned list. | 15 | ready |
 | [Gnome sort](algorithms/sorting/gnome_sort) | O(n^2) comparisons and swaps in the worst case; O(n) when the input is already sorted. | O(1) beyond the returned list. | 13 | ready |
 | [Heapsort](algorithms/sorting/heap_sort) | O(n log n) in every case. | O(1) beyond the returned list. Not stable: equal elements may leave their original order. | 14 | ready |
 | [Insertion sort](algorithms/sorting/insertion_sort) | O(n^2) comparisons and moves; O(n) when the input is already sorted. | O(1) beyond the returned list. | 11 | ready |
 | [Introsort](algorithms/sorting/intro_sort) | O(n log n) in every case. | O(log n) for the stack of pending ranges, which holds at most one sibling per level of the split; O(n) at worst for the copy a heap sort fallback makes of its range. Not stable: equal elements may leave their original order. | 17 | ready |
+| [K-way merge sort](algorithms/sorting/k_way_merge) | O(n r) for the insertion sorts, with runs of length r, and O(n log k) for the merge of k = n / r runs; so O(n (r + log(n / r))) overall. | O(n) for the sorted runs and the result, O(k) for the heap. | 20 | ready |
 | [Merge sort](algorithms/sorting/merge_sort) | O(n log n) in every case. | O(n) for the merged output, O(log n) recursion depth. | 11 | ready |
 | [Merge sort with a comparator](algorithms/sorting/merge_sort_by) | O(n log n) comparisons in every case. | O(n) for the merged output, O(log n) recursion depth. | 13 | ready |
 | [Natural merge sort](algorithms/sorting/natural_merge_sort) | O(n) when the input is already sorted; O(n log r) for r natural runs, so O(n log n) at worst. | O(n) for the list each pass writes, O(r) for the run boundaries. | 14 | ready |
+| [Odd-even merge sort](algorithms/sorting/odd_even_merge_sort) | O(n log^2 n) comparisons in every case. | O(n log^2 n) for the comparator list, beyond the returned list. Not stable: a comparator can carry an element past an equal one. | 19 | ready |
 | [Odd-even sort](algorithms/sorting/odd_even_sort) | O(n^2) comparisons and swaps; O(n) when the input is already sorted. | O(1) beyond the returned list. | 13 | ready |
 | [Pancake sort](algorithms/sorting/pancake_sort) | O(n^2) comparisons; at most two flips per element, each O(n) to apply. | O(n) for the record of flips, beyond the returned list. | 15 | ready |
 | [Patience sort](algorithms/sorting/patience_sort) | O(n log n) in every case: a deal and a merge step each cost O(log n). | O(n) for the piles and the heap, beyond the returned list. | 19 | ready |
+| [Pigeonhole sort](algorithms/sorting/pigeonhole_sort) | O(n + r) for n integers spanning r values, r at most MAXIMUM_SPAN. | O(r) for the holes, beyond the returned list. | 15 | ready |
 | [Quicksort](algorithms/sorting/quick_sort) | O(n log n) on average; O(n^2) when every pivot is the largest or the smallest of its range, as with sorted input or many equal elements. | O(n) beyond the returned list in the worst case, for the stack of pending ranges. Not stable: equal elements may leave their original order. | 15 | ready |
 | [Quicksort with Hoare partition](algorithms/sorting/quick_sort_hoare) | O(n log n) on average; O(n^2) in the worst case, which the median of three makes unlikely for sorted, reversed and repetitive input. | O(n) beyond the returned list in the worst case, for the stack of pending ranges. Not stable: equal elements may leave their original order. | 17 | ready |
+| [Radix sort](algorithms/sorting/radix_sort) | O(n) for n integers, with a fixed 19 passes over them: an int has at most 19 decimal digits. | O(n) for the passes, beyond the returned list. | 13 | ready |
+| [String radix sort](algorithms/sorting/radix_sort_strings) | O(S) digit reads for S characters in all, three per character, plus 129 bucket slots for each group the recursion forms. | O(S) for the characters of the texts, beyond the returned list. | 12 | ready |
 | [Selection sort](algorithms/sorting/selection_sort) | O(n^2) comparisons in every case; at most n - 1 swaps. | O(1) beyond the returned list. | 13 | ready |
 | [Shell sort](algorithms/sorting/shell_sort) | O(n^2) in the worst case; the gap sequence has no proven bound below that. | O(log n) for the gap list beyond the returned list. | 13 | ready |
+| [Sort by frequency](algorithms/sorting/sort_by_frequency) | O(n) expected: one map lookup per item, then one pass over the buckets. | O(n) for the counts, the distinct items and the buckets. | 12 | ready |
 | [Sort by key](algorithms/sorting/sort_by_key) | O(n log n) comparisons of keys in every case, and n calls to `key`. | O(n) for the pairs and the merged output, O(log n) recursion depth. | 13 | ready |
+| [Strand sort](algorithms/sorting/strand_sort) | O(n) for a list that is already in order, since one strand is the whole list; O(n^2) in the worst case, when every strand holds one item. | O(n) for the strands and the result. | 18 | ready |
 | [Three-way quicksort](algorithms/sorting/three_way_quick_sort) | O(n log n) on average, and O(n log d) on average when the list holds d distinct values; O(n^2) in the worst case. | O(n) beyond the returned list in the worst case, for the stack of pending ranges. Not stable: equal elements may leave their original order. | 15 | ready |
 | [Timsort](algorithms/sorting/tim_sort) | O(n log n) in every case; O(n) when the input is one ascending or one strictly descending run. | O(n) for the runs and their merges, O(log n) for the run stack. | 17 | ready |
 | [Tree sort](algorithms/sorting/tree_sort) | O(n log n) when the elements arrive in random order; O(n^2) when they arrive already sorted or reversed, since the tree is then a single path. | O(n) for the tree; the recursion is as deep as the tree is tall. | 13 | ready |
+| [Wiggle sort](algorithms/sorting/wiggle_sort) | O(n) for the weak form; O(n log n) for the strict form, which sorts. | O(n) for the copy each form returns. | 22 | ready |
 
 ## Strings
 

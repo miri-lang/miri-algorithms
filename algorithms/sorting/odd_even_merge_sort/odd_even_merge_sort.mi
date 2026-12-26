@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+
+// Odd-even merge sort in Miri, Batcher's merging network. It sorts a list by
+// sorting its two halves and merging them, and a merge works on the two halves
+// as interleaved sequences: the elements at even positions of both halves are
+// merged together, then the elements at odd positions, and a last layer of
+// comparisons between neighbours puts the interleaving in order. Each merge
+// level is built from the one below it, so the whole network is a fixed list
+// of compare-exchange pairs (i, j), built once from the length alone and then
+// applied in order. Every pair has i below j, so the smaller element always
+// goes to the lower position.
+//
+// The network is defined for lengths that are powers of two; any other length
+// is an error. For the same length it has fewer comparators than the bitonic
+// network: 19 against 24 for eight elements, and 63 against 80 for sixteen.
+//
+// Time: O(n log^2 n) comparisons in every case.
+// Space: O(n log^2 n) for the comparator list, beyond the returned list.
+// Not stable: a comparator can carry an element past an equal one.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order, or an error when the
+/// length is neither a power of two nor 0 or 1.
+fn odd_even_merge_sort<T>(items [T]) Result<[T], String>
+    match odd_even_merge_network(items.length())
+        Result.Ok(network): Result.Ok(apply_network(items, network))
+        Result.Err(message): Result.Err(message)
+
+/// Returns the comparators of Batcher's odd-even merge network for `length`
+/// elements, in the order they are applied. Each pair (i, j) has i below j and
+/// leaves the smaller element at i. `length` must be a power of two; 0 and 1
+/// give an empty network, and any other length is an error.
+fn odd_even_merge_network(length int) Result<[(int, int)], String>
+    // A power of two has one bit set, so clearing its lowest set bit leaves zero.
+    if length > 1 and length & (length - 1) != 0: return Result.Err(f"{length} is not a power of two")
+    var comparators = List<(int, int)>()
+    // `run` is the length of the sorted runs that this stage merges in pairs.
+    var run = 1
+    while run < length
+        // Each merge is a set of passes with a shrinking `gap`. The first pass
+        // starts at `gap % run`, which keeps comparisons out of the first and
+        // last elements of each merged block.
+        var gap = run
+        while gap >= 1
+            var start = gap % run
+            while start + gap < length
+                for offset in 0..gap
+                    let low = start + offset
+                    let high = low + gap
+                    if high >= length: break
+                    // Positions in different merged blocks are never compared.
+                    if low / (2 * run) == high / (2 * run): comparators.push((low, high))
+                start += 2 * gap
+            gap /= 2
+        run *= 2
+    Result.Ok(comparators)
+
+/// Returns a copy of `items` with each comparator of `network` applied in
+/// order: the pair (i, j) leaves the smaller element at i and the larger at j.
+fn apply_network<T>(items [T], network [(int, int)]) [T]
+    var arranged = items
+    for pair in network
+        if arranged[pair.1] < arranged[pair.0]
+            let held = arranged[pair.0]
+            arranged[pair.0] = arranged[pair.1]
+            arranged[pair.1] = held
+    arranged
