@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.largest_rectangle_in_histogram
+
+// Whether the rectangle `candidate` is preferred to `current`, written out
+// directly: larger area, then smaller right bound, then smaller left bound.
+fn is_preferred(candidate Rectangle, current Rectangle) bool
+    if candidate.area > current.area: return true
+    if candidate.area < current.area: return false
+    if candidate.right < current.right: return true
+    if candidate.right > current.right: return false
+    candidate.left < current.left
+
+// The answer by trying every pair of bounds: the lowest bar between the bounds
+// gives the height, and the best area over all pairs wins.
+fn largest_by_every_pair(heights [int]) Rectangle?
+    var best Rectangle? = None
+    for left in 0..heights.length()
+        for right in left + 1..=heights.length()
+            var lowest = heights[left]
+            for bar in left..right
+                if heights[bar] < lowest: lowest = heights[bar]
+            if lowest == 0: continue
+            let candidate = Rectangle(left, right, lowest, lowest * (right - left))
+            let beats = match best
+                Some(current): is_preferred(candidate, current)
+                None: true
+            if beats: best = Some(candidate)
+    best
+
+// Bar heights from `count` pseudo-random values in 0 to `top`, from a linear
+// congruential generator.
+fn generated_heights(count int, top int, seed int) [int]
+    var heights = List<int>()
+    var state = seed
+    for index in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        heights.push(state % (top + 1))
+    heights
+
+@test
+fn the_textbook_histogram_has_its_largest_rectangle_over_the_two_tallest_bars()
+    let found = largest_rectangle(List([2, 1, 5, 6, 2, 3]))
+    match found
+        Some(rectangle): assert_eq(rectangle, Rectangle(2, 4, 5, 10))
+        None: panic("expected a rectangle")
+
+@test
+fn a_tie_at_the_same_right_bound_prefers_the_wider_rectangle()
+    // Both [1, 2) and [0, 2) have area 4; the second starts first.
+    match largest_rectangle(List([2, 2]))
+        Some(rectangle): assert_eq(rectangle, Rectangle(0, 2, 2, 4))
+        None: panic("expected a rectangle")
+
+@test
+fn a_tie_between_rectangles_at_different_right_bounds_prefers_the_one_ending_first()
+    // [0, 1) and [2, 3) both have area 3, and [0, 3) also has area 3.
+    match largest_rectangle(List([3, 1, 3]))
+        Some(rectangle): assert_eq(rectangle, Rectangle(0, 1, 3, 3))
+        None: panic("expected a rectangle")
+
+@test
+fn a_single_bar_is_its_own_rectangle()
+    match largest_rectangle(List([7]))
+        Some(rectangle): assert_eq(rectangle, Rectangle(0, 1, 7, 7))
+        None: panic("expected a rectangle")
+
+@test
+fn an_empty_histogram_has_no_rectangle()
+    assert_eq(largest_rectangle(List<int>()), None)
+
+@test
+fn a_histogram_of_zero_bars_has_no_rectangle()
+    assert_eq(largest_rectangle(List([0, 0, 0])), None)
+
+@test
+fn a_zero_bar_is_never_part_of_the_rectangle()
+    match largest_rectangle(List([0, 5, 0]))
+        Some(rectangle): assert_eq(rectangle, Rectangle(1, 2, 5, 5))
+        None: panic("expected a rectangle")
+
+@test
+fn equal_bars_form_one_rectangle_across_all_of_them()
+    match largest_rectangle(List([4, 4, 4]))
+        Some(rectangle): assert_eq(rectangle, Rectangle(0, 3, 4, 12))
+        None: panic("expected a rectangle")
+
+@test
+fn an_increasing_histogram_is_best_at_its_last_bars()
+    match largest_rectangle(List([1, 2, 3, 4, 5]))
+        Some(rectangle): assert_eq(rectangle, Rectangle(2, 5, 3, 9))
+        None: panic("expected a rectangle")
+
+@test
+fn a_decreasing_histogram_is_best_at_its_first_bars()
+    match largest_rectangle(List([5, 4, 3, 2, 1]))
+        Some(rectangle): assert_eq(rectangle, Rectangle(0, 3, 3, 9))
+        None: panic("expected a rectangle")
+
+@test
+fn a_tall_isolated_bar_can_be_the_largest_rectangle()
+    match largest_rectangle(List([1, 1, 10, 1]))
+        Some(rectangle): assert_eq(rectangle, Rectangle(2, 3, 10, 10))
+        None: panic("expected a rectangle")
+
+@test
+fn negative_heights_stop_the_program()
+    assert_panics(fn(): largest_rectangle(List([3, -1, 2])))
+
+@test
+fn the_callers_histogram_is_left_as_it_was()
+    let heights = List([2, 1, 5, 6, 2, 3])
+    let found = largest_rectangle(heights)
+    assert_eq(heights, List([2, 1, 5, 6, 2, 3]))
+    assert(found != None)
+
+@test
+fn small_generated_histograms_match_every_pair_of_bounds()
+    for count in 1..=9
+        for top in 0..=4
+            let heights = generated_heights(count, top, count * 7 + top)
+            assert_eq(largest_rectangle(heights), largest_by_every_pair(heights))
+
+@test
+fn a_large_generated_histogram_matches_every_pair_of_bounds()
+    let heights = generated_heights(70, 9, 13)
+    assert_eq(largest_rectangle(heights), largest_by_every_pair(heights))

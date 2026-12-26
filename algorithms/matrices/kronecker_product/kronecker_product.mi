@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MIT
+
+// Kronecker product in Miri (also called the tensor product of matrices). For
+// an m-by-n matrix A and a p-by-q matrix B, the product A ⊗ B is the block
+// matrix of size (m * p) by (n * q) whose block in block-row i and block-column
+// j is B scaled by the entry A[i][j]. Each row of B is repeated across the
+// blocks of its block-row, so every entry is one product of an entry of A and
+// an entry of B, and nothing is added.
+//
+// The result's row i * p + k is the row k of the block-row i, and its column
+// j * q + l is the column l of the block j. Building the rows in that nesting
+// order therefore places every entry without index arithmetic.
+//
+// Time: O(m * n * p * q), one multiplication for each entry of the result.
+// Space: O(m * n * p * q) for the result.
+
+use system.collections.list
+
+/// Returns the Kronecker product of `left` and `right`, both written as lists
+/// of rows. The number of rows of `left` is m and the number of columns is the
+/// length of its first row, zero when it has no rows; `right` is read the same
+/// way. The result has m * p rows and n * q columns. A ragged matrix stops the
+/// program. Neither argument is changed.
+fn kronecker_product(left [[int]], right [[int]]) [[int]]
+    let left_columns = columns_of(left)
+    let right_rows = right.length()
+    let right_columns = columns_of(right)
+    var rows = List<[int]>()
+    for left_row in 0..left.length()
+        for right_row in 0..right_rows
+            var entries = List<int>()
+            for left_column in 0..left_columns
+                for right_column in 0..right_columns
+                    entries.push(left[left_row][left_column] * right[right_row][right_column])
+            rows.push(entries)
+    rows
+
+// The number of columns of a rectangular matrix, zero when it has no rows.
+// Stops the program when the rows differ in length.
+fn columns_of(matrix [[int]]) int
+    if matrix.length() == 0: return 0
+    let width = matrix[0].length()
+    for row, index in matrix
+        if row.length() != width: panic(f"row {index} has {row.length()} entries, expected {width}")
+    width

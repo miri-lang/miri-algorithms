@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.matrix_multiplication
+
+// A matrix of `height` rows and `width` columns of small integers from a
+// linear congruential generator, so the larger tests need no data file.
+fn generated(height int, width int, seed int) [[int]]
+    var state = seed
+    var rows = List<[int]>()
+    for row in 0..height
+        var entries = List<int>()
+        for column in 0..width
+            state = (state * 1103515245 + 12345) % 2147483648
+            entries.push(state % 201 - 100)
+        rows.push(entries)
+    rows
+
+// The product of two matrices that are known to fit, stopping the test if they do not.
+fn product(left [[int]], right [[int]]) [[int]]
+    match multiply(left, right)
+        Result.Ok(result): result
+        Result.Err(message): panic(message)
+
+// The transpose of a matrix, written out from the definition.
+fn transposed(matrix [[int]]) [[int]]
+    var rows = List<[int]>()
+    for column in 0..matrix[0].length()
+        var entries = List<int>()
+        for row in 0..matrix.length()
+            entries.push(matrix[row][column])
+        rows.push(entries)
+    rows
+
+// The identity matrix of `size` rows.
+fn identity(size int) [[int]]
+    var rows = List<[int]>()
+    for row in 0..size
+        var entries = List<int>()
+        for column in 0..size
+            entries.push(1 if row == column else 0)
+        rows.push(entries)
+    rows
+
+// A matrix of `height` rows and `width` columns, every entry `value`.
+fn filled(height int, width int, value int) [[int]]
+    var rows = List<[int]>()
+    for row in 0..height
+        var entries = List<int>()
+        for column in 0..width
+            entries.push(value)
+        rows.push(entries)
+    rows
+
+// The dot product of row `row` of `left` with column `column` of `right`,
+// computed directly from the definition.
+fn entry_of_product(left [[int]], right [[int]], row int, column int) int
+    var total = 0
+    for k in 0..right.length()
+        total += left[row][k] * right[k][column]
+    total
+
+// Whether a product came back in its error form.
+fn is_error(result Result<[[int]], String>) bool
+    match result
+        Result.Ok(_): false
+        Result.Err(_): true
+
+@test
+fn a_two_by_three_matrix_times_a_three_by_two_matrix_is_the_textbook_product()
+    assert_eq(product(List([List([1, 2, 3]), List([4, 5, 6])]), List([List([7, 8]), List([9, 10]), List([11, 12])])), List([List([58, 64]), List([139, 154])]))
+
+@test
+fn the_identity_matrix_is_neutral_on_both_sides()
+    let matrix = List([List([2, -3, 5]), List([0, 7, 1])])
+    assert_eq(product(matrix, identity(3)), matrix)
+    assert_eq(product(identity(2), matrix), matrix)
+
+@test
+fn a_square_matrix_times_the_identity_is_itself()
+    let matrix = generated(4, 4, 3)
+    assert_eq(product(matrix, identity(4)), matrix)
+    assert_eq(product(identity(4), matrix), matrix)
+
+@test
+fn a_single_row_times_a_single_column_is_their_dot_product()
+    assert_eq(product(List([List([1, 2, 3])]), List([List([4]), List([5]), List([6])])), List([List([32])]))
+
+@test
+fn a_single_column_times_a_single_row_is_their_outer_product()
+    assert_eq(product(List([List([1]), List([2]), List([3])]), List([List([4, 5, 6, 7])])), List([List([4, 5, 6, 7]), List([8, 10, 12, 14]), List([12, 15, 18, 21])]))
+
+@test
+fn a_one_by_one_matrix_times_a_one_by_one_matrix_multiplies_the_entries()
+    assert_eq(product(List([List([6])]), List([List([7])])), List([List([42])]))
+
+@test
+fn the_product_has_the_rows_of_the_left_matrix_and_the_columns_of_the_right()
+    let product_matrix = product(generated(5, 3, 17), generated(3, 8, 19))
+    assert_eq(product_matrix.length(), 5)
+    assert_eq(product_matrix[0].length(), 8)
+
+@test
+fn the_empty_matrix_times_the_empty_matrix_is_empty()
+    assert_eq(product(List<[int]>(), List<[int]>()).length(), 0)
+
+@test
+fn mismatched_inner_dimensions_are_an_error()
+    assert(is_error(multiply(List([List([1, 2])]), List([List([1, 2])]))))
+    assert(is_error(multiply(List([List([1, 2]), List([3, 4])]), List([List([1, 2, 3]), List([4, 5, 6]), List([7, 8, 9])]))))
+    assert(is_error(multiply(List<[int]>(), List([List([1])]))))
+
+@test
+fn the_error_names_both_sizes()
+    match multiply(List([List([1, 2])]), List([List([1, 2])]))
+        Result.Ok(_): assert(false, "a mismatch must not multiply")
+        Result.Err(message): assert_eq(message, "cannot multiply a matrix with 2 columns by a matrix with 1 rows")
+
+@test
+fn multiplication_is_not_commutative()
+    let first = List([List([0, 1]), List([0, 0])])
+    let second = List([List([0, 0]), List([1, 0])])
+    assert_eq(product(first, second), List([List([1, 0]), List([0, 0])]))
+    assert_eq(product(second, first), List([List([0, 0]), List([0, 1])]))
+
+@test
+fn multiplication_is_associative()
+    let first = List([List([1, 2, 3]), List([0, -1, 4])])
+    let second = List([List([2, 0, 1, -2]), List([3, 5, 0, 1]), List([-1, 2, 2, 6])])
+    let third = List([List([1, 0]), List([2, -3]), List([0, 4]), List([5, 1])])
+    assert_eq(product(product(first, second), third), product(first, product(second, third)))
+
+@test
+fn generated_matrices_multiply_associatively()
+    let first = generated(6, 7, 23)
+    let second = generated(7, 5, 29)
+    let third = generated(5, 8, 31)
+    assert_eq(product(product(first, second), third), product(first, product(second, third)))
+
+@test
+fn every_entry_of_a_generated_product_is_the_dot_product_of_its_row_and_column()
+    let left = generated(9, 8, 37)
+    let right = generated(8, 7, 41)
+    let result = product(left, right)
+    assert_eq(result.length(), 9)
+    for row in 0..9
+        for column in 0..7
+            assert_eq(result[row][column], entry_of_product(left, right, row, column))
+
+@test
+fn the_transpose_of_a_product_is_the_product_of_the_transposes_in_reverse_order()
+    let left = generated(4, 5, 43)
+    let right = generated(5, 3, 47)
+    assert_eq(transposed(product(left, right)), product(transposed(right), transposed(left)))
+
+@test
+fn a_matrix_of_repeated_values_multiplies_to_a_scaled_matrix()
+    assert_eq(product(filled(2, 3, 1), filled(3, 4, 1)), filled(2, 4, 3))
+
+@test
+fn negative_entries_multiply_with_the_right_signs()
+    assert_eq(product(List([List([-1, 2]), List([3, -4])]), List([List([-5, 6]), List([7, -8])])), List([List([19, -22]), List([-43, 50])]))
+
+@test
+fn the_arguments_are_not_changed()
+    let left = List([List([1, 2]), List([3, 4])])
+    let right = List([List([5, 6]), List([7, 8])])
+    let result = product(left, right)
+    assert_eq(left, List([List([1, 2]), List([3, 4])]))
+    assert_eq(right, List([List([5, 6]), List([7, 8])]))
+    assert_eq(result, List([List([19, 22]), List([43, 50])]))
+
+@test
+fn a_ragged_matrix_is_refused()
+    assert_panics(fn(): product(List([List([1, 2]), List([3])]), identity(2)))

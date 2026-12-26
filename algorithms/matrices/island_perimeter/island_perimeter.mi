@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: MIT
+
+// Island perimeter in Miri: the total length of the coast of the land in a grid
+// of land and water cells, measured in unit sides of a cell. Each land cell has
+// four sides, and a side is on the coast when the cell beside it is water or
+// lies off the grid. A side shared with another land cell is on no coast, so
+// each land cell starts from four sides and gives one back for every land
+// neighbour. Every coast side is then counted once, by the land cell it belongs to.
+//
+// Several islands are summed, and a lake inside an island adds its sides too:
+// they separate land from water just as the outer coast does.
+//
+// Time: O(rows * columns).
+// Space: O(1) beyond the input.
+
+/// Returns the perimeter of the land in `grid`, where `grid[r][c]` is true when
+/// the cell in row `r`, column `c` is land. The perimeter counts the sides of land
+/// cells that face water or the edge of the grid: a single land cell has perimeter
+/// 4, and two land cells sharing a side have perimeter 6. Islands are summed, and
+/// the sides around a lake are counted. A grid with no land, or with no cells,
+/// has perimeter 0. Returns an error when the rows differ in length. `grid` is not
+/// changed.
+fn island_perimeter(grid [[bool]]) Result<int, String>
+    let columns = 0 if grid.is_empty() else grid[0].length()
+    for row, index in grid
+        if row.length() != columns: return Result.Err(f"row {index} has {row.length()} cells, expected {columns}")
+    var perimeter = 0
+    for row, r in grid
+        for land, c in row
+            if land: perimeter += 4 - land_neighbours(grid, r, c)
+    Result.Ok(perimeter)
+
+/// Returns how many of the four cells beside (`r`, `c`) are land. A side that
+/// faces the edge of the grid has no cell beside it, so it is never counted.
+fn land_neighbours(grid [[bool]], r int, c int) int
+    var count = 0
+    if r > 0 and grid[r - 1][c]: count += 1
+    if r + 1 < grid.length() and grid[r + 1][c]: count += 1
+    if c > 0 and grid[r][c - 1]: count += 1
+    if c + 1 < grid[r].length() and grid[r][c + 1]: count += 1
+    count

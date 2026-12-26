@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+
+// Saddle points of a matrix in Miri. A saddle point is a cell whose value is
+// the largest in its row and the smallest in its column. Those two extremes
+// are computed once for every row and every column, so each cell is then
+// decided in constant time. Ties count: a cell equal to the largest value of
+// its row and the smallest of its column is a saddle point even when other
+// cells in its row or column share that value.
+//
+// Time: O(m * n) for an m-by-n matrix.
+// Space: O(m + n) for the row and column extremes.
+
+use system.collections.list
+
+/// Returns the (row, column) position of every saddle point of `matrix`, in
+/// row-major order: the top row first, and left to right within a row. A
+/// saddle point is a cell equal to the largest value of its row and to the
+/// smallest value of its column. A matrix with no saddle point gives an empty
+/// list, and so does an empty matrix. Stops the program when the rows do not
+/// all have the same length. `matrix` is not changed.
+fn saddle_points<T>(matrix [[T]]) [(int, int)]
+    var points = List<(int, int)>()
+    let rows = matrix.length()
+    let columns = width_of(matrix)
+    if rows == 0 or columns == 0: return points
+    var row_largest = List<T>()
+    for row in matrix
+        var largest = row[0]
+        for value in row
+            if value > largest: largest = value
+        row_largest.push(largest)
+    var column_smallest = List<T>()
+    for column in 0..columns
+        var smallest = matrix[0][column]
+        for row in 0..rows
+            if matrix[row][column] < smallest: smallest = matrix[row][column]
+        column_smallest.push(smallest)
+    for row in 0..rows
+        for column in 0..columns
+            let value = matrix[row][column]
+            if value == row_largest[row] and value == column_smallest[column]: points.push((row, column))
+    points
+
+// The common width of the rows of `matrix`, or zero when it has no rows.
+// Stops the program when the rows do not all have the same length.
+fn width_of<T>(matrix [[T]]) int
+    if matrix.length() == 0: return 0
+    let width = matrix[0].length()
+    for row, index in matrix
+        if row.length() != width: panic(f"row {index} has {row.length()} entries, expected {width}")
+    width

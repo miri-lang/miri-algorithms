@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.diagonal_order
+
+// The zig-zag order by brute force: collect every cell whose row plus column
+// is the sum, scanning the whole matrix, then reverse the even sums.
+fn grouped_zig_zag<T>(matrix [[T]]) [T]
+    var order = List<T>()
+    let rows = matrix.length()
+    if rows == 0 or matrix[0].length() == 0: return order
+    let columns = matrix[0].length()
+    for sum in 0..=rows + columns - 2
+        var diagonal = List<T>()
+        for row in 0..rows
+            for column in 0..columns
+                if row + column == sum: diagonal.push(matrix[row][column])
+        let ordered = diagonal.reversed() if sum % 2 == 0 else diagonal
+        for cell in ordered
+            order.push(cell)
+    order
+
+// A matrix of `rows` by `columns` pseudo-random values in 0 to 99, from a
+// linear congruential generator.
+fn generated_matrix(rows int, columns int, seed int) [[int]]
+    var matrix = List<[int]>()
+    var state = seed
+    for row in 0..rows
+        var values = List<int>()
+        for column in 0..columns
+            state = (state * 1103515245 + 12345) % 2147483648
+            values.push(state % 100)
+        matrix.push(values)
+    matrix
+
+@test
+fn a_three_by_three_matrix_is_read_in_zig_zag_order()
+    assert_eq(diagonal_order(List([List([1, 2, 3]), List([4, 5, 6]), List([7, 8, 9])])), List([1, 2, 4, 7, 5, 3, 6, 8, 9]))
+
+@test
+fn a_wide_matrix_is_read_in_zig_zag_order()
+    let matrix = List([List([1, 2, 3, 4]), List([5, 6, 7, 8])])
+    assert_eq(diagonal_order(matrix), List([1, 2, 5, 6, 3, 4, 7, 8]))
+
+@test
+fn a_tall_matrix_is_read_in_zig_zag_order()
+    let matrix = List([List([1, 2]), List([3, 4]), List([5, 6])])
+    assert_eq(diagonal_order(matrix), List([1, 2, 3, 5, 4, 6]))
+
+@test
+fn a_single_row_is_read_from_left_to_right()
+    assert_eq(diagonal_order(List([List([1, 2, 3])])), List([1, 2, 3]))
+
+@test
+fn a_single_column_is_read_from_top_to_bottom()
+    assert_eq(diagonal_order(List([List([1]), List([2]), List([3])])), List([1, 2, 3]))
+
+@test
+fn a_single_element_is_its_own_order()
+    assert_eq(diagonal_order(List([List([9])])), List([9]))
+
+@test
+fn the_empty_matrix_gives_an_empty_list()
+    assert_eq(diagonal_order(List<[int]>()), List<int>())
+
+@test
+fn a_matrix_with_empty_rows_gives_an_empty_list()
+    assert_eq(diagonal_order(List([List<int>()])), List<int>())
+
+@test
+fn anti_diagonals_of_a_square_matrix_group_cells_by_row_plus_column()
+    let matrix = List([List([1, 2, 3]), List([4, 5, 6]), List([7, 8, 9])])
+    assert_eq(anti_diagonals(matrix), List([List([1]), List([2, 4]), List([3, 5, 7]), List([6, 8]), List([9])]))
+
+@test
+fn anti_diagonals_of_a_wide_matrix_are_ordered_by_increasing_row()
+    let matrix = List([List([1, 2, 3]), List([4, 5, 6])])
+    assert_eq(anti_diagonals(matrix), List([List([1]), List([2, 4]), List([3, 5]), List([6])]))
+
+@test
+fn anti_diagonals_of_the_empty_matrix_are_empty()
+    assert_eq(anti_diagonals(List<[int]>()), List<[int]>())
+
+@test
+fn strings_are_read_in_the_same_zig_zag_order()
+    assert_eq(diagonal_order(List([List(["a", "b"]), List(["c", "d"])])), List(["a", "b", "c", "d"]))
+
+@test
+fn repeated_values_are_each_read()
+    assert_eq(diagonal_order(List([List([5, 5]), List([5, 5])])), List([5, 5, 5, 5]))
+
+@test
+fn the_callers_matrix_is_left_as_it_was()
+    let matrix = List([List([1, 2]), List([3, 4])])
+    assert_eq(diagonal_order(matrix), List([1, 2, 3, 4]))
+    assert_eq(matrix, List([List([1, 2]), List([3, 4])]))
+
+@test
+fn a_ragged_matrix_stops_the_program()
+    assert_panics(fn(): diagonal_order(List([List([1, 2]), List([3])])))
+
+@test
+fn generated_matrices_match_the_brute_force_grouping()
+    for rows in 1..=6
+        for columns in 1..=7
+            let matrix = generated_matrix(rows, columns, rows * 100 + columns)
+            assert_eq(diagonal_order(matrix), grouped_zig_zag(matrix))
+
+@test
+fn a_large_generated_matrix_matches_the_brute_force_grouping()
+    let matrix = generated_matrix(33, 21, 11)
+    assert_eq(diagonal_order(matrix), grouped_zig_zag(matrix))

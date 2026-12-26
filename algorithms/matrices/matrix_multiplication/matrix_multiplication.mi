@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+
+// Matrix multiplication in Miri: the product of an m-by-n matrix and an
+// n-by-p matrix, which is m-by-p. Entry (i, j) of the product is the dot
+// product of row i of the left matrix with column j of the right one: the sum
+// over k of left[i][k] * right[k][j]. The inner dimension n is shared, which is
+// why the product exists only when the left matrix has as many columns as the
+// right one has rows. The product is not commutative: the two orders of a pair
+// of matrices generally differ, though it is associative.
+//
+// Time: O(m * n * p), the three nested loops of the definition.
+// Space: O(m * p) for the product.
+
+use system.collections.list
+
+/// Returns the product of `left` and `right`, both written as lists of rows.
+/// Returns `Result.Err` when the left matrix has a different number of columns
+/// from the number of rows of the right matrix. The number of columns is the
+/// length of the first row, so the empty matrix has no columns and multiplies
+/// only a matrix with no rows. Every row of a matrix must have the same length:
+/// a ragged matrix stops the program. Neither argument is changed.
+fn multiply(left [[int]], right [[int]]) Result<[[int]], String>
+    let inner = columns_of(left)
+    if inner != right.length(): return Result.Err(f"cannot multiply a matrix with {inner} columns by a matrix with {right.length()} rows")
+    let columns = columns_of(right)
+    var rows = List<[int]>()
+    for row in left
+        var entries = List<int>()
+        for column in 0..columns
+            var total = 0
+            for k in 0..inner
+                total += row[k] * right[k][column]
+            entries.push(total)
+        rows.push(entries)
+    Result.Ok(rows)
+
+// The number of columns of a rectangular matrix, zero when it has no rows.
+// Stops the program when the rows differ in length.
+fn columns_of(matrix [[int]]) int
+    if matrix.length() == 0: return 0
+    let width = matrix[0].length()
+    for row, index in matrix
+        if row.length() != width: panic(f"row {index} has {row.length()} entries, expected {width}")
+    width

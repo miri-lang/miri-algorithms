@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.minesweeper_counts
+
+// Reads a field written with * for a mine and . for a clear cell, one string per row.
+fn parse(rows [String]) [[bool]]
+    var mines = List<[bool]>()
+    for text in rows
+        var row = List<bool>()
+        for character in text
+            row.push(character == "*")
+        mines.push(row)
+    mines
+
+// Returns the field for rows known to be rectangular, as text.
+fn rendered(rows [String]) String
+    match mine_counts(parse(rows))
+        Result.Ok(field): render(field)
+        Result.Err(message): panic(message)
+
+// Counts the mines around each cell by spreading each mine to its neighbours,
+// the reverse of asking each cell about its neighbours.
+fn counts_by_spreading(mines [[bool]]) [[int]]
+    let rows = mines.length()
+    var counts = List<[int]>()
+    for r in 0..rows
+        var line = List<int>()
+        line.resize(mines[r].length(), 0)
+        counts.push(line)
+    for r in 0..rows
+        for c in 0..mines[r].length()
+            if not mines[r][c]: continue
+            for dr in -1..2
+                for dc in -1..2
+                    let row = r + dr
+                    let column = c + dc
+                    if dr == 0 and dc == 0: continue
+                    if row < 0 or row >= rows or column < 0 or column >= mines[r].length(): continue
+                    counts[row][column] += 1
+    counts
+
+// The field the player should see, built from the spreading counts.
+fn expected_field(mines [[bool]]) [[Square]]
+    let counts = counts_by_spreading(mines)
+    var field = List<[Square]>()
+    for r in 0..mines.length()
+        var line = List<Square>()
+        for c in 0..mines[r].length()
+            line.push(Square.Mine if mines[r][c] else Square.Clear(counts[r][c]))
+        field.push(line)
+    field
+
+// The two sample fields of the classic Minesweeper problem. The published
+// answers write 0 where this rendering writes a dot.
+@test
+fn the_first_published_example_renders_as_published()
+    assert_eq(rendered(List(["*...", "....", ".*..", "...."])), "*1..\n221.\n1*1.\n111.")
+
+@test
+fn the_second_published_example_renders_as_published()
+    assert_eq(rendered(List(["**...", ".....", ".*..."])), "**1..\n332..\n1*1..")
+
+@test
+fn a_field_with_no_mines_is_all_clear()
+    assert_eq(rendered(List(["..", ".."])), "..\n..")
+
+@test
+fn a_single_mine_is_shown_and_its_neighbour_counts_it()
+    assert_eq(rendered(List(["*"])), "*")
+    assert_eq(rendered(List(["*."])), "*1")
+
+@test
+fn a_mine_surrounded_by_mines_is_still_a_mine()
+    assert_eq(rendered(List(["***", "***", "***"])), "***\n***\n***")
+
+@test
+fn a_corner_cell_counts_only_its_three_neighbours()
+    assert_eq(rendered(List([".*", "**"])), "3*\n**")
+
+@test
+fn a_single_row_counts_the_cells_on_either_side()
+    assert_eq(rendered(List([".*.*."])), "1*2*1")
+
+@test
+fn a_single_column_counts_the_cells_above_and_below()
+    assert_eq(rendered(List(["*", ".", "*", ".", "."])), "*\n2\n*\n1\n.")
+
+@test
+fn a_field_wider_than_it_is_high_counts_at_its_edges()
+    assert_eq(rendered(List(["*..*", "...."])), "*11*\n1111")
+
+@test
+fn a_field_with_no_rows_renders_as_empty_text()
+    assert_eq(mine_counts(List<[bool]>()), Result.Ok(List<[Square]>()))
+    assert_eq(render(List<[Square]>()), "")
+
+@test
+fn a_field_with_rows_of_different_lengths_is_an_error()
+    assert_eq(mine_counts(parse(List(["**", "*"]))), Result.Err("row 1 has 1 cells, expected 2"))
+
+@test
+fn the_callers_mines_are_left_as_they_were()
+    let mines = parse(List(["*.", ".*"]))
+    assert_eq(rendered(List(["*.", ".*"])), "*2\n2*")
+    assert_eq(mines, parse(List(["*.", ".*"])))
+
+@test
+fn generated_fields_match_the_counts_by_spreading_each_mine()
+    var seed = 99
+    for trial in 0..25
+        let rows = 1 + trial % 8
+        let columns = 1 + trial * 5 % 9
+        var mines = List<[bool]>()
+        for _ in 0..rows
+            var row = List<bool>()
+            for _ in 0..columns
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                row.push(seed / 65536 % 4 == 0)
+            mines.push(row)
+        assert_eq(mine_counts(mines), Result.Ok(expected_field(mines)))

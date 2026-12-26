@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-466 algorithms: 466 ready, 0 waiting on a compiler fix.
+482 algorithms: 482 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -354,6 +354,27 @@ Every algorithm and data structure in this library, written in the
 | [Modular square root](algorithms/math/tonelli_shanks) | O(log p) modular multiplications, plus O(s^2) for the rounds, and a search for a non-residue that takes a few tries on average. | O(1). | 12 | ready |
 | [Totient sieve](algorithms/math/totient_sieve) | O(n log log n). | O(n) for the table. | 10 | ready |
 | [Trial division primality test](algorithms/math/trial_division_primality) | O(sqrt(n)) divisions in the worst case, when n is prime. | O(1). | 9 | ready |
+
+## Matrices
+
+| Algorithm | Time | Space | Tests | Status |
+|---|---|---|---|---|
+| [Zig-zag diagonal order of a matrix](algorithms/matrices/diagonal_order) | O(m * n) for an m-by-n matrix. | O(m * n) for the returned lists. | 17 | ready |
+| [Island perimeter](algorithms/matrices/island_perimeter) | O(rows * columns). | O(1) beyond the input. | 14 | ready |
+| [Kronecker product](algorithms/matrices/kronecker_product) | O(m * n * p * q), one multiplication for each entry of the result. | O(m * n * p * q) for the result. | 17 | ready |
+| [Largest rectangle in a histogram](algorithms/matrices/largest_rectangle_in_histogram) | O(n) for n bars. | O(n) for the stack. | 15 | ready |
+| [Matrix multiplication](algorithms/matrices/matrix_multiplication) | O(m * n * p), the three nested loops of the definition. | O(m * p) for the product. | 19 | ready |
+| [Maximal rectangle in a binary matrix](algorithms/matrices/maximal_rectangle) | O(m * n) for an m-by-n grid: each row's histogram takes O(n). | O(n) for the heights and the stack. | 16 | ready |
+| [Minesweeper counts](algorithms/matrices/minesweeper_counts) | O(rows * columns): each cell looks at up to eight neighbours. | O(rows * columns) for the field returned. | 13 | ready |
+| [Rotating a matrix by quarter turns](algorithms/matrices/rotate_by_quarter_turns) | O(rows * columns) for each turn, at most three turns. | O(rows * columns) for the rotated copies. | 15 | ready |
+| [Saddle points of a matrix](algorithms/matrices/saddle_points) | O(m * n) for an m-by-n matrix. | O(m + n) for the row and column extremes. | 16 | ready |
+| [Setting matrix zeroes](algorithms/matrices/set_zeroes) | O(m * n) for an m-by-n matrix. | O(m + n) for the marker lists, plus the copy. | 13 | ready |
+| [Sparse matrix](algorithms/matrices/sparse_matrix) | O(nonzeros) for an addition; O(nonzeros of left * nonzeros of right) | O(nonzeros) for the stored cells. | 25 | ready |
+| [Spiral order of a matrix](algorithms/matrices/spiral_order) | O(m * n) for an m-by-n matrix. | O(m * n) for the returned list. | 15 | ready |
+| [Strassen matrix multiplication](algorithms/matrices/strassen_multiplication) | O(n^2.81) for an n-by-n matrix; the exponent is log2(7). | O(n^2) for the padded copies and the intermediate blocks. | 15 | ready |
+| [Sudoku validator](algorithms/matrices/sudoku_validator) | O(1) for a 9 by 9 grid: each of the 81 cells is compared with the 20 other cells in its row, column and box. | O(1) beyond the list of conflicting cells. | 16 | ready |
+| [Tic-tac-toe winner](algorithms/matrices/tic_tac_toe_winner) | O(n^4 * streak) for an n by n board: each mark of the winner is tried as the last move, and each try looks for lines over the whole board. | O(n^2) for the trial copy of the board. | 22 | ready |
+| [Transpose of a matrix](algorithms/matrices/transpose) | O(rows * columns). | O(rows * columns) for the new matrix. | 13 | ready |
 
 ## Numerical
 

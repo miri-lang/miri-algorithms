@@ -74,6 +74,7 @@ memory use and its tests. The library is organised by topic:
 | [Numerical methods](algorithms/numerical) | Newton's method, Simpson's rule, fast Fourier transform |
 | [Combinatorics](algorithms/combinatorics) | Catalan numbers, integer partitions, Gray code |
 | [Geometry](algorithms/geometry) | convex hull, point in polygon, closest pair of points |
+| [Matrices](algorithms/matrices) | Strassen multiplication, spiral order, maximal rectangle |
 
 Every algorithm lives in its own directory:
 

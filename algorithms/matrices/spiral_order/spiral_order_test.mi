@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.spiral_order
+
+// The spiral drawn with a pen: walk right, down, left and up, turning clockwise
+// at the edge of the matrix or at a cell already read. It shares no index
+// arithmetic with the function under test.
+fn walked_spiral<T>(matrix [[T]]) [T]
+    let rows = matrix.length()
+    var order = List<T>()
+    if rows == 0: return order
+    let columns = matrix[0].length()
+    var visited = List<[bool]>()
+    for row in 0..rows
+        var marks = List<bool>()
+        marks.resize(columns, false)
+        visited.push(marks)
+    let row_steps = List([0, 1, 0, -1])
+    let column_steps = List([1, 0, -1, 0])
+    var row = 0
+    var column = 0
+    var direction = 0
+    for step in 0..rows * columns
+        order.push(matrix[row][column])
+        visited[row][column] = true
+        let next_row = row + row_steps[direction]
+        let next_column = column + column_steps[direction]
+        let leaves = next_row < 0 or next_row >= rows or next_column < 0 or next_column >= columns
+        if leaves or visited[next_row][next_column]: direction = (direction + 1) % 4
+        row += row_steps[direction]
+        column += column_steps[direction]
+    order
+
+// A matrix of `rows` by `columns` pseudo-random values in 0 to 99, from a
+// linear congruential generator.
+fn generated_matrix(rows int, columns int, seed int) [[int]]
+    var matrix = List<[int]>()
+    var state = seed
+    for row in 0..rows
+        var values = List<int>()
+        for column in 0..columns
+            state = (state * 1103515245 + 12345) % 2147483648
+            values.push(state % 100)
+        matrix.push(values)
+    matrix
+
+@test
+fn a_three_by_three_matrix_is_read_around_its_ring_then_its_centre()
+    assert_eq(spiral_order(List([List([1, 2, 3]), List([4, 5, 6]), List([7, 8, 9])])), List([1, 2, 3, 6, 9, 8, 7, 4, 5]))
+
+@test
+fn a_wide_matrix_is_read_spirally()
+    let matrix = List([List([1, 2, 3, 4]), List([5, 6, 7, 8]), List([9, 10, 11, 12])])
+    assert_eq(spiral_order(matrix), List([1, 2, 3, 4, 8, 12, 11, 10, 9, 5, 6, 7]))
+
+@test
+fn a_tall_matrix_is_read_spirally()
+    let matrix = List([List([1, 2]), List([3, 4]), List([5, 6]), List([7, 8])])
+    assert_eq(spiral_order(matrix), List([1, 2, 4, 6, 8, 7, 5, 3]))
+
+@test
+fn a_single_row_is_read_from_left_to_right()
+    assert_eq(spiral_order(List([List([4, 5, 6, 7])])), List([4, 5, 6, 7]))
+
+@test
+fn a_single_column_is_read_from_top_to_bottom()
+    assert_eq(spiral_order(List([List([4]), List([5]), List([6])])), List([4, 5, 6]))
+
+@test
+fn a_single_element_is_its_own_spiral()
+    assert_eq(spiral_order(List([List([9])])), List([9]))
+
+@test
+fn the_empty_matrix_gives_an_empty_list()
+    assert_eq(spiral_order(List<[int]>()), List<int>())
+
+@test
+fn a_matrix_with_empty_rows_gives_an_empty_list()
+    assert_eq(spiral_order(List([List<int>()])), List<int>())
+
+@test
+fn an_inner_ring_is_read_after_the_outer_one_for_a_four_by_four_matrix()
+    let matrix = List([List([1, 2, 3, 4]), List([5, 6, 7, 8]), List([9, 10, 11, 12]), List([13, 14, 15, 16])])
+    assert_eq(spiral_order(matrix), List([1, 2, 3, 4, 8, 12, 16, 15, 14, 13, 9, 5, 6, 7, 11, 10]))
+
+@test
+fn strings_are_read_in_the_same_spiral_order()
+    assert_eq(spiral_order(List([List(["a", "b"]), List(["c", "d"])])), List(["a", "b", "d", "c"]))
+
+@test
+fn repeated_values_are_each_read()
+    assert_eq(spiral_order(List([List([7, 7]), List([7, 7])])), List([7, 7, 7, 7]))
+
+@test
+fn the_callers_matrix_is_left_as_it_was()
+    let matrix = List([List([1, 2]), List([3, 4])])
+    let order = spiral_order(matrix)
+    assert_eq(order, List([1, 2, 4, 3]))
+    assert_eq(matrix, List([List([1, 2]), List([3, 4])]))
+
+@test
+fn a_ragged_matrix_stops_the_program()
+    assert_panics(fn(): spiral_order(List([List([1, 2, 3]), List([4, 5])])))
+
+@test
+fn generated_matrices_match_the_walk_around_a_visited_grid()
+    for rows in 1..=7
+        for columns in 1..=6
+            let matrix = generated_matrix(rows, columns, rows * 10 + columns)
+            assert_eq(spiral_order(matrix), walked_spiral(matrix))
+
+@test
+fn a_large_generated_matrix_matches_the_walk()
+    let matrix = generated_matrix(41, 29, 5)
+    assert_eq(spiral_order(matrix), walked_spiral(matrix))

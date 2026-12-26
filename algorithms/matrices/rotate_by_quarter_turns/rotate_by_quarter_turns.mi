@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+
+// Quarter-turn rotation in Miri: turns a matrix through right angles, as a
+// printed grid is turned to read it from another side. One clockwise turn
+// moves the entry at row `r` and column `c` of an h-by-w matrix to row `c` and
+// column `h - 1 - r` of the w-by-h result, so the first column becomes the top
+// row read from the bottom up. Four turns bring every entry home, so the turn
+// count only matters modulo four.
+//
+// Time: O(rows * columns) for each turn, at most three turns.
+// Space: O(rows * columns) for the rotated copies.
+
+use system.collections.list
+
+/// Returns `matrix`, a list of rows, turned clockwise through `turns` quarter
+/// turns. A negative count turns it counter-clockwise, and any count is reduced
+/// modulo four, so `-1` and `3` agree. The matrix may be any rectangle; a
+/// rotated matrix has its rows and columns swapped. The empty matrix stays
+/// empty. Every row must have the same length: a ragged matrix stops the
+/// program. `matrix` is not changed.
+fn rotate_by_quarter_turns<T>(matrix [[T]], turns int) [[T]]
+    columns_of(matrix)
+    let quarter_turns = (turns % 4 + 4) % 4
+    var rotated = matrix
+    for _ in 0..quarter_turns
+        rotated = clockwise_turn(rotated)
+    rotated
+
+// One clockwise quarter turn of a rectangular matrix. The new row `c` is the
+// old column `c` read from the bottom row up.
+fn clockwise_turn<T>(matrix [[T]]) [[T]]
+    let height = matrix.length()
+    let width = columns_of(matrix)
+    var rows = List<[T]>()
+    for column in 0..width
+        var entries = List<T>()
+        for row in 0..height
+            entries.push(matrix[height - 1 - row][column])
+        rows.push(entries)
+    rows
+
+// The number of columns of a rectangular matrix, zero when it has no rows.
+// Stops the program when the rows differ in length.
+fn columns_of<T>(matrix [[T]]) int
+    if matrix.length() == 0: return 0
+    let width = matrix[0].length()
+    for row, index in matrix
+        if row.length() != width: panic(f"row {index} has {row.length()} entries, expected {width}")
+    width

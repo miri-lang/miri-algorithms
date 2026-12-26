@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.strassen_multiplication
+
+// A square matrix of `size` rows and columns of small integers from a linear
+// congruential generator, so the larger tests need no data file.
+fn generated(size int, seed int) [[int]]
+    var state = seed
+    var rows = List<[int]>()
+    for row in 0..size
+        var entries = List<int>()
+        for column in 0..size
+            state = (state * 1103515245 + 12345) % 2147483648
+            entries.push(state % 201 - 100)
+        rows.push(entries)
+    rows
+
+// The product of two matrices that are known to fit, stopping the test if they do not.
+fn product(left [[int]], right [[int]]) [[int]]
+    match multiply(left, right)
+        Result.Ok(result): result
+        Result.Err(message): panic(message)
+
+// The ordinary product, written out from the definition: the oracle for the tests.
+fn schoolbook(left [[int]], right [[int]]) [[int]]
+    let size = left.length()
+    var rows = List<[int]>()
+    for row in 0..size
+        var entries = List<int>()
+        for column in 0..size
+            var total = 0
+            for k in 0..size
+                total += left[row][k] * right[k][column]
+            entries.push(total)
+        rows.push(entries)
+    rows
+
+// A square matrix of `size` rows and columns of `value` on the diagonal and zero elsewhere.
+fn diagonal(size int, value int) [[int]]
+    var rows = List<[int]>()
+    for row in 0..size
+        var entries = List<int>()
+        for column in 0..size
+            entries.push(value if row == column else 0)
+        rows.push(entries)
+    rows
+
+// The identity matrix of `size` rows.
+fn identity(size int) [[int]]
+    diagonal(size, 1)
+
+// Whether a product came back in its error form.
+fn is_error(result Result<[[int]], String>) bool
+    match result
+        Result.Ok(_): false
+        Result.Err(_): true
+
+@test
+fn a_two_by_two_matrix_times_a_two_by_two_matrix_is_the_textbook_product()
+    assert_eq(product(List([List([1, 2]), List([3, 4])]), List([List([5, 6]), List([7, 8])])), List([List([19, 22]), List([43, 50])]))
+
+@test
+fn the_empty_matrix_times_the_empty_matrix_is_empty()
+    assert_eq(product(List<[int]>(), List<[int]>()).length(), 0)
+
+@test
+fn a_one_by_one_matrix_times_a_one_by_one_matrix_multiplies_the_entries()
+    assert_eq(product(List([List([-6])]), List([List([7])])), List([List([-42])]))
+
+@test
+fn the_identity_matrix_is_neutral_on_both_sides_at_a_size_that_is_not_a_power_of_two()
+    let matrix = generated(9, 5)
+    assert_eq(product(matrix, identity(9)), matrix)
+    assert_eq(product(identity(9), matrix), matrix)
+
+@test
+fn strassen_matches_the_ordinary_product_on_generated_matrices_of_several_sizes()
+    for size in [1, 2, 3, 5, 7, 8, 9, 12, 16, 17, 25, 33]
+        let left = generated(size, 100 + size)
+        let right = generated(size, 200 + size)
+        assert_eq(product(left, right), schoolbook(left, right))
+
+@test
+fn a_size_just_above_a_power_of_two_is_padded_and_cropped_back()
+    let left = generated(17, 61)
+    let right = generated(17, 67)
+    let result = product(left, right)
+    assert_eq(result.length(), 17)
+    assert_eq(result[16].length(), 17)
+    assert_eq(result, schoolbook(left, right))
+
+@test
+fn the_product_of_two_diagonal_matrices_is_the_diagonal_of_the_products()
+    assert_eq(product(diagonal(12, 3), diagonal(12, -4)), diagonal(12, -12))
+
+@test
+fn a_matrix_of_repeated_values_multiplies_to_a_scaled_matrix()
+    var rows = List<[int]>()
+    for row in 0..10
+        var entries = List<int>()
+        for column in 0..10
+            entries.push(1)
+        rows.push(entries)
+    var expected = List<[int]>()
+    for row in 0..10
+        var entries = List<int>()
+        for column in 0..10
+            entries.push(10)
+        expected.push(entries)
+    assert_eq(product(rows, rows), expected)
+
+@test
+fn multiplication_is_not_commutative_here_either()
+    let first = List([List([0, 1]), List([0, 0])])
+    let second = List([List([0, 0]), List([1, 0])])
+    assert_eq(product(first, second), List([List([1, 0]), List([0, 0])]))
+    assert_eq(product(second, first), List([List([0, 0]), List([0, 1])]))
+
+@test
+fn multiplication_is_associative_on_generated_matrices()
+    let first = generated(11, 71)
+    let second = generated(11, 73)
+    let third = generated(11, 79)
+    assert_eq(product(product(first, second), third), product(first, product(second, third)))
+
+@test
+fn a_non_square_matrix_is_an_error()
+    assert(is_error(multiply(List([List([1, 2, 3]), List([4, 5, 6])]), List([List([1, 2]), List([3, 4]), List([5, 6])]))))
+    assert(is_error(multiply(List([List([1, 2])]), List([List([1, 2]), List([3, 4])]))))
+
+@test
+fn matrices_of_different_sizes_are_an_error()
+    assert(is_error(multiply(identity(2), identity(3))))
+
+@test
+fn the_empty_matrix_and_a_non_empty_matrix_are_an_error()
+    assert(is_error(multiply(List<[int]>(), identity(2))))
+
+@test
+fn the_arguments_are_not_changed()
+    let left = generated(9, 83)
+    let right = generated(9, 89)
+    let left_copy = generated(9, 83)
+    let right_copy = generated(9, 89)
+    let result = product(left, right)
+    assert_eq(left, left_copy)
+    assert_eq(right, right_copy)
+    assert_eq(result, schoolbook(left, right))
+
+@test
+fn a_ragged_matrix_is_an_error()
+    assert(is_error(multiply(List([List([1, 2]), List([3])]), identity(2))))
+    assert(is_error(multiply(identity(2), List([List([1, 2]), List([3])]))))

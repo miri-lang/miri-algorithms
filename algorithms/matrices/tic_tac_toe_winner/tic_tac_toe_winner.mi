@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+
+// Tic-tac-toe winner in Miri: the state of a square board, for the game of
+// tic-tac-toe on a board of any size. Cross moves first and the players take
+// turns. A line of `streak` marks of one player, across, down or along a
+// diagonal, wins the game, and the game stops at the win.
+//
+// A board that no game can reach is Invalid. Three things make a board
+// unreachable: the counts of the marks do not fit alternating play, both players
+// have a line, or the winner has a line that was complete before the last move.
+// The last case is found by trying each mark of the winner as the move that won:
+// the board is reachable only if some such mark can be taken away so that no line
+// remains for either player, because then the mark completed the line on the
+// final move.
+//
+// Time: O(n^4 * streak) for an n by n board: each mark of the winner is tried
+// as the last move, and each try looks for lines over the whole board.
+// Space: O(n^2) for the trial copy of the board.
+
+use system.collections.list
+
+/// What a square of the board holds.
+enum Cell
+    Empty
+    Cross
+    Nought
+
+/// The state of a board: a win for one player, a full board with no line, a
+/// game still in progress, or a board that no game of alternating play reaches.
+enum Outcome
+    CrossWins
+    NoughtWins
+    Draw
+    InProgress
+    Invalid
+
+/// Returns the state of `board`, a square list of rows, where a line of `streak`
+/// marks of one player in a row, column or diagonal wins. Returns an error when
+/// the board has no rows, is not square, or `streak` is not between 1 and the
+/// size of the board. `board` is not changed.
+fn board_outcome(board [[Cell]], streak int) Result<Outcome, String>
+    let size = board.length()
+    if size == 0: return Result.Err("the board has no rows")
+    for row, index in board
+        if row.length() != size: return Result.Err(f"row {index} has {row.length()} cells on a board of {size} rows")
+    if streak < 1 or streak > size: return Result.Err(f"a line of {streak} cannot be won on a board of size {size}")
+    let crosses = count_marks(board, Cell.Cross)
+    let noughts = count_marks(board, Cell.Nought)
+    let cross_line = has_line(board, Cell.Cross, streak)
+    let nought_line = has_line(board, Cell.Nought, streak)
+    // Cross moves first, so after alternating play Cross has as many marks as Nought,
+    // or one more.
+    if crosses != noughts and crosses != noughts + 1: return Result.Ok(Outcome.Invalid)
+    if cross_line and nought_line: return Result.Ok(Outcome.Invalid)
+    if cross_line
+        let reachable = crosses == noughts + 1 and ends_with_win(board, Cell.Cross, streak)
+        return Result.Ok(Outcome.CrossWins if reachable else Outcome.Invalid)
+    if nought_line
+        let reachable = crosses == noughts and ends_with_win(board, Cell.Nought, streak)
+        return Result.Ok(Outcome.NoughtWins if reachable else Outcome.Invalid)
+    if crosses + noughts == size * size: return Result.Ok(Outcome.Draw)
+    Result.Ok(Outcome.InProgress)
+
+/// Returns whether `board` could be the position a game of `mark` won on its
+/// final move: some mark of that player can be taken away so that neither player
+/// has a line any more. The board is not changed.
+fn ends_with_win(board [[Cell]], mark Cell, streak int) bool
+    let size = board.length()
+    for row in 0..size
+        for column in 0..size
+            if board[row][column] != mark: continue
+            var before = board
+            before[row][column] = Cell.Empty
+            if not has_line(before, Cell.Cross, streak) and not has_line(before, Cell.Nought, streak): return true
+    false
+
+/// Returns whether `mark` holds `streak` cells in a row, column or diagonal of `board`.
+fn has_line(board [[Cell]], mark Cell, streak int) bool
+    let size = board.length()
+    // Each direction is the step from one cell of a line to the next: across,
+    // down, and the two diagonals. A line is found from its first cell, stepping
+    // forward; the reverse directions would only find the same lines again.
+    let steps = List([(0, 1), (1, 0), (1, 1), (1, -1)])
+    for row in 0..size
+        for column in 0..size
+            for step in steps
+                if run_of(board, row, column, step, mark, streak): return true
+    false
+
+/// Returns whether the `streak` cells that start at (`row`, `column`) and step by
+/// `step` all hold `mark`, all of them on the board.
+fn run_of(board [[Cell]], row int, column int, step (int, int), mark Cell, streak int) bool
+    let (row_step, column_step) = step
+    let size = board.length()
+    // A straight run is on the board exactly when its first and last cells are.
+    let last_row = row + row_step * (streak - 1)
+    let last_column = column + column_step * (streak - 1)
+    if last_row < 0 or last_row >= size or last_column < 0 or last_column >= size: return false
+    for k in 0..streak
+        if board[row + row_step * k][column + column_step * k] != mark: return false
+    true
+
+/// Returns how many cells of `board` hold `mark`.
+fn count_marks(board [[Cell]], mark Cell) int
+    var count = 0
+    for row in board
+        for cell in row
+            if cell == mark: count += 1
+    count

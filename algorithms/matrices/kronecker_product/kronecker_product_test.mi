@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.kronecker_product
+
+// A matrix of `height` rows and `width` columns of small integers from a
+// linear congruential generator, so the larger tests need no data file.
+fn generated(height int, width int, seed int) [[int]]
+    var state = seed
+    var rows = List<[int]>()
+    for row in 0..height
+        var entries = List<int>()
+        for column in 0..width
+            state = (state * 1103515245 + 12345) % 2147483648
+            entries.push(state % 201 - 100)
+        rows.push(entries)
+    rows
+
+// The ordinary matrix product, written out from the definition.
+fn product(left [[int]], right [[int]]) [[int]]
+    var rows = List<[int]>()
+    for row in 0..left.length()
+        var entries = List<int>()
+        for column in 0..right[0].length()
+            var total = 0
+            for k in 0..right.length()
+                total += left[row][k] * right[k][column]
+            entries.push(total)
+        rows.push(entries)
+    rows
+
+// The identity matrix of `size` rows.
+fn identity(size int) [[int]]
+    var rows = List<[int]>()
+    for row in 0..size
+        var entries = List<int>()
+        for column in 0..size
+            entries.push(1 if row == column else 0)
+        rows.push(entries)
+    rows
+
+// The sum of every entry of a matrix.
+fn total_of(matrix [[int]]) int
+    var total = 0
+    for row in matrix
+        for value in row
+            total += value
+    total
+
+@test
+fn the_kronecker_product_of_two_two_by_two_matrices_is_the_textbook_block_matrix()
+    assert_eq(kronecker_product(List([List([1, 2]), List([3, 4])]), List([List([0, 5]), List([6, 7])])), List([List([0, 5, 0, 10]), List([6, 7, 12, 14]), List([0, 15, 0, 20]), List([18, 21, 24, 28])]))
+
+@test
+fn the_identity_on_the_left_repeats_the_matrix_down_the_diagonal_blocks()
+    assert_eq(kronecker_product(identity(2), List([List([1, 2]), List([3, 4])])), List([List([1, 2, 0, 0]), List([3, 4, 0, 0]), List([0, 0, 1, 2]), List([0, 0, 3, 4])]))
+
+@test
+fn the_identity_on_the_right_repeats_each_entry_on_the_diagonal()
+    assert_eq(kronecker_product(List([List([1, 2]), List([3, 4])]), identity(2)), List([List([1, 0, 2, 0]), List([0, 1, 0, 2]), List([3, 0, 4, 0]), List([0, 3, 0, 4])]))
+
+@test
+fn a_one_by_one_matrix_scales_the_other_matrix()
+    assert_eq(kronecker_product(List([List([3])]), List([List([1, -2]), List([0, 5])])), List([List([3, -6]), List([0, 15])]))
+
+@test
+fn two_one_by_one_matrices_multiply_their_entries()
+    assert_eq(kronecker_product(List([List([6])]), List([List([7])])), List([List([42])]))
+
+@test
+fn a_row_times_a_column_is_an_outer_product_of_the_right_shape()
+    assert_eq(kronecker_product(List([List([1, 2])]), List([List([3]), List([4])])), List([List([3, 6]), List([4, 8])]))
+
+@test
+fn the_product_has_m_times_p_rows_and_n_times_q_columns()
+    let result = kronecker_product(generated(2, 3, 5), generated(4, 5, 7))
+    assert_eq(result.length(), 8)
+    assert_eq(result[0].length(), 15)
+    assert_eq(result[7].length(), 15)
+
+@test
+fn the_empty_matrix_on_either_side_gives_the_empty_matrix()
+    assert_eq(kronecker_product(List<[int]>(), identity(2)).length(), 0)
+    assert_eq(kronecker_product(identity(2), List<[int]>()).length(), 0)
+
+@test
+fn the_product_is_not_commutative()
+    let first = List([List([1, 2]), List([3, 4])])
+    let second = List([List([0, 1]), List([1, 0])])
+    assert_eq(kronecker_product(first, second), List([List([0, 1, 0, 2]), List([1, 0, 2, 0]), List([0, 3, 0, 4]), List([3, 0, 4, 0])]))
+    assert_eq(kronecker_product(second, first), List([List([0, 0, 1, 2]), List([0, 0, 3, 4]), List([1, 2, 0, 0]), List([3, 4, 0, 0])]))
+
+@test
+fn the_product_is_associative()
+    let first = List([List([1, -1]), List([2, 0])])
+    let second = List([List([0, 3]), List([1, 1])])
+    let third = List([List([2, 1, 0]), List([-1, 4, 2])])
+    assert_eq(kronecker_product(kronecker_product(first, second), third), kronecker_product(first, kronecker_product(second, third)))
+
+@test
+fn mixed_product_property_holds_on_generated_matrices()
+    // (A ⊗ B)(C ⊗ D) = (AC) ⊗ (BD), with A and C multiplying and B and D multiplying.
+    let a = generated(2, 3, 11)
+    let b = generated(2, 3, 13)
+    let c = generated(3, 2, 17)
+    let d = generated(3, 2, 19)
+    assert_eq(product(kronecker_product(a, b), kronecker_product(c, d)), kronecker_product(product(a, c), product(b, d)))
+
+@test
+fn the_product_of_two_identities_is_the_identity_of_the_product_size()
+    assert_eq(kronecker_product(identity(2), identity(3)), identity(6))
+
+@test
+fn the_sum_of_the_entries_is_the_product_of_the_sums()
+    let left = generated(3, 4, 23)
+    let right = generated(2, 5, 29)
+    assert_eq(total_of(kronecker_product(left, right)), total_of(left) * total_of(right))
+
+@test
+fn a_matrix_of_repeated_values_gives_a_matrix_of_the_same_value()
+    var expected = List<[int]>()
+    for row in 0..4
+        var entries = List<int>()
+        for column in 0..6
+            entries.push(1)
+        expected.push(entries)
+    assert_eq(kronecker_product(List([List([1, 1]), List([1, 1])]), List([List([1, 1, 1]), List([1, 1, 1])])), expected)
+
+@test
+fn negative_entries_keep_their_signs()
+    assert_eq(kronecker_product(List([List([-1])]), List([List([2, -3])])), List([List([-2, 3])]))
+
+@test
+fn the_arguments_are_not_changed()
+    let left = List([List([1, 2]), List([3, 4])])
+    let right = List([List([5, 6]), List([7, 8])])
+    let result = kronecker_product(left, right)
+    assert_eq(left, List([List([1, 2]), List([3, 4])]))
+    assert_eq(right, List([List([5, 6]), List([7, 8])]))
+    assert_eq(result.length(), 4)
+
+@test
+fn a_ragged_matrix_is_refused()
+    assert_panics(fn(): kronecker_product(List([List([1, 2]), List([3])]), identity(2)))

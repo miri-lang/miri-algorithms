@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MIT
+
+// Sudoku validator in Miri: checks a 9 by 9 grid against the rules of sudoku
+// without solving it. The grid breaks a rule when two filled cells in the same
+// row, column or 3 by 3 box hold the same digit. Empty cells are written 0 and
+// never clash. Every cell that clashes is reported, so the caller can see which
+// entries conflict, not only that some do.
+//
+// A grid is solved when it is valid and has no empty cell.
+//
+// Time: O(1) for a 9 by 9 grid: each of the 81 cells is compared with the 20
+// other cells in its row, column and box.
+// Space: O(1) beyond the list of conflicting cells.
+
+use system.collections.list
+
+// The grid is nine rows of nine cells, and a box is three rows by three columns.
+const SIZE = 9
+const BOX = 3
+const LARGEST_DIGIT = 9
+
+/// Returns the cells of `grid` that share a digit with another cell in their
+/// row, column or box, as `(row, column)` pairs in reading order. Both cells of
+/// a clash are listed, and an empty list means no rule is broken. Returns an
+/// error when the grid is not 9 rows of 9 cells, or a cell holds something other
+/// than a digit from 0 to 9. `grid` is not changed.
+fn conflicting_cells(grid [[int]]) Result<[(int, int)], String>
+    if let Some(message) = grid_problem(grid): return Result.Err(message)
+    var conflicts = List<(int, int)>()
+    for row in 0..SIZE
+        for column in 0..SIZE
+            if grid[row][column] != 0 and shares_digit(grid, row, column): conflicts.push((row, column))
+    Result.Ok(conflicts)
+
+/// Returns whether `grid` breaks no rule. Returns the same errors as
+/// `conflicting_cells`, and empty cells do not count against it.
+fn is_valid(grid [[int]]) Result<bool, String>
+    match conflicting_cells(grid)
+        Result.Ok(conflicts): Result.Ok(conflicts.is_empty())
+        Result.Err(message): Result.Err(message)
+
+/// Returns whether `grid` is solved: it breaks no rule and has no empty cell.
+/// Returns the same errors as `conflicting_cells`.
+fn is_solved(grid [[int]]) Result<bool, String>
+    match is_valid(grid)
+        Result.Ok(valid): Result.Ok(valid and is_full(grid))
+        Result.Err(message): Result.Err(message)
+
+/// Returns why `grid` cannot be checked, or `None` when it is 9 rows of 9 cells,
+/// each holding a digit from 0 to 9.
+fn grid_problem(grid [[int]]) String?
+    if grid.length() != SIZE: return Some(f"the grid has {grid.length()} rows, expected {SIZE}")
+    for row, row_index in grid
+        if row.length() != SIZE: return Some(f"row {row_index} has {row.length()} cells, expected {SIZE}")
+        for value, column in row
+            if value < 0 or value > LARGEST_DIGIT: return Some(f"cell ({row_index}, {column}) holds {value}, which is not a digit from 0 to {LARGEST_DIGIT}")
+    None
+
+/// Returns whether another cell in the row, column or 3 by 3 box of (`row`,
+/// `column`) holds the same digit as that cell. The cell itself is skipped.
+fn shares_digit(grid [[int]], row int, column int) bool
+    let digit = grid[row][column]
+    // Integer division rounds down, so this is the top left cell of the box
+    // that holds (row, column).
+    let box_top = row / BOX * BOX
+    let box_left = column / BOX * BOX
+    for k in 0..SIZE
+        if k != column and grid[row][k] == digit: return true
+        if k != row and grid[k][column] == digit: return true
+    for r in box_top..box_top + BOX
+        for c in box_left..box_left + BOX
+            if (r != row or c != column) and grid[r][c] == digit: return true
+    false
+
+/// Returns whether no cell of `grid` is empty.
+fn is_full(grid [[int]]) bool
+    for row in grid
+        for value in row
+            if value == 0: return false
+    true

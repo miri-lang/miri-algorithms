@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+// Zig-zag diagonal order of a matrix in Miri. The cells whose row plus column
+// is the same number d lie on one anti-diagonal. The zig-zag reads the
+// anti-diagonals in turn from the top-left corner, alternating direction: on an
+// even d it runs up and to the right, from the bottom-left end to the top-right
+// end, and on an odd d it runs down and to the left.
+//
+// Time: O(m * n) for an m-by-n matrix.
+// Space: O(m * n) for the returned lists.
+
+use system.collections.list
+use system.math
+
+/// Returns the cells of `matrix` grouped by anti-diagonal. Element `d` of the
+/// result lists the cells whose row plus column is `d`, ordered by increasing
+/// row, so from the top-right end of the diagonal to its bottom-left end. An
+/// empty matrix, or one whose rows are empty, gives an empty list. Stops the
+/// program when the rows do not all have the same length. `matrix` is not
+/// changed.
+fn anti_diagonals<T>(matrix [[T]]) [[T]]
+    var diagonals = List<[T]>()
+    let rows = matrix.length()
+    let columns = width_of(matrix)
+    if rows == 0 or columns == 0: return diagonals
+    for sum in 0..=rows + columns - 2
+        // Rows run from the first one that has a column in range to the last row
+        // in the matrix, so each cell is at (row, sum - row) with both in range.
+        let first_row = max(0, sum - columns + 1)
+        let last_row = min(sum, rows - 1)
+        var cells = List<T>()
+        for row in first_row..=last_row
+            cells.push(matrix[row][sum - row])
+        diagonals.push(cells)
+    diagonals
+
+/// Returns the elements of `matrix` in zig-zag diagonal order: the anti-diagonal
+/// of the top-left corner first, then the one beside it read from its top-right
+/// end, then the next read from its bottom-left end, and so on. Diagonal `d`
+/// runs up and to the right when `d` is even and down and to the left when `d`
+/// is odd. An empty matrix gives an empty list. Stops the program when the rows
+/// do not all have the same length. `matrix` is not changed.
+fn diagonal_order<T>(matrix [[T]]) [T]
+    var order = List<T>()
+    for cells, sum in anti_diagonals(matrix)
+        // Anti-diagonals are stored top-right first, so an even one is reversed
+        // to run up and to the right.
+        let ordered = cells.reversed() if sum % 2 == 0 else cells
+        for cell in ordered
+            order.push(cell)
+    order
+
+// The common width of the rows of `matrix`, or zero when it has no rows.
+// Stops the program when the rows do not all have the same length.
+fn width_of<T>(matrix [[T]]) int
+    if matrix.length() == 0: return 0
+    let width = matrix[0].length()
+    for row, index in matrix
+        if row.length() != width: panic(f"row {index} has {row.length()} entries, expected {width}")
+    width

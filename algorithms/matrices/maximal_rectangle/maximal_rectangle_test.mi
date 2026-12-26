@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.maximal_rectangle
+
+// Whether `candidate` is preferred over `current`, written out directly: larger
+// area, then smaller bottom bound, then smaller right bound, then smaller left bound.
+fn is_preferred(candidate GridRectangle, current GridRectangle) bool
+    if candidate.area != current.area: return candidate.area > current.area
+    if candidate.bottom != current.bottom: return candidate.bottom < current.bottom
+    if candidate.right != current.right: return candidate.right < current.right
+    candidate.left < current.left
+
+// The answer by trying every rectangle of the grid: every top, bottom, left and
+// right bound is checked cell by cell for all true cells.
+fn largest_by_every_rectangle(grid [[bool]]) GridRectangle?
+    var best GridRectangle? = None
+    let rows = grid.length()
+    if rows == 0: return best
+    let columns = grid[0].length()
+    for top in 0..rows
+        for bottom in top + 1..=rows
+            for left in 0..columns
+                for right in left + 1..=columns
+                    var all_true = true
+                    for row in top..bottom
+                        for column in left..right
+                            if not grid[row][column]: all_true = false
+                    if not all_true: continue
+                    let candidate = GridRectangle(top, bottom, left, right, (bottom - top) * (right - left))
+                    let beats = match best
+                        Some(current): is_preferred(candidate, current)
+                        None: true
+                    if beats: best = Some(candidate)
+    best
+
+// A grid of `rows` by `columns` cells, about three in five of them true, from a
+// linear congruential generator.
+fn generated_grid(rows int, columns int, seed int) [[bool]]
+    var grid = List<[bool]>()
+    var state = seed
+    for row in 0..rows
+        var cells = List<bool>()
+        for column in 0..columns
+            state = (state * 1103515245 + 12345) % 2147483648
+            cells.push(state % 5 < 3)
+        grid.push(cells)
+    grid
+
+// The rectangle found in a grid, which the test expects to exist.
+fn found(grid [[bool]]) GridRectangle
+    match maximal_rectangle(grid)
+        Some(rectangle): rectangle
+        None: panic("expected a rectangle of true cells")
+
+@test
+fn the_textbook_grid_has_its_largest_rectangle_in_rows_one_and_two_over_columns_two_to_four()
+    let grid = List([List([true, false, true, false, false]), List([true, false, true, true, true]), List([true, true, true, true, true]), List([true, false, false, true, false])])
+    assert_eq(found(grid), GridRectangle(1, 3, 2, 5, 6))
+
+@test
+fn an_all_true_grid_is_its_own_rectangle()
+    assert_eq(found(List([List([true, true, true]), List([true, true, true])])), GridRectangle(0, 2, 0, 3, 6))
+
+@test
+fn a_single_true_cell_is_its_own_rectangle()
+    assert_eq(found(List([List([false, false]), List([false, true])])), GridRectangle(1, 2, 1, 2, 1))
+
+@test
+fn a_grid_without_true_cells_has_no_rectangle()
+    assert_eq(maximal_rectangle(List([List([false, false]), List([false, false])])), None)
+
+@test
+fn the_empty_grid_has_no_rectangle()
+    assert_eq(maximal_rectangle(List<[bool]>()), None)
+
+@test
+fn a_single_row_is_read_as_one_histogram()
+    assert_eq(found(List([List([true, true, false, true])])), GridRectangle(0, 1, 0, 2, 2))
+
+@test
+fn a_single_column_is_read_as_one_run()
+    assert_eq(found(List([List([true]), List([true]), List([false]), List([true])])), GridRectangle(0, 2, 0, 1, 2))
+
+@test
+fn a_single_cell_grid_is_true_or_empty()
+    assert_eq(found(List([List([true])])), GridRectangle(0, 1, 0, 1, 1))
+    assert_eq(maximal_rectangle(List([List([false])])), None)
+
+@test
+fn a_tie_in_area_prefers_the_rectangle_with_the_smaller_bottom_bound()
+    assert_eq(found(List([List([true, false]), List([false, true])])), GridRectangle(0, 1, 0, 1, 1))
+
+@test
+fn a_tie_in_one_row_prefers_the_rectangle_that_ends_first()
+    assert_eq(found(List([List([true, false, true])])), GridRectangle(0, 1, 0, 1, 1))
+
+@test
+fn a_grid_of_separate_blocks_prefers_the_first_block_of_largest_area()
+    let grid = List([List([true, true, false, true, true, true]), List([true, true, false, true, true, true])])
+    assert_eq(found(grid), GridRectangle(0, 2, 3, 6, 6))
+
+@test
+fn a_non_square_grid_with_a_rectangle_at_the_top_right_is_found()
+    let grid = List([List([false, false, true, true]), List([false, false, true, true]), List([true, false, false, false])])
+    assert_eq(found(grid), GridRectangle(0, 2, 2, 4, 4))
+
+@test
+fn a_ragged_grid_stops_the_program()
+    assert_panics(fn(): maximal_rectangle(List([List([true, true]), List([true])])))
+
+@test
+fn the_callers_grid_is_left_as_it_was()
+    let grid = List([List([true, false]), List([true, true])])
+    assert_eq(found(grid), GridRectangle(0, 2, 0, 1, 2))
+    assert_eq(grid, List([List([true, false]), List([true, true])]))
+
+@test
+fn small_generated_grids_match_every_rectangle()
+    for rows in 1..=5
+        for columns in 1..=6
+            let grid = generated_grid(rows, columns, rows * 19 + columns)
+            assert_eq(maximal_rectangle(grid), largest_by_every_rectangle(grid))
+
+@test
+fn a_large_generated_grid_matches_every_rectangle()
+    let grid = generated_grid(12, 14, 23)
+    assert_eq(maximal_rectangle(grid), largest_by_every_rectangle(grid))

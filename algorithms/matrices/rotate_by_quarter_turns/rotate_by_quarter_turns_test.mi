@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.rotate_by_quarter_turns
+
+// A matrix of `height` rows and `width` columns of small integers from a
+// linear congruential generator, so the larger tests need no data file.
+fn generated(height int, width int, seed int) [[int]]
+    var state = seed
+    var rows = List<[int]>()
+    for row in 0..height
+        var entries = List<int>()
+        for column in 0..width
+            state = (state * 1103515245 + 12345) % 2147483648
+            entries.push(state % 201 - 100)
+        rows.push(entries)
+    rows
+
+// The transpose of a matrix, written out from the definition.
+fn transposed(matrix [[int]]) [[int]]
+    var rows = List<[int]>()
+    for column in 0..matrix[0].length()
+        var entries = List<int>()
+        for row in 0..matrix.length()
+            entries.push(matrix[row][column])
+        rows.push(entries)
+    rows
+
+@test
+fn a_two_by_three_matrix_turns_clockwise_into_a_three_by_two_matrix()
+    assert_eq(rotate_by_quarter_turns(List([List([1, 2, 3]), List([4, 5, 6])]), 1), List([List([4, 1]), List([5, 2]), List([6, 3])]))
+
+@test
+fn a_two_by_three_matrix_turns_counter_clockwise_with_a_negative_count()
+    assert_eq(rotate_by_quarter_turns(List([List([1, 2, 3]), List([4, 5, 6])]), -1), List([List([3, 6]), List([2, 5]), List([1, 4])]))
+
+@test
+fn two_turns_reverse_the_rows_and_their_order()
+    assert_eq(rotate_by_quarter_turns(List([List([1, 2, 3]), List([4, 5, 6])]), 2), List([List([6, 5, 4]), List([3, 2, 1])]))
+
+@test
+fn a_single_row_turns_clockwise_into_a_single_column()
+    assert_eq(rotate_by_quarter_turns(List([List([1, 2, 3])]), 1), List([List([1]), List([2]), List([3])]))
+
+@test
+fn a_single_column_turns_clockwise_into_a_single_row()
+    assert_eq(rotate_by_quarter_turns(List([List([1]), List([2]), List([3])]), 1), List([List([3, 2, 1])]))
+
+@test
+fn a_one_by_one_matrix_is_unchanged_by_any_number_of_turns()
+    let matrix = List([List([7])])
+    assert_eq(rotate_by_quarter_turns(matrix, 1), matrix)
+    assert_eq(rotate_by_quarter_turns(matrix, -6), matrix)
+
+@test
+fn the_empty_matrix_stays_empty_under_any_turn()
+    let empty = List<[int]>()
+    assert_eq(rotate_by_quarter_turns(empty, 3).length(), 0)
+    assert_eq(rotate_by_quarter_turns(empty, -2).length(), 0)
+
+@test
+fn four_turns_give_back_the_original_matrix()
+    let matrix = generated(3, 5, 5)
+    assert_eq(rotate_by_quarter_turns(matrix, 4), matrix)
+    assert_eq(rotate_by_quarter_turns(matrix, 8), matrix)
+
+@test
+fn turning_by_k_and_then_by_minus_k_gives_back_the_original_matrix()
+    let matrix = generated(4, 6, 9)
+    for turns in -5..6
+        assert_eq(rotate_by_quarter_turns(rotate_by_quarter_turns(matrix, turns), -turns), matrix)
+
+@test
+fn turn_counts_are_reduced_modulo_four()
+    let matrix = generated(2, 3, 13)
+    assert_eq(rotate_by_quarter_turns(matrix, -1), rotate_by_quarter_turns(matrix, 3))
+    assert_eq(rotate_by_quarter_turns(matrix, 5), rotate_by_quarter_turns(matrix, 1))
+    assert_eq(rotate_by_quarter_turns(matrix, -6), rotate_by_quarter_turns(matrix, 2))
+
+@test
+fn a_clockwise_turn_is_the_transpose_with_each_row_reversed()
+    let matrix = generated(4, 6, 21)
+    var expected = List<[int]>()
+    for row in transposed(matrix)
+        expected.push(row.reversed())
+    assert_eq(rotate_by_quarter_turns(matrix, 1), expected)
+
+@test
+fn a_counter_clockwise_turn_is_the_transpose_with_its_rows_in_reverse_order()
+    let matrix = generated(3, 5, 34)
+    assert_eq(rotate_by_quarter_turns(matrix, -1), transposed(matrix).reversed())
+
+@test
+fn strings_turn_the_same_way_as_integers()
+    assert_eq(rotate_by_quarter_turns(List([List(["a", "b"]), List(["c", "d"]), List(["e", "f"])]), 1), List([List(["e", "c", "a"]), List(["f", "d", "b"])]))
+
+@test
+fn the_argument_is_not_changed_by_turning()
+    let matrix = List([List([1, 2, 3]), List([4, 5, 6])])
+    let turned = rotate_by_quarter_turns(matrix, 1)
+    assert_eq(matrix, List([List([1, 2, 3]), List([4, 5, 6])]))
+    assert_eq(turned.length(), 3)
+
+@test
+fn a_ragged_matrix_is_refused_even_with_no_turns()
+    assert_panics(fn(): rotate_by_quarter_turns(List([List([1, 2]), List([3])]), 0))

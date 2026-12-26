@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: MIT
+
+// Largest rectangle in a histogram in Miri. A histogram is a row of bars of
+// given heights, and the largest rectangle under it spans a run of consecutive
+// bars at the height of the shortest bar in that run. The method scans the bars
+// left to right with a stack of bar positions whose heights strictly increase
+// from bottom to top. A bar shorter than the one on top of the stack ends that
+// bar's run: the run cannot reach further right, and it starts just after the
+// bar below it on the stack. So the rectangle of each bar is settled when the
+// bar is popped, and each bar is pushed and popped once.
+//
+// Time: O(n) for n bars.
+// Space: O(n) for the stack.
+
+use system.collections.list
+
+/// The rectangle under a histogram: the bars from `left` up to, not including,
+/// `right`, all at least `height` tall, with the given `area`, which is `height`
+/// times the number of bars.
+struct Rectangle
+    left int
+    right int
+    height int
+    area int
+
+/// Returns the rectangle of largest area under the bars `heights`, given as
+/// bar heights from left to right. When several rectangles share the largest
+/// area, the one that ends first is returned, and among those the one that
+/// starts first. Returns None when `heights` is empty or when every height is
+/// zero, since no rectangle then has a positive area. Stops the program when a
+/// height is negative. `heights` is not changed.
+fn largest_rectangle(heights [int]) Rectangle?
+    for height, index in heights
+        if height < 0: panic(f"bar {index} has negative height {height}")
+    var best Rectangle? = None
+    // Bar positions on the stack, with strictly increasing heights from bottom to top.
+    var open = List<int>()
+    let count = heights.length()
+    for position in 0..=count
+        // A bar of height zero after the last one empties the stack, so every bar is settled.
+        let height = 0 if position == count else heights[position]
+        while let Some(top) = open.last()
+            if heights[top] < height: break
+            open.pop()
+            let bar = heights[top]
+            if bar > 0
+                // The bar below on the stack is the nearest shorter bar to the
+                // left, so the run starts just after it.
+                let left = match open.last()
+                    Some(below): below + 1
+                    None: 0
+                let candidate = Rectangle(left, position, bar, bar * (position - left))
+                let beats = match best
+                    Some(current): prefers(candidate, current)
+                    None: true
+                if beats: best = Some(candidate)
+        if position < count: open.push(position)
+    best
+
+// Whether `candidate` is preferred over `current`: a larger area first, then the
+// one ending first, then the one starting first.
+fn prefers(candidate Rectangle, current Rectangle) bool
+    if candidate.area != current.area: return candidate.area > current.area
+    if candidate.right != current.right: return candidate.right < current.right
+    candidate.left < current.left

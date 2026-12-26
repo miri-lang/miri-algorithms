@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MIT
+
+// Sparse matrix in Miri: a matrix that stores only its nonzero cells. The cells
+// live in a map keyed by (row, column), and a cell missing from the map is zero.
+// Setting a cell to zero removes it, so the map holds exactly the nonzero cells
+// and the storage grows with them rather than with the size of the matrix. That
+// is the point of the structure: a matrix of a million rows with a few thousand
+// nonzero entries is cheap to store and cheap to add or multiply.
+//
+// Addition visits the stored cells of both matrices. Multiplication takes each
+// stored cell of the left matrix and pairs it with each stored cell of the right
+// matrix that lies in the matching row, so a zero on either side costs nothing.
+//
+// Time: O(nonzeros) for an addition; O(nonzeros of left * nonzeros of right)
+//       for a multiplication, because the right matrix is scanned for each cell.
+// Space: O(nonzeros) for the stored cells.
+
+use system.collections.list
+use system.collections.map
+
+/// A matrix of integers that stores only its nonzero cells, keyed by their row
+/// and column, both counted from zero.
+class SparseMatrix
+    // The shape, and the nonzero cells keyed by (row, column). The shape is kept
+    // separately because the map cannot tell a zero row or column from a missing one.
+    private var height int
+    private var width int
+    private var cells {(int, int): int}
+
+    /// Returns a matrix of `rows` rows and `columns` columns with every cell
+    /// zero. Stops the program when either count is negative.
+    fn init(rows int, columns int)
+        if rows < 0 or columns < 0: panic("a matrix cannot have a negative size")
+        self.height = rows
+        self.width = columns
+        self.cells = Map<(int, int), int>()
+
+    /// Returns the sparse form of `dense`, a list of rows, storing only its
+    /// nonzero entries. Every row must have the same length: a ragged list
+    /// stops the program. The empty list gives a matrix with no rows.
+    static fn from_dense(dense [[int]]) SparseMatrix
+        var width = 0
+        if dense.length() > 0: width = dense[0].length()
+        var matrix = SparseMatrix(dense.length(), width)
+        for row, index in dense
+            if row.length() != width: panic(f"row {index} has {row.length()} entries, expected {width}")
+            for column in 0..width
+                matrix.set(index, column, row[column])
+        matrix
+
+    /// Returns the matrix as a list of rows, with the zeros written out.
+    fn to_dense() [[int]]
+        var rows = List<[int]>()
+        for row in 0..self.height
+            var entries = List<int>()
+            for column in 0..self.width
+                entries.push(self.get(row, column))
+            rows.push(entries)
+        rows
+
+    /// Returns the number of rows.
+    fn rows() int
+        self.height
+
+    /// Returns the number of columns.
+    fn columns() int
+        self.width
+
+    /// Returns the number of stored cells, which are the nonzero cells.
+    fn nonzeros() int
+        self.cells.length()
+
+    /// Returns the cell at `row` and `column`, which is zero unless it was set
+    /// to a nonzero value. Stops the program when the cell lies outside the matrix.
+    fn get(row int, column int) int
+        self.check_cell(row, column)
+        self.cells.get((row, column)) ?? 0
+
+    /// Sets the cell at `row` and `column` to `value`. Setting a cell to zero
+    /// removes it from storage. Stops the program when the cell lies outside
+    /// the matrix.
+    fn set(row int, column int, value int)
+        self.check_cell(row, column)
+        if value == 0
+            self.cells.remove((row, column))
+        else
+            self.cells.set((row, column), value)
+
+    /// Returns the sum of this matrix and `other`, which must have the same
+    /// number of rows and columns. Returns `Result.Err` otherwise. Neither matrix
+    /// is changed.
+    fn add(other SparseMatrix) Result<SparseMatrix, String>
+        if self.height != other.rows() or self.width != other.columns()
+            return Result.Err(f"cannot add a {self.height} by {self.width} matrix to a {other.rows()} by {other.columns()} matrix")
+        var total = SparseMatrix(self.height, self.width)
+        for key in self.cells
+            total.set(key.0, key.1, self.cells[key])
+        for key in other.cells
+            total.set(key.0, key.1, total.get(key.0, key.1) + other.cells[key])
+        Result.Ok(total)
+
+    /// Returns the product of this matrix and `other`: a matrix with as many
+    /// rows as this one and as many columns as `other`. Returns `Result.Err`
+    /// when this matrix has a different number of columns from the number of
+    /// rows of `other`. Neither matrix is changed.
+    fn multiply(other SparseMatrix) Result<SparseMatrix, String>
+        if self.width != other.rows()
+            return Result.Err(f"cannot multiply a matrix with {self.width} columns by a matrix with {other.rows()} rows")
+        var product = SparseMatrix(self.height, other.columns())
+        for left_key in self.cells
+            let row = left_key.0
+            let middle = left_key.1
+            for right_key in other.cells
+                // Only the right matrix's cells in row `middle` meet this cell of the left matrix.
+                if right_key.0 != middle: continue
+                let column = right_key.1
+                product.set(row, column, product.get(row, column) + self.cells[left_key] * other.cells[right_key])
+        Result.Ok(product)
+
+    // Stops the program when the cell lies outside the matrix.
+    private fn check_cell(row int, column int)
+        if row < 0 or row >= self.height or column < 0 or column >= self.width
+            panic(f"cell ({row}, {column}) lies outside a {self.height} by {self.width} matrix")

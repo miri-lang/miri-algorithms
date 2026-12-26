@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.sparse_matrix
+
+// A matrix of `height` rows and `width` columns from a linear congruential
+// generator, about three cells in four zero, so the larger tests are sparse.
+fn generated(height int, width int, seed int) [[int]]
+    var state = seed
+    var rows = List<[int]>()
+    for row in 0..height
+        var entries = List<int>()
+        for column in 0..width
+            state = (state * 1103515245 + 12345) % 2147483648
+            entries.push(state % 201 - 100 if state % 4 == 0 else 0)
+        rows.push(entries)
+    rows
+
+// The sum of two dense matrices of the same shape, from the definition.
+fn dense_sum(left [[int]], right [[int]]) [[int]]
+    var rows = List<[int]>()
+    for row in 0..left.length()
+        var entries = List<int>()
+        for column in 0..left[row].length()
+            entries.push(left[row][column] + right[row][column])
+        rows.push(entries)
+    rows
+
+// The product of two dense matrices, from the definition.
+fn dense_product(left [[int]], right [[int]]) [[int]]
+    var rows = List<[int]>()
+    for row in 0..left.length()
+        var entries = List<int>()
+        for column in 0..right[0].length()
+            var total = 0
+            for k in 0..right.length()
+                total += left[row][k] * right[k][column]
+            entries.push(total)
+        rows.push(entries)
+    rows
+
+// The sum of two sparse matrices that are known to fit, stopping the test if they do not.
+fn added(left SparseMatrix, right SparseMatrix) SparseMatrix
+    match left.add(right)
+        Result.Ok(result): result
+        Result.Err(message): panic(message)
+
+// The product of two sparse matrices that are known to fit, stopping the test if they do not.
+fn multiplied(left SparseMatrix, right SparseMatrix) SparseMatrix
+    match left.multiply(right)
+        Result.Ok(result): result
+        Result.Err(message): panic(message)
+
+// Whether a sum or product came back in its error form.
+fn is_error(result Result<SparseMatrix, String>) bool
+    match result
+        Result.Ok(_): false
+        Result.Err(_): true
+
+@test
+fn a_dense_matrix_survives_a_round_trip_through_sparse_form()
+    let dense = generated(5, 7, 3)
+    assert_eq(SparseMatrix.from_dense(dense).to_dense(), dense)
+
+@test
+fn from_dense_stores_only_the_nonzero_cells()
+    let matrix = SparseMatrix.from_dense(List([List([0, 2]), List([0, 0]), List([-3, 0])]))
+    assert_eq(matrix.nonzeros(), 2)
+    assert_eq(matrix.rows(), 3)
+    assert_eq(matrix.columns(), 2)
+
+@test
+fn the_empty_matrix_has_no_rows_columns_or_cells()
+    let matrix = SparseMatrix.from_dense(List<[int]>())
+    assert_eq(matrix.rows(), 0)
+    assert_eq(matrix.columns(), 0)
+    assert_eq(matrix.nonzeros(), 0)
+    assert_eq(matrix.to_dense().length(), 0)
+
+@test
+fn a_matrix_of_zero_columns_keeps_its_rows()
+    let matrix = SparseMatrix.from_dense(List([List<int>(), List<int>()]))
+    assert_eq(matrix.rows(), 2)
+    assert_eq(matrix.columns(), 0)
+    assert_eq(matrix.nonzeros(), 0)
+
+@test
+fn a_one_by_one_matrix_stores_its_single_entry()
+    let matrix = SparseMatrix.from_dense(List([List([-7])]))
+    assert_eq(matrix.nonzeros(), 1)
+    assert_eq(matrix.get(0, 0), -7)
+
+@test
+fn an_unset_cell_reads_as_zero()
+    let matrix = SparseMatrix(3, 3)
+    assert_eq(matrix.get(2, 1), 0)
+    assert_eq(matrix.nonzeros(), 0)
+
+@test
+fn setting_a_cell_stores_it_and_reading_it_returns_it()
+    let matrix = SparseMatrix(3, 4)
+    matrix.set(2, 3, 8)
+    assert_eq(matrix.get(2, 3), 8)
+    assert_eq(matrix.get(0, 0), 0)
+    assert_eq(matrix.nonzeros(), 1)
+
+@test
+fn setting_a_cell_to_zero_removes_it_from_storage()
+    let matrix = SparseMatrix(2, 2)
+    matrix.set(0, 0, 5)
+    assert_eq(matrix.nonzeros(), 1)
+    matrix.set(0, 0, 0)
+    assert_eq(matrix.nonzeros(), 0)
+    assert_eq(matrix.get(0, 0), 0)
+
+@test
+fn setting_a_cell_again_replaces_its_value_without_adding_a_cell()
+    let matrix = SparseMatrix(2, 2)
+    matrix.set(1, 1, 4)
+    matrix.set(1, 1, 9)
+    assert_eq(matrix.nonzeros(), 1)
+    assert_eq(matrix.get(1, 1), 9)
+
+@test
+fn a_cell_outside_the_matrix_stops_the_program()
+    let matrix = SparseMatrix(2, 3)
+    assert_panics(fn(): matrix.get(2, 0))
+    assert_panics(fn(): matrix.get(0, -1))
+    assert_panics(fn(): matrix.set(0, 3, 1))
+
+@test
+fn a_negative_size_stops_the_program()
+    assert_panics(fn(): SparseMatrix(-1, 2))
+
+@test
+fn a_ragged_dense_matrix_stops_the_program()
+    assert_panics(fn(): SparseMatrix.from_dense(List([List([1, 2]), List([3])])))
+
+@test
+fn to_dense_writes_out_the_zeros()
+    let matrix = SparseMatrix(2, 3)
+    matrix.set(1, 2, 6)
+    assert_eq(matrix.to_dense(), List([List([0, 0, 0]), List([0, 0, 6])]))
+
+@test
+fn adding_matches_the_dense_sum_on_generated_matrices()
+    let left = generated(6, 4, 31)
+    let right = generated(6, 4, 37)
+    assert_eq(added(SparseMatrix.from_dense(left), SparseMatrix.from_dense(right)).to_dense(), dense_sum(left, right))
+
+@test
+fn cells_that_cancel_in_an_addition_are_not_stored()
+    let total = added(SparseMatrix.from_dense(List([List([1, 0])])), SparseMatrix.from_dense(List([List([-1, 0])])))
+    assert_eq(total.nonzeros(), 0)
+    assert_eq(total.to_dense(), List([List([0, 0])]))
+
+@test
+fn adding_matrices_of_different_shapes_is_an_error()
+    assert(is_error(SparseMatrix(2, 3).add(SparseMatrix(3, 2))))
+    assert(is_error(SparseMatrix(2, 3).add(SparseMatrix(2, 2))))
+
+@test
+fn multiplying_matches_the_dense_product_on_generated_matrices()
+    let left = generated(7, 5, 41)
+    let right = generated(5, 6, 43)
+    assert_eq(multiplied(SparseMatrix.from_dense(left), SparseMatrix.from_dense(right)).to_dense(), dense_product(left, right))
+
+@test
+fn a_large_sparse_product_matches_the_dense_product()
+    let left = generated(24, 20, 47)
+    let right = generated(20, 22, 53)
+    let product = multiplied(SparseMatrix.from_dense(left), SparseMatrix.from_dense(right))
+    assert_eq(product.rows(), 24)
+    assert_eq(product.columns(), 22)
+    assert_eq(product.to_dense(), dense_product(left, right))
+
+@test
+fn multiplying_by_the_identity_gives_the_same_matrix()
+    let identity = SparseMatrix(4, 4)
+    for index in 0..4
+        identity.set(index, index, 1)
+    let matrix = SparseMatrix.from_dense(generated(4, 3, 59))
+    assert_eq(multiplied(identity, matrix).to_dense(), matrix.to_dense())
+
+@test
+fn multiplying_a_matrix_with_no_cells_gives_a_matrix_with_no_cells()
+    let product = multiplied(SparseMatrix(3, 4), SparseMatrix.from_dense(generated(4, 2, 61)))
+    assert_eq(product.rows(), 3)
+    assert_eq(product.columns(), 2)
+    assert_eq(product.nonzeros(), 0)
+
+@test
+fn multiplying_matrices_whose_inner_sizes_differ_is_an_error()
+    assert(is_error(SparseMatrix(2, 3).multiply(SparseMatrix(2, 3))))
+    assert(is_error(SparseMatrix(2, 3).multiply(SparseMatrix(4, 1))))
+
+@test
+fn multiplication_is_not_commutative()
+    let first = SparseMatrix.from_dense(List([List([0, 1]), List([0, 0])]))
+    let second = SparseMatrix.from_dense(List([List([0, 0]), List([1, 0])]))
+    assert_eq(multiplied(first, second).to_dense(), List([List([1, 0]), List([0, 0])]))
+    assert_eq(multiplied(second, first).to_dense(), List([List([0, 0]), List([0, 1])]))
+
+@test
+fn multiplication_is_associative_on_generated_matrices()
+    let first = SparseMatrix.from_dense(generated(5, 6, 67))
+    let second = SparseMatrix.from_dense(generated(6, 4, 71))
+    let third = SparseMatrix.from_dense(generated(4, 5, 73))
+    assert_eq(multiplied(multiplied(first, second), third).to_dense(), multiplied(first, multiplied(second, third)).to_dense())
+
+@test
+fn a_matrix_of_repeated_values_stores_every_cell()
+    var rows = List<[int]>()
+    for row in 0..3
+        var entries = List<int>()
+        for column in 0..4
+            entries.push(2)
+        rows.push(entries)
+    let matrix = SparseMatrix.from_dense(rows)
+    assert_eq(matrix.nonzeros(), 12)
+    assert_eq(added(matrix, matrix).get(2, 3), 4)
+
+@test
+fn the_arguments_are_not_changed_by_adding_or_multiplying()
+    let left = SparseMatrix.from_dense(generated(4, 4, 79))
+    let right = SparseMatrix.from_dense(generated(4, 4, 83))
+    let left_before = left.to_dense()
+    let right_before = right.to_dense()
+    let nonzeros_before = left.nonzeros()
+    let total = added(left, right)
+    let product = multiplied(left, right)
+    assert_eq(left.to_dense(), left_before)
+    assert_eq(right.to_dense(), right_before)
+    assert_eq(left.nonzeros(), nonzeros_before)
+    assert_eq(total.to_dense(), dense_sum(left_before, right_before))
+    assert_eq(product.to_dense(), dense_product(left_before, right_before))

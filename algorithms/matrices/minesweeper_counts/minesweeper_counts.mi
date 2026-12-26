@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+// Minesweeper counts in Miri: the field a player sees once the mines are placed.
+// Each cell that holds no mine shows how many of its eight neighbours hold one:
+// the cells that touch it, across, up, down or on a diagonal. A cell on an edge or
+// in a corner has fewer neighbours, because the cells beyond the field do not
+// exist and are never counted. A cell with a mine shows the mine itself.
+//
+// Each cell looks at its own neighbours, so the work for a cell does not depend on
+// the other cells and no count is carried from one cell to the next.
+//
+// Time: O(rows * columns): each cell looks at up to eight neighbours.
+// Space: O(rows * columns) for the field returned.
+
+use system.collections.list
+
+/// What a cell shows in the finished field: a mine, or the number of mines among
+/// its neighbours.
+enum Square
+    Mine
+    Clear(int)
+
+/// Returns the field a player sees for the mines in `mines`, where `mines[r][c]`
+/// is true when row `r`, column `c` holds a mine. A cell that holds a mine is
+/// `Mine`; any other cell is `Clear(n)`, where `n` is the number of mines among its
+/// eight neighbours. The field may have any shape, and an empty field gives an
+/// empty result. Returns an error when the rows differ in length. `mines` is not
+/// changed.
+fn mine_counts(mines [[bool]]) Result<[[Square]], String>
+    let columns = 0 if mines.is_empty() else mines[0].length()
+    for row, index in mines
+        if row.length() != columns: return Result.Err(f"row {index} has {row.length()} cells, expected {columns}")
+    var field = List<[Square]>()
+    for row, r in mines
+        var line = List<Square>()
+        for mine, c in row
+            line.push(Square.Mine if mine else Square.Clear(mines_around(mines, r, c)))
+        field.push(line)
+    Result.Ok(field)
+
+/// Returns how many of the eight cells around (`r`, `c`) hold a mine. Cells that
+/// lie off the field are skipped, and the cell itself is not one of its neighbours.
+fn mines_around(mines [[bool]], r int, c int) int
+    var count = 0
+    for row in r - 1..r + 2
+        for column in c - 1..c + 2
+            if row == r and column == c: continue
+            if row < 0 or row >= mines.length() or column < 0 or column >= mines[r].length(): continue
+            if mines[row][column]: count += 1
+    count
+
+/// Returns the field as text, one line per row: `*` for a mine, `.` for a clear
+/// cell with no mines around it, and the digit for any other count. Lines are
+/// separated by newlines, with none after the last. An empty field gives an empty
+/// string.
+fn render(field [[Square]]) String
+    var lines = List<String>()
+    for row in field
+        var line = ""
+        for square in row
+            line += symbol(square)
+        lines.push(line)
+    "\n".join(lines)
+
+/// Returns the character that shows one square in `render`.
+fn symbol(square Square) String
+    match square
+        Square.Mine: "*"
+        Square.Clear(0): "."
+        Square.Clear(count): f"{count}"

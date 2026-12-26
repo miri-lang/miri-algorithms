@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.queue
+use system.collections.set
+use system.testing.{assert_eq}
+use local.tic_tac_toe_winner
+
+// Reads a board written with X for Cross, O for Nought and . for an empty cell,
+// one string per row.
+fn parse(rows [String]) [[Cell]]
+    var board = List<[Cell]>()
+    for text in rows
+        var row = List<Cell>()
+        for character in text
+            row.push(cell_of(character))
+        board.push(row)
+    board
+
+fn cell_of(character String) Cell
+    if character == "X": return Cell.Cross
+    if character == "O": return Cell.Nought
+    Cell.Empty
+
+// Returns the outcome of a three-in-a-row game on a board known to be well formed.
+fn outcome_of(rows [String]) Outcome
+    match board_outcome(parse(rows), 3)
+        Result.Ok(outcome): outcome
+        Result.Err(message): panic(message)
+
+@test
+fn the_empty_board_is_in_progress()
+    assert_eq(outcome_of(List(["...", "...", "..."])), Outcome.InProgress)
+
+@test
+fn a_row_of_crosses_wins_for_cross()
+    assert_eq(outcome_of(List(["XXX", "OO.", "..."])), Outcome.CrossWins)
+
+@test
+fn a_column_of_crosses_wins_for_cross()
+    assert_eq(outcome_of(List(["XO.", "XO.", "X.."])), Outcome.CrossWins)
+
+@test
+fn a_diagonal_of_noughts_wins_for_nought()
+    assert_eq(outcome_of(List(["OXX", "XO.", "..O"])), Outcome.NoughtWins)
+
+@test
+fn an_anti_diagonal_of_crosses_wins_for_cross()
+    assert_eq(outcome_of(List(["O.X", ".X.", "XO."])), Outcome.CrossWins)
+
+@test
+fn a_full_board_with_no_line_is_a_draw()
+    assert_eq(outcome_of(List(["XOX", "XOO", "OXX"])), Outcome.Draw)
+
+@test
+fn a_partly_filled_board_with_no_line_is_in_progress()
+    assert_eq(outcome_of(List(["XO.", ".X.", "O.."])), Outcome.InProgress)
+
+@test
+fn two_crosses_and_no_nought_is_invalid()
+    assert_eq(outcome_of(List(["XX.", "...", "..."])), Outcome.Invalid)
+
+@test
+fn more_noughts_than_crosses_is_invalid()
+    assert_eq(outcome_of(List(["X..", "OO.", "..."])), Outcome.Invalid)
+
+@test
+fn both_players_with_a_line_is_invalid()
+    assert_eq(outcome_of(List(["XXX", "OOO", "..."])), Outcome.Invalid)
+
+@test
+fn a_win_followed_by_a_move_is_invalid()
+    assert_eq(outcome_of(List(["XXX", "OO.", "..O"])), Outcome.Invalid)
+
+@test
+fn a_move_completing_two_lines_at_once_is_one_win()
+    assert_eq(outcome_of(List(["XXX", "XOO", "XOO"])), Outcome.CrossWins)
+
+@test
+fn a_second_line_finished_before_the_last_move_is_invalid()
+    // Two rows of crosses are complete. Taking away any cross leaves the other row,
+    // so the last move cannot have completed both: one line was finished earlier.
+    let rows = List(["XXX.", "OO.O", "XXX.", "OO.."])
+    assert_eq(board_outcome(parse(rows), 3), Result.Ok(Outcome.Invalid))
+
+@test
+fn a_line_of_four_wins_on_a_four_by_four_board()
+    assert_eq(board_outcome(parse(List(["XXXX", "OOO.", "....", "...."])), 4), Result.Ok(Outcome.CrossWins))
+
+@test
+fn three_in_a_row_is_not_a_win_when_four_are_needed()
+    assert_eq(board_outcome(parse(List(["XXX.", "OO..", "....", "...."])), 4), Result.Ok(Outcome.InProgress))
+
+@test
+fn a_one_by_one_board_is_a_win_for_its_mark_or_in_progress()
+    assert_eq(board_outcome(parse(List(["X"])), 1), Result.Ok(Outcome.CrossWins))
+    assert_eq(board_outcome(parse(List(["."])), 1), Result.Ok(Outcome.InProgress))
+
+@test
+fn a_board_with_no_rows_is_an_error()
+    assert_eq(board_outcome(List<[Cell]>(), 3), Result.Err("the board has no rows"))
+
+@test
+fn a_board_that_is_not_square_is_an_error()
+    assert_eq(board_outcome(parse(List(["XO", "X"])), 2), Result.Err("row 1 has 1 cells on a board of 2 rows"))
+
+@test
+fn a_line_length_outside_the_board_is_an_error()
+    assert_eq(board_outcome(parse(List(["...", "...", "..."])), 0), Result.Err("a line of 0 cannot be won on a board of size 3"))
+    assert_eq(board_outcome(parse(List(["...", "...", "..."])), 4), Result.Err("a line of 4 cannot be won on a board of size 3"))
+
+@test
+fn the_callers_board_is_left_as_it_was()
+    let board = parse(List(["XXX", "OO.", "..."]))
+    assert_eq(board_outcome(board, 3), Result.Ok(Outcome.CrossWins))
+    assert_eq(board, parse(List(["XXX", "OO.", "..."])))
+
+// A board of nine cells as a number in base three, read in reading order with
+// the first cell most significant: 0 is empty, 1 is Cross, 2 is Nought.
+fn code_of(board [[Cell]]) int
+    var code = 0
+    for row in board
+        for cell in row
+            var digit = 0
+            if cell == Cell.Cross: digit = 1
+            if cell == Cell.Nought: digit = 2
+            code = code * 3 + digit
+    code
+
+fn board_from_code(code int) [[Cell]]
+    var board = List<[Cell]>()
+    var weight = 6561
+    for r in 0..3
+        var row = List<Cell>()
+        for c in 0..3
+            let digit = code / weight % 3
+            weight /= 3
+            row.push(Cell.Cross if digit == 1 else Cell.Nought if digit == 2 else Cell.Empty)
+        board.push(row)
+    board
+
+// The outcome of a board as a game ends on it, written out for each of the eight
+// lines of a 3 by 3 board. A board with a line is over, and a full board with no
+// line is a draw.
+fn played_outcome(board [[Cell]]) Outcome
+    let lines = List([(0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6)])
+    var empty_cells = 0
+    for line in lines
+        let (a, b, c) = line
+        let first = board[a / 3][a % 3]
+        if first != Cell.Empty and first == board[b / 3][b % 3] and first == board[c / 3][c % 3]
+            return Outcome.CrossWins if first == Cell.Cross else Outcome.NoughtWins
+    for row in board
+        for cell in row
+            if cell == Cell.Empty: empty_cells += 1
+    if empty_cells == 0: Outcome.Draw
+    else: Outcome.InProgress
+
+// Every board that legal play reaches from the empty board, found by searching
+// the game tree breadth first. A game ends at its first win, so no board past a
+// win is reached.
+fn reachable_codes() Set<int>
+    var reached = Set<int>()
+    var pending = Queue<int>()
+    reached.add(0)
+    pending.enqueue(0)
+    while let Some(code) = pending.dequeue()
+        let board = board_from_code(code)
+        if played_outcome(board) != Outcome.InProgress: continue
+        // Cross moves when both players have placed the same number of marks.
+        var crosses = 0
+        var noughts = 0
+        for row in board
+            for cell in row
+                if cell == Cell.Cross: crosses += 1
+                if cell == Cell.Nought: noughts += 1
+        let mover = Cell.Cross if crosses == noughts else Cell.Nought
+        for index in 0..9
+            if board[index / 3][index % 3] != Cell.Empty: continue
+            var next = board
+            next[index / 3][index % 3] = mover
+            let child = code_of(next)
+            if reached.add(child): pending.enqueue(child)
+    reached
+
+@test
+fn legal_play_reaches_5478_boards()
+    assert_eq(reachable_codes().length(), 5478)
+
+@test
+fn every_board_is_classified_by_the_games_that_reach_it()
+    // All 3^9 boards: the reachable ones are classified by the game that ends on
+    // them, every other board is Invalid.
+    let reached = reachable_codes()
+    for code in 0..19683
+        let board = board_from_code(code)
+        let expected = played_outcome(board) if reached.contains(code) else Outcome.Invalid
+        assert_eq(board_outcome(board, 3), Result.Ok(expected))

@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+
+// Setting matrix zeroes in Miri. Every row and every column that holds a zero
+// in the input becomes all zeros in the output. The zeros are found in one
+// pass and recorded in two marker lists, one flag per row and one per column.
+// A second pass writes the copy, so the input is read but never written. The
+// markers are kept apart from the matrix, because a cell already zeroed would
+// look like an original zero to the scan.
+//
+// Time: O(m * n) for an m-by-n matrix.
+// Space: O(m + n) for the marker lists, plus the copy.
+
+use system.collections.list
+
+/// Returns a copy of `matrix` in which each row and each column that contains a
+/// zero in `matrix` is entirely zero. A matrix without zeros comes back equal
+/// to the input. An empty matrix gives an empty matrix. Stops the program when
+/// the rows do not all have the same length. `matrix` is not changed.
+fn set_zeroes(matrix [[int]]) [[int]]
+    let rows = matrix.length()
+    let columns = width_of(matrix)
+    var zero_rows = List<bool>()
+    zero_rows.resize(rows, false)
+    var zero_columns = List<bool>()
+    zero_columns.resize(columns, false)
+    for row in 0..rows
+        for column in 0..columns
+            if matrix[row][column] == 0
+                zero_rows.set(row, true)
+                zero_columns.set(column, true)
+    var zeroed = matrix
+    for row in 0..rows
+        for column in 0..columns
+            if zero_rows[row] or zero_columns[column]: zeroed[row][column] = 0
+    zeroed
+
+// The common width of the rows of `matrix`, or zero when it has no rows.
+// Stops the program when the rows do not all have the same length.
+fn width_of<T>(matrix [[T]]) int
+    if matrix.length() == 0: return 0
+    let width = matrix[0].length()
+    for row, index in matrix
+        if row.length() != width: panic(f"row {index} has {row.length()} entries, expected {width}")
+    width

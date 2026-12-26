@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MIT
+
+// Strassen matrix multiplication in Miri (Strassen's algorithm, 1969). The
+// ordinary product of two matrices split into four half-size blocks needs eight
+// block products. Strassen found sums and differences of the blocks from which
+// the four blocks of the product follow with seven, and because each half-size
+// product is itself split the same way, the saving compounds at every level.
+//
+// The split needs an even size, so the matrices are padded with zero rows and
+// columns up to the next power of two, and the product is cropped back to the
+// original size. Below SCHOOLBOOK_LIMIT the recursion stops and the ordinary
+// product is used: at small sizes the extra additions cost more than the
+// multiplications they save.
+//
+// Time: O(n^2.81) for an n-by-n matrix; the exponent is log2(7).
+// Space: O(n^2) for the padded copies and the intermediate blocks.
+
+use system.collections.list
+
+// Blocks of this size or smaller are multiplied the ordinary way.
+const SCHOOLBOOK_LIMIT = 8
+
+/// Returns the product of two square matrices of the same size, written as
+/// lists of rows, using Strassen's method. Returns `Result.Err` when either
+/// matrix is not square or the two sizes differ. A ragged matrix is not square,
+/// so it is refused the same way. The empty matrix multiplies to the empty
+/// matrix. Neither argument is changed.
+fn multiply(left [[int]], right [[int]]) Result<[[int]], String>
+    if not is_square(left) or not is_square(right) or left.length() != right.length()
+        return Result.Err("strassen multiplication needs two square matrices of the same size")
+    let size = left.length()
+    var padded_size = 1
+    while padded_size < size
+        padded_size *= 2
+    let product_block = strassen(padded(left, padded_size), padded(right, padded_size))
+    Result.Ok(block(product_block, 0, 0, size))
+
+// Multiplies two square matrices whose size is a power of two, by splitting
+// each into four half-size blocks and combining seven products of blocks.
+fn strassen(left [[int]], right [[int]]) [[int]]
+    let size = left.length()
+    if size <= SCHOOLBOOK_LIMIT: return schoolbook(left, right)
+    let half = size / 2
+    let a11 = block(left, 0, 0, half)
+    let a12 = block(left, 0, half, half)
+    let a21 = block(left, half, 0, half)
+    let a22 = block(left, half, half, half)
+    let b11 = block(right, 0, 0, half)
+    let b12 = block(right, 0, half, half)
+    let b21 = block(right, half, 0, half)
+    let b22 = block(right, half, half, half)
+    let m1 = strassen(add(a11, a22), add(b11, b22))
+    let m2 = strassen(add(a21, a22), b11)
+    let m3 = strassen(a11, subtract(b12, b22))
+    let m4 = strassen(a22, subtract(b21, b11))
+    let m5 = strassen(add(a11, a12), b22)
+    let m6 = strassen(subtract(a21, a11), add(b11, b12))
+    let m7 = strassen(subtract(a12, a22), add(b21, b22))
+    join(add(subtract(add(m1, m4), m5), m7), add(m3, m5), add(m2, m4), add(subtract(add(m1, m3), m2), m6))
+
+// The ordinary product of two square matrices of the same size, from the definition.
+fn schoolbook(left [[int]], right [[int]]) [[int]]
+    let size = left.length()
+    var rows = List<[int]>()
+    for row in 0..size
+        var entries = List<int>()
+        for column in 0..size
+            var total = 0
+            for k in 0..size
+                total += left[row][k] * right[k][column]
+            entries.push(total)
+        rows.push(entries)
+    rows
+
+// Whether every row of `matrix` has as many entries as there are rows.
+fn is_square(matrix [[int]]) bool
+    for row in matrix
+        if row.length() != matrix.length(): return false
+    true
+
+// A copy of `matrix` in the top-left corner of a `size`-by-`size` matrix of
+// zeros. The zeros are what make the padded product agree with the original.
+fn padded(matrix [[int]], size int) [[int]]
+    var rows = List<[int]>()
+    for row in 0..size
+        var entries = List<int>()
+        for column in 0..size
+            var value = 0
+            if row < matrix.length() and column < matrix.length(): value = matrix[row][column]
+            entries.push(value)
+        rows.push(entries)
+    rows
+
+// The square block of `size` rows and columns of `matrix` whose top-left
+// entry is at row `first_row` and column `first_column`.
+fn block(matrix [[int]], first_row int, first_column int, size int) [[int]]
+    var rows = List<[int]>()
+    for row in first_row..first_row + size
+        var entries = List<int>()
+        for column in first_column..first_column + size
+            entries.push(matrix[row][column])
+        rows.push(entries)
+    rows
+
+// The entrywise sum of two matrices of the same shape.
+fn add(left [[int]], right [[int]]) [[int]]
+    var rows = List<[int]>()
+    for row in 0..left.length()
+        var entries = List<int>()
+        for column in 0..left[row].length()
+            entries.push(left[row][column] + right[row][column])
+        rows.push(entries)
+    rows
+
+// The entrywise difference of two matrices of the same shape.
+fn subtract(left [[int]], right [[int]]) [[int]]
+    var rows = List<[int]>()
+    for row in 0..left.length()
+        var entries = List<int>()
+        for column in 0..left[row].length()
+            entries.push(left[row][column] - right[row][column])
+        rows.push(entries)
+    rows
+
+// Puts four equal square blocks together: the top-left, top-right,
+// bottom-left and bottom-right blocks, in that order.
+fn join(top_left [[int]], top_right [[int]], bottom_left [[int]], bottom_right [[int]]) [[int]]
+    below(beside(top_left, top_right), beside(bottom_left, bottom_right))
+
+// The matrix `left` with the columns of `right` added on its right. Both have
+// the same number of rows.
+fn beside(left [[int]], right [[int]]) [[int]]
+    var rows = List<[int]>()
+    for row in 0..left.length()
+        var entries = List<int>()
+        for column in 0..left[row].length()
+            entries.push(left[row][column])
+        for column in 0..right[row].length()
+            entries.push(right[row][column])
+        rows.push(entries)
+    rows
+
+// The rows of `top` followed by the rows of `bottom`. Both have the same
+// number of columns.
+fn below(top [[int]], bottom [[int]]) [[int]]
+    var rows = List<[int]>()
+    for row in top
+        rows.push(row)
+    for row in bottom
+        rows.push(row)
+    rows

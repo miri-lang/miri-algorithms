@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+
+// Spiral order of a matrix in Miri. Reads the outermost ring of the matrix
+// clockwise from the top-left corner, then the ring inside it, and so on. The
+// four bounds of the unread part (top, bottom, left, right) shrink after each
+// side is read, so every element is read exactly once.
+//
+// Time: O(m * n) for an m-by-n matrix.
+// Space: O(m * n) for the returned list.
+
+use system.collections.list
+
+/// Returns the elements of `matrix` in clockwise spiral order from the top-left
+/// corner: along the top row, down the right column, along the bottom row from
+/// right to left, up the left column, then inwards. An empty matrix, or one
+/// whose rows are empty, gives an empty list. Stops the program when the rows
+/// do not all have the same length. `matrix` is not changed.
+fn spiral_order<T>(matrix [[T]]) [T]
+    var order = List<T>()
+    if matrix.length() == 0: return order
+    let width = matrix[0].length()
+    for row, index in matrix
+        if row.length() != width: panic(f"row {index} has {row.length()} entries, expected {width}")
+    // Inclusive bounds of the unread part. The walk continues while it has a row and a column left.
+    var top = 0
+    var bottom = matrix.length() - 1
+    var left = 0
+    var right = width - 1
+    while top <= bottom and left <= right
+        for column in left..=right
+            order.push(matrix[top][column])
+        top += 1
+        for row in top..=bottom
+            order.push(matrix[row][right])
+        right -= 1
+        // The bottom row and the left column are read only if the bounds have
+        // not crossed. Otherwise the last row or column was already read in full.
+        if top <= bottom and left <= right
+            for offset in 0..=right - left
+                order.push(matrix[bottom][right - offset])
+            bottom -= 1
+        if top <= bottom and left <= right
+            for offset in 0..=bottom - top
+                order.push(matrix[bottom - offset][left])
+            left += 1
+    order

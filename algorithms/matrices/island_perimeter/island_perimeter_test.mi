@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.island_perimeter
+
+// Reads a map written with # for land and . for water, one string per row.
+fn parse(rows [String]) [[bool]]
+    var grid = List<[bool]>()
+    for text in rows
+        var row = List<bool>()
+        for character in text
+            row.push(character == "#")
+        grid.push(row)
+    grid
+
+// Returns the perimeter of a map written as rows that are known to be rectangular.
+fn perimeter_of(rows [String]) int
+    match island_perimeter(parse(rows))
+        Result.Ok(perimeter): perimeter
+        Result.Err(message): panic(message)
+
+// Counts the perimeter another way: the map is padded with a border of water,
+// so every land cell has four neighbours and the edge of the map needs no case.
+// Each land cell counts its water neighbours, which are the same coast sides
+// counted from the other side.
+fn perimeter_by_padding(grid [[bool]]) int
+    let rows = grid.length()
+    let columns = 0 if rows == 0 else grid[0].length()
+    var padded = List<[bool]>()
+    for _ in 0..rows + 2
+        var line = List<bool>()
+        line.resize(columns + 2, false)
+        padded.push(line)
+    for r in 0..rows
+        for c in 0..columns
+            padded[r + 1][c + 1] = grid[r][c]
+    var total = 0
+    for r in 1..rows + 1
+        for c in 1..columns + 1
+            if not padded[r][c]: continue
+            if not padded[r - 1][c]: total += 1
+            if not padded[r + 1][c]: total += 1
+            if not padded[r][c - 1]: total += 1
+            if not padded[r][c + 1]: total += 1
+    total
+
+@test
+fn a_single_land_cell_has_four_sides()
+    assert_eq(perimeter_of(List(["#"])), 4)
+
+@test
+fn two_land_cells_sharing_a_side_have_six_sides()
+    assert_eq(perimeter_of(List(["##"])), 6)
+    assert_eq(perimeter_of(List(["#", "#"])), 6)
+
+@test
+fn a_two_by_two_block_of_land_has_eight_sides()
+    assert_eq(perimeter_of(List(["##", "##"])), 8)
+
+@test
+fn cells_touching_only_at_a_corner_add_their_sides()
+    assert_eq(perimeter_of(List(["#.", ".#"])), 8)
+
+@test
+fn the_textbook_island_has_perimeter_sixteen()
+    assert_eq(perimeter_of(List([".#..", "###.", ".#..", "##.."])), 16)
+
+@test
+fn a_lake_inside_an_island_adds_its_sides()
+    assert_eq(perimeter_of(List(["###", "#.#", "###"])), 16)
+
+@test
+fn a_solid_block_has_the_perimeter_of_its_outline()
+    assert_eq(perimeter_of(List(["###", "###", "###"])), 12)
+
+@test
+fn several_islands_are_summed()
+    assert_eq(perimeter_of(List(["#.#"])), 8)
+    assert_eq(perimeter_of(List(["#..", "...", "..#"])), 8)
+
+@test
+fn a_grid_of_water_has_no_perimeter()
+    assert_eq(perimeter_of(List(["...", "..."])), 0)
+
+@test
+fn an_empty_grid_has_no_perimeter()
+    assert_eq(island_perimeter(List<[bool]>()), Result.Ok(0))
+
+@test
+fn a_grid_of_rows_with_no_cells_has_no_perimeter()
+    assert_eq(perimeter_of(List([""])), 0)
+
+@test
+fn rows_of_different_lengths_are_an_error()
+    assert_eq(island_perimeter(parse(List(["##", "#"]))), Result.Err("row 1 has 1 cells, expected 2"))
+
+@test
+fn the_callers_grid_is_left_as_it_was()
+    let grid = parse(List(["#.#", "###"]))
+    assert_eq(island_perimeter(grid), Result.Ok(perimeter_by_padding(grid)))
+    assert_eq(grid, parse(List(["#.#", "###"])))
+
+@test
+fn generated_grids_match_the_count_over_a_padded_map()
+    var seed = 12345
+    for trial in 0..30
+        let rows = 1 + trial % 9
+        let columns = 1 + trial * 7 % 11
+        var grid = List<[bool]>()
+        for _ in 0..rows
+            var row = List<bool>()
+            for _ in 0..columns
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                row.push(seed / 65536 % 3 != 0)
+            grid.push(row)
+        assert_eq(island_perimeter(grid), Result.Ok(perimeter_by_padding(grid)))

@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+
+// Transpose in Miri: the matrix whose rows are the columns of the given matrix.
+// The entry in row `row` and column `column` of the input moves to row `column`
+// and column `row` of the output, so a matrix with m rows and n columns becomes
+// one with n rows and m columns. Each output row is gathered by reading one
+// column of the input from top to bottom.
+//
+// Time: O(rows * columns).
+// Space: O(rows * columns) for the new matrix.
+
+use system.collections.list
+
+/// Returns the transpose of `matrix`, a list of rows: the entry at row `r` and
+/// column `c` of the result is the entry at row `c` and column `r` of `matrix`.
+/// The shape may be any rectangle, including one row or one column. The empty
+/// matrix transposes to the empty matrix, and so does a matrix with rows but no
+/// columns, which has no rows to read. Every row must have the same length: a
+/// ragged matrix stops the program. `matrix` is not changed.
+fn transpose<T>(matrix [[T]]) [[T]]
+    let height = matrix.length()
+    var width = 0
+    if height > 0: width = matrix[0].length()
+    for row, index in matrix
+        if row.length() != width: panic(f"row {index} has {row.length()} entries, expected {width}")
+    var rows = List<[T]>()
+    for column in 0..width
+        var entries = List<T>()
+        for row in 0..height
+            entries.push(matrix[row][column])
+        rows.push(entries)
+    rows
