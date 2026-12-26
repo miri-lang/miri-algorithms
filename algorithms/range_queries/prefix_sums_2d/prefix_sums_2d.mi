@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+// Two-dimensional prefix sums in Miri (also called a summed-area table). For
+// every corner (row, column) the table holds the sum of all the cells above and
+// to the left of it. The sum of a rectangle is then four table entries: the sum
+// up to its bottom-right corner, less the parts above and to the left of it.
+// Those two parts overlap in the sum above and to the left of the top-left
+// corner, which is taken back once so that it is not subtracted twice.
+//
+// Time: O(rows * columns) to build; O(1) for each rectangle sum.
+// Space: O(rows * columns) for the table.
+
+use system.collections.list
+
+/// The prefix sums of a grid of integers, which give the sum of any rectangle
+/// of cells in constant time.
+class GridPrefixSums
+    // The corners of the table, one per row and column boundary, stored row by
+    // row. There is one more row and one more column of corners than cells, so
+    // the first row and column of corners are all zero and need no special case.
+    private var corners [int]
+    private var height int
+    private var width int
+
+    /// Builds the table for `grid`, a list of rows. Every row must have the same
+    /// length: a ragged grid stops the program. A grid with no rows, or with
+    /// rows of no columns, has no cells, so only the empty rectangle can be
+    /// summed in it. The grid passed in is left as it was.
+    fn init(grid [[int]])
+        self.height = grid.length()
+        self.width = 0
+        if self.height > 0: self.width = grid[0].length()
+        for row in grid
+            if row.length() != self.width: panic("GridPrefixSums needs every row to have the same length")
+        self.corners = List<int>()
+        self.corners.resize((self.height + 1) * (self.width + 1), 0)
+        for row in 0..self.height
+            for column in 0..self.width
+                // The cell plus the sums above and to the left, with the corner
+                // they share taken back once.
+                let total = grid[row][column] + self.corner(row, column + 1) + self.corner(row + 1, column) - self.corner(row, column)
+                self.corners[self.index_of(row + 1, column + 1)] = total
+
+    /// Returns the sum of the cells in rows `top` up to, not including, `bottom`
+    /// and columns `left` up to, not including, `right`. An empty rectangle sums
+    /// to 0. Stops the program when the rectangle does not lie inside the grid:
+    /// `top` and `left` must be at least 0, `bottom` at most the number of rows,
+    /// `right` at most the number of columns, and neither end may come before
+    /// its start.
+    public fn rectangle_sum(top int, left int, bottom int, right int) int
+        if top < 0 or left < 0 or top > bottom or left > right or bottom > self.height or right > self.width: panic("rectangle_sum needs a rectangle inside the grid")
+        self.corner(bottom, right) - self.corner(top, right) - self.corner(bottom, left) + self.corner(top, left)
+
+    // The index in `corners` of the corner below `row` and right of `column`.
+    private fn index_of(row int, column int) int
+        row * (self.width + 1) + column
+
+    // The sum of the cells above and to the left of the corner.
+    private fn corner(row int, column int) int
+        self.corners[self.index_of(row, column)]

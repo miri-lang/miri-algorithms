@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.sqrt_decomposition
+
+/// The obvious answer: add up the range.
+fn scanned_sum(items [int], low int, high int) int
+    var total = 0
+    for position in low..high
+        total += items[position]
+    total
+
+/// The obvious answer: the smallest element of the range, or `None` if empty.
+fn scanned_minimum(items [int], low int, high int) int?
+    if low == high: return None
+    var lowest = items[low]
+    for position in low..high
+        if items[position] < lowest: lowest = items[position]
+    Some(lowest)
+
+@test
+fn sums_and_minimums_of_a_range_are_found()
+    let structure = SqrtDecomposition(List([3, 1, 4, 1, 5, 9, 2, 6]))
+    assert_eq(structure.range_sum(2, 6), Some(19))
+    assert_eq(structure.range_minimum(2, 6), Some(1))
+    assert_eq(structure.range_minimum(4, 8), Some(2))
+
+@test
+fn an_empty_list_has_only_empty_ranges()
+    let structure = SqrtDecomposition(List<int>())
+    assert_eq(structure.length(), 0)
+    assert_eq(structure.range_sum(0, 0), Some(0))
+    assert_eq(structure.range_minimum(0, 0), None)
+
+@test
+fn a_single_element_is_its_own_sum_and_minimum()
+    let structure = SqrtDecomposition(List([-6]))
+    assert_eq(structure.range_sum(0, 1), Some(-6))
+    assert_eq(structure.range_minimum(0, 1), Some(-6))
+
+@test
+fn the_first_and_last_positions_are_included_and_the_end_is_not()
+    let structure = SqrtDecomposition(List([7, 2, 8, 2, 9]))
+    assert_eq(structure.range_sum(0, 1), Some(7))
+    assert_eq(structure.range_sum(4, 5), Some(9))
+    assert_eq(structure.range_sum(0, 4), Some(19))
+    assert_eq(structure.range_minimum(4, 5), Some(9))
+    assert_eq(structure.range_minimum(0, 4), Some(2))
+
+@test
+fn repeated_values_add_up_and_share_the_minimum()
+    let structure = SqrtDecomposition(List([5, 5, 5, 5, 5, 5, 5, 5, 5]))
+    assert_eq(structure.range_sum(1, 8), Some(35))
+    assert_eq(structure.range_minimum(1, 8), Some(5))
+
+@test
+fn negative_values_are_summed_and_compared_as_numbers()
+    let structure = SqrtDecomposition(List([-3, 4, -10, 2, -1]))
+    assert_eq(structure.range_sum(0, 5), Some(-8))
+    assert_eq(structure.range_minimum(1, 5), Some(-10))
+    assert_eq(structure.range_minimum(3, 5), Some(-1))
+
+@test
+fn a_range_outside_the_list_gives_none()
+    let structure = SqrtDecomposition(List([1, 2, 3]))
+    assert_eq(structure.range_sum(-1, 2), None)
+    assert_eq(structure.range_sum(2, 1), None)
+    assert_eq(structure.range_sum(0, 4), None)
+    assert_eq(structure.range_minimum(-1, 2), None)
+    assert_eq(structure.range_minimum(0, 4), None)
+
+@test
+fn an_empty_range_inside_the_list_has_sum_zero_and_no_minimum()
+    let structure = SqrtDecomposition(List([1, 2, 3]))
+    assert_eq(structure.range_sum(1, 1), Some(0))
+    assert_eq(structure.range_minimum(1, 1), None)
+
+@test
+fn an_update_changes_the_sum_and_the_minimum_of_its_block()
+    let structure = SqrtDecomposition(List([4, 8, 6, 9, 7, 5, 3, 2, 1]))
+    assert_eq(structure.range_minimum(0, 9), Some(1))
+    structure.set(8, 10)
+    assert_eq(structure.range_sum(0, 9), Some(54))
+    assert_eq(structure.range_minimum(0, 9), Some(2))
+    structure.set(0, -4)
+    assert_eq(structure.range_minimum(0, 4), Some(-4))
+    assert_eq(structure.range_sum(0, 4), Some(19))
+
+@test
+fn an_update_outside_the_list_stops_the_program()
+    let structure = SqrtDecomposition(List([1, 2, 3]))
+    assert_panics(fn(): structure.set(3, 0))
+
+@test
+fn the_items_given_to_the_structure_are_left_as_they_were()
+    let items = List([10, 20, 30, 40])
+    let structure = SqrtDecomposition(items)
+    structure.set(1, 0)
+    assert_eq(structure.range_sum(0, 4), Some(80))
+    assert_eq(items, List([10, 20, 30, 40]))
+
+@test
+fn a_long_generated_mix_of_updates_and_queries_agrees_with_a_scan()
+    var items = List<int>()
+    var value = 23
+    for _ in 0..150
+        value = (value * 53 + 19) % 997
+        items.push(value - 400)
+    let structure = SqrtDecomposition(items)
+    var state = 7
+    for _ in 0..1200
+        state = (state * 131 + 7) % 100003
+        let kind = state % 3
+        state = (state * 131 + 7) % 100003
+        let index = state % 150
+        state = (state * 131 + 7) % 100003
+        if kind == 0
+            let replacement = state % 1000 - 500
+            structure.set(index, replacement)
+            items[index] = replacement
+        else
+            let low = index
+            let high = low + state % (151 - low)
+            assert_eq(structure.range_sum(low, high), Some(scanned_sum(items, low, high)))
+            assert_eq(structure.range_minimum(low, high), scanned_minimum(items, low, high))

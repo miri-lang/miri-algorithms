@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.order_statistics_with_fenwick_tree
+
+@test
+fn an_empty_multiset_holds_no_values()
+    let multiset = BoundedMultiset(10)
+    assert_eq(multiset.length(), 0)
+    assert_eq(multiset.kth_smallest(0), None)
+    assert_eq(multiset.count_less_than(10), 0)
+
+@test
+fn a_single_value_is_the_smallest_and_the_only_rank()
+    let multiset = BoundedMultiset(10)
+    multiset.insert(4)
+    assert_eq(multiset.kth_smallest(0), Some(4))
+    assert_eq(multiset.kth_smallest(1), None)
+    assert_eq(multiset.count_less_than(4), 0)
+    assert_eq(multiset.count_less_than(5), 1)
+
+@test
+fn repeated_values_take_one_rank_per_copy()
+    let multiset = BoundedMultiset(8)
+    for _ in 0..3
+        multiset.insert(3)
+    assert_eq(multiset.count_of(3), 3)
+    assert_eq(multiset.kth_smallest(0), Some(3))
+    assert_eq(multiset.kth_smallest(2), Some(3))
+    assert_eq(multiset.kth_smallest(3), None)
+
+@test
+fn kth_smallest_follows_sorted_order()
+    let multiset = BoundedMultiset(10)
+    for value in [7, 1, 5, 1, 9, 0]
+        multiset.insert(value)
+    var ranked = List<int?>()
+    for rank in 0..7
+        ranked.push(multiset.kth_smallest(rank))
+    assert_eq(ranked, List([Some(0), Some(1), Some(1), Some(5), Some(7), Some(9), None]))
+
+@test
+fn the_first_and_last_values_of_the_range_are_found()
+    let multiset = BoundedMultiset(16)
+    multiset.insert(0)
+    multiset.insert(15)
+    assert_eq(multiset.kth_smallest(0), Some(0))
+    assert_eq(multiset.kth_smallest(1), Some(15))
+    assert_eq(multiset.count_less_than(15), 1)
+    assert_eq(multiset.count_less_than(16), 2)
+
+@test
+fn remove_takes_out_one_copy_and_reports_absence()
+    let multiset = BoundedMultiset(6)
+    multiset.insert(2)
+    multiset.insert(2)
+    assert_eq(multiset.remove(2), true)
+    assert_eq(multiset.count_of(2), 1)
+    assert_eq(multiset.remove(5), false)
+    assert_eq(multiset.remove(2), true)
+    assert_eq(multiset.remove(2), false)
+    assert_eq(multiset.length(), 0)
+
+@test
+fn count_less_than_excludes_the_bound_itself()
+    let multiset = BoundedMultiset(4)
+    for value in [1, 2, 3]
+        multiset.insert(value)
+    assert_eq(multiset.count_less_than(0), 0)
+    assert_eq(multiset.count_less_than(1), 0)
+    assert_eq(multiset.count_less_than(2), 1)
+    assert_eq(multiset.count_less_than(3), 2)
+    assert_eq(multiset.count_less_than(4), 3)
+
+@test
+fn a_size_that_is_not_a_power_of_two_finds_every_value()
+    let size = 13
+    let multiset = BoundedMultiset(size)
+    for value in 0..size
+        multiset.insert(value)
+    for value in 0..size
+        assert_eq(multiset.kth_smallest(value), Some(value))
+        assert_eq(multiset.count_less_than(value), value)
+    assert_eq(multiset.kth_smallest(size), None)
+
+@test
+fn values_outside_the_range_stop_the_program()
+    let multiset = BoundedMultiset(10)
+    assert_panics(fn(): multiset.insert(10))
+    assert_panics(fn(): multiset.insert(-1))
+    assert_panics(fn(): multiset.remove(10))
+    assert_panics(fn(): multiset.count_of(-1))
+    assert_panics(fn(): multiset.count_less_than(11))
+
+@test
+fn a_long_mix_of_inserts_removes_and_queries_matches_a_sorted_list()
+    let size = 97
+    let multiset = BoundedMultiset(size)
+    var sorted = List<int>()
+    var seed = 43
+    for _ in 0..3000
+        seed = (seed * 41 + 13) % 5003
+        let value = seed % size
+        let operation = seed % 4
+        if operation == 0
+            multiset.insert(value)
+            sorted.push(value)
+            sorted.sort()
+        else if operation == 1
+            assert_eq(multiset.remove(value), sorted.remove(value))
+        else if operation == 2
+            let below = seed % (size + 1)
+            assert_eq(multiset.count_less_than(below), sorted.count_where(fn(item int) bool: item < below))
+        else
+            let rank = seed % (sorted.length() + 2)
+            let expected = Some(sorted[rank]) if rank < sorted.length() else None
+            assert_eq(multiset.kth_smallest(rank), expected)
+    assert_eq(multiset.length(), sorted.length())

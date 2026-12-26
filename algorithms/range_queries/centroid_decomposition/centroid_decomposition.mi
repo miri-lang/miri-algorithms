@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: MIT
+
+// Centroid decomposition in Miri. A centroid of a tree is a vertex whose
+// removal leaves no piece with more than half of the tree's vertices. Removing
+// a centroid splits the tree into pieces of at most half the size, and each
+// piece is decomposed the same way. The centroids then form a tree of their
+// own, the centroid tree, whose depth is at most log2 n + 1. Every vertex keeps,
+// for each centroid above it in that tree, its distance to that centroid.
+//
+// That is enough for a nearest-marked-vertex query. Each centroid remembers the
+// least distance from itself to a marked vertex in its piece. The distance from
+// a query vertex to a marked vertex u is found through the centroid that
+// separates them: the highest centroid whose piece contains both. Through that
+// centroid the path is no longer than the best candidate, and every candidate
+// is a real path, so the least candidate is the answer.
+//
+// The decomposition walks each piece with an explicit queue, so a long path
+// does not exhaust the call stack.
+//
+// Time: O(n log n) to build; O(log n) for each mark and each query.
+// Space: O(n log n) for the distances to the centroids above each vertex.
+
+use system.collections.list
+
+/// A tree decomposed into centroids, answering nearest-marked-vertex queries.
+class CentroidDecomposition
+    private var adjacency [[int]]
+    // Vertices that are already centroids: they split the pieces around them.
+    private var removed [bool]
+    // Scratch space for one piece at a time: the parent of each vertex within
+    // the piece being walked, and its subtree size within that piece.
+    private var parents [int]
+    private var sizes [int]
+    // The centroid above each vertex in the centroid tree; None for the top.
+    private var centroid_parents [int?]
+    // For each vertex: (centroid, distance) for every centroid whose piece holds
+    // the vertex, the top centroid first and the vertex's own centroid last.
+    private var trails [[(int, int)]]
+    // For each centroid: the least distance to a marked vertex in its piece.
+    private var best [int?]
+
+    /// Decomposes the tree given by `adjacency`, whose lists hold the vertices
+    /// `0` to `count` - 1, with each edge listed at both of its ends. Stops the
+    /// program when there are no vertices, or when the lists do not describe a
+    /// tree on all of them.
+    fn init(adjacency [[int]])
+        let count = adjacency.length()
+        if count == 0: panic("the tree must have at least one vertex")
+        self.adjacency = adjacency
+        self.removed = List<bool>()
+        self.removed.resize(count, false)
+        self.parents = List<int>()
+        self.parents.resize(count, 0)
+        self.sizes = List<int>()
+        self.sizes.resize(count, 0)
+        self.centroid_parents = List<int?>()
+        self.centroid_parents.resize(count, None)
+        self.best = List<int?>()
+        self.best.resize(count, None)
+        self.trails = List<List<(int, int)>>()
+        for vertex in 0..count
+            self.trails.push(List<(int, int)>())
+
+        // The check uses its own visited flags: `piece` assumes the tree it walks,
+        // and a cycle would make it loop.
+        var seen = List<bool>()
+        seen.resize(count, false)
+        var reached = List<int>()
+        reached.push(0)
+        seen[0] = true
+        var head = 0
+        while head < reached.length()
+            let vertex = reached[head]
+            head += 1
+            for neighbour in adjacency[vertex]
+                if not seen[neighbour]
+                    seen[neighbour] = true
+                    reached.push(neighbour)
+        var degree_total = 0
+        for neighbours in adjacency
+            degree_total += neighbours.length()
+        // A connected graph on `count` vertices with `count` - 1 edges is a tree.
+        if reached.length() != count or degree_total != 2 * (count - 1): panic("the adjacency lists must describe a tree on all the vertices")
+
+        // Each pending entry is a piece, named by a vertex in it, and the
+        // centroid that separated it from the rest of the tree.
+        var pending = List<(int, int?)>()
+        pending.push((0, None))
+        while let Some(entry) = pending.pop()
+            let centroid = self.centroid_of(entry.0)
+            self.centroid_parents[centroid] = entry.1
+            self.removed[centroid] = true
+            self.record_distances(centroid)
+            for neighbour in adjacency[centroid]
+                if not self.removed[neighbour]: pending.push((neighbour, Some(centroid)))
+
+    /// Returns the centroid above `vertex` in the centroid tree, or `None` when
+    /// `vertex` is the top centroid. Stops the program when `vertex` is not one
+    /// of the vertices.
+    public fn centroid_parent(vertex int) int?
+        self.check(vertex)
+        self.centroid_parents[vertex]
+
+    /// Returns how many centroids lie on the path from the top centroid down to
+    /// `vertex`, counting both ends. The top centroid has depth `1`, and no depth
+    /// exceeds log2 n + 1. Stops the program when `vertex` is not one of the
+    /// vertices.
+    public fn centroid_depth(vertex int) int
+        self.check(vertex)
+        self.trails[vertex].length()
+
+    /// Marks `vertex`, so that `nearest_marked` can find it from any vertex.
+    /// Marking a vertex that is already marked changes nothing. Marks are
+    /// permanent. Stops the program when `vertex` is not one of the vertices.
+    public fn mark(vertex int)
+        self.check(vertex)
+        for entry in self.trails[vertex]
+            let improved = match self.best[entry.0]
+                Some(least): entry.1 < least
+                None: true
+            if improved: self.best[entry.0] = Some(entry.1)
+
+    /// Returns the number of edges from `vertex` to the nearest marked vertex,
+    /// or `None` when no vertex is marked. Stops the program when `vertex` is not
+    /// one of the vertices.
+    public fn nearest_marked(vertex int) int?
+        self.check(vertex)
+        var nearest int? = None
+        for entry in self.trails[vertex]
+            if let Some(least) = self.best[entry.0]
+                // Each candidate is the length of a real walk to a marked
+                // vertex, so none can undercut the true distance.
+                let candidate = least + entry.1
+                let improved = match nearest
+                    Some(current): candidate < current
+                    None: true
+                if improved: nearest = Some(candidate)
+        nearest
+
+    // The vertices of the piece that holds `start`, in breadth-first order from
+    // `start`. Each vertex's parent within the piece is left in `parents`.
+    private fn piece(start int) [int]
+        var order = List<int>()
+        order.push(start)
+        self.parents[start] = start
+        var head = 0
+        while head < order.length()
+            let vertex = order[head]
+            head += 1
+            for neighbour in self.adjacency[vertex]
+                if not self.removed[neighbour] and neighbour != self.parents[vertex]
+                    self.parents[neighbour] = vertex
+                    order.push(neighbour)
+        order
+
+    // The centroid of the piece that holds `start`. Walking from `start` toward
+    // any child whose subtree is over half the piece ends at a vertex whose
+    // every part is at most half: the part above it is under half, since the
+    // walk entered it from a part over half.
+    private fn centroid_of(start int) int
+        let order = self.piece(start)
+        let total = order.length()
+        for vertex in order
+            self.sizes[vertex] = 1
+        for index in 1..total
+            let vertex = order[total - index]
+            self.sizes[self.parents[vertex]] += self.sizes[vertex]
+        var centroid = start
+        var heavier = self.heavy_child(centroid, total)
+        while let Some(child) = heavier
+            centroid = child
+            heavier = self.heavy_child(child, total)
+        centroid
+
+    // A child of `vertex` in the current piece whose subtree holds over half of
+    // the piece's `total` vertices, or None.
+    private fn heavy_child(vertex int, total int) int?
+        for neighbour in self.adjacency[vertex]
+            if not self.removed[neighbour] and neighbour != self.parents[vertex] and 2 * self.sizes[neighbour] > total
+                return Some(neighbour)
+        None
+
+    // Adds `centroid` and its distance to every vertex of its piece to that
+    // vertex's trail. The centroid is already removed, so the walk stays inside
+    // the piece.
+    private fn record_distances(centroid int)
+        var order = List<int>()
+        order.push(centroid)
+        var distances = List<int>()
+        distances.push(0)
+        self.parents[centroid] = centroid
+        var head = 0
+        while head < order.length()
+            let vertex = order[head]
+            let distance = distances[head]
+            head += 1
+            self.trails[vertex].push((centroid, distance))
+            for neighbour in self.adjacency[vertex]
+                if not self.removed[neighbour] and neighbour != self.parents[vertex]
+                    self.parents[neighbour] = vertex
+                    order.push(neighbour)
+                    distances.push(distance + 1)
+
+    private fn check(vertex int)
+        if vertex < 0 or vertex >= self.removed.length(): panic("a vertex must be at least 0 and below the number of vertices")

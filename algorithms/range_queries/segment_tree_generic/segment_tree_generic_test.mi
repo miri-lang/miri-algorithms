@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{max, min}
+use system.testing.{assert, assert_eq, assert_panics}
+use local.segment_tree_generic
+
+// Matrices are (a, b, c, d) for [[a, b], [c, d]], with entries modulo this prime.
+const MODULUS = 1000000007
+
+fn matrix_product(first (int, int, int, int), second (int, int, int, int)) (int, int, int, int)
+    let (a, b, c, d) = first
+    let (e, f, g, h) = second
+    ((a * e + b * g) % MODULUS, (a * f + b * h) % MODULUS, (c * e + d * g) % MODULUS, (c * f + d * h) % MODULUS)
+
+fn greatest_common_divisor(first int, second int) int
+    var left = first
+    var right = second
+    while right != 0
+        let remainder = left % right
+        left = right
+        right = remainder
+    left
+
+@test
+fn a_sum_tree_answers_range_sums()
+    let sums = SegmentTree<int>(List([3, 1, 4, 1, 5, 9, 2, 6]), 0, fn(first int, second int) int: first + second)
+    assert_eq(sums.query(2, 5), Some(10))
+    assert_eq(sums.query(0, 8), Some(31))
+    assert_eq(sums.query(7, 8), Some(6))
+
+@test
+fn an_empty_range_gives_the_identity()
+    let sums = SegmentTree<int>(List([3, 1, 4]), 0, fn(first int, second int) int: first + second)
+    assert_eq(sums.query(1, 1), Some(0))
+    assert_eq(sums.query(3, 3), Some(0))
+    let empty = SegmentTree<int>(List<int>(), 0, fn(first int, second int) int: first + second)
+    assert_eq(empty.length(), 0)
+    assert_eq(empty.query(0, 0), Some(0))
+    assert_eq(empty.query(0, 1), None)
+
+@test
+fn a_largest_value_tree_answers_range_maxima()
+    // Values are not negative, so the identity 0 is below every element.
+    let largest = fn(first int, second int) int: first if first > second else second
+    let maxima = SegmentTree<int>(List([3, 8, 4, 1, 5, 0, 2]), 0, largest)
+    assert_eq(maxima.query(0, 7), Some(8))
+    assert_eq(maxima.query(2, 7), Some(5))
+    assert_eq(maxima.query(3, 4), Some(1))
+    assert_eq(maxima.query(5, 6), Some(0))
+    maxima.set(1, 0)
+    assert_eq(maxima.query(0, 3), Some(4))
+
+@test
+fn a_gcd_tree_answers_range_divisors()
+    let divisors = SegmentTree<int>(List([12, 18, 30, 45, 9]), 0, greatest_common_divisor)
+    assert_eq(divisors.query(0, 3), Some(6))
+    assert_eq(divisors.query(3, 5), Some(9))
+    assert_eq(divisors.query(0, 5), Some(3))
+    assert_eq(divisors.query(0, 1), Some(12))
+    assert_eq(divisors.query(1, 1), Some(0))
+
+@test
+fn concatenation_keeps_the_order_of_the_elements()
+    let letters = SegmentTree<String>(List(["a", "b", "c", "d", "e"]), "", fn(first String, second String) String: first + second)
+    assert_eq(letters.query(1, 4), Some("bcd"))
+    assert_eq(letters.query(0, 5), Some("abcde"))
+    assert_eq(letters.query(4, 5), Some("e"))
+    letters.set(2, "X")
+    assert_eq(letters.query(0, 5), Some("abXde"))
+    assert_eq(letters.query(2, 4), Some("Xd"))
+
+@test
+fn matrix_products_keep_the_order_of_the_factors()
+    let shear_right = (1, 1, 0, 1)
+    let shear_down = (1, 0, 1, 1)
+    let factors = List([shear_right, shear_down, shear_down, shear_right])
+    let products = SegmentTree<(int, int, int, int)>(factors, (1, 0, 0, 1), matrix_product)
+    let forward = matrix_product(matrix_product(shear_right, shear_down), matrix_product(shear_down, shear_right))
+    let backward = matrix_product(matrix_product(shear_down, shear_right), matrix_product(shear_right, shear_down))
+    assert_eq(products.query(0, 4), Some(forward))
+    assert(forward != backward)
+    assert_eq(products.query(0, 2), Some(matrix_product(shear_right, shear_down)))
+    assert_eq(products.query(2, 2), Some((1, 0, 0, 1)))
+
+@test
+fn a_set_element_changes_every_range_that_holds_it()
+    let sums = SegmentTree<int>(List([2, 2, 2, 2, 2, 2, 2]), 0, fn(first int, second int) int: first + second)
+    sums.set(3, 9)
+    assert_eq(sums.query(3, 4), Some(9))
+    assert_eq(sums.query(2, 5), Some(13))
+    assert_eq(sums.query(0, 7), Some(21))
+    assert_eq(sums.query(4, 7), Some(6))
+
+@test
+fn a_range_that_ends_before_it_starts_or_leaves_the_list_is_none()
+    let sums = SegmentTree<int>(List([3, 1, 4]), 0, fn(first int, second int) int: first + second)
+    assert_eq(sums.query(2, 1), None)
+    assert_eq(sums.query(-1, 2), None)
+    assert_eq(sums.query(1, 4), None)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([3, 1, 4])
+    let sums = SegmentTree<int>(items, 0, fn(first int, second int) int: first + second)
+    sums.set(1, 100)
+    assert_eq(sums.query(0, 3), Some(107))
+    assert_eq(items, List([3, 1, 4]))
+
+@test
+fn setting_outside_the_list_stops_the_program()
+    let sums = SegmentTree<int>(List([3, 1, 4]), 0, fn(first int, second int) int: first + second)
+    for index in List([-1, 3])
+        assert_panics(fn(): sums.set(index, 1))
+
+@test
+fn every_range_of_every_small_length_agrees_with_joining_it_up()
+    // Lengths 0 to 9 include odd lengths, where some inner nodes combine
+    // elements that are not neighbours in the list.
+    for length in 0..10
+        var letters = List<String>()
+        for i in 0..length
+            letters.push(f"{(i * 5 + 1) % 7}")
+        let joined = SegmentTree<String>(letters, "", fn(first String, second String) String: first + second)
+        for low in 0..=length
+            for high in low..=length
+                var expected = ""
+                for i in low..high
+                    expected = expected + letters[i]
+                assert_eq(joined.query(low, high), Some(expected))
+
+@test
+fn a_long_mix_of_sets_and_matrix_queries_agrees_with_multiplying_it_out()
+    let length = 41
+    var factors = List<(int, int, int, int)>()
+    for i in 0..length
+        factors.push((1, 1, 0, 1) if i % 2 == 0 else (1, 0, 1, 1))
+    let products = SegmentTree<(int, int, int, int)>(factors, (1, 0, 0, 1), matrix_product)
+    var value = 5
+    for step in 0..600
+        value = (value * 73 + 19) % 10007
+        if step % 3 == 0
+            let index = value % length
+            let new_factor = (1, value % 9 + 1, value % 5, 1)
+            products.set(index, new_factor)
+            factors[index] = new_factor
+        else
+            let first = value % (length + 1)
+            let second = value / 11 % (length + 1)
+            let low = min(first, second)
+            let high = max(first, second)
+            var expected = (1, 0, 0, 1)
+            for i in low..high
+                expected = matrix_product(expected, factors[i])
+            assert_eq(products.query(low, high), Some(expected))

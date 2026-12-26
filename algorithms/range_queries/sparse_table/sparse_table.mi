@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+
+// Range minimum query with a sparse table in Miri. Building the table once
+// stores, for every start, the smallest of the windows of 1, 2, 4, ... elements
+// that begin there. A range of any length is then covered by two windows of the
+// largest power of two that fits in it: one that starts at its first element
+// and one that ends at its last. The two windows may overlap, which a minimum
+// does not mind, so every query is two lookups.
+//
+// The power of two for a length comes from a table of logarithms, built by
+// arithmetic: the floor of log2 of a length is one more than that of half of it.
+//
+// Time: O(n log n) to build; O(1) for each query.
+// Space: O(n log n).
+
+use system.collections.list
+
+/// Returns the smaller of two elements, the first when they are equal.
+fn smaller<T>(first T, second T) T
+    if second < first: return second
+    first
+
+/// The smallest element of any range of a list, answered in constant time after
+/// the table is built.
+class SparseTable<T>
+    // `levels[k][start]` is the smallest of the 2^k elements from `start` on.
+    // Level 0 is the list itself.
+    private var levels [[T]]
+    // `widths[k]` is 2^k.
+    private var widths [int]
+    // `logs[length]` is the largest k with 2^k <= length, for every length from
+    // 0 to the size.
+    private var logs [int]
+    private var size int
+
+    /// Builds the table over `items`, in O(n log n) time. The list passed in is
+    /// left as it was.
+    fn init(items [T])
+        self.size = items.length()
+        self.logs = List<int>()
+        for length in 0..=self.size
+            if length < 2
+                self.logs.push(0)
+            else
+                self.logs.push(self.logs[length / 2] + 1)
+        self.levels = List<[T]>()
+        self.levels.push(items)
+        self.widths = List<int>()
+        self.widths.push(1)
+        var width = 1
+        while width * 2 <= self.size
+            // Each window of the new level is the smaller of two windows of the
+            // previous one, the second starting half a window further on.
+            let previous = self.levels[self.levels.length() - 1]
+            var level = List<T>()
+            for start in 0..=self.size - 2 * width
+                level.push(smaller(previous[start], previous[start + width]))
+            self.levels.push(level)
+            width *= 2
+            self.widths.push(width)
+
+    /// Returns the smallest element from index `low` up to, not including,
+    /// `high`. Returns `None` when the range is empty, or when it does not lie
+    /// inside the list: `low` must be at least 0 and `high` at most the length.
+    public fn range_minimum(low int, high int) T?
+        if low < 0 or high > self.size or low >= high: return None
+        let level = self.logs[high - low]
+        let width = self.widths[level]
+        Some(smaller(self.levels[level][low], self.levels[level][high - width]))

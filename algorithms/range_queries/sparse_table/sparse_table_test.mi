@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.sparse_table
+
+// The smallest element from `low` up to, not including, `high`, found by
+// scanning the range. Ranges that are empty or outside the list have none.
+fn scan_minimum(items [int], low int, high int) int?
+    if low < 0 or high > items.length() or low >= high: return None
+    var smallest = items[low]
+    for index in low..high
+        if items[index] < smallest: smallest = items[index]
+    Some(smallest)
+
+@test
+fn a_table_over_no_elements_has_no_minimum()
+    let table = SparseTable<int>(List<int>())
+    assert_eq(table.range_minimum(0, 0), None)
+    assert_eq(table.range_minimum(0, 1), None)
+
+@test
+fn a_single_element_is_the_minimum_of_its_own_range()
+    let table = SparseTable<int>(List([42]))
+    assert_eq(table.range_minimum(0, 1), Some(42))
+    assert_eq(table.range_minimum(0, 0), None)
+
+@test
+fn the_minimum_of_each_range_of_a_typical_list_is_found()
+    let table = SparseTable<int>(List([5, 2, 8, 1, 9, 3]))
+    assert_eq(table.range_minimum(0, 6), Some(1))
+    assert_eq(table.range_minimum(0, 2), Some(2))
+    assert_eq(table.range_minimum(2, 5), Some(1))
+    assert_eq(table.range_minimum(4, 6), Some(3))
+    assert_eq(table.range_minimum(2, 3), Some(8))
+
+@test
+fn the_first_and_last_elements_are_found_by_their_own_ranges()
+    let table = SparseTable<int>(List([9, 4, 7, 3, 6, 2]))
+    assert_eq(table.range_minimum(0, 1), Some(9))
+    assert_eq(table.range_minimum(5, 6), Some(2))
+    assert_eq(table.range_minimum(0, 6), Some(2))
+
+@test
+fn repeated_minimums_are_reported()
+    let table = SparseTable<int>(List([3, 1, 4, 1, 5, 1]))
+    assert_eq(table.range_minimum(1, 4), Some(1))
+    assert_eq(table.range_minimum(0, 6), Some(1))
+    assert_eq(table.range_minimum(2, 3), Some(4))
+
+@test
+fn negative_numbers_are_compared_as_numbers()
+    let table = SparseTable<int>(List([0, -7, 3, -2]))
+    assert_eq(table.range_minimum(0, 4), Some(-7))
+    assert_eq(table.range_minimum(2, 4), Some(-2))
+    assert_eq(table.range_minimum(0, 1), Some(0))
+
+@test
+fn an_empty_or_backwards_range_has_no_minimum()
+    let table = SparseTable<int>(List([1, 2, 3]))
+    assert_eq(table.range_minimum(1, 1), None)
+    assert_eq(table.range_minimum(2, 1), None)
+
+@test
+fn a_range_outside_the_list_has_no_minimum()
+    let table = SparseTable<int>(List([1, 2, 3]))
+    assert_eq(table.range_minimum(-1, 2), None)
+    assert_eq(table.range_minimum(0, 4), None)
+    assert_eq(table.range_minimum(3, 4), None)
+
+@test
+fn every_range_of_a_list_matches_a_scan()
+    // Seventeen elements cross several powers of two, so every window size and
+    // every overlap of two windows is exercised.
+    var items = List<int>()
+    var seed = 61
+    for _ in 0..17
+        seed = (seed * 41 + 13) % 5003
+        items.push(seed % 101 - 50)
+    let table = SparseTable<int>(items)
+    for low in 0..17
+        for high in low..18
+            assert_eq(table.range_minimum(low, high), scan_minimum(items, low, high))
+
+@test
+fn strings_are_compared_alphabetically()
+    let table = SparseTable<String>(List(["pear", "apple", "fig", "kiwi"]))
+    assert_eq(table.range_minimum(0, 4), Some("apple"))
+    assert_eq(table.range_minimum(2, 4), Some("fig"))
+    assert_eq(table.range_minimum(0, 1), Some("pear"))
+
+@test
+fn the_list_passed_in_is_left_unchanged()
+    var items = List([4, 2, 6])
+    let table = SparseTable<int>(items)
+    assert_eq(table.range_minimum(0, 3), Some(2))
+    assert_eq(items, List([4, 2, 6]))
+
+@test
+fn a_long_generated_list_matches_a_scan_on_many_ranges()
+    let length = 700
+    var items = List<int>()
+    var seed = 67
+    for _ in 0..length
+        seed = (seed * 41 + 13) % 5003
+        items.push(seed % 2001 - 1000)
+    let table = SparseTable<int>(items)
+    for _ in 0..2000
+        seed = (seed * 41 + 13) % 5003
+        let low = seed % (length + 1)
+        seed = (seed * 41 + 13) % 5003
+        let high = low + seed % (length - low + 1)
+        assert_eq(table.range_minimum(low, high), scan_minimum(items, low, high))

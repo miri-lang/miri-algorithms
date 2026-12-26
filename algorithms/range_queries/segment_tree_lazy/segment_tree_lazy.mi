@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+
+// Segment tree with lazy propagation in Miri. The tree is over the half-open
+// ranges of a list: each node covers a range and holds the sum of that range.
+// Adding a value to a whole node's range updates the node's sum at once and
+// records the add in a pending list at that node, instead of touching every
+// element below. A pending add is passed to the two children only when a later
+// operation needs to look inside the node, so a range add or a range sum
+// visits O(log n) nodes. Nodes are numbered from 1: the children of node i are
+// 2i and 2i + 1, and the root covers the whole list.
+//
+// Time: O(log n) for add and range_sum; O(n) to build.
+// Space: O(n).
+
+use system.collections.list
+
+/// A list of integers that adds a value to every element of a half-open range
+/// and sums a half-open range, each in logarithmic time.
+class LazySegmentTree
+    // sums[node] is the sum of the node's range, counting every add made to the
+    // node or below it, but not the adds still pending at its ancestors.
+    private var sums [int]
+    // pending[node] is an add owed to every element of the node's range: it is
+    // already counted in sums[node] but has not yet reached the children.
+    private var pending [int]
+    private var size int
+
+    /// Builds the tree over the elements of `items`, which are copied.
+    fn init(items [int])
+        self.size = items.length()
+        self.sums = List<int>()
+        self.sums.resize(4 * self.size, 0)
+        self.pending = List<int>()
+        self.pending.resize(4 * self.size, 0)
+        if self.size > 0: self.build(1, 0, self.size, items)
+
+    /// Returns the number of elements.
+    public fn length() int
+        self.size
+
+    /// Adds `amount` to every element from index `low` up to, not including,
+    /// index `high`. An empty range changes nothing. Stops the program when the
+    /// range does not lie within the list: `low` must be at least zero, `high`
+    /// at most the length, and `low` no greater than `high`.
+    public fn add(low int, high int, amount int)
+        if low < 0 or low > high or high > self.size: panic("add needs a range within the list")
+        self.add_within(1, 0, self.size, low, high, amount)
+
+    /// Returns the sum of the elements from index `low` up to, not including,
+    /// index `high`, or `None` when the range does not lie within the list:
+    /// `low` must be at least zero, `high` at most the length, and `low` no
+    /// greater than `high`. An empty range sums to zero.
+    public fn range_sum(low int, high int) int?
+        if low < 0 or low > high or high > self.size: return None
+        Some(self.sum_within(1, 0, self.size, low, high))
+
+    // Builds the node covering [low, high) from its two halves.
+    private fn build(node int, low int, high int, items [int])
+        if high - low == 1
+            self.sums[node] = items[low]
+            return
+        let mid = (low + high) / 2
+        self.build(2 * node, low, mid, items)
+        self.build(2 * node + 1, mid, high, items)
+        self.sums[node] = self.sums[2 * node] + self.sums[2 * node + 1]
+
+    private fn add_within(node int, low int, high int, wanted_low int, wanted_high int, amount int)
+        if wanted_high <= low or high <= wanted_low: return
+        if wanted_low <= low and high <= wanted_high
+            self.apply(node, high - low, amount)
+            return
+        let mid = (low + high) / 2
+        self.push_down(node, low, mid, high)
+        self.add_within(2 * node, low, mid, wanted_low, wanted_high, amount)
+        self.add_within(2 * node + 1, mid, high, wanted_low, wanted_high, amount)
+        self.sums[node] = self.sums[2 * node] + self.sums[2 * node + 1]
+
+    private fn sum_within(node int, low int, high int, wanted_low int, wanted_high int) int
+        if wanted_high <= low or high <= wanted_low: return 0
+        if wanted_low <= low and high <= wanted_high: return self.sums[node]
+        let mid = (low + high) / 2
+        self.push_down(node, low, mid, high)
+        self.sum_within(2 * node, low, mid, wanted_low, wanted_high) + self.sum_within(2 * node + 1, mid, high, wanted_low, wanted_high)
+
+    // Adds `amount` to every element of the node's range, which has `length`
+    // elements, and records it as pending for the children.
+    private fn apply(node int, length int, amount int)
+        self.sums[node] += amount * length
+        self.pending[node] += amount
+
+    // Passes the node's pending add to its children. A node that is only
+    // partly covered by a range always has two halves, so this is never
+    // reached at a leaf.
+    private fn push_down(node int, low int, mid int, high int)
+        let amount = self.pending[node]
+        if amount == 0: return
+        self.apply(2 * node, mid - low, amount)
+        self.apply(2 * node + 1, high - mid, amount)
+        self.pending[node] = 0

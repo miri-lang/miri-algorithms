@@ -66,6 +66,7 @@ memory use and its tests. The library is organised by topic:
 | [Dynamic programming](algorithms/dynamic_programming) | edit distance |
 | [Trees](algorithms/trees) | binary search tree, AVL and red-black trees, trie |
 | [Data structures](algorithms/data_structures) | binary heap, priority queue |
+| [Range queries](algorithms/range_queries) | Fenwick tree, segment tree with lazy propagation, union-find |
 | [Greedy algorithms](algorithms/greedy) | activity selection, fractional knapsack, task scheduler |
 | [Backtracking](algorithms/backtracking) | permutations, N-queens, sudoku solver |
 | [Hashing](algorithms/hashing) | FNV-1a, Adler-32, Bloom filter, LZW compression |

@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{min}
+use system.testing.{assert_eq, assert_panics}
+use local.persistent_segment_tree
+
+@test
+fn an_update_makes_a_new_version_and_the_old_one_keeps_its_values()
+    let tree = PersistentSegmentTree(8)
+    let first = tree.update(0, 2, 5)
+    let second = tree.update(first, 2, 7)
+    assert_eq(tree.range_sum(0, 0, 8), Some(0))
+    assert_eq(tree.range_sum(first, 0, 8), Some(5))
+    assert_eq(tree.range_sum(second, 0, 8), Some(7))
+    assert_eq(tree.range_sum(first, 2, 3), Some(5))
+
+@test
+fn every_version_answers_range_sums_for_its_own_values()
+    let tree = PersistentSegmentTree(6)
+    let version_one = tree.update(0, 0, 1)
+    let version_two = tree.update(version_one, 3, 4)
+    let version_three = tree.update(version_two, 5, 9)
+    let version_four = tree.update(version_three, 0, -2)
+    assert_eq(tree.range_sum(version_one, 0, 6), Some(1))
+    assert_eq(tree.range_sum(version_two, 0, 6), Some(5))
+    assert_eq(tree.range_sum(version_three, 0, 6), Some(14))
+    assert_eq(tree.range_sum(version_four, 0, 6), Some(11))
+    assert_eq(tree.range_sum(version_four, 1, 5), Some(4))
+    assert_eq(tree.range_sum(version_three, 3, 6), Some(13))
+
+@test
+fn an_empty_tree_has_only_the_empty_range()
+    let tree = PersistentSegmentTree(0)
+    assert_eq(tree.length(), 0)
+    assert_eq(tree.range_sum(0, 0, 0), Some(0))
+    assert_eq(tree.range_sum(0, 0, 1), None)
+    assert_panics(fn(): tree.update(0, 0, 1))
+
+@test
+fn a_single_position_tree_holds_one_value()
+    let tree = PersistentSegmentTree(1)
+    let version = tree.update(0, 0, 4)
+    assert_eq(tree.range_sum(version, 0, 1), Some(4))
+    assert_eq(tree.range_sum(0, 0, 1), Some(0))
+
+@test
+fn the_first_and_last_positions_hold_their_values()
+    let tree = PersistentSegmentTree(5)
+    let version = tree.update(tree.update(0, 0, 3), 4, 8)
+    assert_eq(tree.range_sum(version, 0, 1), Some(3))
+    assert_eq(tree.range_sum(version, 4, 5), Some(8))
+    assert_eq(tree.range_sum(version, 1, 4), Some(0))
+    assert_eq(tree.range_sum(version, 0, 5), Some(11))
+
+@test
+fn an_update_creates_only_the_nodes_on_its_path()
+    // Over 8 positions the path to a leaf has four nodes: the root, two inner
+    // nodes and the leaf. Everything else is shared with the old version.
+    let tree = PersistentSegmentTree(8)
+    let before = tree.node_count()
+    let version = tree.update(0, 3, 1)
+    assert_eq(tree.node_count() - before, 4)
+    let later = tree.update(version, 6, 2)
+    assert_eq(tree.node_count() - before, 8)
+    assert_eq(tree.range_sum(later, 0, 8), Some(3))
+
+@test
+fn a_range_that_does_not_lie_within_the_tree_is_none()
+    let tree = PersistentSegmentTree(3)
+    assert_eq(tree.range_sum(0, -1, 2), None)
+    assert_eq(tree.range_sum(0, 1, 4), None)
+    assert_eq(tree.range_sum(0, 2, 1), None)
+
+@test
+fn negative_values_are_summed()
+    let tree = PersistentSegmentTree(4)
+    let version = tree.update(tree.update(0, 1, -5), 2, 2)
+    assert_eq(tree.range_sum(version, 0, 4), Some(-3))
+    assert_eq(tree.range_sum(version, 1, 3), Some(-3))
+    assert_eq(tree.range_sum(version, 2, 4), Some(2))
+
+@test
+fn updates_outside_the_tree_stop_the_program()
+    let tree = PersistentSegmentTree(3)
+    for index in List([-1, 3])
+        assert_panics(fn(): tree.update(0, index, 1))
+
+@test
+fn the_k_th_smallest_of_a_range_is_the_k_th_of_its_sorted_values()
+    let items = List([5, 1, 4, 2, 3])
+    let kth = RangeKthSmallest(items)
+    assert_eq(kth.kth_smallest(0, 5, 0), Some(1))
+    assert_eq(kth.kth_smallest(0, 5, 4), Some(5))
+    assert_eq(kth.kth_smallest(1, 4, 0), Some(1))
+    assert_eq(kth.kth_smallest(1, 4, 1), Some(2))
+    assert_eq(kth.kth_smallest(1, 4, 2), Some(4))
+    assert_eq(items, List([5, 1, 4, 2, 3]))
+
+@test
+fn equal_values_are_counted_separately()
+    let kth = RangeKthSmallest(List([2, 2, 1, 2]))
+    assert_eq(kth.kth_smallest(0, 4, 0), Some(1))
+    assert_eq(kth.kth_smallest(0, 4, 1), Some(2))
+    assert_eq(kth.kth_smallest(0, 4, 3), Some(2))
+    assert_eq(kth.kth_smallest(1, 3, 0), Some(1))
+    assert_eq(kth.kth_smallest(1, 3, 1), Some(2))
+
+@test
+fn negative_values_and_zero_are_ordered()
+    let kth = RangeKthSmallest(List([-3, 0, -7, 4]))
+    assert_eq(kth.kth_smallest(0, 4, 0), Some(-7))
+    assert_eq(kth.kth_smallest(0, 4, 3), Some(4))
+    assert_eq(kth.kth_smallest(1, 3, 0), Some(-7))
+    assert_eq(kth.kth_smallest(1, 3, 1), Some(0))
+
+@test
+fn a_single_element_is_its_own_smallest()
+    let kth = RangeKthSmallest(List([9]))
+    assert_eq(kth.kth_smallest(0, 1, 0), Some(9))
+
+@test
+fn an_empty_list_and_an_empty_range_have_no_smallest()
+    let kth = RangeKthSmallest(List<int>())
+    assert_eq(kth.kth_smallest(0, 0, 0), None)
+    assert_eq(kth.kth_smallest(0, 1, 0), None)
+
+@test
+fn a_place_outside_the_range_or_a_range_outside_the_list_is_none()
+    let kth = RangeKthSmallest(List([4, 8, 1]))
+    assert_eq(kth.kth_smallest(0, 3, -1), None)
+    assert_eq(kth.kth_smallest(0, 3, 3), None)
+    assert_eq(kth.kth_smallest(1, 2, 1), None)
+    assert_eq(kth.kth_smallest(-1, 2, 0), None)
+    assert_eq(kth.kth_smallest(2, 4, 0), None)
+    assert_eq(kth.kth_smallest(2, 1, 0), None)
+
+@test
+fn every_k_th_of_every_range_agrees_with_sorting_the_range()
+    var items = List<int>()
+    for i in 0..40
+        items.push((i * 37 + 11) % 19 - 9)
+    let kth = RangeKthSmallest(items)
+    for low in 0..40
+        for high in low + 1..=40
+            var sorted = List<int>()
+            for i in low..high
+                sorted.push(items[i])
+            sorted.sort()
+            for k in 0..high - low
+                assert_eq(kth.kth_smallest(low, high, k), Some(sorted[k]))
+
+@test
+fn a_long_run_of_updates_keeps_every_old_version_intact()
+    let length = 37
+    let tree = PersistentSegmentTree(length)
+    var roots = List([0])
+    var snapshots = List<[int]>()
+    var current = List<int>()
+    for _ in 0..length
+        current.push(0)
+    snapshots.push(current.clone())
+    var value = 41
+    for step in 0..300
+        value = (value * 73 + 19) % 10007
+        let index = value % length
+        let new_value = value % 61 - 30
+        roots.push(tree.update(roots[roots.length() - 1], index, new_value))
+        current[index] = new_value
+        snapshots.push(current.clone())
+    for version in 0..=300
+        let snapshot = snapshots[version]
+        let low = version % length
+        let high = min(length, low + 1 + version % 11)
+        var expected = 0
+        for i in low..high
+            expected += snapshot[i]
+        assert_eq(tree.range_sum(roots[version], low, high), Some(expected))
+        var whole = 0
+        for i in 0..length
+            whole += snapshot[i]
+        assert_eq(tree.range_sum(roots[version], 0, length), Some(whole))

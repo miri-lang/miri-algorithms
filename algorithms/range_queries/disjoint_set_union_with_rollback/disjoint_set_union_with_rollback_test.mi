@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.disjoint_set_union_with_rollback
+
+// Labels every vertex with the least vertex of its set, joining the pairs one
+// at a time by relabelling: slow, but obviously right.
+fn labels_after(count int, unions [(int, int)]) [int]
+    var labels = List<int>()
+    for vertex in 0..count
+        labels.push(vertex)
+    for pair in unions
+        let absorbed = labels[pair.1]
+        let kept = labels[pair.0]
+        for vertex in 0..count
+            if labels[vertex] == absorbed: labels[vertex] = kept
+    labels
+
+// Checks every pair of vertices: `sets` must agree with the labels built from
+// the unions that are still in force.
+fn assert_sets_match(sets RollbackDisjointSets, count int, unions [(int, int)])
+    let labels = labels_after(count, unions)
+    for first in 0..count
+        for second in 0..count
+            assert_eq(sets.connected(first, second), labels[first] == labels[second])
+
+// The root of every vertex, in vertex order.
+fn roots(sets RollbackDisjointSets, count int) [int]
+    var found = List<int>()
+    for vertex in 0..count
+        found.push(sets.find(vertex))
+    found
+
+@test
+fn every_vertex_starts_in_a_set_of_its_own()
+    let sets = RollbackDisjointSets(4)
+    for vertex in 0..4
+        assert_eq(sets.find(vertex), vertex)
+    assert(not sets.connected(0, 3))
+    assert(sets.connected(2, 2))
+
+@test
+fn an_empty_structure_has_no_union_to_undo()
+    let sets = RollbackDisjointSets(0)
+    assert_eq(sets.snapshot(), 0)
+    sets.rollback(0)
+    assert_panics(fn(): sets.find(0))
+
+@test
+fn a_single_vertex_is_connected_only_to_itself()
+    let sets = RollbackDisjointSets(1)
+    assert_eq(sets.find(0), 0)
+    assert(not sets.union(0, 0))
+    assert_eq(sets.snapshot(), 0)
+
+@test
+fn a_union_joins_two_sets_and_repeating_it_changes_nothing()
+    let sets = RollbackDisjointSets(3)
+    assert(sets.union(0, 2))
+    assert(sets.connected(0, 2))
+    assert(not sets.connected(0, 1))
+    assert(not sets.union(2, 0))
+    assert_eq(sets.snapshot(), 1)
+
+@test
+fn a_chain_of_unions_connects_the_first_and_last_vertices()
+    let count = 10
+    let sets = RollbackDisjointSets(count)
+    for vertex in 0..count - 1
+        assert(sets.union(vertex, vertex + 1))
+    assert(sets.connected(0, count - 1))
+    assert_eq(sets.snapshot(), count - 1)
+
+@test
+fn rollback_separates_the_sets_joined_after_the_snapshot()
+    let sets = RollbackDisjointSets(5)
+    sets.union(0, 1)
+    let snapshot = sets.snapshot()
+    sets.union(1, 2)
+    sets.union(3, 4)
+    assert(sets.connected(0, 2))
+    sets.rollback(snapshot)
+    assert(sets.connected(0, 1))
+    assert(not sets.connected(0, 2))
+    assert(not sets.connected(3, 4))
+    assert_eq(sets.snapshot(), snapshot)
+
+@test
+fn rollback_restores_every_root_to_its_value_at_the_snapshot()
+    let sets = RollbackDisjointSets(6)
+    sets.union(0, 1)
+    sets.union(2, 3)
+    sets.union(0, 2)
+    let before = roots(sets, 6)
+    let snapshot = sets.snapshot()
+    sets.union(4, 5)
+    sets.union(4, 0)
+    sets.union(1, 3)
+    sets.rollback(snapshot)
+    assert_eq(roots(sets, 6), before)
+
+@test
+fn rolling_back_to_an_earlier_snapshot_undoes_every_later_union()
+    let sets = RollbackDisjointSets(6)
+    let first = sets.snapshot()
+    sets.union(0, 1)
+    let second = sets.snapshot()
+    sets.union(1, 2)
+    sets.union(3, 4)
+    sets.rollback(first)
+    assert(not sets.connected(0, 1))
+    assert(not sets.connected(3, 4))
+    assert_eq(sets.snapshot(), first)
+    sets.union(0, 1)
+    assert_eq(sets.snapshot(), second)
+
+@test
+fn a_union_that_changes_nothing_is_not_recorded()
+    let sets = RollbackDisjointSets(3)
+    sets.union(0, 1)
+    let snapshot = sets.snapshot()
+    assert(not sets.union(1, 0))
+    assert_eq(sets.snapshot(), snapshot)
+    sets.rollback(snapshot)
+    assert(sets.connected(0, 1))
+
+@test
+fn a_rolled_back_union_can_be_made_again()
+    let sets = RollbackDisjointSets(2)
+    let snapshot = sets.snapshot()
+    assert(sets.union(0, 1))
+    sets.rollback(snapshot)
+    assert(not sets.connected(0, 1))
+    assert(sets.union(1, 0))
+    assert(sets.connected(0, 1))
+
+@test
+fn a_snapshot_later_than_a_rollback_is_no_longer_valid()
+    let sets = RollbackDisjointSets(3)
+    sets.union(0, 1)
+    let later = sets.snapshot()
+    sets.rollback(0)
+    assert_panics(fn(): sets.rollback(later))
+
+@test
+fn bad_vertices_and_snapshots_stop_the_program()
+    let sets = RollbackDisjointSets(3)
+    sets.union(0, 1)
+    for vertex in List([-1, 3])
+        assert_panics(fn(): sets.find(vertex))
+        assert_panics(fn(): sets.union(0, vertex))
+        assert_panics(fn(): sets.connected(vertex, 0))
+    assert_panics(fn(): sets.rollback(-1))
+    assert_panics(fn(): sets.rollback(sets.snapshot() + 1))
+
+@test
+fn a_negative_count_stops_the_program()
+    for count in List([-1, -8])
+        assert_panics(fn(): RollbackDisjointSets(count))
+
+@test
+fn a_long_mix_of_unions_snapshots_and_rollbacks_agrees_with_relabelling()
+    let count = 30
+    let sets = RollbackDisjointSets(count)
+    // Every union made and not yet rolled back, in order. The oracle relabels
+    // from these alone.
+    var applied = List<(int, int)>()
+    // For each snapshot not yet rolled back: the snapshot, and how many unions
+    // had been made when it was taken.
+    var marks = List<(int, int)>()
+    var value = 7
+    for step in 0..3000
+        value = (value * 73 + 19) % 10007
+        let first = value % count
+        value = (value * 73 + 19) % 10007
+        let second = value % count
+        let operation = value % 10
+        if operation < 6
+            sets.union(first, second)
+            applied.push((first, second))
+        else if operation == 6
+            marks.push((sets.snapshot(), applied.length()))
+        else if operation == 7 and marks.length() > 0
+            let mark = marks[marks.length() - 1]
+            marks.pop()
+            sets.rollback(mark.0)
+            applied = applied.take(mark.1)
+            assert_eq(sets.snapshot(), mark.0)
+        if step % 25 == 0: assert_sets_match(sets, count, applied)
+    assert_sets_match(sets, count, applied)

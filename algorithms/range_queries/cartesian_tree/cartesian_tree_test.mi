@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.cartesian_tree
+
+/// The obvious answer: the index of the smallest element of the inclusive
+/// range, the earliest one when several are equally small.
+fn scanned_minimum(items [int], low int, high int) int?
+    var lowest = low
+    for position in low..high + 1
+        if items[position] < items[lowest]: lowest = position
+    Some(lowest)
+
+/// The in-order reading of the subtree at `node`: the left subtree, the node,
+/// then the right subtree. A child with a smaller index is the left one.
+fn in_order(tree CartesianTree<int>, node int) [int]
+    var reading = List<int>()
+    for child in tree.children(node)
+        if child < node
+            for position in in_order(tree, child)
+                reading.push(position)
+    reading.push(node)
+    for child in tree.children(node)
+        if child > node
+            for position in in_order(tree, child)
+                reading.push(position)
+    reading
+
+@test
+fn the_root_holds_the_smallest_element_and_the_children_follow_the_rules()
+    let tree = CartesianTree<int>(List([5, 3, 8, 1, 9, 2]))
+    assert_eq(tree.root(), Some(3))
+    assert_eq(tree.parent(3), None)
+    assert_eq(tree.children(3), List([1, 5]))
+    assert_eq(tree.children(1), List([0, 2]))
+    assert_eq(tree.parent(0), Some(1))
+    assert_eq(tree.parent(5), Some(3))
+
+@test
+fn the_in_order_reading_is_the_input()
+    let tree = CartesianTree<int>(List([5, 3, 8, 1, 9, 2]))
+    assert_eq(in_order(tree, 3), List([0, 1, 2, 3, 4, 5]))
+
+@test
+fn an_empty_list_has_no_root_and_no_range()
+    let tree = CartesianTree<int>(List<int>())
+    assert_eq(tree.length(), 0)
+    assert_eq(tree.root(), None)
+    assert_eq(tree.range_minimum(0, 0), None)
+
+@test
+fn a_single_element_is_the_root_with_no_children()
+    let tree = CartesianTree<int>(List([-6]))
+    assert_eq(tree.root(), Some(0))
+    assert_eq(tree.children(0), List<int>())
+    assert_eq(tree.parent(0), None)
+    assert_eq(tree.range_minimum(0, 0), Some(0))
+
+@test
+fn an_increasing_list_makes_a_chain_down_to_the_last_position()
+    let tree = CartesianTree<int>(List([1, 2, 3]))
+    assert_eq(tree.root(), Some(0))
+    assert_eq(tree.children(0), List([1]))
+    assert_eq(tree.children(1), List([2]))
+    assert_eq(tree.range_minimum(1, 2), Some(1))
+    assert_eq(tree.range_minimum(0, 2), Some(0))
+
+@test
+fn a_decreasing_list_makes_a_chain_down_to_the_first_position()
+    let tree = CartesianTree<int>(List([3, 2, 1]))
+    assert_eq(tree.root(), Some(2))
+    assert_eq(tree.children(2), List([1]))
+    assert_eq(tree.range_minimum(0, 1), Some(1))
+    assert_eq(tree.range_minimum(0, 2), Some(2))
+
+@test
+fn the_first_and_last_positions_can_be_the_minimum()
+    let tree = CartesianTree<int>(List([-4, 7, 2, 9, 5]))
+    assert_eq(tree.range_minimum(0, 4), Some(0))
+    assert_eq(tree.range_minimum(4, 4), Some(4))
+    assert_eq(tree.range_minimum(1, 4), Some(2))
+
+@test
+fn among_equal_smallest_elements_the_earliest_is_returned()
+    let tree = CartesianTree<int>(List([3, 2, 3, 2]))
+    assert_eq(tree.range_minimum(0, 3), Some(1))
+    assert_eq(tree.range_minimum(2, 3), Some(3))
+    let flat = CartesianTree<int>(List([2, 2, 2]))
+    assert_eq(flat.range_minimum(0, 2), Some(0))
+    assert_eq(flat.range_minimum(1, 2), Some(1))
+
+@test
+fn negative_values_are_compared_as_numbers()
+    let tree = CartesianTree<int>(List([-3, 0, -7, 4]))
+    assert_eq(tree.root(), Some(2))
+    assert_eq(tree.range_minimum(0, 1), Some(0))
+    assert_eq(tree.range_minimum(1, 3), Some(2))
+
+@test
+fn a_range_outside_the_list_or_with_crossed_ends_gives_none()
+    let tree = CartesianTree<int>(List([1, 2, 3]))
+    assert_eq(tree.range_minimum(-1, 1), None)
+    assert_eq(tree.range_minimum(2, 1), None)
+    assert_eq(tree.range_minimum(0, 3), None)
+
+@test
+fn strings_form_a_tree_in_alphabetical_order()
+    let tree = CartesianTree<String>(List(["pear", "apple", "fig"]))
+    assert_eq(tree.root(), Some(1))
+    assert_eq(tree.range_minimum(0, 2), Some(1))
+    assert_eq(tree.range_minimum(0, 0), Some(0))
+
+@test
+fn the_items_given_are_left_as_they_were()
+    let items = List([6, 2, 4])
+    let tree = CartesianTree<int>(items)
+    assert_eq(tree.range_minimum(0, 2), Some(1))
+    assert_eq(items, List([6, 2, 4]))
+
+@test
+fn a_long_generated_list_agrees_with_a_scan_and_keeps_the_heap_and_in_order_rules()
+    var items = List<int>()
+    var value = 11
+    for _ in 0..200
+        value = (value * 29 + 5) % 211
+        items.push(value % 23 - 11)
+    let tree = CartesianTree<int>(items)
+    var positions = List<int>()
+    for position in 0..200
+        positions.push(position)
+        if let Some(parent) = tree.parent(position)
+            assert(items[parent] <= items[position])
+    if let Some(root) = tree.root()
+        assert_eq(in_order(tree, root), positions)
+    var state = 9
+    for _ in 0..2000
+        state = (state * 131 + 7) % 100003
+        let low = state % 200
+        state = (state * 131 + 7) % 100003
+        let high = low + state % (200 - low)
+        assert_eq(tree.range_minimum(low, high), scanned_minimum(items, low, high))

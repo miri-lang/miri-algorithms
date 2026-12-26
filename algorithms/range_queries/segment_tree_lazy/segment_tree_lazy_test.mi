@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{max, min}
+use system.testing.{assert_eq, assert_panics}
+use local.segment_tree_lazy
+
+@test
+fn an_add_changes_the_sums_of_the_ranges_it_covers()
+    let sums = LazySegmentTree(List([3, 1, 4, 1, 5, 9, 2, 6]))
+    sums.add(2, 5, 10)
+    assert_eq(sums.range_sum(2, 5), Some(40))
+    assert_eq(sums.range_sum(0, 8), Some(61))
+    assert_eq(sums.range_sum(0, 2), Some(4))
+    assert_eq(sums.range_sum(5, 8), Some(17))
+
+@test
+fn a_range_sum_with_no_adds_is_the_plain_sum()
+    let sums = LazySegmentTree(List([3, 1, 4, 1, 5, 9, 2, 6]))
+    assert_eq(sums.range_sum(2, 5), Some(10))
+    assert_eq(sums.range_sum(0, 8), Some(31))
+    assert_eq(sums.range_sum(7, 8), Some(6))
+
+@test
+fn an_empty_range_sums_to_zero_and_an_empty_add_changes_nothing()
+    let sums = LazySegmentTree(List([3, 1, 4]))
+    sums.add(2, 2, 100)
+    assert_eq(sums.range_sum(1, 1), Some(0))
+    assert_eq(sums.range_sum(0, 3), Some(8))
+
+@test
+fn an_empty_list_has_only_the_empty_range()
+    let sums = LazySegmentTree(List<int>())
+    assert_eq(sums.length(), 0)
+    sums.add(0, 0, 5)
+    assert_eq(sums.range_sum(0, 0), Some(0))
+    assert_eq(sums.range_sum(0, 1), None)
+
+@test
+fn a_single_element_list_takes_adds_to_its_one_element()
+    let sums = LazySegmentTree(List([-6]))
+    sums.add(0, 1, 4)
+    assert_eq(sums.range_sum(0, 1), Some(-2))
+    sums.add(0, 1, -2)
+    assert_eq(sums.range_sum(0, 1), Some(-4))
+
+@test
+fn adds_to_the_first_and_last_elements_reach_only_them()
+    let sums = LazySegmentTree(List([1, 2, 3, 4, 5]))
+    sums.add(0, 1, 10)
+    sums.add(4, 5, 20)
+    assert_eq(sums.range_sum(0, 5), Some(45))
+    assert_eq(sums.range_sum(1, 4), Some(9))
+    assert_eq(sums.range_sum(0, 1), Some(11))
+    assert_eq(sums.range_sum(4, 5), Some(25))
+
+@test
+fn adds_to_the_whole_list_add_to_every_element()
+    let sums = LazySegmentTree(List([2, 4, 6]))
+    sums.add(0, 3, 5)
+    sums.add(0, 3, -1)
+    assert_eq(sums.range_sum(0, 3), Some(24))
+    assert_eq(sums.range_sum(1, 2), Some(8))
+
+@test
+fn overlapping_adds_accumulate()
+    let sums = LazySegmentTree(List([0, 0, 0, 0, 0, 0]))
+    sums.add(0, 4, 1)
+    sums.add(2, 6, 10)
+    sums.add(3, 4, 100)
+    assert_eq(sums.range_sum(0, 6), Some(4 + 40 + 100))
+    assert_eq(sums.range_sum(3, 4), Some(111))
+    assert_eq(sums.range_sum(4, 6), Some(20))
+
+@test
+fn negative_numbers_and_negative_adds_are_summed()
+    let sums = LazySegmentTree(List([-4, 0, 7, -3, -2]))
+    sums.add(1, 4, -5)
+    assert_eq(sums.range_sum(0, 5), Some(-17))
+    assert_eq(sums.range_sum(1, 3), Some(-3))
+    assert_eq(sums.range_sum(3, 5), Some(-10))
+
+@test
+fn a_range_that_does_not_lie_within_the_list_is_none()
+    let sums = LazySegmentTree(List([3, 1, 4]))
+    assert_eq(sums.range_sum(-1, 2), None)
+    assert_eq(sums.range_sum(1, 4), None)
+    assert_eq(sums.range_sum(2, 1), None)
+
+@test
+fn an_add_outside_the_list_stops_the_program()
+    let sums = LazySegmentTree(List([3, 1, 4]))
+    for bounds in List([(-1, 2), (1, 4), (2, 1)])
+        let (low, high) = bounds
+        assert_panics(fn(): sums.add(low, high, 1))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let items = List([3, 1, 4])
+    let sums = LazySegmentTree(items)
+    sums.add(0, 3, 100)
+    assert_eq(sums.range_sum(0, 3), Some(308))
+    assert_eq(items, List([3, 1, 4]))
+
+@test
+fn every_range_of_every_small_length_agrees_with_adding_it_up()
+    // Lengths 0 to 9 include odd lengths, where a node's halves differ in size.
+    for length in 0..10
+        var items = List<int>()
+        for i in 0..length
+            items.push((i * 37 + 11) % 23 - 11)
+        let sums = LazySegmentTree(items)
+        for low in 0..=length
+            for high in low..=length
+                sums.add(low, high, 3)
+                for check_low in 0..=length
+                    for check_high in check_low..=length
+                        var expected = 0
+                        for i in check_low..check_high
+                            expected += items[i] + (3 if i >= low and i < high else 0)
+                        assert_eq(sums.range_sum(check_low, check_high), Some(expected))
+                // Undo this add so the next pair of bounds starts from `items`.
+                sums.add(low, high, -3)
+
+@test
+fn a_long_mix_of_adds_and_sums_agrees_with_adding_it_up()
+    let length = 50
+    var items = List<int>()
+    for _ in 0..length
+        items.push(0)
+    let sums = LazySegmentTree(items)
+    var value = 23
+    for step in 0..3000
+        value = (value * 73 + 19) % 10007
+        let first = value % (length + 1)
+        let second = value / 7 % (length + 1)
+        let low = min(first, second)
+        let high = max(first, second)
+        if step % 3 == 0
+            let amount = value % 41 - 20
+            sums.add(low, high, amount)
+            for i in low..high
+                items[i] += amount
+        else
+            var expected = 0
+            for i in low..high
+                expected += items[i]
+            assert_eq(sums.range_sum(low, high), Some(expected))
+    assert_eq(sums.range_sum(0, length), Some(items.sum() ?? 0))

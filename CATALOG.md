@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-349 algorithms: 349 ready, 0 waiting on a compiler fix.
+369 algorithms: 369 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -269,6 +269,31 @@ Every algorithm and data structure in this library, written in the
 | [Sieve of Eratosthenes](algorithms/math/sieve_of_eratosthenes) | O(n log log n). | O(n) for the table of crossed-out numbers. | 9 | ready |
 | [Totient sieve](algorithms/math/totient_sieve) | O(n log log n). | O(n) for the table. | 10 | ready |
 | [Trial division primality test](algorithms/math/trial_division_primality) | O(sqrt(n)) divisions in the worst case, when n is prime. | O(1). | 9 | ready |
+
+## Range queries
+
+| Algorithm | Time | Space | Tests | Status |
+|---|---|---|---|---|
+| [Cartesian tree](algorithms/range_queries/cartesian_tree) | O(n) to build. A range minimum walks up from both ends, so it costs O(h) for a tree of height h, which is O(n) in the worst case. | O(n). | 13 | ready |
+| [Centroid decomposition](algorithms/range_queries/centroid_decomposition) | O(n log n) to build; O(log n) for each mark and each query. | O(n log n) for the distances to the centroids above each vertex. | 10 | ready |
+| [Disjoint-set union](algorithms/range_queries/disjoint_set_union) | O(alpha(n)) amortised per find, union or connected check, where alpha is the inverse Ackermann function. It is at most 4 for any input that fits in memory. | O(n). | 8 | ready |
+| [Disjoint-set union with rollback](algorithms/range_queries/disjoint_set_union_with_rollback) | O(log n) for find, union and connected; O(1) for snapshot; O(1) for each union that rollback undoes. | O(n + h), where h is the number of unions in the history. | 14 | ready |
+| [Euler tour of a rooted tree](algorithms/range_queries/euler_tour) | O(n) to build the tour; O(1) for an entry time, an exit time or an ancestor check; O(log n) for a subtree sum or a point update. | O(n). | 12 | ready |
+| [Fenwick tree](algorithms/range_queries/fenwick_tree) | O(n) to build; O(log n) for add, prefix_sum and range_sum. | O(n). | 13 | ready |
+| [Range updates with Fenwick trees](algorithms/range_queries/fenwick_tree_range_update) | O(n) to create; O(log n) for each add_to_range, value_at and range_sum. | O(n). | 14 | ready |
+| [Heavy-light decomposition](algorithms/range_queries/heavy_light_decomposition) | O(n) to build; O(log^2 n) for a path sum; O(log n) for a point update. | O(n). | 10 | ready |
+| [Lowest common ancestor by binary lifting](algorithms/range_queries/lowest_common_ancestor_binary_lifting) | O(n log n) to build; O(log n) for each lowest common ancestor, distance and k-th ancestor; O(1) for a depth. | O(n log n) for the table. | 11 | ready |
+| [Merge sort tree](algorithms/range_queries/merge_sort_tree) | O(n log n) to build; O(log^2 n) for a count query. | O(n log n) for the sorted node lists. | 11 | ready |
+| [Mo's algorithm](algorithms/range_queries/mos_algorithm) | O(n sqrt(q)) window moves, each O(1) on average. | O(n + q). | 13 | ready |
+| [Order statistics with a Fenwick tree](algorithms/range_queries/order_statistics_with_fenwick_tree) | O(log size) for insert, remove, count_of, count_less_than and kth_smallest. | O(size). | 10 | ready |
+| [Persistent segment tree](algorithms/range_queries/persistent_segment_tree) | O(log n) for update and for range_sum; O(log n) for position_reaching. | O(log n) new nodes per update. | 17 | ready |
+| [Two-dimensional prefix sums](algorithms/range_queries/prefix_sums_2d) | O(rows * columns) to build; O(1) for each rectangle sum. | O(rows * columns) for the table. | 13 | ready |
+| [Generic segment tree](algorithms/range_queries/segment_tree_generic) | O(log n) for set and query, each applying the operation O(log n) times; O(n) to build. | O(n). | 12 | ready |
+| [Segment tree with lazy propagation](algorithms/range_queries/segment_tree_lazy) | O(log n) for add and range_sum; O(n) to build. | O(n). | 14 | ready |
+| [Segment tree for range minimum](algorithms/range_queries/segment_tree_minimum) | O(log n) for set and range_minimum; O(n) to build. | O(n). | 16 | ready |
+| [Segment tree for range sums](algorithms/range_queries/segment_tree_sum) | O(log n) for set and range_sum; O(n) to build. | O(n). | 14 | ready |
+| [Range minimum query with a sparse table](algorithms/range_queries/sparse_table) | O(n log n) to build; O(1) for each query. | O(n log n). | 12 | ready |
+| [Sqrt decomposition](algorithms/range_queries/sqrt_decomposition) | O(sqrt n) for an update, a range sum and a range minimum. | O(n) for the values, plus one sum and one minimum per block. | 12 | ready |
 
 ## Searching
 

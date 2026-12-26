@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+
+// Sqrt decomposition in Miri: the list is cut into blocks of about sqrt(n)
+// elements, and every block keeps its sum and its smallest element. A point
+// update changes one element and recomputes the two figures of its block. A
+// range query adds up whole blocks where the range covers them and single
+// elements at the two ragged ends, so it never reads more than about two
+// blocks' worth of elements one at a time.
+//
+// Time: O(sqrt n) for an update, a range sum and a range minimum.
+// Space: O(n) for the values, plus one sum and one minimum per block.
+
+use system.collections.list
+
+/// A list of integers answering range sums and range minimums, and accepting
+/// point updates, in O(sqrt n) each.
+class SqrtDecomposition
+    private var values [int]
+    private var block_size int
+    private var block_sums [int]
+    private var block_minimums [int]
+
+    /// Builds the structure over `items`. The list is kept as it is given, and
+    /// writing to the structure copies it, so `items` is never changed.
+    fn init(items [int])
+        let count = items.length()
+        // The largest size whose square does not exceed the length, so that the
+        // block count and the block size are both about sqrt(n).
+        var size = 1
+        while (size + 1) * (size + 1) <= count
+            size += 1
+        self.block_size = size
+        self.values = items
+        self.block_sums = List<int>()
+        self.block_minimums = List<int>()
+        let block_count = (count + size - 1) / size
+        for _ in 0..block_count
+            self.block_sums.push(0)
+            self.block_minimums.push(0)
+        for block in 0..block_count
+            self.refresh_block(block)
+
+    /// Returns the number of elements.
+    public fn length() int
+        self.values.length()
+
+    /// Sets the element at `index` to `value`. Stops the program when `index`
+    /// is not below the length.
+    public fn set(index int, value int)
+        if index < 0 or index >= self.values.length(): panic("set needs an index within the list")
+        self.values[index] = value
+        self.refresh_block(index / self.block_size)
+
+    /// Returns the sum of the elements at positions `low` up to, not including,
+    /// `high`, or `None` when the range does not lie within the list: `low` must
+    /// be at least zero, `high` at most the length, and `low` no greater than
+    /// `high`. An empty range sums to zero.
+    public fn range_sum(low int, high int) int?
+        if not self.is_valid_range(low, high): return None
+        var total = 0
+        var position = low
+        while position < high
+            // A block that begins here and lies wholly inside the range is added
+            // at once. Any other position is added one element at a time, which
+            // covers the ragged ends; the last block may be shorter than the
+            // block size, so it never fits and is always taken element by element.
+            if position % self.block_size == 0 and position + self.block_size <= high
+                total += self.block_sums[position / self.block_size]
+                position += self.block_size
+            else
+                total += self.values[position]
+                position += 1
+        Some(total)
+
+    /// Returns the smallest element at positions `low` up to, not including,
+    /// `high`, or `None` when the range is empty or does not lie within the
+    /// list (the bounds are those of `range_sum`).
+    public fn range_minimum(low int, high int) int?
+        if low == high or not self.is_valid_range(low, high): return None
+        var lowest = self.values[low]
+        var position = low
+        while position < high
+            if position % self.block_size == 0 and position + self.block_size <= high
+                let block_minimum = self.block_minimums[position / self.block_size]
+                if block_minimum < lowest: lowest = block_minimum
+                position += self.block_size
+            else
+                if self.values[position] < lowest: lowest = self.values[position]
+                position += 1
+        Some(lowest)
+
+    private fn is_valid_range(low int, high int) bool
+        low >= 0 and low <= high and high <= self.values.length()
+
+    // Recomputes the sum and the smallest element of `block` by scanning it.
+    // The last block may be shorter than the block size.
+    private fn refresh_block(block int)
+        let start = block * self.block_size
+        var end = start + self.block_size
+        if end > self.values.length(): end = self.values.length()
+        var total = 0
+        var lowest = self.values[start]
+        for position in start..end
+            total += self.values[position]
+            if self.values[position] < lowest: lowest = self.values[position]
+        self.block_sums[block] = total
+        self.block_minimums[block] = lowest

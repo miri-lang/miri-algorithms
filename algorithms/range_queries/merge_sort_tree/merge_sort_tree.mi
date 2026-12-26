@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+
+// Merge sort tree in Miri: a segment tree in which every node stores the
+// sorted values of the range it covers. The leaves hold the input one value
+// each, and every inner node is the merge of its two children. A query for a
+// range splits it into at most two nodes per level, and each node answers how
+// many of its values are at most a bound with one binary search. This answers
+// range counting queries that a plain segment tree cannot, because the bound
+// is not known until the query arrives.
+//
+// The tree is stored bottom-up in a list, so node `i` has children `2i` and
+// `2i + 1` and the leaves sit at `leaf_count + position`. This layout works for
+// any number of leaves, not only powers of two.
+//
+// Time: O(n log n) to build; O(log^2 n) for a count query.
+// Space: O(n log n) for the sorted node lists.
+
+use system.collections.list
+
+/// Returns how many elements of the sorted list `sorted` are at most `bound`.
+fn count_at_or_below<T>(sorted [T], bound T) int
+    // Binary search for the first element above `bound`; its index is the count
+    // of elements at or below it, because the list is sorted.
+    var low = 0
+    var high = sorted.length()
+    while low < high
+        let middle = (low + high) / 2
+        if sorted[middle] <= bound
+            low = middle + 1
+        else
+            high = middle
+    low
+
+/// Returns the elements of two sorted lists together, in sorted order.
+fn merge_sorted<T>(first [T], second [T]) [T]
+    var merged = List<T>()
+    var first_index = 0
+    var second_index = 0
+    while first_index < first.length() and second_index < second.length()
+        if first[first_index] <= second[second_index]
+            merged.push(first[first_index])
+            first_index += 1
+        else
+            merged.push(second[second_index])
+            second_index += 1
+    while first_index < first.length()
+        merged.push(first[first_index])
+        first_index += 1
+    while second_index < second.length()
+        merged.push(second[second_index])
+        second_index += 1
+    merged
+
+/// A segment tree over the elements of a list, answering how many elements of
+/// a range are at most a given bound.
+class MergeSortTree<T>
+    // `nodes[i]` is the sorted list of the values under node `i`. Index 0 is
+    // unused, so that the children of node `i` are `2i` and `2i + 1`.
+    private var leaf_count int
+    private var nodes [[T]]
+
+    /// Builds the tree over `items`. The list is copied, so later changes to
+    /// `items` do not affect the tree.
+    fn init(items [T])
+        let count = items.length()
+        self.leaf_count = count
+        self.nodes = List<[T]>()
+        for _ in 0..2 * count
+            self.nodes.push(List<T>())
+        for position in 0..count
+            self.nodes.set(count + position, List([items[position]]))
+        // A node's children have larger indices, so filling the inner nodes from
+        // the highest down finds both children already merged.
+        for offset in 1..count
+            let node = count - offset
+            self.nodes.set(node, merge_sorted(self.nodes[2 * node], self.nodes[2 * node + 1]))
+
+    /// Returns how many values at positions `low` up to, not including, `high`
+    /// are at most `bound`. Returns `None` when the range does not lie within
+    /// the list: `low` must be at least zero, `high` at most the list's length,
+    /// and `low` no greater than `high`. An empty range counts zero.
+    public fn count_at_most(low int, high int, bound T) int?
+        if low < 0 or low > high or high > self.leaf_count: return None
+        var count = 0
+        var left = low + self.leaf_count
+        var right = high + self.leaf_count
+        // Walks up from both ends. An odd left end is a right child, so its node
+        // covers only items inside the range and is taken, then the walk moves
+        // past it. An odd right end is the mirror case.
+        while left < right
+            if left % 2 == 1
+                count += count_at_or_below(self.nodes[left], bound)
+                left += 1
+            if right % 2 == 1
+                right -= 1
+                count += count_at_or_below(self.nodes[right], bound)
+            left /= 2
+            right /= 2
+        Some(count)

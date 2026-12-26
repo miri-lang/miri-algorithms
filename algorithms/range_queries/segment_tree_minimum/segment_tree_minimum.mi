@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+
+// Segment tree for range minimum in Miri. Each leaf holds an element as a
+// (value, position) pair and each inner node holds the smaller of its two
+// children, so the root-level answer for a range is the least pair among the
+// nodes that cover it. Comparing pairs orders by value and then by position,
+// so ties go to the leftmost element and no separate tie rule is needed. The
+// tree is laid out bottom-up: the leaves occupy the positions n to 2n - 1,
+// the children of node i are 2i and 2i + 1, and the parent of node i is i / 2.
+// Any n works, with no padding. A range is answered by walking inwards from
+// both ends and taking each node the walk would otherwise pass over.
+//
+// Time: O(log n) for set and range_minimum; O(n) to build.
+// Space: O(n).
+
+use system.collections.list
+
+/// A list of integers that reports the smallest element of any half-open
+/// range, and where it is, and changes one element in logarithmic time.
+class MinimumSegmentTree
+    // nodes[1] to nodes[n - 1] are the inner nodes, nodes[0] is never read, and
+    // nodes[n] to nodes[2n - 1] hold (value, position) for each element.
+    private var nodes [(int, int)]
+    private var size int
+
+    /// Builds the tree over the elements of `items`, which are copied.
+    fn init(items [int])
+        self.size = items.length()
+        self.nodes = List<(int, int)>()
+        self.nodes.resize(2 * self.size, (0, 0))
+        for index in 0..self.size
+            self.nodes[self.size + index] = (items[index], index)
+        // Children sit at larger positions than their parent, so going down
+        // from the last inner node builds each node after both of its children.
+        var node = self.size - 1
+        while node >= 1
+            self.nodes[node] = self.smaller(self.nodes[2 * node], self.nodes[2 * node + 1])
+            node -= 1
+
+    /// Returns the number of elements.
+    public fn length() int
+        self.size
+
+    /// Replaces the element at `index` with `value`. Stops the program when
+    /// `index` is not below the length.
+    public fn set(index int, value int)
+        if index < 0 or index >= self.size: panic("set needs an index below the length")
+        var node = self.size + index
+        self.nodes[node] = (value, index)
+        node = node / 2
+        while node >= 1
+            self.nodes[node] = self.smaller(self.nodes[2 * node], self.nodes[2 * node + 1])
+            node = node / 2
+
+    /// Returns the position and value of the smallest element from index `low`
+    /// up to, not including, index `high`, as `Some((position, value))`. When
+    /// several elements share the smallest value, the leftmost of them is
+    /// reported. Returns `None` when the range is empty or does not lie within
+    /// the list: `low` must be at least zero, `high` at most the length, and
+    /// `low` below `high`.
+    public fn range_minimum(low int, high int) (int, int)?
+        if low < 0 or low >= high or high > self.size: return None
+        var best (int, int)? = None
+        var left = low + self.size
+        var right = high + self.size
+        while left < right
+            if left % 2 == 1
+                best = self.offer(best, self.nodes[left])
+                left += 1
+            if right % 2 == 1
+                right -= 1
+                best = self.offer(best, self.nodes[right])
+            left = left / 2
+            right = right / 2
+        match best
+            Some((value, position)): Some((position, value))
+            None: None
+
+    // The smaller of two (value, position) pairs. Positions are distinct, so
+    // the two pairs are never equal.
+    private fn smaller(first (int, int), second (int, int)) (int, int)
+        if second < first: second
+        else: first
+
+    private fn offer(best (int, int)?, candidate (int, int)) (int, int)?
+        match best
+            Some(current): Some(self.smaller(current, candidate))
+            None: Some(candidate)

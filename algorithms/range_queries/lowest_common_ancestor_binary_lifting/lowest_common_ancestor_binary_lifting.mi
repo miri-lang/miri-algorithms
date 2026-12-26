@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: MIT
+
+// Lowest common ancestor by binary lifting in Miri. The tree is rooted once,
+// and each vertex records its depth and, for every power of two 2^k, its
+// 2^k-th ancestor. The table is built by doubling: the 2^(k+1)-th ancestor of a
+// vertex is the 2^k-th ancestor of its 2^k-th ancestor. To find the lowest
+// common ancestor of two vertices, the deeper one is first lifted to the depth
+// of the other by the bits of the depth difference. Then both climb together,
+// taking each jump that lands below the common ancestor, so that afterwards
+// they are two children of it, and their parent is the answer. The root is its
+// own parent, so a jump past the root lands on the root and never runs off the
+// table.
+//
+// Time: O(n log n) to build; O(log n) for each lowest common ancestor, distance
+// and k-th ancestor; O(1) for a depth.
+// Space: O(n log n) for the table.
+
+use system.collections.list
+
+/// The lowest common ancestor, depth, distance and k-th ancestor queries of a
+/// tree rooted at a chosen vertex.
+class LowestCommonAncestors
+    // `ancestors[k][v]` is the 2^k-th ancestor of `v`; the root is its own parent.
+    private var ancestors [[int]]
+    private var depths [int]
+
+    /// Roots the tree given by `adjacency` at `root`. The adjacency lists hold
+    /// the vertices `0` to `count` - 1, and each edge is listed at both of its
+    /// ends. Stops the program when `root` is not one of the vertices, or when
+    /// the lists do not describe a tree on all of them.
+    fn init(adjacency [[int]], root int)
+        let count = adjacency.length()
+        if root < 0 or root >= count: panic("the root must be a vertex")
+        var parents = List<int>()
+        parents.resize(count, root)
+        var depths = List<int>()
+        depths.resize(count, 0)
+        var seen = List<bool>()
+        seen.resize(count, false)
+        var order = List<int>()
+        order.push(root)
+        seen[root] = true
+        // The breadth-first order lists each parent before its children, and
+        // `head` is the next vertex of that order to expand.
+        var head = 0
+        while head < order.length()
+            let vertex = order[head]
+            head += 1
+            for neighbour in adjacency[vertex]
+                if not seen[neighbour]
+                    seen[neighbour] = true
+                    parents[neighbour] = vertex
+                    depths[neighbour] = depths[vertex] + 1
+                    order.push(neighbour)
+        var degree_total = 0
+        for neighbours in adjacency
+            degree_total += neighbours.length()
+        // A connected graph on `count` vertices with `count` - 1 edges is a tree.
+        if order.length() != count or degree_total != 2 * (count - 1): panic("the adjacency lists must describe a tree on all the vertices")
+
+        var levels = List<List<int>>()
+        levels.push(parents)
+        // Each level doubles the span; stop once the span covers every vertex,
+        // since a depth is below the number of vertices.
+        var span = 1
+        while span < count
+            let previous = levels[levels.length() - 1]
+            var next = List<int>()
+            for vertex in 0..count
+                next.push(previous[previous[vertex]])
+            levels.push(next)
+            span *= 2
+        self.ancestors = levels
+        self.depths = depths
+
+    /// Returns the number of edges between the root and `vertex`. Stops the
+    /// program when `vertex` is not one of the vertices.
+    public fn depth(vertex int) int
+        self.check(vertex)
+        self.depths[vertex]
+
+    /// Returns the ancestor `steps` edges above `vertex`, where zero steps gives
+    /// `vertex` itself. Returns `None` when `steps` is more than the depth of
+    /// `vertex`, since there is no such ancestor. Stops the program when
+    /// `vertex` is not one of the vertices or `steps` is negative.
+    public fn ancestor(vertex int, steps int) int?
+        self.check(vertex)
+        if steps < 0: panic("steps must not be negative")
+        if steps > self.depths[vertex]: return None
+        Some(self.lift(vertex, steps))
+
+    /// Returns the lowest common ancestor of `first` and `second`: the vertex
+    /// farthest from the root that is an ancestor of both. A vertex counts as
+    /// its own ancestor. Stops the program when either is not one of the
+    /// vertices.
+    public fn lowest_common_ancestor(first int, second int) int
+        self.check(first)
+        self.check(second)
+        var deeper = first
+        var shallower = second
+        if self.depths[deeper] < self.depths[shallower]
+            deeper = second
+            shallower = first
+        var left = self.lift(deeper, self.depths[deeper] - self.depths[shallower])
+        var right = shallower
+        // Jump from the highest level down. Two vertices whose 2^k-th ancestors
+        // differ are both still below the common ancestor, so both may jump.
+        var level = self.ancestors.length() - 1
+        while level >= 0
+            if self.ancestors[level][left] != self.ancestors[level][right]
+                left = self.ancestors[level][left]
+                right = self.ancestors[level][right]
+            level -= 1
+        // If the vertices already met, `left` is the answer; otherwise they are
+        // two children of it.
+        if left != right
+            left = self.ancestors[0][left]
+        left
+
+    /// Returns the number of edges on the path between `first` and `second`.
+    /// Stops the program when either is not one of the vertices.
+    public fn distance(first int, second int) int
+        let common = self.lowest_common_ancestor(first, second)
+        self.depths[first] + self.depths[second] - 2 * self.depths[common]
+
+    // Climbs `steps` edges, which must not exceed the depth of `vertex`. The
+    // bits of `steps` pick the jumps: bit k is a jump of 2^k edges.
+    private fn lift(vertex int, steps int) int
+        var current = vertex
+        var remaining = steps
+        var level = 0
+        while remaining > 0
+            if remaining % 2 == 1: current = self.ancestors[level][current]
+            remaining /= 2
+            level += 1
+        current
+
+    private fn check(vertex int)
+        if vertex < 0 or vertex >= self.depths.length(): panic("a vertex must be at least 0 and below the number of vertices")

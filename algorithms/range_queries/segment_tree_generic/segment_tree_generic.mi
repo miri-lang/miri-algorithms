@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MIT
+
+// Generic segment tree in Miri: a tree over any monoid, which is a set with an
+// associative operation and an identity element. The operation is supplied as
+// a closure, so one tree serves sums, maxima, greatest common divisors, string
+// concatenation or matrix products. The leaves hold the elements and each
+// inner node holds the combination of its two children, laid out bottom-up
+// with the leaves at positions n to 2n - 1. A range is combined from the
+// nodes that cover it, in order: nodes taken from the left end are appended
+// to one accumulator and nodes taken from the right end are prepended to
+// another, so the operation never needs to be commutative.
+//
+// Time: O(log n) for set and query, each applying the operation O(log n)
+// times; O(n) to build.
+// Space: O(n).
+
+use system.collections.list
+
+/// A list of monoid values that combines any half-open range and changes one
+/// element in logarithmic time. The operation must be associative, and
+/// `identity` must satisfy `combine(identity, x) == x` and
+/// `combine(x, identity) == x` for every value `x`.
+class SegmentTree<T>
+    // nodes[1] to nodes[n - 1] are the inner nodes, nodes[0] is never read, and
+    // nodes[n] to nodes[2n - 1] hold the elements in order.
+    private var nodes [T]
+    private var size int
+    private var identity T
+    private var combine fn(T, T) T
+
+    /// Builds the tree over the elements of `items`, which are copied.
+    fn init(items [T], identity T, combine fn(T, T) T)
+        self.size = items.length()
+        self.identity = identity
+        self.combine = combine
+        self.nodes = List<T>()
+        self.nodes.resize(2 * self.size, identity)
+        for index in 0..self.size
+            self.nodes[self.size + index] = items[index]
+        // Children sit at larger positions than their parent, so going down
+        // from the last inner node combines each node after both of its children.
+        var node = self.size - 1
+        while node >= 1
+            self.nodes[node] = self.combine(self.nodes[2 * node], self.nodes[2 * node + 1])
+            node -= 1
+
+    /// Returns the number of elements.
+    public fn length() int
+        self.size
+
+    /// Replaces the element at `index` with `value`. Stops the program when
+    /// `index` is not below the length.
+    public fn set(index int, value T)
+        if index < 0 or index >= self.size: panic("set needs an index below the length")
+        var node = self.size + index
+        self.nodes[node] = value
+        node = node / 2
+        while node >= 1
+            self.nodes[node] = self.combine(self.nodes[2 * node], self.nodes[2 * node + 1])
+            node = node / 2
+
+    /// Returns the combination of the elements from index `low` up to, not
+    /// including, index `high`, in index order, as `Some(value)`. An empty
+    /// range gives the identity. Returns `None` when the range does not lie
+    /// within the list: `low` must be at least zero, `high` at most the length,
+    /// and `low` no greater than `high`.
+    public fn query(low int, high int) T?
+        if low < 0 or low > high or high > self.size: return None
+        // Nodes from the left end come in increasing index order and nodes from
+        // the right end in decreasing order, so each side has its own
+        // accumulator and the two meet at the end.
+        var from_left = self.identity
+        var from_right = self.identity
+        var left = low + self.size
+        var right = high + self.size
+        while left < right
+            if left % 2 == 1
+                from_left = self.combine(from_left, self.nodes[left])
+                left += 1
+            if right % 2 == 1
+                right -= 1
+                from_right = self.combine(self.nodes[right], from_right)
+            left = left / 2
+            right = right / 2
+        Some(self.combine(from_left, from_right))

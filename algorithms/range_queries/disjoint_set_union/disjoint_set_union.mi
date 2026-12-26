@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MIT
+
+// Disjoint-set union in Miri, also called union-find. It keeps the elements 0
+// to n - 1 divided into sets that never overlap, and answers two questions:
+// which set holds an element, and whether two elements are in the same set.
+// It also joins two sets. Each set is a tree of elements whose root names the
+// set. Finding the root of an element follows the parents up to it, and path
+// compression then points every element on that walk straight at the root.
+// Union by size hangs the root of the smaller set under the root of the larger,
+// which keeps the trees shallow. Together the two rules make every operation
+// nearly constant in cost.
+//
+// Time: O(alpha(n)) amortised per find, union or connected check, where alpha
+// is the inverse Ackermann function. It is at most 4 for any input that fits in
+// memory.
+// Space: O(n).
+
+use system.collections.list
+
+/// A partition of the elements 0 to `count` - 1 into disjoint sets, each element
+/// starting in a set of its own.
+class DisjointSetUnion
+    // `parents[element]` is the element's parent, and a root is its own parent.
+    private var parents [int]
+    // `sizes[root]` is the number of elements in the set with that root. The
+    // entries of elements that are not roots are not read.
+    private var sizes [int]
+    private var sets_remaining int
+
+    /// Creates `count` sets, one for each element from 0 to `count` - 1.
+    fn init(count int)
+        self.parents = List<int>()
+        self.sizes = List<int>()
+        for element in 0..count
+            self.parents.push(element)
+            self.sizes.push(1)
+        self.sets_remaining = count
+
+    /// Returns the number of sets.
+    public fn number_of_sets() int
+        self.sets_remaining
+
+    /// Returns the root of the set that holds `element`: the same root for every
+    /// element of a set, so two elements are together exactly when their roots
+    /// are equal. Stops the program when `element` is outside 0 to `count` - 1.
+    public fn find(element int) int
+        if element < 0 or element >= self.parents.length(): panic("find needs an element within the structure")
+        var root = element
+        while self.parents[root] != root
+            root = self.parents[root]
+        // Second walk: every element on the path now points at the root, so the
+        // next find from any of them takes one step.
+        var current = element
+        while current != root
+            let next = self.parents[current]
+            self.parents[current] = root
+            current = next
+        root
+
+    /// Returns whether `first` and `second` are in the same set. Stops the
+    /// program when either element is outside 0 to `count` - 1.
+    public fn connected(first int, second int) bool
+        self.find(first) == self.find(second)
+
+    /// Returns the number of elements in the set that holds `element`. Stops the
+    /// program when `element` is outside 0 to `count` - 1.
+    public fn size_of(element int) int
+        self.sizes[self.find(element)]
+
+    /// Joins the set of `first` with the set of `second`. Returns `true` when
+    /// they were in different sets and are now one, and `false` when they were
+    /// already in the same set, in which case nothing changes. Stops the program
+    /// when either element is outside 0 to `count` - 1.
+    public fn union(first int, second int) bool
+        let first_root = self.find(first)
+        let second_root = self.find(second)
+        if first_root == second_root: return false
+        if self.sizes[first_root] < self.sizes[second_root]
+            self.parents[first_root] = second_root
+            self.sizes[second_root] += self.sizes[first_root]
+        else
+            self.parents[second_root] = first_root
+            self.sizes[first_root] += self.sizes[second_root]
+        self.sets_remaining -= 1
+        true

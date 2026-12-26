@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.fenwick_tree
+
+// The sum of the values at indices `low` up to, not including, `high`, found
+// by adding them one by one.
+fn sum_of(values [int], low int, high int) int
+    var total = 0
+    for index in low..high
+        total += values[index]
+    total
+
+@test
+fn an_empty_tree_has_length_zero_and_sums_to_zero()
+    let tree = FenwickTree(List<int>())
+    assert_eq(tree.length(), 0)
+    assert_eq(tree.prefix_sum(0), 0)
+    assert_eq(tree.range_sum(0, 0), 0)
+
+@test
+fn a_single_value_is_its_own_prefix_and_range()
+    let tree = FenwickTree(List([7]))
+    assert_eq(tree.prefix_sum(1), 7)
+    assert_eq(tree.range_sum(0, 1), 7)
+    assert_eq(tree.range_sum(1, 1), 0)
+
+@test
+fn every_prefix_of_a_built_tree_is_the_running_total()
+    let tree = FenwickTree(List([3, -1, 4, 1, -5, 9, 2, -6]))
+    var prefixes = List<int>()
+    for end in 0..=8
+        prefixes.push(tree.prefix_sum(end))
+    assert_eq(prefixes, List([0, 3, 2, 6, 7, 2, 11, 13, 7]))
+
+@test
+fn a_range_sum_covers_the_first_and_last_positions()
+    let tree = FenwickTree(List([5, 6, 7, 8, 9]))
+    assert_eq(tree.range_sum(0, 1), 5)
+    assert_eq(tree.range_sum(4, 5), 9)
+    assert_eq(tree.range_sum(0, 5), 35)
+
+@test
+fn repeated_values_are_summed_each_time()
+    let tree = FenwickTree(List([2, 2, 2, 2]))
+    assert_eq(tree.range_sum(1, 3), 4)
+    assert_eq(tree.range_sum(0, 4), 8)
+
+@test
+fn negative_values_reduce_the_sum()
+    let tree = FenwickTree(List([-4, 10, -3]))
+    assert_eq(tree.range_sum(0, 3), 3)
+    assert_eq(tree.range_sum(0, 1), -4)
+
+@test
+fn an_empty_range_sums_to_zero()
+    let tree = FenwickTree(List([1, 2, 3]))
+    assert_eq(tree.range_sum(2, 2), 0)
+    assert_eq(tree.range_sum(3, 3), 0)
+
+@test
+fn add_changes_every_prefix_that_includes_the_index()
+    let tree = FenwickTree(List([1, 2, 3, 4]))
+    tree.add(0, 10)
+    assert_eq(tree.prefix_sum(1), 11)
+    assert_eq(tree.prefix_sum(4), 20)
+    assert_eq(tree.range_sum(1, 4), 9)
+
+@test
+fn add_at_the_last_index_changes_only_the_whole_sum()
+    let tree = FenwickTree(List([1, 2, 3, 4]))
+    tree.add(3, -4)
+    assert_eq(tree.range_sum(0, 3), 6)
+    assert_eq(tree.range_sum(3, 4), 0)
+
+@test
+fn an_index_past_the_end_stops_the_program()
+    let tree = FenwickTree(List([1, 2]))
+    assert_panics(fn(): tree.add(2, 1))
+    assert_panics(fn(): tree.add(-1, 1))
+
+@test
+fn a_range_past_the_end_stops_the_program()
+    let tree = FenwickTree(List([1, 2, 3]))
+    assert_panics(fn(): tree.range_sum(0, 4))
+    assert_panics(fn(): tree.range_sum(2, 1))
+    assert_panics(fn(): tree.range_sum(-1, 2))
+
+@test
+fn the_values_passed_in_are_left_unchanged()
+    var values = List([4, 5, 6])
+    let tree = FenwickTree(values)
+    tree.add(1, 100)
+    assert_eq(values, List([4, 5, 6]))
+    assert_eq(tree.range_sum(0, 3), 115)
+
+@test
+fn a_long_mix_of_adds_and_range_sums_matches_a_plain_list()
+    let length = 300
+    var values = List<int>()
+    var seed = 17
+    for _ in 0..length
+        seed = (seed * 41 + 13) % 5003
+        values.push(seed % 201 - 100)
+    let tree = FenwickTree(values)
+    for step in 0..2000
+        seed = (seed * 41 + 13) % 5003
+        if step % 2 == 0
+            let index = seed % length
+            let delta = seed % 201 - 100
+            tree.add(index, delta)
+            values[index] += delta
+        else
+            let low = seed % (length + 1)
+            let high = low + seed / 7 % (length - low + 1)
+            assert_eq(tree.range_sum(low, high), sum_of(values, low, high))
+    assert_eq(tree.range_sum(0, length), sum_of(values, 0, length))

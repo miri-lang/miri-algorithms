@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+
+// Disjoint-set union with rollback in Miri. Each set is a tree whose root
+// names the set. A union hangs the root of the smaller tree below the root of
+// the larger, and pushes that choice on a history stack. Rollback pops the
+// history and reverses each hanging: the child root becomes a root again and
+// the parent's size shrinks back. A snapshot is just the length of the history,
+// so any earlier state can be restored.
+//
+// Path compression is left out on purpose: it rewrites parents that a rollback
+// would have to restore, and every rewrite would need a record of its own.
+// Union by size alone keeps every tree at a depth of at most log2 n, so find
+// stays logarithmic.
+//
+// Time: O(log n) for find, union and connected; O(1) for snapshot; O(1) for
+// each union that rollback undoes.
+// Space: O(n + h), where h is the number of unions in the history.
+
+use system.collections.list
+
+/// Disjoint sets of the vertices `0` to `count` - 1 that can be wound back to
+/// an earlier snapshot. Each vertex starts in a set of its own.
+class RollbackDisjointSets
+    private var parents [int]
+    private var sizes [int]
+    // Each union that changed the sets, as (the root that was hung, the root it
+    // was hung below), in the order the unions were made.
+    private var history [(int, int)]
+
+    /// Creates `count` sets of one vertex each. Stops the program when `count`
+    /// is negative.
+    fn init(count int >= 0)
+        self.parents = List<int>()
+        self.sizes = List<int>()
+        self.history = List<(int, int)>()
+        for vertex in 0..count
+            self.parents.push(vertex)
+            self.sizes.push(1)
+
+    /// Returns the root of the set that holds `vertex`. Vertices in one set
+    /// share a root. Stops the program when `vertex` is not one of the vertices.
+    public fn find(vertex int) int
+        self.check(vertex)
+        var root = vertex
+        while self.parents[root] != root
+            root = self.parents[root]
+        root
+
+    /// Returns whether `first` and `second` are in the same set. Stops the
+    /// program when either is not one of the vertices.
+    public fn connected(first int, second int) bool
+        self.find(first) == self.find(second)
+
+    /// Joins the sets of `first` and `second`. Returns `true` when that joined
+    /// two sets, and records the union so that `rollback` can undo it. Returns
+    /// `false` and changes nothing when the two were already in one set.
+    /// Stops the program when either is not one of the vertices.
+    public fn union(first int, second int) bool
+        let first_root = self.find(first)
+        let second_root = self.find(second)
+        if first_root == second_root: return false
+        if self.sizes[first_root] < self.sizes[second_root]
+            self.hang(first_root, second_root)
+        else
+            self.hang(second_root, first_root)
+        true
+
+    /// Returns a snapshot of the current state: the number of unions recorded.
+    /// `rollback` given this value undoes every union made after it.
+    public fn snapshot() int
+        self.history.length()
+
+    /// Undoes the unions made after `snapshot` was taken, most recent first, so
+    /// that the sets are as they were at that snapshot. A snapshot stays valid
+    /// until a rollback goes below it. Stops the program when `snapshot` is
+    /// negative or later than the current snapshot.
+    public fn rollback(snapshot int)
+        if snapshot < 0 or snapshot > self.history.length(): panic("rollback needs a snapshot that is not negative and not later than the current one")
+        while self.history.length() > snapshot
+            let (child, parent) = self.history[self.history.length() - 1]
+            self.history.pop()
+            self.parents[child] = child
+            // The child's size was not changed while it was hung, so it is
+            // still the amount the parent gained.
+            self.sizes[parent] -= self.sizes[child]
+
+    // Hangs the root `child` below the root `parent` and records the union.
+    private fn hang(child int, parent int)
+        self.parents[child] = parent
+        self.sizes[parent] += self.sizes[child]
+        self.history.push((child, parent))
+
+    private fn check(vertex int)
+        if vertex < 0 or vertex >= self.parents.length(): panic("a vertex must be at least 0 and below the count")

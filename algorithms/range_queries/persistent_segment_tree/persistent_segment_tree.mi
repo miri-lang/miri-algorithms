@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: MIT
+
+// Persistent segment tree in Miri. A segment tree over the positions 0 to n - 1
+// holds, in each node, the sum of the values below it. Nodes are records of
+// two child indices and a sum, kept in three lists, and a version of the whole
+// tree is named by the index of its root node. A point update does not change
+// any existing node: it copies the nodes on the path to its position and
+// shares every other node with the old version. Old versions therefore stay
+// valid, so one structure answers queries about all of them.
+//
+// Node 0 is the empty tree: both of its children are itself and every sum is
+// zero, so every version can start from it whatever n is.
+//
+// Applied to 0/1 counts, where version i holds the elements inserted so far, the
+// same tree answers "the k-th smallest of a range", which is the use made of it
+// by RangeKthSmallest below.
+//
+// Time: O(log n) for update and for range_sum; O(log n) for position_reaching.
+// Space: O(log n) new nodes per update.
+
+use system.collections.list
+
+/// A persistent tree of integer sums over the positions 0 to `size` - 1. Every
+/// version is a root index, and a version never changes once it exists.
+class PersistentSegmentTree
+    // lefts[node] and rights[node] are the children of a node, and sums[node]
+    // is the sum of the values below it. All three lists grow by one entry per
+    // node created.
+    private var lefts [int]
+    private var rights [int]
+    private var sums [int]
+    private var size int
+
+    /// Creates the version that is all zeros over `size` positions. Its root is
+    /// the index 0, which every size shares.
+    fn init(size int >= 0)
+        self.size = size
+        self.lefts = List([0])
+        self.rights = List([0])
+        self.sums = List([0])
+
+    /// Returns the number of positions, the same for every version.
+    public fn length() int
+        self.size
+
+    /// Returns the number of nodes that exist, counting the empty node. Each
+    /// update adds about log n of them.
+    public fn node_count() int
+        self.sums.length()
+
+    /// Returns the root of the version equal to `root` with the value at
+    /// `index` replaced by `value`. `root` itself still holds the old values.
+    /// Stops the program when `index` is not below the length.
+    public fn update(root int, index int, value int) int
+        if index < 0 or index >= self.size: panic("update needs an index below the length")
+        self.with_point(root, 0, self.size, index, value)
+
+    /// Returns the sum of the values from index `low` up to, not including,
+    /// index `high` in the version `root`, or `None` when the range does not lie
+    /// within the positions: `low` must be at least zero, `high` at most the
+    /// length, and `low` no greater than `high`. An empty range sums to zero.
+    public fn range_sum(root int, low int, high int) int?
+        if low < 0 or low > high or high > self.size: return None
+        Some(self.sum_within(root, 0, self.size, low, high))
+
+    /// Returns the smallest position `p` such that the values of `later` minus
+    /// the values of `earlier` add up to at least `target` over positions 0 to
+    /// `p`, or `None` when they add up to less than `target` over all of them.
+    /// Both versions must hold non-negative values and `later` must be at
+    /// least `earlier` at every position; `target` must be at least 1.
+    public fn position_reaching(earlier int, later int, target int) int?
+        if target < 1 or self.sums[later] - self.sums[earlier] < target: return None
+        var before = earlier
+        var after = later
+        var needed = target
+        var low = 0
+        var high = self.size
+        while high - low > 1
+            let mid = (low + high) / 2
+            let left_sum = self.sums[self.lefts[after]] - self.sums[self.lefts[before]]
+            if needed <= left_sum
+                before = self.lefts[before]
+                after = self.lefts[after]
+                high = mid
+            else
+                needed -= left_sum
+                before = self.rights[before]
+                after = self.rights[after]
+                low = mid
+        Some(low)
+
+    // Returns the root of `node`'s range with the value at `index` replaced.
+    // Only the nodes on the path to `index` are created; the sibling of each
+    // of them is reused as it is.
+    private fn with_point(node int, low int, high int, index int, value int) int
+        if high - low == 1: return self.add_node(0, 0, value)
+        let mid = (low + high) / 2
+        if index < mid
+            let left = self.with_point(self.lefts[node], low, mid, index, value)
+            return self.join(left, self.rights[node])
+        let right = self.with_point(self.rights[node], mid, high, index, value)
+        self.join(self.lefts[node], right)
+
+    private fn sum_within(node int, low int, high int, wanted_low int, wanted_high int) int
+        if wanted_high <= low or high <= wanted_low: return 0
+        if wanted_low <= low and high <= wanted_high: return self.sums[node]
+        let mid = (low + high) / 2
+        self.sum_within(self.lefts[node], low, mid, wanted_low, wanted_high) + self.sum_within(self.rights[node], mid, high, wanted_low, wanted_high)
+
+    // Creates a node over two existing children, whose sum is their total.
+    private fn join(left int, right int) int
+        self.add_node(left, right, self.sums[left] + self.sums[right])
+
+    private fn add_node(left int, right int, sum int) int
+        self.lefts.push(left)
+        self.rights.push(right)
+        self.sums.push(sum)
+        self.sums.length() - 1
+
+// The k-th smallest value of any range of a list, in logarithmic time per
+// query, by a persistent tree over value ranks. Equal values are given distinct
+// ranks by their positions, so every element has one rank. Version i of the
+// tree holds the ranks of the first i elements, with a 1 at each. The elements
+// of a range [low, high) are the difference between versions high and low, and
+// the k-th smallest is the position reached by walking that difference.
+
+/// Answers k-th smallest queries over ranges of a list of integers.
+class RangeKthSmallest
+    // sorted_values[rank] is the value of the element with that rank.
+    private var sorted_values [int]
+    // roots[prefix] is the version holding the ranks of the first `prefix`
+    // elements.
+    private var roots [int]
+    private var ranks PersistentSegmentTree
+
+    /// Indexes a copy of `items`.
+    fn init(items [int])
+        let count = items.length()
+        var pairs = List<(int, int)>()
+        for index in 0..count
+            pairs.push((items[index], index))
+        // Sorting (value, index) pairs ranks equal values by their positions.
+        pairs.sort()
+        var rank_of = List<int>()
+        rank_of.resize(count, 0)
+        self.sorted_values = List<int>()
+        for rank in 0..count
+            let (value, index) = pairs[rank]
+            rank_of[index] = rank
+            self.sorted_values.push(value)
+        self.ranks = PersistentSegmentTree(count)
+        self.roots = List([0])
+        for index in 0..count
+            self.roots.push(self.ranks.update(self.roots[index], rank_of[index], 1))
+
+    /// Returns the value that is `k` places above the smallest in the elements
+    /// from index `low` up to, not including, index `high`, so `k` = 0 gives the
+    /// minimum and `k` = `high` - `low` - 1 the maximum. Returns `None` when the
+    /// range does not lie within the list (`low` must be at least zero, `high`
+    /// at most the length, and `low` below `high`) or when `k` is not a place in
+    /// the range.
+    public fn kth_smallest(low int, high int, k int) int?
+        if low < 0 or low >= high or high > self.sorted_values.length(): return None
+        if k < 0 or k >= high - low: return None
+        match self.ranks.position_reaching(self.roots[low], self.roots[high], k + 1)
+            Some(rank): Some(self.sorted_values[rank])
+            None: None

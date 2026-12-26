@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq}
+use local.merge_sort_tree
+
+/// The obvious answer: scan the range and count the values at most `bound`.
+fn scanned_count(items [int], low int, high int, bound int) int
+    var count = 0
+    for position in low..high
+        if items[position] <= bound: count += 1
+    count
+
+@test
+fn counts_values_at_most_a_bound_within_a_range()
+    let tree = MergeSortTree<int>(List([5, 1, 4, 2, 3]))
+    assert_eq(tree.count_at_most(0, 5, 3), Some(3))
+    assert_eq(tree.count_at_most(1, 4, 4), Some(3))
+    assert_eq(tree.count_at_most(2, 5, 0), Some(0))
+
+@test
+fn an_empty_list_counts_zero_for_the_empty_range()
+    let tree = MergeSortTree<int>(List<int>())
+    assert_eq(tree.count_at_most(0, 0, 10), Some(0))
+
+@test
+fn a_single_element_is_counted_only_when_it_is_at_most_the_bound()
+    let tree = MergeSortTree<int>(List([7]))
+    assert_eq(tree.count_at_most(0, 1, 7), Some(1))
+    assert_eq(tree.count_at_most(0, 1, 6), Some(0))
+
+@test
+fn the_first_and_last_positions_are_included_and_the_end_is_not()
+    let tree = MergeSortTree<int>(List([9, 2, 6, 4, 8]))
+    assert_eq(tree.count_at_most(0, 1, 9), Some(1))
+    assert_eq(tree.count_at_most(4, 5, 8), Some(1))
+    assert_eq(tree.count_at_most(4, 5, 7), Some(0))
+    assert_eq(tree.count_at_most(0, 4, 9), Some(4))
+
+@test
+fn repeated_values_are_each_counted()
+    let tree = MergeSortTree<int>(List([3, 3, 1, 3, 3]))
+    assert_eq(tree.count_at_most(0, 5, 3), Some(5))
+    assert_eq(tree.count_at_most(0, 5, 2), Some(1))
+    assert_eq(tree.count_at_most(1, 4, 3), Some(3))
+
+@test
+fn negative_values_are_compared_as_numbers()
+    let tree = MergeSortTree<int>(List([-4, 0, -9, 5, -1]))
+    assert_eq(tree.count_at_most(0, 5, -1), Some(3))
+    assert_eq(tree.count_at_most(1, 5, -5), Some(1))
+
+@test
+fn a_range_outside_the_list_gives_none()
+    let tree = MergeSortTree<int>(List([1, 2, 3]))
+    assert_eq(tree.count_at_most(-1, 2, 5), None)
+    assert_eq(tree.count_at_most(2, 1, 5), None)
+    assert_eq(tree.count_at_most(0, 4, 5), None)
+
+@test
+fn an_empty_range_counts_zero()
+    let tree = MergeSortTree<int>(List([1, 2, 3]))
+    assert_eq(tree.count_at_most(2, 2, 3), Some(0))
+
+@test
+fn strings_are_counted_in_alphabetical_order()
+    let tree = MergeSortTree<String>(List(["pear", "apple", "fig", "kiwi"]))
+    assert_eq(tree.count_at_most(0, 4, "fig"), Some(2))
+    assert_eq(tree.count_at_most(1, 4, "kiwi"), Some(3))
+
+@test
+fn the_input_list_is_left_as_it_was()
+    let items = List([8, 3, 5])
+    let tree = MergeSortTree<int>(items)
+    assert_eq(tree.count_at_most(0, 3, 4), Some(1))
+    assert_eq(items, List([8, 3, 5]))
+
+@test
+fn a_long_generated_list_agrees_with_a_direct_count()
+    var items = List<int>()
+    var value = 17
+    for _ in 0..300
+        value = (value * 37 + 11) % 1009
+        items.push(value - 500)
+    let tree = MergeSortTree<int>(items)
+    var state = 3
+    for _ in 0..400
+        state = (state * 131 + 7) % 100003
+        let low = state % 301
+        state = (state * 131 + 7) % 100003
+        let high = low + state % (301 - low)
+        state = (state * 131 + 7) % 100003
+        let bound = state % 1000 - 500
+        assert_eq(tree.count_at_most(low, high, bound), Some(scanned_count(items, low, high, bound)))

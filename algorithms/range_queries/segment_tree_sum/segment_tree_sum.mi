@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+
+// Segment tree for range sums in Miri. The elements sit in the leaves of a
+// binary tree stored in a list, and every inner node holds the sum of the two
+// children below it. The tree is laid out bottom-up: the leaves occupy the
+// positions n to 2n - 1, the children of node i are 2i and 2i + 1, and the
+// parent of node i is i / 2. This works for any n, with no padding to a power
+// of two. A range is summed by walking inwards from both ends at once, taking
+// a node whenever the walk would otherwise pass over it, so the nodes taken
+// cover the range exactly once. Changing an element rewrites the sums on the
+// path from its leaf to the root.
+//
+// Time: O(log n) for set and range_sum; O(n) to build.
+// Space: O(n).
+
+use system.collections.list
+
+/// A list of integers that sums any half-open range and changes one element
+/// in logarithmic time.
+class SumSegmentTree
+    // nodes[1] to nodes[n - 1] are the inner nodes, nodes[0] is never read, and
+    // nodes[n] to nodes[2n - 1] hold the elements in order.
+    private var nodes [int]
+    private var size int
+
+    /// Builds the tree over the elements of `items`, which are copied.
+    fn init(items [int])
+        self.size = items.length()
+        self.nodes = List<int>()
+        self.nodes.resize(2 * self.size, 0)
+        for index in 0..self.size
+            self.nodes[self.size + index] = items[index]
+        // Each inner node is built from children at larger positions, so going
+        // down from the last inner node finishes both children first.
+        var node = self.size - 1
+        while node >= 1
+            self.nodes[node] = self.nodes[2 * node] + self.nodes[2 * node + 1]
+            node -= 1
+
+    /// Returns the number of elements.
+    public fn length() int
+        self.size
+
+    /// Replaces the element at `index` with `value`. Stops the program when
+    /// `index` is not below the length.
+    public fn set(index int, value int)
+        if index < 0 or index >= self.size: panic("set needs an index below the length")
+        var node = self.size + index
+        self.nodes[node] = value
+        node = node / 2
+        while node >= 1
+            self.nodes[node] = self.nodes[2 * node] + self.nodes[2 * node + 1]
+            node = node / 2
+
+    /// Returns the sum of the elements from index `low` up to, not including,
+    /// index `high`, or `None` when the range does not lie within the list:
+    /// `low` must be at least zero, `high` at most the length, and `low` no
+    /// greater than `high`. An empty range sums to zero.
+    public fn range_sum(low int, high int) int?
+        if low < 0 or low > high or high > self.size: return None
+        var total = 0
+        var left = low + self.size
+        var right = high + self.size
+        while left < right
+            // A left end that is a right child covers nothing outside the range,
+            // so it is taken and the walk steps past it.
+            if left % 2 == 1
+                total += self.nodes[left]
+                left += 1
+            // The same holds for a right end that is a right child: stepping
+            // back first makes the node just before the end the one taken.
+            if right % 2 == 1
+                right -= 1
+                total += self.nodes[right]
+            left = left / 2
+            right = right / 2
+        Some(total)

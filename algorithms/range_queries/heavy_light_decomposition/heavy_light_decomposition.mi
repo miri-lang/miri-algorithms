@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: MIT
+
+// Heavy-light decomposition in Miri. The heavy child of a vertex is its child
+// with the largest subtree. Edges to heavy children join the vertices into
+// heavy paths, and each vertex gets a position so that every heavy path
+// occupies consecutive positions. A path between two vertices climbs through
+// heavy paths, and each time it leaves one by a light edge the subtree it
+// enters at least doubles, so it crosses at most log2 n of them. Each stretch
+// inside one heavy path is a range of positions, and a segment tree over the
+// positions sums a range in O(log n) and takes a point update in O(log n).
+//
+// The numbering walks the tree with an explicit stack and a list of pending
+// path heads, so a long path does not exhaust the call stack.
+//
+// Time: O(n) to build; O(log^2 n) for a path sum; O(log n) for a point update.
+// Space: O(n).
+
+use system.collections.list
+use system.math
+
+/// A bottom-up segment tree over a list of integers: sums of ranges of
+/// positions, with point updates. Leaves sit at `count` + position, and every
+/// inner cell holds the sum of its two children.
+class SumSegmentTree
+    private var nodes [int]
+    private var count int
+
+    /// Holds `values` at the positions `0` to `values.length()` - 1.
+    fn init(values [int])
+        self.count = values.length()
+        self.nodes = List<int>()
+        self.nodes.resize(2 * self.count, 0)
+        for position in 0..self.count
+            self.nodes[self.count + position] = values[position]
+        var node = self.count - 1
+        while node >= 1
+            self.nodes[node] = self.nodes[2 * node] + self.nodes[2 * node + 1]
+            node -= 1
+
+    /// Sets the value at `position`. Stops the program when `position` is not
+    /// one of the positions.
+    public fn update(position int, value int)
+        if position < 0 or position >= self.count: panic("a position must be at least 0 and below the count")
+        var node = position + self.count
+        self.nodes[node] = value
+        node /= 2
+        while node >= 1
+            self.nodes[node] = self.nodes[2 * node] + self.nodes[2 * node + 1]
+            node /= 2
+
+    /// Returns the sum of the values at positions from `low` up to, not
+    /// including, `high`; an empty range sums to zero. Stops the program when
+    /// the range does not lie within the positions.
+    public fn range_sum(low int, high int) int
+        if low < 0 or low > high or high > self.count: panic("a range must lie within the positions")
+        var left = low + self.count
+        var right = high + self.count
+        var total = 0
+        // Walk both ends up the tree. An odd left end is a right child, so its
+        // cell covers only the range and is taken; an odd right end is a left
+        // child whose sibling lies outside, so the cell just before it is taken.
+        while left < right
+            if left % 2 == 1
+                total += self.nodes[left]
+                left += 1
+            if right % 2 == 1
+                right -= 1
+                total += self.nodes[right]
+            left /= 2
+            right /= 2
+        total
+
+/// A rooted tree decomposed into heavy paths, holding an integer on each vertex,
+/// with path sums and point updates.
+class HeavyLightDecomposition
+    private var parents [int]
+    private var depths [int]
+    // The top vertex of the heavy path that holds each vertex.
+    private var heads [int]
+    // The position of each vertex in `sums`. Each heavy path is a run of
+    // consecutive positions, starting at its top.
+    private var positions [int]
+    private var sums SumSegmentTree
+
+    /// Roots the tree given by `adjacency` at `root`, holding `values[v]` on
+    /// each vertex `v`. The adjacency lists hold the vertices `0` to `count` - 1,
+    /// with each edge listed at both ends. Stops the program when `root` is not
+    /// one of the vertices, when the lists do not describe a tree on all of
+    /// them, or when `values` does not have one value per vertex.
+    fn init(adjacency [[int]], root int, values [int])
+        let count = adjacency.length()
+        if root < 0 or root >= count: panic("the root must be a vertex")
+        if values.length() != count: panic("there must be one value for each vertex")
+        var parents = List<int>()
+        parents.resize(count, root)
+        var depths = List<int>()
+        depths.resize(count, 0)
+        var seen = List<bool>()
+        seen.resize(count, false)
+        var order = List<int>()
+        order.push(root)
+        seen[root] = true
+        // Breadth-first: each parent comes before its children in `order`.
+        var head = 0
+        while head < order.length()
+            let vertex = order[head]
+            head += 1
+            for neighbour in adjacency[vertex]
+                if not seen[neighbour]
+                    seen[neighbour] = true
+                    parents[neighbour] = vertex
+                    depths[neighbour] = depths[vertex] + 1
+                    order.push(neighbour)
+        var degree_total = 0
+        for neighbours in adjacency
+            degree_total += neighbours.length()
+        // A connected graph on `count` vertices with `count` - 1 edges is a tree.
+        if order.length() != count or degree_total != 2 * (count - 1): panic("the adjacency lists must describe a tree on all the vertices")
+
+        // Walking `order` backwards finishes each subtree before its root is
+        // added to its parent's size.
+        var sizes = List<int>()
+        sizes.resize(count, 1)
+        for index in 1..count
+            let vertex = order[count - index]
+            sizes[parents[vertex]] += sizes[vertex]
+
+        var heavy = List<int?>()
+        heavy.resize(count, None)
+        for index in 1..count
+            let vertex = order[index]
+            let parent = parents[vertex]
+            let heavier = match heavy[parent]
+                Some(best): sizes[vertex] > sizes[best]
+                None: true
+            if heavier: heavy[parent] = Some(vertex)
+
+        // Each path is numbered from its top down its heavy edges in one run.
+        // Light children start paths of their own, queued on `pending`.
+        var positions = List<int>()
+        positions.resize(count, 0)
+        var heads = List<int>()
+        heads.resize(count, root)
+        var pending = List<int>()
+        pending.push(root)
+        var next_position = 0
+        while let Some(top) = pending.pop()
+            var current int? = Some(top)
+            while let Some(vertex) = current
+                heads[vertex] = top
+                positions[vertex] = next_position
+                next_position += 1
+                for neighbour in adjacency[vertex]
+                    if neighbour != parents[vertex] and heavy[vertex] != Some(neighbour)
+                        pending.push(neighbour)
+                current = heavy[vertex]
+
+        var by_position = List<int>()
+        by_position.resize(count, 0)
+        for vertex in 0..count
+            by_position[positions[vertex]] = values[vertex]
+        self.parents = parents
+        self.depths = depths
+        self.heads = heads
+        self.positions = positions
+        self.sums = SumSegmentTree(by_position)
+
+    /// Sets the value held at `vertex`. Stops the program when `vertex` is not
+    /// one of the vertices.
+    public fn set_value(vertex int, value int)
+        self.check(vertex)
+        self.sums.update(self.positions[vertex], value)
+
+    /// Returns the sum of the values on the path between `first` and `second`,
+    /// both ends included. Stops the program when either is not one of the
+    /// vertices.
+    public fn path_sum(first int, second int) int
+        self.check(first)
+        self.check(second)
+        var left = first
+        var right = second
+        var total = 0
+        // Each step lifts the end whose heavy path starts deeper past that path's
+        // top, adding the stretch it covers. The two ends meet on one heavy path
+        // at the last step, since the path between them ends at their lowest
+        // common ancestor.
+        while self.heads[left] != self.heads[right]
+            if self.depths[self.heads[left]] >= self.depths[self.heads[right]]
+                total += self.sums.range_sum(self.positions[self.heads[left]], self.positions[left] + 1)
+                left = self.parents[self.heads[left]]
+            else
+                total += self.sums.range_sum(self.positions[self.heads[right]], self.positions[right] + 1)
+                right = self.parents[self.heads[right]]
+        let low = min(self.positions[left], self.positions[right])
+        let high = max(self.positions[left], self.positions[right])
+        total + self.sums.range_sum(low, high + 1)
+
+    private fn check(vertex int)
+        if vertex < 0 or vertex >= self.parents.length(): panic("a vertex must be at least 0 and below the number of vertices")

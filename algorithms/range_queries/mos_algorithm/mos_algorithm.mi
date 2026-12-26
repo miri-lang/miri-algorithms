@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+
+// Mo's algorithm in Miri: answers many range queries over one list offline,
+// meaning all of them are known up front and may be answered in any order.
+// The queries are sorted by the block their low end falls in and, within a
+// block, by their high end. One window of positions is then carried from query
+// to query, adding and removing single elements at its two ends, so the window
+// moves only a short way between neighbouring queries. The answer kept here is
+// the number of distinct values in the window, with a count held for each value.
+//
+// The block size is about n / sqrt(q) for n elements and q queries, which
+// balances the two kinds of movement: the low end moves within one block per
+// query, and the high end sweeps the whole list once per block.
+//
+// Time: O(n sqrt(q)) window moves, each O(1) on average.
+// Space: O(n + q).
+
+use system.collections.list
+use system.collections.map
+
+/// A query for the elements at positions `low` up to, not including, `high`.
+struct RangeQuery
+    low int
+    high int
+
+/// The window of positions being answered, with the number of distinct values
+/// in it. Each value keeps a count of its occurrences in the window.
+class Window<T>
+    private var counts Map<T, int>
+    private var distinct int
+
+    fn init()
+        self.counts = Map<T, int>()
+        self.distinct = 0
+
+    /// Returns the number of distinct values in the window.
+    public fn distinct_count() int
+        self.distinct
+
+    /// Adds one occurrence of `value` to the window.
+    public fn add(value T)
+        let count = self.counts.get(value) ?? 0
+        if count == 0: self.distinct += 1
+        self.counts.set(value, count + 1)
+
+    /// Removes one occurrence of `value`, which must be in the window.
+    public fn remove(value T)
+        let count = self.counts.get(value) ?? 0
+        if count == 1
+            self.distinct -= 1
+            self.counts.remove(value)
+        else
+            self.counts.set(value, count - 1)
+
+/// Returns the largest `root` with `root * root <= value`, for `value` >= 0.
+fn integer_square_root(value int) int
+    var root = 0
+    while (root + 1) * (root + 1) <= value
+        root += 1
+    root
+
+/// Orders queries by the block their low end falls in, then by their high end.
+fn mo_order(first RangeQuery, second RangeQuery, block_size int) int
+    let first_block = first.low / block_size
+    let second_block = second.low / block_size
+    if first_block < second_block: return -1
+    if first_block > second_block: return 1
+    if first.high < second.high: return -1
+    if first.high > second.high: return 1
+    0
+
+/// Returns, for each query, the number of distinct values among the elements of
+/// `items` at positions `low` up to, not including, `high`. The answers are in
+/// the order of `queries`; an empty `queries` gives an empty list. Every query
+/// must satisfy 0 <= low <= high <= the length of `items`, or the program stops.
+/// `items` is not changed.
+fn distinct_counts<T>(items [T], queries [RangeQuery]) [int]
+    for query in queries
+        if query.low < 0 or query.low > query.high or query.high > items.length()
+            panic("each query needs 0 <= low <= high <= the length of the list")
+    if queries.is_empty(): return List<int>()
+    var block_size = items.length() / integer_square_root(queries.length())
+    if block_size < 1: block_size = 1
+    let order = List<int>()
+    for index in 0..queries.length()
+        order.push(index)
+    let processing_order = order.sorted_by(fn(first int, second int) int: mo_order(queries[first], queries[second], block_size))
+    var answers = List<int>()
+    answers.resize(queries.length(), 0)
+    let window = Window<T>()
+    var low = 0
+    var high = 0
+    for index in processing_order
+        let query = queries[index]
+        // The window grows before it shrinks, so its ends never cross on the way
+        // to the next query.
+        while high < query.high
+            window.add(items[high])
+            high += 1
+        while low > query.low
+            low -= 1
+            window.add(items[low])
+        while high > query.high
+            high -= 1
+            window.remove(items[high])
+        while low < query.low
+            window.remove(items[low])
+            low += 1
+        answers[index] = window.distinct_count()
+    answers

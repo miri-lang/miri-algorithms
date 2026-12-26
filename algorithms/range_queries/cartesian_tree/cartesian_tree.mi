@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MIT
+
+// Cartesian tree in Miri: a binary tree over a list in which the in-order
+// reading of the nodes is the list itself and every parent is no larger than
+// its children, so the root holds the smallest element.
+//
+// The tree is built in one left-to-right pass with a stack. The stack holds
+// the right edge of the tree built so far, with the smallest element at the
+// bottom. A new element pops the larger elements above it: they become its left
+// subtree, and the element left on top becomes its parent, with the new element
+// as its right child. Every element is pushed and popped at most once.
+//
+// The smallest element between two positions is the lowest common ancestor of
+// the two positions in this tree, so a range minimum is found by climbing from
+// both ends to the point where their paths meet.
+//
+// Time: O(n) to build. A range minimum walks up from both ends, so it costs
+// O(h) for a tree of height h, which is O(n) in the worst case.
+// Space: O(n).
+
+use system.collections.list
+
+/// The Cartesian tree of a list. Each position of the list is a node, named by
+/// its index, and the nodes are linked by parent and child indices.
+class CartesianTree<T>
+    private var values [T]
+    private var parents [int?]
+    private var lefts [int?]
+    private var rights [int?]
+    private var root_index int?
+
+    /// Builds the tree of `items`. The list is kept as it is given, so `items`
+    /// is not changed by building or querying the tree.
+    fn init(items [T])
+        let count = items.length()
+        self.values = items
+        self.parents = List<int?>()
+        self.parents.resize(count, None)
+        self.lefts = List<int?>()
+        self.lefts.resize(count, None)
+        self.rights = List<int?>()
+        self.rights.resize(count, None)
+        self.root_index = None
+        var spine = List<int>()
+        for index in 0..count
+            // Elements larger than the new one are popped. Equal elements are not
+            // popped, so the earlier of two equal elements stays the ancestor.
+            var last_popped int? = None
+            while not spine.is_empty() and items[spine[spine.length() - 1]] > items[index]
+                last_popped = spine.pop()
+            if let Some(child) = last_popped
+                self.lefts[index] = Some(child)
+                self.parents[child] = Some(index)
+            if not spine.is_empty()
+                let top = spine[spine.length() - 1]
+                self.rights[top] = Some(index)
+                self.parents[index] = Some(top)
+            spine.push(index)
+        if not spine.is_empty(): self.root_index = Some(spine[0])
+
+    /// Returns the number of elements, and so of nodes.
+    public fn length() int
+        self.values.length()
+
+    /// Returns the index of the root, which holds the smallest element (the
+    /// earliest of several equal smallest elements), or `None` when the tree is
+    /// empty.
+    public fn root() int?
+        self.root_index
+
+    /// Returns the index of the parent of the node at `index`, or `None` when
+    /// that node is the root. Stops the program when `index` is not below the
+    /// length.
+    public fn parent(index int) int?
+        self.parents[index]
+
+    /// Returns the indices of the children of the node at `index`, the left
+    /// child first and then the right, with no entry for a missing child. A leaf
+    /// has none. Stops the program when `index` is not below the length.
+    public fn children(index int) [int]
+        var found = List<int>()
+        if let Some(left) = self.lefts[index]
+            found.push(left)
+        if let Some(right) = self.rights[index]
+            found.push(right)
+        found
+
+    /// Returns the index of the smallest element among the positions `low` to
+    /// `high`, both included, or `None` when `low` is above `high` or either end
+    /// is outside the list. When several equal elements are smallest, the one
+    /// nearest the root is returned, which is the earliest of them.
+    public fn range_minimum(low int, high int) int?
+        if low < 0 or low > high or high >= self.values.length(): return None
+        // The two ends meet at the lowest common ancestor. The deeper end is
+        // lifted until both are at the same depth, then both are lifted together
+        // until they coincide. Neither walk gets above the root, because the root
+        // is an ancestor of every node and both ends meet at or below it.
+        var first = low
+        var second = high
+        var first_depth = self.depth(first)
+        var second_depth = self.depth(second)
+        while first_depth > second_depth
+            first = self.parent_of(first)
+            first_depth -= 1
+        while second_depth > first_depth
+            second = self.parent_of(second)
+            second_depth -= 1
+        while first != second
+            first = self.parent_of(first)
+            second = self.parent_of(second)
+        Some(first)
+
+    // Counts the parent links from `index` up to the root.
+    private fn depth(index int) int
+        var steps = 0
+        var current = index
+        while self.parents[current] != None
+            current = self.parent_of(current)
+            steps += 1
+        steps
+
+    // Returns the parent of `index`. It is called only on a node below the root,
+    // so the fallback to `index` is never used.
+    private fn parent_of(index int) int
+        self.parents[index] ?? index

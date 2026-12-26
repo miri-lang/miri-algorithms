@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+
+// Fenwick tree in Miri (also called a binary indexed tree): a list of integers
+// that answers prefix sums and takes point updates in logarithmic time. Positions
+// are counted from 1. Position i stores the sum of the `i & -i` values that end
+// at i, where `i & -i` is the lowest set bit of i. Adding to a value walks up
+// from its position, adding the lowest bit each time, and a prefix sum walks
+// down, clearing the lowest bit each time; each walk touches one position per
+// bit of the index. A tree is built in one pass by adding each finished
+// position into its parent.
+//
+// Time: O(n) to build; O(log n) for add, prefix_sum and range_sum.
+// Space: O(n).
+
+use system.collections.list
+
+/// A fixed list of integers, indexed from 0, that keeps running sums so the sum
+/// of any range can be read and any value changed in logarithmic time.
+class FenwickTree
+    // `sums[position]` covers the values at positions above `position` less its
+    // lowest set bit, up to `position`. Index 0 is unused, so the bit arithmetic
+    // needs no offset.
+    private var sums [int]
+
+    /// Builds the tree over the values of `values`, in O(n) time. The list
+    /// passed in is left as it was.
+    fn init(values [int])
+        self.sums = List<int>()
+        self.sums.push(0)
+        for value in values
+            self.sums.push(value)
+        let count = values.length()
+        for position in 1..=count
+            // A position's sum is complete once all its children, which sit
+            // below it, have been added, so it can be passed up to its parent.
+            let parent = position + (position & -position)
+            if parent <= count: self.sums[parent] += self.sums[position]
+
+    /// Returns the number of values held.
+    public fn length() int
+        self.sums.length() - 1
+
+    /// Adds `delta` to the value at `index`. Stops the program when `index` is
+    /// not in 0 to length() - 1.
+    public fn add(index int, delta int)
+        if index < 0 or index >= self.length(): panic("add needs an index from 0 to length() - 1")
+        var position = index + 1
+        while position < self.sums.length()
+            self.sums[position] += delta
+            position += position & -position
+
+    /// Returns the sum of the values at indices 0 up to, not including, `end`.
+    /// An `end` of 0 gives 0. Stops the program when `end` is not in 0 to
+    /// length().
+    public fn prefix_sum(end int) int
+        if end < 0 or end > self.length(): panic("prefix_sum needs an end from 0 to length()")
+        var total = 0
+        var position = end
+        while position > 0
+            total += self.sums[position]
+            position -= position & -position
+        total
+
+    /// Returns the sum of the values at indices `low` up to, not including,
+    /// `high`. An empty range gives 0. Stops the program when the range does
+    /// not lie inside the tree: `low` must be at least 0, `high` at most
+    /// length(), and `low` no greater than `high`.
+    public fn range_sum(low int, high int) int
+        if low < 0 or low > high or high > self.length(): panic("range_sum needs 0 <= low <= high <= length()")
+        self.prefix_sum(high) - self.prefix_sum(low)

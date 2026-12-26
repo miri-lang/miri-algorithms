@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: MIT
+
+// Euler tour of a rooted tree in Miri. A depth-first walk from the root gives
+// each vertex an entry time, the position at which the walk first reaches it,
+// and an exit time, the largest entry time in its subtree. Every vertex of a
+// subtree is entered between the subtree root's entry and exit times, so a
+// subtree is one contiguous range of times. A sum over a subtree is then a
+// range sum over a flat array of values in entry order, and a vertex is an
+// ancestor of another exactly when its range of times contains the other's
+// entry time.
+//
+// The walk keeps its own stack, so a long path does not exhaust the call
+// stack. The values are summed by a Fenwick tree (also called a binary indexed
+// tree), which takes point updates.
+//
+// Time: O(n) to build the tour; O(1) for an entry time, an exit time or an
+// ancestor check; O(log n) for a subtree sum or a point update.
+// Space: O(n).
+
+use system.collections.list
+
+/// The entry and exit times of every vertex of a rooted tree, from a
+/// depth-first walk. A vertex's subtree is the vertices entered from its entry
+/// time up to its exit time.
+class EulerTour
+    private var entries [int]
+    private var exits [int]
+
+    /// Roots the tree given by `adjacency` at `root`. The adjacency lists hold
+    /// the vertices `0` to `count` - 1, and each edge is listed at both of its
+    /// ends. Stops the program when `root` is not one of the vertices, or when
+    /// the lists do not describe a tree on all of them.
+    fn init(adjacency [[int]], root int)
+        let count = adjacency.length()
+        if root < 0 or root >= count: panic("the root must be a vertex")
+        var parents = List<int>()
+        parents.resize(count, root)
+        var seen = List<bool>()
+        seen.resize(count, false)
+        // Entry order: a vertex is recorded when it is popped, and its children
+        // are pushed then, so each subtree is popped as one unbroken run.
+        var order = List<int>()
+        var stack = List<int>()
+        stack.push(root)
+        seen[root] = true
+        while let Some(vertex) = stack.pop()
+            order.push(vertex)
+            for neighbour in adjacency[vertex]
+                if not seen[neighbour]
+                    seen[neighbour] = true
+                    parents[neighbour] = vertex
+                    stack.push(neighbour)
+        var degree_total = 0
+        for neighbours in adjacency
+            degree_total += neighbours.length()
+        // A connected graph on `count` vertices with `count` - 1 edges is a tree.
+        if order.length() != count or degree_total != 2 * (count - 1): panic("the adjacency lists must describe a tree on all the vertices")
+
+        // Every child follows its parent in `order`, so walking the order
+        // backwards adds each finished subtree into its parent's size before the
+        // parent is itself added to its own parent.
+        var sizes = List<int>()
+        sizes.resize(count, 1)
+        for index in 1..count
+            let vertex = order[count - index]
+            sizes[parents[vertex]] += sizes[vertex]
+
+        var entries = List<int>()
+        entries.resize(count, 0)
+        for time in 0..count
+            entries[order[time]] = time
+        var exits = List<int>()
+        for vertex in 0..count
+            exits.push(entries[vertex] + sizes[vertex] - 1)
+        self.entries = entries
+        self.exits = exits
+
+    /// Returns the number of vertices of the tree.
+    public fn vertex_count() int
+        self.entries.length()
+
+    /// Returns the time at which the walk first reaches `vertex`: the root has
+    /// time `0`, and every time from `0` to the vertex count less one is the
+    /// entry time of exactly one vertex. Stops the program when `vertex` is not
+    /// one of the vertices.
+    public fn entry_time(vertex int) int
+        self.check(vertex)
+        self.entries[vertex]
+
+    /// Returns the largest entry time among the vertices of the subtree of
+    /// `vertex`, which is `vertex`'s own entry time for a leaf. Stops the
+    /// program when `vertex` is not one of the vertices.
+    public fn exit_time(vertex int) int
+        self.check(vertex)
+        self.exits[vertex]
+
+    /// Returns whether `ancestor` lies on the path from the root to `vertex`,
+    /// counting a vertex as its own ancestor. Stops the program when either is
+    /// not one of the vertices.
+    public fn is_ancestor(ancestor int, vertex int) bool
+        self.check(ancestor)
+        self.check(vertex)
+        self.entries[ancestor] <= self.entries[vertex] and self.entries[vertex] <= self.exits[ancestor]
+
+    private fn check(vertex int)
+        if vertex < 0 or vertex >= self.entries.length(): panic("a vertex must be at least 0 and below the number of vertices")
+
+/// Sums over the positions `0` to `size` - 1, with point updates, each in
+/// O(log n). Cell `i`, counting cells from 1, holds the sum of the `i & -i`
+/// positions that end at `i`, so a prefix sum or an update touches one cell
+/// per set bit.
+class FenwickTree
+    private var cells [int]
+
+    /// Creates a tree of `size` positions, each holding zero. Stops the program
+    /// when `size` is negative.
+    fn init(size int >= 0)
+        self.cells = List<int>()
+        self.cells.resize(size + 1, 0)
+
+    /// Adds `delta` to the value at `index`. Stops the program when `index` is
+    /// not one of the positions.
+    public fn add(index int, delta int)
+        if index < 0 or index >= self.cells.length() - 1: panic("an index must be at least 0 and below the size")
+        // Moving to `position + lowest set bit` visits every cell whose range
+        // contains `position`.
+        var position = index + 1
+        while position < self.cells.length()
+            self.cells[position] += delta
+            position += position & -position
+
+    /// Returns the sum of the values at positions from `low` up to, not
+    /// including, `high`. An empty range sums to zero. Stops the program when
+    /// the range does not lie within the positions, that is when `low` is
+    /// negative, `high` is above the size, or `low` is above `high`.
+    public fn range_sum(low int, high int) int
+        if low < 0 or low > high or high > self.cells.length() - 1: panic("a range must lie within the positions")
+        self.prefix_sum(high) - self.prefix_sum(low)
+
+    // The sum of the first `count` positions, from the cells that cover them.
+    private fn prefix_sum(count int) int
+        var total = 0
+        var position = count
+        while position > 0
+            total += self.cells[position]
+            position -= position & -position
+        total
+
+/// The sum of the values held by each vertex's subtree, with point updates.
+class SubtreeSums
+    private var sums FenwickTree
+    // The entry and exit time of each vertex, by vertex.
+    private var entries [int]
+    private var exits [int]
+
+    /// Holds `values[v]` at each vertex `v` of the tree that `tour` describes.
+    /// Stops the program when `values` does not have one value per vertex.
+    fn init(tour EulerTour, values [int])
+        let count = tour.vertex_count()
+        if values.length() != count: panic("there must be one value for each vertex")
+        self.sums = FenwickTree(count)
+        var entries = List<int>()
+        var exits = List<int>()
+        for vertex in 0..count
+            entries.push(tour.entry_time(vertex))
+            exits.push(tour.exit_time(vertex))
+            self.sums.add(tour.entry_time(vertex), values[vertex])
+        self.entries = entries
+        self.exits = exits
+
+    /// Adds `delta` to the value held at `vertex`, which changes the sum of
+    /// every subtree that contains it. Stops the program when `vertex` is not
+    /// one of the vertices.
+    public fn add(vertex int, delta int)
+        self.check(vertex)
+        self.sums.add(self.entries[vertex], delta)
+
+    /// Returns the sum of the values held by `vertex` and every vertex below
+    /// it. Stops the program when `vertex` is not one of the vertices.
+    public fn subtree_sum(vertex int) int
+        self.check(vertex)
+        self.sums.range_sum(self.entries[vertex], self.exits[vertex] + 1)
+
+    private fn check(vertex int)
+        if vertex < 0 or vertex >= self.entries.length(): panic("a vertex must be at least 0 and below the number of vertices")

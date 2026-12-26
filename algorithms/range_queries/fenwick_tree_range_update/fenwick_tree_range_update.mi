@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: MIT
+
+// Range updates with Fenwick trees in Miri: two structures that add a value to
+// every position in a range at once, with queries in logarithmic time. Both
+// use the Fenwick tree of the same name, a list of sums where adding to a
+// position and reading a prefix each touch one entry per bit of the index.
+//
+// RangeAddPointQuery reads one position at a time. Adding `delta` to the
+// half-open range [low, high) changes the difference between neighbouring
+// positions at low by +delta and at high by -delta, so the tree holds those
+// differences and the value at a position is the sum of the differences up
+// to it.
+//
+// RangeAddRangeSum sums any range. The sum of the first k positions is
+// slope_sum(k) * k - intercept_sum(k), where the two trees hold, for every
+// update, a slope and an intercept that switch on at low and off at high: the
+// sum grows by delta per position inside the range and then stays constant.
+//
+// Time: O(n) to create; O(log n) for each add_to_range, value_at and range_sum.
+// Space: O(n).
+
+use system.collections.list
+
+/// A fixed list of integers, indexed from 0, that keeps running sums: `add`
+/// changes one value and `prefix_sum` sums the values before an index.
+class FenwickTree
+    // `sums[position]` covers the values from position less its lowest set bit,
+    // up to position. Index 0 is unused, so the bit arithmetic needs no offset.
+    private var sums [int]
+
+    /// Creates `length` values, all zero.
+    fn init(length int)
+        if length < 0: panic("FenwickTree needs a length of zero or more")
+        self.sums = List<int>()
+        self.sums.resize(length + 1, 0)
+
+    /// Returns the number of values held.
+    public fn length() int
+        self.sums.length() - 1
+
+    /// Adds `delta` to the value at `index`. Stops the program when `index` is
+    /// not in 0 to length() - 1.
+    public fn add(index int, delta int)
+        if index < 0 or index >= self.length(): panic("add needs an index from 0 to length() - 1")
+        var position = index + 1
+        while position < self.sums.length()
+            self.sums[position] += delta
+            position += position & -position
+
+    /// Returns the sum of the values at indices 0 up to, not including, `end`.
+    /// Stops the program when `end` is not in 0 to length().
+    public fn prefix_sum(end int) int
+        if end < 0 or end > self.length(): panic("prefix_sum needs an end from 0 to length()")
+        var total = 0
+        var position = end
+        while position > 0
+            total += self.sums[position]
+            position -= position & -position
+        total
+
+/// Positions 0 to `length` - 1, all zero at the start, that take an added value
+/// over a range and report the value at one position.
+class RangeAddPointQuery
+    // The differences between neighbouring positions, so that a value is the
+    // sum of the differences up to its position.
+    private var differences FenwickTree
+
+    /// Creates `length` positions, all zero.
+    fn init(length int)
+        self.differences = FenwickTree(length)
+
+    /// Adds `delta` to every position from `low` up to, not including, `high`.
+    /// An empty range changes nothing. Stops the program when the range does
+    /// not lie inside the positions: `low` must be at least 0, `high` at most
+    /// the length, and `low` no greater than `high`.
+    public fn add_to_range(low int, high int, delta int)
+        if low < 0 or low > high or high > self.differences.length(): panic("add_to_range needs 0 <= low <= high <= length")
+        // An empty range is returned early: its `low` may be the length, which
+        // has no difference to change.
+        if low == high: return
+        self.differences.add(low, delta)
+        // The position at `high` is left alone when the range runs to the end.
+        if high < self.differences.length(): self.differences.add(high, -delta)
+
+    /// Returns the value at `index`. Stops the program when `index` is not in
+    /// 0 to length() - 1.
+    public fn value_at(index int) int
+        if index < 0 or index >= self.differences.length(): panic("value_at needs an index from 0 to length() - 1")
+        self.differences.prefix_sum(index + 1)
+
+/// Positions 0 to `length` - 1, all zero at the start, that take an added value
+/// over a range and report the sum of any range of positions.
+class RangeAddRangeSum
+    // `slopes` and `intercepts` are the two trees described in the header. The
+    // sum of the first k positions is slopes.prefix_sum(k) * k less
+    // intercepts.prefix_sum(k).
+    private var slopes FenwickTree
+    private var intercepts FenwickTree
+
+    /// Creates `length` positions, all zero.
+    fn init(length int)
+        self.slopes = FenwickTree(length)
+        self.intercepts = FenwickTree(length)
+
+    /// Adds `delta` to every position from `low` up to, not including, `high`.
+    /// An empty range changes nothing. Stops the program when the range does
+    /// not lie inside the positions: `low` must be at least 0, `high` at most
+    /// the length, and `low` no greater than `high`.
+    public fn add_to_range(low int, high int, delta int)
+        if low < 0 or low > high or high > self.slopes.length(): panic("add_to_range needs 0 <= low <= high <= length")
+        if low == high: return
+        self.slopes.add(low, delta)
+        self.intercepts.add(low, delta * low)
+        if high < self.slopes.length()
+            self.slopes.add(high, -delta)
+            self.intercepts.add(high, -delta * high)
+
+    /// Returns the sum of the values at positions `low` up to, not including,
+    /// `high`. An empty range sums to 0. Stops the program when the range does
+    /// not lie inside the positions.
+    public fn range_sum(low int, high int) int
+        if low < 0 or low > high or high > self.slopes.length(): panic("range_sum needs 0 <= low <= high <= length")
+        self.prefix_sum(high) - self.prefix_sum(low)
+
+    // The sum of the first `end` positions.
+    private fn prefix_sum(end int) int
+        self.slopes.prefix_sum(end) * end - self.intercepts.prefix_sum(end)

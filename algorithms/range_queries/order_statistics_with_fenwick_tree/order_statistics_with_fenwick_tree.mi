@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: MIT
+
+// Order statistics with a Fenwick tree in Miri: a multiset of integers from 0
+// to size - 1, kept as a count per value in a Fenwick tree (also called a
+// binary indexed tree). A value v sits at position v + 1, counted from 1, so
+// inserting and removing change one count, and the number of held values below
+// a bound is a prefix sum. The k-th smallest value is found by descending the
+// tree from the largest power of two not above size: at each step the block of
+// counts after the current position is taken if it holds no more than the rank
+// still sought, which leaves the position of the value that has that rank.
+//
+// Time: O(log size) for insert, remove, count_of, count_less_than and
+// kth_smallest.
+// Space: O(size).
+
+use system.collections.list
+
+/// A multiset of integers from 0 to `size` - 1, counting how many copies of
+/// each value are held.
+class BoundedMultiset
+    // `counts[position]` covers the values from position less its lowest set
+    // bit, up to position. Index 0 is unused, so the bit arithmetic needs no
+    // offset.
+    private var counts [int]
+    private var size int
+    private var held int
+
+    /// Creates an empty multiset of the values 0 to `size` - 1.
+    fn init(size int)
+        if size < 0: panic("BoundedMultiset needs a size of zero or more")
+        self.size = size
+        self.held = 0
+        self.counts = List<int>()
+        self.counts.resize(size + 1, 0)
+
+    /// Returns the number of values held, counting repeats.
+    public fn length() int
+        self.held
+
+    /// Adds one copy of `value`. Stops the program when `value` is not in 0 to
+    /// size - 1.
+    public fn insert(value int)
+        if value < 0 or value >= self.size: panic("insert needs a value from 0 to size - 1")
+        self.add(value, 1)
+        self.held += 1
+
+    /// Removes one copy of `value` and returns true, or returns false when
+    /// `value` is not held. Stops the program when `value` is not in 0 to
+    /// size - 1.
+    public fn remove(value int) bool
+        if value < 0 or value >= self.size: panic("remove needs a value from 0 to size - 1")
+        if self.count_of(value) == 0: return false
+        self.add(value, -1)
+        self.held -= 1
+        true
+
+    /// Returns how many copies of `value` are held. Stops the program when
+    /// `value` is not in 0 to size - 1.
+    public fn count_of(value int) int
+        if value < 0 or value >= self.size: panic("count_of needs a value from 0 to size - 1")
+        self.prefix_sum(value + 1) - self.prefix_sum(value)
+
+    /// Returns how many held values are less than `bound`. Stops the program
+    /// when `bound` is not in 0 to size.
+    public fn count_less_than(bound int) int
+        if bound < 0 or bound > self.size: panic("count_less_than needs a bound from 0 to size")
+        self.prefix_sum(bound)
+
+    /// Returns the value with the given `rank` in sorted order, counting from
+    /// 0, so rank 0 is the smallest held value and a repeated value takes one
+    /// rank per copy. Returns `None` when `rank` is not in 0 to length() - 1.
+    public fn kth_smallest(rank int) int?
+        if rank < 0 or rank >= self.held: return None
+        // The largest power of two not above size, found by doubling. Each
+        // step below halves it, so the descent visits each bit once.
+        var step = 1
+        while step * 2 <= self.size
+            step *= 2
+        // `position` ends as the largest count of values whose prefix holds no
+        // more than `rank`; the value at the next position is the one sought.
+        var position = 0
+        var remaining = rank
+        while step > 0
+            let next = position + step
+            if next <= self.size and self.counts[next] <= remaining
+                position = next
+                remaining -= self.counts[next]
+            step /= 2
+        Some(position)
+
+    // Adds `delta` to the count of `value`, updating each block that covers it.
+    private fn add(value int, delta int)
+        var position = value + 1
+        while position <= self.size
+            self.counts[position] += delta
+            position += position & -position
+
+    // The number of held values below `end`, counting from 0.
+    private fn prefix_sum(end int) int
+        var total = 0
+        var position = end
+        while position > 0
+            total += self.counts[position]
+            position -= position & -position
+        total
