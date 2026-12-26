@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.arena
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.graph_with_node_handles
+
+/// The most vertices the generated test ever creates; the adjacency matrix
+/// the test keeps is this square.
+const CAPACITY = 60
+
+@test
+fn an_empty_graph_has_no_vertices()
+    let graph = Graph<int>()
+    assert_eq(graph.vertex_count(), 0)
+    let only = graph.add_vertex(0)
+    assert_eq(graph.vertex_count(), 1)
+    assert_eq(graph.successors(only), Some(List<Handle<Vertex<int>>>()))
+
+@test
+fn vertices_keep_their_labels()
+    let graph = Graph<String>()
+    let a = graph.add_vertex("a")
+    let b = graph.add_vertex("b")
+    assert_eq(graph.label(a), Some("a"))
+    assert_eq(graph.label(b), Some("b"))
+    assert_eq(graph.vertex_count(), 2)
+
+@test
+fn an_edge_runs_one_way_between_its_two_vertices()
+    let graph = Graph<int>()
+    let a = graph.add_vertex(1)
+    let b = graph.add_vertex(2)
+    assert(graph.add_edge(a, b))
+    assert(graph.has_edge(a, b))
+    assert(not graph.has_edge(b, a))
+    assert_eq(successor_labels(graph, a), List([2]))
+    assert_eq(successor_labels(graph, b), List<int>())
+
+@test
+fn an_edge_is_not_added_twice()
+    let graph = Graph<int>()
+    let a = graph.add_vertex(1)
+    let b = graph.add_vertex(2)
+    assert(graph.add_edge(a, b))
+    assert(not graph.add_edge(a, b))
+    assert_eq(successor_labels(graph, a), List([2]))
+
+@test
+fn a_self_loop_is_an_edge_and_reaches_its_own_vertex()
+    let graph = Graph<int>()
+    let a = graph.add_vertex(1)
+    assert(graph.add_edge(a, a))
+    assert(graph.has_edge(a, a))
+    assert_eq(graph.reachable(a), Some(List([1])))
+    assert_eq(graph.remove_vertex(a), Some(1))
+
+@test
+fn removing_an_edge_leaves_both_vertices_in_place()
+    let graph = Graph<int>()
+    let a = graph.add_vertex(1)
+    let b = graph.add_vertex(2)
+    graph.add_edge(a, b)
+    assert(graph.remove_edge(a, b))
+    assert(not graph.remove_edge(a, b))
+    assert(not graph.has_edge(a, b))
+    assert_eq(graph.label(a), Some(1))
+    assert_eq(graph.label(b), Some(2))
+    assert_eq(graph.vertex_count(), 2)
+
+@test
+fn removing_a_vertex_removes_the_edges_into_and_out_of_it()
+    let graph = Graph<int>()
+    let a = graph.add_vertex(1)
+    let b = graph.add_vertex(2)
+    let c = graph.add_vertex(3)
+    let d = graph.add_vertex(4)
+    graph.add_edge(a, b)
+    graph.add_edge(c, b)
+    graph.add_edge(b, d)
+    graph.add_edge(d, a)
+    assert_eq(graph.remove_vertex(b), Some(2))
+    assert_eq(graph.vertex_count(), 3)
+    assert_eq(successor_labels(graph, a), List<int>())
+    assert_eq(successor_labels(graph, c), List<int>())
+    assert_eq(successor_labels(graph, d), List([1]))
+    assert_eq(graph.reachable(a), Some(List([1])))
+
+@test
+fn removing_a_vertex_returns_its_label_once()
+    let graph = Graph<int>()
+    let a = graph.add_vertex(1)
+    let b = graph.add_vertex(2)
+    graph.add_edge(a, b)
+    assert_eq(graph.remove_vertex(b), Some(2))
+    assert_eq(graph.remove_vertex(b), None)
+    assert_eq(graph.vertex_count(), 1)
+
+@test
+fn a_removed_handle_is_stale_and_refused()
+    let graph = Graph<int>()
+    let a = graph.add_vertex(1)
+    let b = graph.add_vertex(2)
+    graph.add_edge(a, b)
+    graph.remove_vertex(b)
+    assert_eq(graph.label(b), None)
+    assert_eq(graph.successors(b), None)
+    assert_eq(graph.reachable(b), None)
+    assert(not graph.has_edge(a, b))
+    assert(not graph.add_edge(a, b))
+    assert(not graph.add_edge(b, a))
+    assert(not graph.remove_edge(a, b))
+
+@test
+fn a_stale_handle_does_not_reach_a_vertex_added_in_its_place()
+    let graph = Graph<int>()
+    let a = graph.add_vertex(1)
+    let old = graph.add_vertex(2)
+    graph.remove_vertex(old)
+    let fresh = graph.add_vertex(3)
+    assert(fresh != old)
+    assert_eq(graph.label(old), None)
+    assert_eq(graph.label(fresh), Some(3))
+    assert(not graph.add_edge(a, old))
+    assert(graph.add_edge(a, fresh))
+    assert_eq(successor_labels(graph, a), List([3]))
+
+@test
+fn reachability_follows_edges_and_stops_at_cycles()
+    let graph = Graph<int>()
+    let one = graph.add_vertex(1)
+    let two = graph.add_vertex(2)
+    let three = graph.add_vertex(3)
+    let four = graph.add_vertex(4)
+    let five = graph.add_vertex(5)
+    graph.add_edge(one, two)
+    graph.add_edge(two, three)
+    graph.add_edge(three, one)
+    graph.add_edge(two, four)
+    assert_eq(sorted_reachable(graph, one), List([1, 2, 3, 4]))
+    assert_eq(sorted_reachable(graph, four), List([4]))
+    assert_eq(sorted_reachable(graph, five), List([5]))
+    // Breadth first from one: the start, then its successor two, then the
+    // successors of two in turn.
+    assert_eq(graph.reachable(one) ?? List<int>(), List([1, 2, 3, 4]))
+
+@test
+fn vertices_with_equal_labels_stay_apart()
+    let graph = Graph<int>()
+    let first = graph.add_vertex(7)
+    let second = graph.add_vertex(7)
+    assert(first != second)
+    assert(not graph.has_edge(first, second))
+    assert(graph.add_edge(first, second))
+    assert_eq(successor_labels(graph, first), List([7]))
+    assert_eq(graph.remove_vertex(second), Some(7))
+    assert_eq(graph.label(first), Some(7))
+
+@test
+fn string_labels_are_reached_through_their_edges()
+    let graph = Graph<String>()
+    let home = graph.add_vertex("home")
+    let shop = graph.add_vertex("shop")
+    let park = graph.add_vertex("park")
+    graph.add_edge(home, shop)
+    graph.add_edge(shop, park)
+    assert_eq(graph.reachable(home), Some(List(["home", "shop", "park"])))
+    graph.remove_vertex(shop)
+    assert_eq(graph.reachable(home), Some(List(["home"])))
+    assert_eq(graph.label(park), Some("park"))
+
+@test
+fn a_long_sequence_of_changes_matches_an_adjacency_matrix_model()
+    let graph = Graph<int>()
+    var handles = List<Handle<Vertex<int>>>()
+    var alive = List<bool>()
+    var edges = List<bool>()
+    edges.resize(CAPACITY * CAPACITY, false)
+    var state = 606
+    for step in 0..3000
+        state = next_state(state)
+        let choice = state / 65536 % 8
+        state = next_state(state)
+        let first = state / 65536 % 64
+        state = next_state(state)
+        let second = state / 65536 % 64
+        let count = handles.length()
+        let a = 0 if count == 0 else first % count
+        let b = 0 if count == 0 else second % count
+        match choice
+            0
+                if count < CAPACITY
+                    handles.push(graph.add_vertex(count))
+                    alive.push(true)
+            1
+                if count > 0
+                    assert_eq(graph.remove_vertex(handles[a]), Some(a) if alive[a] else None)
+                    if alive[a]
+                        alive[a] = false
+                        for other in 0..count
+                            edges[a * CAPACITY + other] = false
+                            edges[other * CAPACITY + a] = false
+            2
+                if count > 0
+                    let expected = alive[a] and alive[b] and not edges[a * CAPACITY + b]
+                    assert_eq(graph.add_edge(handles[a], handles[b]), expected)
+                    if expected: edges[a * CAPACITY + b] = true
+            3
+                if count > 0
+                    let expected = edges[a * CAPACITY + b]
+                    assert_eq(graph.remove_edge(handles[a], handles[b]), expected)
+                    if expected: edges[a * CAPACITY + b] = false
+            4
+                if count > 0
+                    assert_eq(graph.has_edge(handles[a], handles[b]), edges[a * CAPACITY + b])
+            _
+                if count > 0 and alive[a]
+                    assert_eq(sorted_reachable(graph, handles[a]), model_reachable(edges, alive, a))
+        assert_matches_model(graph, handles, alive, edges)
+        if step % 300 == 0
+            for index in 0..count
+                if not alive[index]
+                    assert_eq(graph.reachable(handles[index]), None)
+
+/// Returns the labels of the vertices `handle` has edges to, in ascending
+/// order.
+fn successor_labels(graph Graph<int>, handle Handle<Vertex<int>>) [int]
+    var labels = List<int>()
+    for target in graph.successors(handle) ?? List<Handle<Vertex<int>>>()
+        labels.push(graph.label(target) ?? -1)
+    labels.sort()
+    labels
+
+/// Returns the labels reachable from `handle`, in ascending order.
+fn sorted_reachable(graph Graph<int>, handle Handle<Vertex<int>>) [int]
+    var labels = graph.reachable(handle) ?? List<int>()
+    labels.sort()
+    labels
+
+/// Returns the sorted ids reachable from `start` in the model, which
+/// stores each edge in a flat matrix with `CAPACITY` columns.
+fn model_reachable(edges [bool], alive [bool], start int) [int]
+    var seen = List<bool>()
+    seen.resize(alive.length(), false)
+    var stack = List<int>()
+    var found = List<int>()
+    seen[start] = true
+    stack.push(start)
+    while let Some(current) = stack.pop()
+        found.push(current)
+        for next in 0..alive.length()
+            if edges[current * CAPACITY + next] and not seen[next]
+                seen[next] = true
+                stack.push(next)
+    found.sort()
+    found
+
+/// Checks the graph against the model: every live vertex lists exactly its
+/// modelled successors, every removed vertex is stale, and the count agrees.
+fn assert_matches_model(graph Graph<int>, handles [Handle<Vertex<int>>], alive [bool], edges [bool])
+    var live = 0
+    for index in 0..handles.length()
+        if alive[index]
+            live += 1
+            var expected = List<int>()
+            for other in 0..handles.length()
+                if alive[other] and edges[index * CAPACITY + other]: expected.push(other)
+            assert_eq(successor_labels(graph, handles[index]), expected)
+        else
+            assert_eq(graph.label(handles[index]), None)
+            assert_eq(graph.successors(handles[index]), None)
+    assert_eq(graph.vertex_count(), live)
+
+/// The next state of a linear congruential generator with modulus 2^31, so
+/// every product stays inside 64-bit integers.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648

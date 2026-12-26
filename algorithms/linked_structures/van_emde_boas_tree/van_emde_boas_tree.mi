@@ -1,0 +1,376 @@
+// SPDX-License-Identifier: MIT
+
+// Van Emde Boas tree in Miri. A set of integers from a fixed universe
+// 0 .. u-1, where u = 2^k, that answers membership, insertion, deletion,
+// minimum, maximum, successor and predecessor in O(log log u) time. A tree
+// over a universe of size u splits it into clusters of size s, the smallest
+// power of two with s * s >= u. A key x lives in cluster x / s at position
+// x % s, and a summary tree over the u / s clusters records which clusters are
+// occupied. Each node keeps its own minimum and maximum, so the minimum is
+// never stored in a cluster: the clusters hold exactly the keys above the
+// minimum, which keeps the recursion one level shallower.
+//
+// Clusters are created when first used and dropped when they empty, so a tree
+// holding n keys uses memory proportional to n times the number of levels, not
+// to u. Nodes live in an arena and name their clusters by handle.
+//
+// Time: O(log log u) for every operation.
+// Space: O(n log log u) for n keys, plus O(sqrt(u)) slots in the top node.
+
+use system.collections.arena
+use system.collections.list
+
+/// The size of each cluster for a universe of size `universe`: the smallest
+/// power of two whose square is at least `universe`. The universe is a power of
+/// two of at least 4, so the cluster count `universe / size` is one too.
+fn cluster_size(universe int) int
+    var size = 1
+    while size * size < universe
+        size *= 2
+    size
+
+/// A node of the tree: the universe it covers, its own least and greatest
+/// keys (`None` when it holds none), the summary of occupied clusters, and one
+/// slot per cluster, `None` until the cluster is used. A universe of two has
+/// no summary or clusters: its keys are its minimum and maximum.
+struct VebNode
+    universe int
+    minimum int?
+    maximum int?
+    summary Handle<VebNode>?
+    clusters [Handle<VebNode>?]
+
+/// A node over `universe` keys that holds none, with a slot for each cluster
+/// when the universe is larger than two.
+fn empty_node(universe int) VebNode
+    var clusters = List<Handle<VebNode>?>()
+    if universe > 2
+        clusters.resize(universe / cluster_size(universe), None)
+    VebNode(universe: universe, minimum: None, maximum: None, summary: None, clusters: clusters)
+
+/// A set of integers in the range 0 to 2^bits - 1 with logarithmic-of-logarithmic
+/// time operations.
+///
+/// Keys outside the universe stop the program. `successor` and `predecessor`
+/// take any key in the universe and answer for the keys strictly above or below it.
+///
+/// Example:
+///     var set = VanEmdeBoasTree(4)
+///     set.insert(3)
+///     set.insert(9)
+///     println(f"{set.successor(3)}")    // Some(9)
+class VanEmdeBoasTree
+    private var nodes Arena<VebNode>
+    private var root Handle<VebNode>
+    private var size int
+    private var count int
+
+    /// Creates an empty set over the universe 0 to 2^bits - 1. A `bits` below
+    /// one stops the program.
+    fn init(bits int >= 1)
+        self.nodes = Arena<VebNode>()
+        var universe = 1
+        for bit in 0..bits
+            universe *= 2
+        self.size = universe
+        self.count = 0
+        self.root = self.nodes.insert(empty_node(universe))
+
+    /// Returns the size of the universe, 2^bits.
+    public fn universe() int
+        self.size
+
+    /// Returns the number of keys in the set.
+    public fn length() int
+        self.count
+
+    /// Returns whether `key` is in the set.
+    public fn contains(key int) bool
+        self.check_key(key)
+        self.contains_in(self.root, key)
+
+    /// Adds `key`. A key the set holds is left as it is.
+    public fn insert(key int)
+        self.check_key(key)
+        if self.contains_in(self.root, key): return
+        self.insert_in(self.root, key)
+        self.count += 1
+
+    /// Removes `key` and answers whether the set held it.
+    public fn delete(key int) bool
+        self.check_key(key)
+        if not self.contains_in(self.root, key): return false
+        self.delete_in(self.root, key)
+        self.count -= 1
+        true
+
+    /// Returns the least key, or `None` when the set is empty.
+    public fn minimum() int?
+        self.node(self.root).minimum
+
+    /// Returns the greatest key, or `None` when the set is empty.
+    public fn maximum() int?
+        self.node(self.root).maximum
+
+    /// Returns the least key greater than `key`, or `None` when there is none.
+    public fn successor(key int) int?
+        self.check_key(key)
+        self.successor_in(self.root, key)
+
+    /// Returns the greatest key less than `key`, or `None` when there is none.
+    public fn predecessor(key int) int?
+        self.check_key(key)
+        self.predecessor_in(self.root, key)
+
+    /// Returns whether the tree is consistent: every occupied cluster has a
+    /// slot in the summary and no other cluster does, each cluster's keys lie
+    /// strictly between its node's minimum and maximum, and the tree holds
+    /// `length()` keys. Written for tests and debugging; a set built through
+    /// this class always answers true.
+    public fn is_valid() bool
+        self.structure_is_valid(self.root) and self.size_in(self.root) == self.count
+
+    private fn check_key(key int)
+        if key < 0 or key >= self.size: panic("a key must lie in the universe")
+
+    private fn node(handle Handle<VebNode>) VebNode
+        match self.nodes.get(handle)
+            Some(found): found
+            None: panic("a tree handle names a node that was removed")
+
+    private fn store(handle Handle<VebNode>, node VebNode)
+        let _ = self.nodes.set(handle, node)
+
+    private fn new_node(universe int) Handle<VebNode>
+        self.nodes.insert(empty_node(universe))
+
+    private fn minimum_of(handle Handle<VebNode>?) int?
+        match handle
+            Some(found): self.node(found).minimum
+            None: None
+
+    private fn maximum_of(handle Handle<VebNode>?) int?
+        match handle
+            Some(found): self.node(found).maximum
+            None: None
+
+    private fn set_cluster(handle Handle<VebNode>, index int, to Handle<VebNode>?)
+        var node = self.node(handle)
+        var clusters = node.clusters
+        clusters[index] = to
+        node.clusters = clusters
+        self.store(handle, node)
+
+    // The summary of `handle`, created on first use. It covers the clusters.
+    private fn summary_of(handle Handle<VebNode>) Handle<VebNode>
+        let node = self.node(handle)
+        match node.summary
+            Some(existing): existing
+            None
+                let created = self.new_node(node.universe / cluster_size(node.universe))
+                var updated = self.node(handle)
+                updated.summary = Some(created)
+                self.store(handle, updated)
+                created
+
+    private fn contains_in(handle Handle<VebNode>, key int) bool
+        let node = self.node(handle)
+        if let Some(least) = node.minimum
+            if key == least: return true
+            if key < least: return false
+        if let Some(greatest) = node.maximum
+            if key == greatest: return true
+            if key > greatest: return false
+        if node.universe == 2: return false
+        let s = cluster_size(node.universe)
+        match node.clusters[key / s]
+            Some(cluster): self.contains_in(cluster, key % s)
+            None: false
+
+    // Inserts `key`, which the node does not hold yet, and adds it to the cluster
+    // or summary that owns it.
+    private fn insert_in(handle Handle<VebNode>, key int)
+        var node = self.node(handle)
+        if node.minimum == None
+            node.minimum = Some(key)
+            node.maximum = Some(key)
+            self.store(handle, node)
+            return
+        // The node keeps the smaller key as its minimum; the larger one goes
+        // down into a cluster, because the minimum is never stored below.
+        var below = key
+        if let Some(least) = node.minimum
+            if key < least
+                node.minimum = Some(key)
+                below = least
+        if let Some(greatest) = node.maximum
+            if key > greatest: node.maximum = Some(key)
+        self.store(handle, node)
+        if node.universe == 2: return
+        let s = cluster_size(node.universe)
+        let cluster_index = below / s
+        if node.clusters[cluster_index] == None
+            let cluster = self.new_node(s)
+            self.set_cluster(handle, cluster_index, Some(cluster))
+            // The cluster was empty, so the summary must learn it is occupied.
+            self.insert_in(self.summary_of(handle), cluster_index)
+        let fresh = self.node(handle)
+        match fresh.clusters[cluster_index]
+            Some(cluster): self.insert_in(cluster, below % s)
+            None: panic("a cluster exists once it is created")
+
+    // Removes `key`, which the node holds.
+    private fn delete_in(handle Handle<VebNode>, key int)
+        let node = self.node(handle)
+        if node.minimum == node.maximum
+            var emptied = node
+            emptied.minimum = None
+            emptied.maximum = None
+            self.store(handle, emptied)
+            return
+        if node.universe == 2
+            // Two keys, 0 and 1: the one left is the other.
+            let left = 1 - key
+            var pair = node
+            pair.minimum = Some(left)
+            pair.maximum = Some(left)
+            self.store(handle, pair)
+            return
+        let s = cluster_size(node.universe)
+        var removed = key
+        if node.minimum == Some(key)
+            // The least key is not stored below, so the key that replaces it
+            // is the least one in the first occupied cluster, and it moves up.
+            let first_cluster = self.node(handle).summary
+            let cluster_index = self.minimum_of(first_cluster)
+            match cluster_index
+                Some(index)
+                    let cluster = self.node(handle).clusters[index]
+                    match self.minimum_of(cluster)
+                        Some(low): removed = index * s + low
+                        None: panic("an occupied cluster holds a key")
+                None: panic("a node with two keys has an occupied cluster")
+            var updated = self.node(handle)
+            updated.minimum = Some(removed)
+            self.store(handle, updated)
+        let cluster_index = removed / s
+        match self.node(handle).clusters[cluster_index]
+            Some(cluster)
+                self.delete_in(cluster, removed % s)
+                if self.minimum_of(Some(cluster)) == None
+                    self.set_cluster(handle, cluster_index, None)
+                    let _ = self.nodes.remove(cluster)
+                    self.delete_in(self.summary_of(handle), cluster_index)
+            None: panic("the cluster of a stored key exists")
+        if node.maximum == Some(key)
+            // The greatest key was in a cluster, or is the minimum now that the
+            // clusters are empty.
+            var updated = self.node(handle)
+            match self.maximum_of(updated.summary)
+                Some(top_index)
+                    let top = self.maximum_of(updated.clusters[top_index])
+                    match top
+                        Some(high): updated.maximum = Some(top_index * s + high)
+                        None: panic("an occupied cluster holds a key")
+                None: updated.maximum = updated.minimum
+            self.store(handle, updated)
+
+    // The least key above `key` in the node, or `None`.
+    private fn successor_in(handle Handle<VebNode>, key int) int?
+        let node = self.node(handle)
+        if let Some(least) = node.minimum
+            if key < least: return Some(least)
+        if node.universe == 2
+            if let Some(greatest) = node.maximum
+                if greatest > key: return Some(greatest)
+            return None
+        if let Some(greatest) = node.maximum
+            if key >= greatest: return None
+        let s = cluster_size(node.universe)
+        let cluster_index = key / s
+        if let Some(cluster) = node.clusters[cluster_index]
+            if let Some(offset) = self.successor_in(cluster, key % s)
+                return Some(cluster_index * s + offset)
+        match self.successor_in_summary(node, cluster_index)
+            Some(next_index)
+                match self.minimum_of(node.clusters[next_index])
+                    Some(low): Some(next_index * s + low)
+                    None: None
+            None: None
+
+    // The least occupied cluster index above `cluster_index`, or `None`.
+    private fn successor_in_summary(node VebNode, cluster_index int) int?
+        match node.summary
+            Some(summary): self.successor_in(summary, cluster_index)
+            None: None
+
+    // The greatest key below `key` in the node, or `None`.
+    private fn predecessor_in(handle Handle<VebNode>, key int) int?
+        let node = self.node(handle)
+        if let Some(greatest) = node.maximum
+            if key > greatest: return Some(greatest)
+        match node.minimum
+            None: return None
+            Some(least)
+                if key <= least: return None
+                if node.universe == 2: return Some(least)
+                let s = cluster_size(node.universe)
+                let cluster_index = key / s
+                if let Some(cluster) = node.clusters[cluster_index]
+                    if let Some(offset) = self.predecessor_in(cluster, key % s)
+                        return Some(cluster_index * s + offset)
+                // No cluster holds a key below `key`, so the node's own minimum is the answer.
+                match self.predecessor_in_summary(node, cluster_index)
+                    Some(previous_index)
+                        match self.maximum_of(node.clusters[previous_index])
+                            Some(high): Some(previous_index * s + high)
+                            None: Some(least)
+                    None: Some(least)
+
+    private fn predecessor_in_summary(node VebNode, cluster_index int) int?
+        match node.summary
+            Some(summary): self.predecessor_in(summary, cluster_index)
+            None: None
+
+    // Whether the summary and the clusters agree and every cluster's keys fit
+    // between the node's minimum and maximum.
+    private fn structure_is_valid(handle Handle<VebNode>) bool
+        let node = self.node(handle)
+        if node.universe == 2: return node.clusters.length() == 0 and node.summary == None
+        if node.minimum == None: return node.maximum == None and self.size_in(handle) == 0
+        let s = cluster_size(node.universe)
+        let least = node.minimum ?? 0
+        let greatest = node.maximum ?? 0
+        for index in 0..node.clusters.length()
+            match node.clusters[index]
+                Some(cluster)
+                    let cluster_least = self.minimum_of(Some(cluster)) ?? 0
+                    let cluster_greatest = self.maximum_of(Some(cluster)) ?? 0
+                    if cluster_least > cluster_greatest: return false
+                    if index * s + cluster_least <= least or index * s + cluster_greatest > greatest: return false
+                    if not self.summary_holds(node, index): return false
+                    if not self.structure_is_valid(cluster): return false
+                None
+                    if self.summary_holds(node, index): return false
+        true
+
+    private fn summary_holds(node VebNode, index int) bool
+        match node.summary
+            Some(summary): self.contains_in(summary, index)
+            None: false
+
+    // The number of keys under `handle`. A node over two keys stores both in
+    // itself; any other node stores its minimum itself and the rest in its
+    // clusters, which include its maximum.
+    private fn size_in(handle Handle<VebNode>) int
+        let node = self.node(handle)
+        if node.universe == 2
+            if node.minimum == None: return 0
+            if node.minimum == node.maximum: return 1
+            return 2
+        var total = 0
+        if node.minimum != None: total += 1
+        for cluster in node.clusters
+            if let Some(found) = cluster
+                total += self.size_in(found)
+        total

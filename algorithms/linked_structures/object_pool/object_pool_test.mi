@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.arena
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.object_pool
+
+@test
+fn a_new_pool_has_no_objects_in_use()
+    let pool = ObjectPool<int>(3)
+    assert_eq(pool.capacity(), 3)
+    assert_eq(pool.in_use(), 0)
+
+@test
+fn an_acquired_object_is_reached_through_its_handle()
+    let pool = ObjectPool<String>(2)
+    let handle = acquired(pool.acquire("buffer"))
+    assert(pool.contains(handle))
+    assert_eq(pool.get(handle), Some("buffer"))
+    assert(pool.set(handle, "filled"))
+    assert_eq(pool.get(handle), Some("filled"))
+    assert_eq(pool.in_use(), 1)
+
+@test
+fn acquiring_past_the_capacity_is_refused_as_an_error()
+    let pool = ObjectPool<int>(2)
+    acquired(pool.acquire(1))
+    acquired(pool.acquire(2))
+    match pool.acquire(3)
+        Result.Ok(handle): assert(false, "a full pool gave out a slot")
+        Result.Err(error): assert_eq(error, PoolError.Exhausted)
+    assert_eq(pool.in_use(), 2)
+
+@test
+fn releasing_an_object_frees_a_place_for_the_next_acquire()
+    let pool = ObjectPool<int>(1)
+    let first = acquired(pool.acquire(10))
+    assert_eq(pool.release(first), Some(10))
+    assert_eq(pool.in_use(), 0)
+    let second = acquired(pool.acquire(20))
+    assert_eq(pool.get(second), Some(20))
+    assert_eq(pool.in_use(), 1)
+
+@test
+fn release_returns_the_object_once()
+    let pool = ObjectPool<String>(2)
+    let handle = acquired(pool.acquire("a"))
+    assert_eq(pool.release(handle), Some("a"))
+    assert_eq(pool.release(handle), None)
+    assert_eq(pool.in_use(), 0)
+
+@test
+fn a_released_handle_is_stale_and_refused()
+    let pool = ObjectPool<int>(2)
+    let handle = acquired(pool.acquire(5))
+    pool.release(handle)
+    assert(not pool.contains(handle))
+    assert_eq(pool.get(handle), None)
+    assert(not pool.set(handle, 6))
+    assert_eq(pool.release(handle), None)
+    assert_eq(pool.in_use(), 0)
+
+@test
+fn a_reused_slot_gives_a_new_handle_and_the_old_one_stays_stale()
+    let pool = ObjectPool<int>(1)
+    let old = acquired(pool.acquire(1))
+    pool.release(old)
+    let fresh = acquired(pool.acquire(2))
+    assert(fresh != old)
+    assert(not pool.contains(old))
+    assert_eq(pool.get(old), None)
+    assert(not pool.set(old, 99))
+    assert_eq(pool.get(fresh), Some(2))
+    assert_eq(pool.in_use(), 1)
+
+@test
+fn stale_handles_stay_stale_across_many_reuses_of_one_slot()
+    let pool = ObjectPool<int>(1)
+    var stale = List<Handle<int>>()
+    for round in 0..500
+        let handle = acquired(pool.acquire(round))
+        assert_eq(pool.get(handle), Some(round))
+        pool.release(handle)
+        stale.push(handle)
+    for handle in stale
+        assert_eq(pool.get(handle), None)
+        assert_eq(pool.release(handle), None)
+    assert_eq(pool.in_use(), 0)
+
+@test
+fn handles_to_objects_in_use_are_all_distinct()
+    let pool = ObjectPool<int>(4)
+    var handles = List<Handle<int>>()
+    for value in 0..4
+        handles.push(acquired(pool.acquire(value)))
+    for first in 0..4
+        for second in 0..4
+            assert(first == second or handles[first] != handles[second])
+    for index in 0..4
+        assert_eq(pool.get(handles[index]), Some(index))
+
+@test
+fn a_long_sequence_of_acquires_releases_and_writes_matches_a_model()
+    let capacity = 6
+    let pool = ObjectPool<int>(capacity)
+    var live = List<Handle<int>>()
+    var values = List<int>()
+    var released = List<Handle<int>>()
+    var state = 4096
+    for step in 0..3000
+        state = next_state(state)
+        let choice = state / 65536 % 4
+        state = next_state(state)
+        let value = state / 65536 % 1000
+        state = next_state(state)
+        let spot = 0 if live.length() == 0 else state / 65536 % live.length()
+        match choice
+            0
+                match pool.acquire(value)
+                    Result.Ok(handle)
+                        assert(live.length() < capacity)
+                        live.push(handle)
+                        values.push(value)
+                    Result.Err(error)
+                        assert_eq(live.length(), capacity)
+                        assert_eq(error, PoolError.Exhausted)
+            1
+                if live.length() > 0
+                    assert_eq(pool.release(live[spot]), Some(values[spot]))
+                    released.push(live[spot])
+                    live.remove_at(spot)
+                    values.remove_at(spot)
+            2
+                if live.length() > 0
+                    assert(pool.set(live[spot], value))
+                    values[spot] = value
+            _
+                if live.length() > 0
+                    assert_eq(pool.get(live[spot]), Some(values[spot]))
+        assert_eq(pool.in_use(), live.length())
+        if step % 100 == 0
+            for index in 0..live.length()
+                assert_eq(pool.get(live[index]), Some(values[index]))
+            for handle in released
+                assert_eq(pool.get(handle), None)
+                assert_eq(pool.release(handle), None)
+
+/// Returns the handle of an acquire that the test expects to succeed, and
+/// fails the test otherwise.
+fn acquired<T>(result Result<Handle<T>, PoolError>) Handle<T>
+    match result
+        Result.Ok(handle): handle
+        Result.Err(error): panic("the pool refused a slot it should have had")
+
+/// The next state of a linear congruential generator with modulus 2^31, so
+/// every product stays inside 64-bit integers.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648

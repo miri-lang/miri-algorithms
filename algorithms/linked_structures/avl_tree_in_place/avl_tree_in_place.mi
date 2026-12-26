@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: MIT
+
+// AVL tree in Miri, changed in place. An AVL tree is a binary search tree in
+// which the two subtrees of every node differ in height by at most one, which
+// keeps it about as shallow as a tree of its keys can be. An insert or a
+// removal can leave one node two levels out of balance; a single rotation, or
+// two for a bend, restores it, and the rotations happen where the tree stands.
+//
+// Each node stores its balance factor: the height of its right subtree minus
+// the height of its left, which is -1, 0 or 1 between operations. Keeping
+// balance factors instead of heights means a rotation changes only the nodes
+// it touches. The nodes live in an arena and link to their parent as well as
+// their children, so the walk back up from a changed place needs no stack.
+//
+// Time: O(log n) for insert, remove and contains, for a tree of n keys.
+// Space: O(n) for the nodes; the operations use O(1) extra space.
+
+use system.collections.arena
+use system.collections.list
+use system.math
+
+/// A node of an AVL tree. A link is `None` where there is no such node.
+private struct Node<T>
+    key T
+    balance int
+    parent Handle<Node<T>>?
+    left Handle<Node<T>>?
+    right Handle<Node<T>>?
+
+/// A set of keys kept in search order, rebalanced in place after every change.
+class AvlTree<T>
+    private var nodes Arena<Node<T>>
+    private var root Handle<Node<T>>?
+    private var count int
+
+    /// Creates an empty tree.
+    fn init()
+        self.nodes = Arena<Node<T>>()
+        self.root = None
+        self.count = 0
+
+    /// Returns the number of keys in the tree.
+    public fn length() int
+        self.count
+
+    /// Returns the number of nodes on the longest path from the root down, 0 for
+    /// an empty tree. The taller side of each node is followed, which is always
+    /// a longest path, so the height is read in O(log n).
+    public fn height() int
+        var levels = 0
+        var current = self.root
+        while let Some(handle) = current
+            levels += 1
+            let node = self.node(handle)
+            if node.balance > 0
+                current = node.right
+            else if node.balance < 0
+                current = node.left
+            else if node.left != None
+                current = node.left
+            else
+                current = node.right
+        levels
+
+    /// Returns whether the tree holds `key`.
+    public fn contains(key T) bool
+        self.find(key) != None
+
+    /// Adds `key` and answers true. A key the tree already holds is not added
+    /// twice: the tree is left as it was and the answer is false.
+    public fn insert(key T) bool
+        var parent_handle Handle<Node<T>>? = None
+        var goes_left = false
+        var current = self.root
+        while let Some(handle) = current
+            let node = self.node(handle)
+            if key == node.key
+                return false
+            parent_handle = Some(handle)
+            goes_left = key < node.key
+            if goes_left
+                current = node.left
+            else
+                current = node.right
+        let leaf = self.nodes.insert(Node<T>(key: key, balance: 0, parent: parent_handle, left: None, right: None))
+        match parent_handle
+            None: self.root = Some(leaf)
+            Some(parent)
+                if goes_left
+                    self.set_left(parent, Some(leaf))
+                else
+                    self.set_right(parent, Some(leaf))
+                self.retrace_insert(leaf)
+        self.count += 1
+        true
+
+    /// Removes `key` and answers true. A key the tree does not hold is left
+    /// alone, and the answer is false.
+    public fn remove(key T) bool
+        match self.find(key)
+            None: false
+            Some(handle)
+                let node = self.node(handle)
+                if node.left != None and node.right != None
+                    // Two children: the node keeps its place and takes over the key
+                    // that follows it in order, and the node that held that key,
+                    // which has no left child, is the one taken out.
+                    let successor = self.smallest_in(node.right ?? panic("a node with two children has a right subtree"))
+                    var target = node
+                    target.key = self.node(successor).key
+                    self.put(handle, target)
+                    self.unlink(successor)
+                else
+                    self.unlink(handle)
+                self.count -= 1
+                true
+
+    /// Returns the keys in ascending order.
+    public fn in_order() [T]
+        var keys = List<T>()
+        for handle in self.handles_in_order()
+            keys.push(self.node(handle).key)
+        keys
+
+    /// Returns whether the tree is a valid AVL tree: its keys are in strictly
+    /// ascending order, the count matches the nodes reachable from the root,
+    /// every child's parent link points back at its parent, each stored balance
+    /// is the real height difference of the two subtrees, and no balance is
+    /// outside -1 to 1.
+    public fn is_valid() bool
+        let handles = self.handles_in_order()
+        if handles.length() != self.count
+            return false
+        if let Some(top) = self.root
+            if self.node(top).parent != None
+                return false
+        for index in 0..handles.length()
+            let handle = handles[index]
+            let node = self.node(handle)
+            if index > 0 and self.node(handles[index - 1]).key >= node.key
+                return false
+            if let Some(left) = node.left
+                if self.node(left).parent != Some(handle)
+                    return false
+            if let Some(right) = node.right
+                if self.node(right).parent != Some(handle)
+                    return false
+        let root_height = self.checked_height(self.root)
+        root_height >= 0 and self.height() == root_height
+
+    /// Returns the handle of the node holding `key`, or None when there is none.
+    fn find(key T) Handle<Node<T>>?
+        var current = self.root
+        while let Some(handle) = current
+            let node = self.node(handle)
+            if key < node.key
+                current = node.left
+            else if key > node.key
+                current = node.right
+            else
+                return Some(handle)
+        None
+
+    /// Walks up from a new leaf. Each ancestor's balance moves toward the side
+    /// the leaf joined. A balance that comes back to 0 means the subtree did not
+    /// grow, so the walk stops. A balance of 2 or -2 is rotated back into range,
+    /// and the subtree then has its height from before the insert, so the walk
+    /// stops there too.
+    fn retrace_insert(leaf Handle<Node<T>>)
+        var child = leaf
+        while let Some(parent_handle) = self.node(child).parent
+            var parent = self.node(parent_handle)
+            if self.is_left_child(child, parent_handle)
+                parent.balance -= 1
+            else
+                parent.balance += 1
+            self.put(parent_handle, parent)
+            if parent.balance == 0
+                return
+            if parent.balance == 2 or parent.balance == -2
+                self.rebalance(parent_handle)
+                return
+            child = parent_handle
+
+    /// Walks up from the place where a node with at most one child was taken
+    /// out. On the `shrank_left` side of `start` a subtree has lost a level. A
+    /// balance that moves to 0 means the subtree is one level shorter, so the walk
+    /// goes on. A balance that moves to 1 or -1 means it still has its old height,
+    /// so the walk stops. A balance of 2 or -2 is rotated, and the walk goes on
+    /// only when the new subtree root comes out balanced.
+    fn retrace_delete(start Handle<Node<T>>?, shrank_left bool)
+        var current = start
+        var shrank = shrank_left
+        while let Some(handle) = current
+            var node = self.node(handle)
+            if shrank
+                node.balance += 1
+            else
+                node.balance -= 1
+            var top = handle
+            if node.balance == 2 or node.balance == -2
+                self.put(handle, node)
+                top = self.rebalance(handle)
+                if self.node(top).balance != 0
+                    return
+            else
+                self.put(handle, node)
+                if node.balance != 0
+                    return
+            current = self.node(top).parent
+            if let Some(parent_handle) = current
+                shrank = self.is_left_child(top, parent_handle)
+
+    /// Restores a node whose balance is 2 or -2 and returns the root of the
+    /// subtree now in its place. A child leaning the same way as its parent is
+    /// fixed by one rotation. A child leaning the other way is a bend, fixed by
+    /// rotating its inner grandchild up twice; the balances then follow from the
+    /// balance the grandchild had.
+    fn rebalance(handle Handle<Node<T>>) Handle<Node<T>>
+        if self.node(handle).balance > 0
+            let child = self.node(handle).right ?? panic("a right-heavy node has a right child")
+            if self.node(child).balance < 0
+                let inner = self.node(child).left ?? panic("a bent child has an inner grandchild")
+                let inner_balance = self.node(inner).balance
+                self.rotate_up(inner)
+                self.rotate_up(inner)
+                self.set_balance(handle, -1 if inner_balance > 0 else 0)
+                self.set_balance(child, 1 if inner_balance < 0 else 0)
+                self.set_balance(inner, 0)
+                return inner
+            let child_balance = self.node(child).balance
+            self.rotate_up(child)
+            // A child with a balance of 0 has the same height on both sides, so
+            // after the rotation the old parent leans toward the side it kept.
+            if child_balance == 0
+                self.set_balance(handle, 1)
+                self.set_balance(child, -1)
+            else
+                self.set_balance(handle, 0)
+                self.set_balance(child, 0)
+            return child
+        let child = self.node(handle).left ?? panic("a left-heavy node has a left child")
+        if self.node(child).balance > 0
+            let inner = self.node(child).right ?? panic("a bent child has an inner grandchild")
+            let inner_balance = self.node(inner).balance
+            self.rotate_up(inner)
+            self.rotate_up(inner)
+            self.set_balance(handle, 1 if inner_balance < 0 else 0)
+            self.set_balance(child, -1 if inner_balance > 0 else 0)
+            self.set_balance(inner, 0)
+            return inner
+        let child_balance = self.node(child).balance
+        self.rotate_up(child)
+        if child_balance == 0
+            self.set_balance(handle, -1)
+            self.set_balance(child, 1)
+        else
+            self.set_balance(handle, 0)
+            self.set_balance(child, 0)
+        child
+
+    /// Takes out a node with at most one child. The child, if there is one,
+    /// takes its place under the parent, and the walk back up starts there.
+    fn unlink(handle Handle<Node<T>>)
+        let node = self.node(handle)
+        var child = node.right
+        if node.left != None
+            child = node.left
+        let parent = node.parent
+        var left_side = false
+        if let Some(parent_handle) = parent
+            left_side = self.is_left_child(handle, parent_handle)
+        self.replace_link(parent, handle, child)
+        self.relink(child, parent)
+        self.nodes.remove(handle)
+        self.retrace_delete(parent, left_side)
+
+    /// Rotates `child` over its parent, keeping the keys in order. The subtree
+    /// that changes sides moves with it, and the parent takes the place the
+    /// child had under the grandparent. Balances are left for the caller to set.
+    fn rotate_up(child Handle<Node<T>>)
+        let parent_handle = self.node(child).parent ?? panic("a node rotates only above its parent")
+        let grand_handle = self.node(parent_handle).parent
+        let from_left = self.is_left_child(child, parent_handle)
+        let moved = self.node(child).right if from_left else self.node(child).left
+        if from_left
+            self.set_left(parent_handle, moved)
+            self.set_right(child, Some(parent_handle))
+        else
+            self.set_right(parent_handle, moved)
+            self.set_left(child, Some(parent_handle))
+        self.relink(moved, Some(parent_handle))
+        self.set_parent(parent_handle, Some(child))
+        self.set_parent(child, grand_handle)
+        self.replace_link(grand_handle, parent_handle, Some(child))
+
+    /// Makes `replacement` take the place of `old` under `grand`, or at the root
+    /// when `grand` is None.
+    fn replace_link(grand Handle<Node<T>>?, old Handle<Node<T>>, replacement Handle<Node<T>>?)
+        match grand
+            None: self.root = replacement
+            Some(grand_handle)
+                if self.is_left_child(old, grand_handle)
+                    self.set_left(grand_handle, replacement)
+                else
+                    self.set_right(grand_handle, replacement)
+
+    /// Returns whether `child` is the left child of `parent`.
+    fn is_left_child(child Handle<Node<T>>, parent Handle<Node<T>>) bool
+        self.node(parent).left == Some(child)
+
+    /// Returns the handles of the nodes in ascending key order.
+    fn handles_in_order() [Handle<Node<T>>]
+        var found = List<Handle<Node<T>>>()
+        var pending = List<Handle<Node<T>>>()
+        var current = self.root
+        while true
+            // Walk left as far as the tree goes, remembering each node to visit
+            // on the way back up.
+            while let Some(handle) = current
+                pending.push(handle)
+                current = self.node(handle).left
+            match pending.pop()
+                Some(handle)
+                    found.push(handle)
+                    current = self.node(handle).right
+                None: return found
+
+    /// Returns the handle of the smallest key in the subtree at `handle`.
+    fn smallest_in(handle Handle<Node<T>>) Handle<Node<T>>
+        var current = handle
+        while let Some(left) = self.node(current).left
+            current = left
+        current
+
+    /// Returns the node `handle` names. The tree only follows links to live
+    /// nodes, so a stale handle here is a defect in the tree.
+    fn node(handle Handle<Node<T>>) Node<T>
+        self.nodes.get(handle) ?? panic("the tree followed a link to a removed node")
+
+    /// Writes `node` under `handle`.
+    fn put(handle Handle<Node<T>>, node Node<T>)
+        if not self.nodes.set(handle, node)
+            panic("the tree wrote to a removed node")
+
+    fn set_left(handle Handle<Node<T>>, child Handle<Node<T>>?)
+        var node = self.node(handle)
+        node.left = child
+        self.put(handle, node)
+
+    fn set_right(handle Handle<Node<T>>, child Handle<Node<T>>?)
+        var node = self.node(handle)
+        node.right = child
+        self.put(handle, node)
+
+    fn set_parent(handle Handle<Node<T>>, parent Handle<Node<T>>?)
+        var node = self.node(handle)
+        node.parent = parent
+        self.put(handle, node)
+
+    fn set_balance(handle Handle<Node<T>>, balance int)
+        var node = self.node(handle)
+        node.balance = balance
+        self.put(handle, node)
+
+    /// Points the parent link of `link`, when there is a node there, at `parent`.
+    fn relink(link Handle<Node<T>>?, parent Handle<Node<T>>?)
+        if let Some(handle) = link
+            self.set_parent(handle, parent)
+
+    /// Returns the height of the subtree at `link`, or -1 when some node below it
+    /// stores a balance that is not its real height difference, or one outside
+    /// -1 to 1. It reads each node once, so it is for checking the tree.
+    fn checked_height(link Handle<Node<T>>?) int
+        match link
+            None: 0
+            Some(handle)
+                let node = self.node(handle)
+                let left = self.checked_height(node.left)
+                let right = self.checked_height(node.right)
+                if left < 0 or right < 0 or right - left != node.balance or node.balance > 1 or node.balance < -1
+                    return -1
+                1 + max(left, right)

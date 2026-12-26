@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.link_cut_tree
+
+/// The root of `vertex` in an explicit parent array, where -1 marks a root.
+fn oracle_root(parents List<int>, vertex int) int
+    var current = vertex
+    while parents[current] != -1
+        current = parents[current]
+    current
+
+/// The sum of values from `vertex` up to its root in an explicit parent array.
+fn oracle_path_sum(parents List<int>, values List<int>, vertex int) int
+    var total = 0
+    var current = vertex
+    while current != -1
+        total += values[current]
+        current = parents[current]
+    total
+
+/// Checks every vertex of `forest` against the explicit forest after one step.
+fn agrees(forest LinkCutForest, parents List<int>, values List<int>) bool
+    for vertex in 0..parents.length()
+        if forest.find_root(vertex) != oracle_root(parents, vertex): return false
+        if forest.path_sum(vertex) != oracle_path_sum(parents, values, vertex): return false
+    true
+
+@test
+fn a_new_forest_holds_single_vertex_trees()
+    let forest = LinkCutForest(3)
+    for vertex in 0..3
+        assert_eq(forest.find_root(vertex), vertex)
+        assert_eq(forest.path_sum(vertex), 0)
+    assert(not forest.connected(0, 1))
+
+@test
+fn linking_a_root_puts_it_under_the_parent()
+    let forest = LinkCutForest(3)
+    assert(forest.link(1, 0))
+    assert_eq(forest.find_root(1), 0)
+    assert(forest.connected(0, 1))
+    assert(not forest.connected(1, 2))
+
+@test
+fn the_root_of_a_long_chain_is_found_from_its_bottom()
+    let count = 50
+    let forest = LinkCutForest(count)
+    for vertex in 1..count
+        assert(forest.link(vertex, vertex - 1))
+    assert_eq(forest.find_root(count - 1), 0)
+    assert_eq(forest.find_root(count / 2), 0)
+
+@test
+fn a_path_sum_adds_the_values_up_to_the_root()
+    let forest = LinkCutForest(4)
+    forest.set_value(0, 1)
+    forest.set_value(1, 10)
+    forest.set_value(2, 100)
+    forest.set_value(3, 1000)
+    forest.link(1, 0)
+    forest.link(2, 1)
+    forest.link(3, 2)
+    assert_eq(forest.path_sum(3), 1111)
+    assert_eq(forest.path_sum(1), 11)
+    assert_eq(forest.path_sum(0), 1)
+
+@test
+fn a_value_change_reaches_every_descendant()
+    let forest = LinkCutForest(3)
+    forest.link(1, 0)
+    forest.link(2, 1)
+    forest.set_value(1, 7)
+    assert_eq(forest.path_sum(2), 7)
+    forest.set_value(1, -2)
+    assert_eq(forest.path_sum(2), -2)
+    assert_eq(forest.path_sum(0), 0)
+
+@test
+fn linking_a_vertex_that_is_not_a_root_is_refused()
+    let forest = LinkCutForest(3)
+    forest.link(1, 0)
+    assert(not forest.link(1, 2))
+    assert_eq(forest.find_root(1), 0)
+    assert(not forest.connected(2, 1))
+
+@test
+fn linking_within_one_tree_is_refused_as_a_cycle()
+    let forest = LinkCutForest(3)
+    forest.link(1, 0)
+    forest.link(2, 1)
+    assert(not forest.link(0, 2))
+    assert_eq(forest.find_root(0), 0)
+    assert_eq(forest.find_root(2), 0)
+
+@test
+fn cutting_a_root_is_refused()
+    let forest = LinkCutForest(2)
+    assert(not forest.cut(0))
+    forest.link(1, 0)
+    assert(not forest.cut(0))
+    assert(forest.connected(0, 1))
+
+@test
+fn cutting_the_only_child_separates_it()
+    let forest = LinkCutForest(2)
+    forest.link(1, 0)
+    assert(forest.cut(1))
+    assert_eq(forest.find_root(1), 1)
+    assert(not forest.connected(0, 1))
+
+@test
+fn cutting_a_middle_vertex_separates_its_subtree_only()
+    let forest = LinkCutForest(4)
+    forest.set_value(0, 1)
+    forest.set_value(1, 10)
+    forest.set_value(2, 100)
+    forest.set_value(3, 1000)
+    forest.link(1, 0)
+    forest.link(2, 1)
+    forest.link(3, 2)
+    assert(forest.cut(2))
+    assert(forest.connected(0, 1))
+    assert(not forest.connected(0, 2))
+    assert(forest.connected(2, 3))
+    assert_eq(forest.find_root(3), 2)
+    assert_eq(forest.path_sum(3), 1100)
+    assert_eq(forest.path_sum(1), 11)
+
+@test
+fn a_cut_vertex_can_be_linked_elsewhere()
+    let forest = LinkCutForest(3)
+    forest.link(1, 0)
+    forest.link(2, 1)
+    forest.cut(2)
+    assert(forest.link(2, 0))
+    assert_eq(forest.find_root(2), 0)
+    assert(forest.connected(1, 2))
+
+@test
+fn a_vertex_out_of_range_stops_the_program()
+    let forest = LinkCutForest(2)
+    assert_panics(fn(): forest.find_root(2))
+
+@test
+fn a_single_vertex_forest_answers_for_its_only_vertex()
+    let forest = LinkCutForest(1)
+    forest.set_value(0, 5)
+    assert_eq(forest.find_root(0), 0)
+    assert_eq(forest.path_sum(0), 5)
+    assert(not forest.cut(0))
+    assert(not forest.link(0, 0))
+
+@test
+fn a_long_generated_sequence_agrees_with_an_explicit_forest_at_every_step()
+    let count = 24
+    var forest = LinkCutForest(count)
+    var parents = List<int>()
+    var values = List<int>()
+    for vertex in 0..count
+        parents.push(-1)
+        values.push(0)
+    var state = 2024
+    for step in 0..600
+        state = (state * 1103515245 + 12345) % 2147483648
+        let kind = state / 65536 % 3
+        let first = state / 256 % count
+        let second = state / 4096 % count
+        if kind == 0
+            let linked = forest.link(first, second)
+            let legal = oracle_root(parents, first) == first and oracle_root(parents, second) != first
+            assert_eq(linked, legal)
+            if legal: parents[first] = second
+        else if kind == 1
+            let cut = forest.cut(first)
+            assert_eq(cut, parents[first] != -1)
+            parents[first] = -1
+        else
+            let value = state / 16 % 201 - 100
+            forest.set_value(first, value)
+            values[first] = value
+        assert(agrees(forest, parents, values))

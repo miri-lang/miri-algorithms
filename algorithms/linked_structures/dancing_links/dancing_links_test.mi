@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.testing.{assert, assert_eq, assert_panics}
+use local.dancing_links
+
+/// The rows of the n-queens exact cover: row `r * n + c` places a queen on square
+/// (r, c), and covers its row, its column, its diagonal and its anti-diagonal. The
+/// rows and columns are primary; each diagonal is secondary, so that at most one
+/// queen is on it.
+fn queens_rows(n int) List<List<int>>
+    var rows = List<List<int>>()
+    for r in 0..n
+        for c in 0..n
+            rows.push(List([r, n + c, 2 * n + r + c, 2 * n + (2 * n - 1) + (r - c + n - 1)]))
+    rows
+
+/// Whether the squares in a solution of the n-queens cover attack no other queen.
+fn queens_do_not_attack(n int, solution List<int>) bool
+    var rows_used = Set<int>()
+    var columns_used = Set<int>()
+    var sums_used = Set<int>()
+    var differences_used = Set<int>()
+    for row in solution
+        let r = row / n
+        let c = row % n
+        if rows_used.contains(r) or columns_used.contains(c) or sums_used.contains(r + c) or differences_used.contains(r - c)
+            return false
+        rows_used.add(r)
+        columns_used.add(c)
+        sums_used.add(r + c)
+        differences_used.add(r - c)
+    solution.length() == n
+
+/// Every subset of the row indices 0 to count - 1, each in increasing order.
+fn all_subsets(count int) List<List<int>>
+    var subsets = List<List<int>>()
+    subsets.push(List<int>())
+    for index in 0..count
+        let existing = subsets.length()
+        for position in 0..existing
+            var extended = subsets[position].clone()
+            extended.push(index)
+            subsets.push(extended)
+    subsets
+
+/// The exact covers of a matrix, found by testing every subset of rows.
+fn brute_solutions(primary int, secondary int, rows List<List<int>>) List<List<int>>
+    var found = List<List<int>>()
+    for subset in all_subsets(rows.length())
+        var counts = List<int>()
+        for column in 0..primary + secondary
+            counts.push(0)
+        for index in subset
+            for column in rows[index]
+                counts[column] += 1
+        var valid = true
+        for column in 0..primary + secondary
+            if column < primary and counts[column] != 1: valid = false
+            if column >= primary and counts[column] > 1: valid = false
+        if valid: found.push(subset)
+    found
+
+@test
+fn knuths_seven_column_example_has_exactly_one_solution()
+    let rows = List([List([0, 3, 6]), List([0, 3]), List([3, 4, 6]), List([2, 4, 5]), List([1, 2, 5, 6]), List([1, 6])])
+    let cover = ExactCover(7, 0, rows)
+    assert_eq(cover.solutions(), List([List([1, 3, 5])]))
+
+@test
+fn a_matrix_with_no_rows_has_no_solution()
+    let cover = ExactCover(2, 0, List<List<int>>())
+    assert_eq(cover.solutions().length(), 0)
+
+@test
+fn a_matrix_with_no_columns_has_the_empty_solution()
+    let cover = ExactCover(0, 0, List<List<int>>())
+    assert_eq(cover.solutions(), List([List<int>()]))
+
+@test
+fn a_single_row_covering_every_column_is_the_only_solution()
+    let cover = ExactCover(3, 0, List([List([0, 1, 2])]))
+    assert_eq(cover.solutions(), List([List([0])]))
+
+@test
+fn a_column_nobody_covers_leaves_no_solution()
+    // Column 2 is covered by no row, so no choice of rows can cover it.
+    let cover = ExactCover(3, 0, List([List([0]), List([0, 1]), List([1])]))
+    assert_eq(cover.solutions().length(), 0)
+
+@test
+fn rows_that_clash_are_never_chosen_together()
+    // Rows 0 and 1 both cover column 0, so no solution holds both of them.
+    let cover = ExactCover(3, 0, List([List([0]), List([0, 1]), List([1]), List([2])]))
+    let solutions = cover.solutions()
+    assert_eq(solutions.length(), 2)
+    assert(solutions.contains(List([0, 2, 3])))
+    assert(solutions.contains(List([1, 3])))
+
+@test
+fn two_dominoes_tile_a_two_by_two_board_in_two_ways()
+    let cover = ExactCover(4, 0, List([List([0, 1]), List([2, 3]), List([0, 2]), List([1, 3])]))
+    let solutions = cover.solutions()
+    assert_eq(solutions.length(), 2)
+    assert(solutions.contains(List([0, 1])))
+    assert(solutions.contains(List([2, 3])))
+
+@test
+fn a_secondary_column_is_covered_at_most_once()
+    // Row 2 would cover the secondary column a second time together with row 0.
+    let cover = ExactCover(2, 1, List([List([0, 2]), List([1]), List([1, 2])]))
+    assert_eq(cover.solutions(), List([List([0, 1])]))
+
+@test
+fn a_secondary_column_may_stay_uncovered()
+    let cover = ExactCover(1, 1, List([List([0])]))
+    assert_eq(cover.solutions(), List([List([0])]))
+
+@test
+fn solving_twice_gives_the_same_solutions()
+    let cover = ExactCover(7, 0, List([List([0, 3, 6]), List([0, 3]), List([3, 4, 6]), List([2, 4, 5]), List([1, 2, 5, 6]), List([1, 6])]))
+    let first = cover.solutions()
+    assert_eq(cover.solutions(), first)
+    assert_eq(first.length(), 1)
+
+@test
+fn a_row_with_no_columns_is_refused()
+    assert_panics(fn(): ExactCover(1, 0, List([List<int>()])))
+
+@test
+fn a_row_naming_a_column_outside_the_matrix_is_refused()
+    assert_panics(fn(): ExactCover(2, 1, List([List([0, 3])])))
+
+@test
+fn a_row_naming_a_column_twice_is_refused()
+    assert_panics(fn(): ExactCover(2, 0, List([List([0, 0, 1])])))
+
+@test
+fn n_queens_has_one_solution_on_a_one_by_one_board_and_none_on_two_or_three()
+    assert_eq(ExactCover(2, 2 * (2 * 1 - 1), queens_rows(1)).solutions().length(), 1)
+    assert_eq(ExactCover(4, 2 * (2 * 2 - 1), queens_rows(2)).solutions().length(), 0)
+    assert_eq(ExactCover(6, 2 * (2 * 3 - 1), queens_rows(3)).solutions().length(), 0)
+
+@test
+fn n_queens_on_a_four_by_four_board_has_two_solutions()
+    let n = 4
+    let solutions = ExactCover(2 * n, 2 * (2 * n - 1), queens_rows(n)).solutions()
+    assert_eq(solutions.length(), 2)
+    for solution in solutions
+        assert(queens_do_not_attack(n, solution))
+
+@test
+fn n_queens_on_an_eight_by_eight_board_has_ninety_two_solutions()
+    let n = 8
+    let solutions = ExactCover(2 * n, 2 * (2 * n - 1), queens_rows(n)).solutions()
+    assert_eq(solutions.length(), 92)
+    for solution in solutions
+        assert(queens_do_not_attack(n, solution))
+
+@test
+fn a_generated_matrix_has_the_covers_that_brute_force_finds()
+    var state = 5
+    for trial in 0..40
+        var rows = List<List<int>>()
+        for row in 0..9
+            var covered = List<int>()
+            for column in 0..7
+                state = (state * 1103515245 + 12345) % 2147483648
+                if state / 65536 % 2 == 1: covered.push(column)
+            if covered.length() == 0
+                covered.push(state / 256 % 7)
+            rows.push(covered)
+        let cover = ExactCover(5, 2, rows)
+        let found = cover.solutions()
+        let expected = brute_solutions(5, 2, rows)
+        assert_eq(found.length(), expected.length())
+        for solution in found
+            assert(expected.contains(solution))
+        for first in 0..found.length()
+            for second in first + 1..found.length()
+                assert(found[first] != found[second])

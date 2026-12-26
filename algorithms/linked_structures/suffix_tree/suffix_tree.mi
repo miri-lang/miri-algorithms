@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: MIT
+
+// Suffix tree in Miri, built online by Ukkonen's algorithm. The suffix tree of
+// a text is a trie of all its suffixes in which every run of symbols with no
+// branch is a single edge, so a text of n characters needs at most 2n nodes.
+// Ukkonen's algorithm reads the text one character at a time. Each step makes
+// sure every suffix that is not yet a path in the tree ends with the new
+// character, adding a leaf or splitting an edge as needed. An active point
+// records where the next such suffix ends, and suffix links join each node to
+// the node of its suffix one character shorter, so a step walks no more of the
+// tree than it has to.
+//
+// Edges hold ranges into the text, not copies of its characters. Every leaf
+// edge ends at the end of the text read so far, which is one shared end that
+// all the leaves grow with, so a leaf stores no end of its own.
+//
+// Every suffix must end at a leaf for the construction to be exact, which a
+// text where one suffix is a prefix of another does not give. So a terminator
+// is appended internally: the code -1, which no character has, since character
+// codes are never negative. The leaves are then exactly the n + 1 suffixes of
+// the text followed by the terminator, and the terminator never shows in an
+// answer.
+//
+// Time: O(n) to build, O(m) to find a pattern of m characters, and
+// O(m + occurrences) to count them; the longest repeated substring and the
+// count of distinct substrings take time linear in the tree.
+// Space: O(n).
+
+use system.collections.arena
+use system.collections.list
+use system.collections.map
+
+/// The symbol appended after the text, distinct from every character code.
+const TERMINATOR = -1
+
+/// A node of the tree. Its incoming edge spells `symbols[start..end)`; a leaf's
+/// edge runs to the end of the text read so far.
+struct Node
+    start int
+    // The exclusive end of the edge, or `None` for a leaf.
+    end int?
+    // For a leaf, the start of the suffix it spells. -1 for an internal node.
+    suffix int
+    // For an internal node, the node of its suffix one character shorter.
+    suffix_link Handle<Node>?
+    // The child for each first symbol of its edge.
+    children Map<int, Handle<Node>>
+
+/// The suffix tree of a text, built when the tree is made. The tree is read-only
+/// afterwards, and every query takes the pattern as an argument.
+class SuffixTree
+    private var nodes Arena<Node>
+    private var root Handle<Node>
+    // The codes of the text's characters followed by TERMINATOR.
+    private var symbols List<int>
+    private var text String
+    // Ukkonen's active point: the node and the symbol where the suffixes still to
+    // be extended end, `active_length` symbols below that node.
+    private var active_node Handle<Node>
+    private var active_edge int
+    private var active_length int
+    // How many suffixes still have to be extended by the current character.
+    private var remainder int
+
+    /// Builds the suffix tree of `text`. The empty text gives a tree whose only
+    /// suffix is the terminator.
+    fn init(text String)
+        self.text = text
+        self.symbols = List<int>()
+        for ch in text
+            self.symbols.push(ch.code_at(0) ?? panic("a character has a code"))
+        self.symbols.push(TERMINATOR)
+        self.nodes = Arena<Node>()
+        self.root = self.nodes.insert(Node(start: 0, end: Some(0), suffix: -1, suffix_link: None, children: Map<int, Handle<Node>>()))
+        self.active_node = self.root
+        self.active_edge = 0
+        self.active_length = 0
+        self.remainder = 0
+        for position in 0..self.symbols.length()
+            self.extend(position)
+
+    /// Returns whether `pattern` occurs in the text. The empty pattern occurs.
+    public fn contains(pattern String) bool
+        self.locate(self.codes_of(pattern)) != None
+
+    /// Returns how many times `pattern` occurs in the text, overlapping
+    /// occurrences included. The empty pattern occurs at each of the n + 1
+    /// positions from 0 to n, so it counts n + 1.
+    public fn occurrences(pattern String) int
+        match self.locate(self.codes_of(pattern))
+            Some(below): self.leaves_below(below)
+            None: 0
+
+    /// Returns the longest substring that occurs at least twice in the text,
+    /// overlapping occurrences included, or `None` when no character occurs
+    /// twice. When several substrings tie for longest, one of them is returned.
+    public fn longest_repeated_substring() String?
+        var best_depth = 0
+        var best_node = self.root
+        var stack = List<(Handle<Node>, int)>()
+        stack.push((self.root, 0))
+        while let Some((current, depth)) = stack.pop()
+            let node = self.node(current)
+            // A leaf spells a whole suffix, which occurs once. Every internal node
+            // has at least two children, so its path occurs at least twice.
+            if node.children.length() == 0: continue
+            if depth > best_depth
+                best_depth = depth
+                best_node = current
+            for index in 0..node.children.length()
+                let child = node.children.value_at(index)
+                stack.push((child, depth + self.edge_length(child, self.symbols.length())))
+        if best_depth == 0: return None
+        // Any leaf below the deepest internal node spells the substring after its start.
+        let start = self.leaf_below(best_node)
+        Some(self.text.substring(start, start + best_depth))
+
+    /// Returns how many distinct non-empty substrings the text has.
+    public fn distinct_substrings() int
+        var total = 0
+        var leaves = 0
+        var stack = List<Handle<Node>>()
+        stack.push(self.root)
+        while let Some(current) = stack.pop()
+            let node = self.node(current)
+            if node.children.length() == 0: leaves += 1
+            for index in 0..node.children.length()
+                let child = node.children.value_at(index)
+                total += self.edge_length(child, self.symbols.length())
+                stack.push(child)
+        // Every leaf edge ends with the terminator, which is no substring of the
+        // text, so one symbol per leaf is taken back out of the total.
+        total - leaves
+
+    /// Adds the character at `position` to the tree: extends every suffix that
+    /// still lacks it, from the longest one still pending down to the shortest.
+    fn extend(position int)
+        let phase_end = position + 1
+        var pending Handle<Node>? = None
+        self.remainder += 1
+        while self.remainder > 0
+            if self.active_length == 0: self.active_edge = position
+            let symbol = self.symbols[self.active_edge]
+            let active = self.node(self.active_node)
+            match active.children.get(symbol)
+                None
+                    // No edge starts with the symbol: a leaf is hung here. That
+                    // suffix is the one `remainder` counts down to.
+                    let leaf = self.new_leaf(position, position - self.remainder + 1)
+                    self.store_child(self.active_node, symbol, leaf)
+                    pending = self.add_suffix_link(pending, self.active_node)
+                Some(next)
+                    let length = self.edge_length(next, phase_end)
+                    // The active point lies past this whole edge: walk down to its
+                    // child and look again from there.
+                    if self.active_length >= length
+                        self.active_edge += length
+                        self.active_length -= length
+                        self.active_node = next
+                        continue
+                    // The symbol is already on the edge: the suffix is in the tree.
+                    // Nothing changes, and the rest of the suffixes are implied.
+                    if self.symbols[self.node(next).start + self.active_length] == self.symbols[position]
+                        self.active_length += 1
+                        pending = self.add_suffix_link(pending, self.active_node)
+                        break
+                    // The edge diverges from the new symbol: split it at the active
+                    // point and hang a leaf for the new symbol off the split.
+                    let split = self.split_edge(self.active_node, symbol, next)
+                    let leaf = self.new_leaf(position, position - self.remainder + 1)
+                    self.store_child(split, self.symbols[position], leaf)
+                    pending = self.add_suffix_link(pending, split)
+            self.remainder -= 1
+            if self.active_node == self.root and self.active_length > 0
+                // Move to the next shorter suffix: it starts one symbol later.
+                self.active_length -= 1
+                self.active_edge = position - self.remainder + 1
+            else if self.active_node != self.root
+                self.active_node = self.node(self.active_node).suffix_link ?? self.root
+
+    /// Splits the edge that `symbol` starts out of `parent` at the active length,
+    /// and returns the new node in the middle, whose only child so far is `next`.
+    fn split_edge(parent Handle<Node>, symbol int, next Handle<Node>) Handle<Node>
+        var below = self.node(next)
+        let split_start = below.start
+        let split_end = split_start + self.active_length
+        let split = self.nodes.insert(Node(start: split_start, end: Some(split_end), suffix: -1, suffix_link: None, children: Map<int, Handle<Node>>()))
+        self.store_child(split, self.symbols[split_end], next)
+        below.start = split_end
+        self.store(next, below)
+        self.store_child(parent, symbol, split)
+        split
+
+    /// Makes `handle` the suffix-link target of the node that is still waiting for
+    /// one, and returns `handle` as the node waiting from now on.
+    fn add_suffix_link(pending Handle<Node>?, handle Handle<Node>) Handle<Node>?
+        match pending
+            Some(waiting)
+                var node = self.node(waiting)
+                node.suffix_link = Some(handle)
+                self.store(waiting, node)
+            None: None
+        Some(handle)
+
+    /// Creates a leaf whose edge starts at `position` and which spells the suffix
+    /// that starts at `suffix`.
+    fn new_leaf(position int, suffix int) Handle<Node>
+        self.nodes.insert(Node(start: position, end: None, suffix: suffix, suffix_link: None, children: Map<int, Handle<Node>>()))
+
+    /// Sets the child of `parent` for `symbol` to `child`: how a leaf or a split is
+    /// hung under its parent, keyed by the first symbol of its edge.
+    fn store_child(parent Handle<Node>, symbol int, child Handle<Node>)
+        var node = self.node(parent)
+        node.children[symbol] = child
+        self.store(parent, node)
+
+    /// The length of the edge into `handle`. A leaf's edge reaches `phase_end`,
+    /// the end of the text read so far.
+    fn edge_length(handle Handle<Node>, phase_end int) int
+        let node = self.node(handle)
+        match node.end
+            Some(end): end - node.start
+            None: phase_end - node.start
+
+    /// The node at the end of the path that spells `codes`, or `None` when the
+    /// path does not exist. When the path ends inside an edge, the node below
+    /// that edge is returned, since every leaf under the path is under it too.
+    fn locate(codes [int]) Handle<Node>?
+        var current = self.root
+        var index = 0
+        while index < codes.length()
+            let node = self.node(current)
+            match node.children.get(codes[index])
+                None: return None
+                Some(child)
+                    let length = self.edge_length(child, self.symbols.length())
+                    let start = self.node(child).start
+                    var offset = 0
+                    while offset < length and index < codes.length()
+                        if self.symbols[start + offset] != codes[index]: return None
+                        offset += 1
+                        index += 1
+                    current = child
+        Some(current)
+
+    /// The number of leaves at or below `handle`, which is the number of suffixes
+    /// that start with the path to it.
+    fn leaves_below(handle Handle<Node>) int
+        var leaves = 0
+        var stack = List<Handle<Node>>()
+        stack.push(handle)
+        while let Some(current) = stack.pop()
+            let node = self.node(current)
+            if node.children.length() == 0: leaves += 1
+            for index in 0..node.children.length()
+                stack.push(node.children.value_at(index))
+        leaves
+
+    /// The suffix start of some leaf at or below `handle`, found by following
+    /// the first child at each node.
+    fn leaf_below(handle Handle<Node>) int
+        var current = handle
+        while self.node(current).children.length() > 0
+            current = self.node(current).children.value_at(0)
+        self.node(current).suffix
+
+    /// The character codes of `text`, one per character.
+    fn codes_of(text String) [int]
+        var codes = List<int>()
+        for ch in text
+            codes.push(ch.code_at(0) ?? panic("a character has a code"))
+        codes
+
+    /// A copy of the node `handle` names. Nodes are never removed, so every handle is live.
+    fn node(handle Handle<Node>) Node
+        match self.nodes.get(handle)
+            Some(found): found
+            None: panic("suffix tree nodes are never removed")
+
+    /// Writes `node` back under `handle`.
+    fn store(handle Handle<Node>, node Node)
+        if not self.nodes.set(handle, node): panic("suffix tree nodes are never removed")

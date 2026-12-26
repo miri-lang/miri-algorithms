@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: MIT
+
+// Graph with node handles in Miri. A directed graph that changes: vertices and
+// edges are added and removed at any time. The vertices live in one arena the
+// graph owns. Each vertex keeps the handles of the vertices its edges lead to
+// (outgoing) and of those they come from (incoming). Removing a vertex unhooks
+// its edges from the vertices at their other ends, so no edge ever names a
+// vertex that has gone. A handle to a removed vertex is stale, and the graph
+// refuses it.
+//
+// Time: O(d) for add_edge, remove_edge and has_edge, where d is the number of
+// edges leaving the vertex; O(1) for add_vertex, label and successors;
+// O(s) for remove_vertex, where s is the number of edges at the vertex's
+// neighbours; O(V + E) for reachable.
+// Space: O(V + E).
+
+use system.collections.arena
+use system.collections.list
+use system.collections.queue
+use system.collections.set
+use system.ops
+
+/// A vertex: its label and the handles of the vertices its edges lead to and
+/// come from. Each neighbour appears in a list at most once.
+public struct Vertex<T>
+    label T
+    outgoing [Handle<Vertex<T>>]
+    incoming [Handle<Vertex<T>>]
+
+/// A directed graph whose vertices carry labels of type `T`. Several vertices
+/// may carry equal labels; each is told apart by its handle.
+public class Graph<T>
+    private var vertices Arena<Vertex<T>>
+    private var count int
+
+    /// Creates a graph with no vertices and no edges.
+    fn init()
+        self.vertices = Arena<Vertex<T>>()
+        self.count = 0
+
+    /// Returns the number of vertices.
+    public fn vertex_count() int
+        self.count
+
+    /// Adds a vertex carrying `label` and returns its handle. The new vertex
+    /// has no edges.
+    public fn add_vertex(label T) Handle<Vertex<T>>
+        self.count += 1
+        self.vertices.insert(Vertex(label: label, outgoing: List<Handle<Vertex<T>>>(), incoming: List<Handle<Vertex<T>>>()))
+
+    /// Removes the vertex `handle` names, with every edge into or out of it,
+    /// and returns its label. Returns `None` when `handle` is stale, and then
+    /// changes nothing.
+    public fn remove_vertex(handle Handle<Vertex<T>>) T?
+        match self.vertices.remove(handle)
+            Some(vertex)
+                self.count -= 1
+                for target in vertex.outgoing
+                    self.edit(target, fn(current Vertex<T>) Vertex<T>: Vertex(label: current.label, outgoing: current.outgoing, incoming: without(current.incoming, handle)))
+                for source in vertex.incoming
+                    self.edit(source, fn(current Vertex<T>) Vertex<T>: Vertex(label: current.label, outgoing: without(current.outgoing, handle), incoming: current.incoming))
+                Some(vertex.label)
+            None: None
+
+    /// Returns the label of the vertex `handle` names, or `None` when `handle`
+    /// is stale.
+    public fn label(handle Handle<Vertex<T>>) T?
+        match self.vertices.get(handle)
+            Some(vertex): Some(vertex.label)
+            None: None
+
+    /// Returns the handles of the vertices that `handle` has an edge to, or
+    /// `None` when `handle` is stale.
+    public fn successors(handle Handle<Vertex<T>>) [Handle<Vertex<T>>]?
+        match self.vertices.get(handle)
+            Some(vertex): Some(vertex.outgoing)
+            None: None
+
+    /// Returns whether there is an edge from `origin` to `destination`. A stale
+    /// handle at either end has no edges.
+    public fn has_edge(origin Handle<Vertex<T>>, destination Handle<Vertex<T>>) bool
+        match self.vertices.get(origin)
+            Some(vertex): vertex.outgoing.contains(destination)
+            None: false
+
+    /// Adds an edge from `origin` to `destination` and answers `true`. It
+    /// answers `false` and changes nothing when either handle is stale or the
+    /// edge is already there. A self-loop, from a vertex to itself, is allowed.
+    public fn add_edge(origin Handle<Vertex<T>>, destination Handle<Vertex<T>>) bool
+        if not self.vertices.contains(origin) or not self.vertices.contains(destination): return false
+        if self.has_edge(origin, destination): return false
+        self.edit(origin, fn(current Vertex<T>) Vertex<T>: Vertex(label: current.label, outgoing: appended(current.outgoing, destination), incoming: current.incoming))
+        self.edit(destination, fn(current Vertex<T>) Vertex<T>: Vertex(label: current.label, outgoing: current.outgoing, incoming: appended(current.incoming, origin)))
+        true
+
+    /// Removes the edge from `origin` to `destination` and answers `true`, or
+    /// answers `false` and changes nothing when there is no such edge.
+    public fn remove_edge(origin Handle<Vertex<T>>, destination Handle<Vertex<T>>) bool
+        if not self.has_edge(origin, destination): return false
+        self.edit(origin, fn(current Vertex<T>) Vertex<T>: Vertex(label: current.label, outgoing: without(current.outgoing, destination), incoming: current.incoming))
+        self.edit(destination, fn(current Vertex<T>) Vertex<T>: Vertex(label: current.label, outgoing: current.outgoing, incoming: without(current.incoming, origin)))
+        true
+
+    /// Returns the labels of every vertex reachable from `start` by following
+    /// edges, `start` included, in breadth-first order. Returns `None` when
+    /// `start` is stale.
+    public fn reachable(start Handle<Vertex<T>>) [T]?
+        if not self.vertices.contains(start): return None
+        var labels = List<T>()
+        var seen = Set<Handle<Vertex<T>>>()
+        var frontier = Queue<Handle<Vertex<T>>>()
+        seen.add(start)
+        frontier.enqueue(start)
+        while let Some(handle) = frontier.dequeue()
+            let vertex = self.at(handle)
+            labels.push(vertex.label)
+            for target in vertex.outgoing
+                if seen.add(target): frontier.enqueue(target)
+        Some(labels)
+
+    /// Applies `change` to the vertex `handle` names. A stale handle is left
+    /// alone: the only one this meets is a self-loop of the vertex just
+    /// removed, which has no vertex left to change.
+    private fn edit(handle Handle<Vertex<T>>, change fn(Vertex<T>) Vertex<T>)
+        let _ = self.vertices.update(handle, change)
+
+    /// Returns the vertex `handle` names. Only called with handles the graph
+    /// holds, which are live by its invariant.
+    private fn at(handle Handle<Vertex<T>>) Vertex<T>
+        match self.vertices.get(handle)
+            Some(vertex): vertex
+            None: panic("an edge names a removed vertex")
+
+/// Returns `items` with `item` added at the end.
+private fn appended<E>(items [E], item E) [E]
+    var grown = items
+    grown.push(item)
+    grown
+
+/// Returns `items` with the first occurrence of `item` removed.
+private fn without<E implements Equatable>(items [E], item E) [E]
+    var kept = items
+    kept.remove(item)
+    kept

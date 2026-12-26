@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: MIT
+
+// Fibonacci heap in Miri. A priority queue kept as a collection of heap-ordered
+// trees. Every node sits in a circular doubly linked ring with its siblings:
+// the root ring at the top, or the child ring of its parent. Insert adds a
+// one-node tree to the root ring. Extract-min removes the least root, moves its
+// children up into the root ring, and then links roots of equal degree
+// together until every degree appears at most once. Decrease-key moves a node
+// out of its parent when heap order breaks, and a parent that loses a second
+// child is moved out too, so no tree grows much wider than it is tall.
+//
+// Nodes live in an arena and link to one another by handle. The heap changes
+// them in place; no node is ever copied.
+//
+// Time: O(1) amortised for insert, minimum and decrease-key; O(log n)
+// amortised for extract-min and delete. Merge costs O(m) for m keys in the
+// other heap.
+// Space: O(n) nodes, plus O(log n) slots while consolidating.
+
+use system.collections.arena
+use system.collections.list
+
+/// A node of the heap: its key and its links. `left` and `right` join it to
+/// its siblings in a ring; `child` names one of its children; `parent` names
+/// the node it hangs under, if any. `degree` counts the children and `marked`
+/// records that the node has lost one child since it last became a child.
+public struct FibonacciNode<T>
+    key T
+    parent Handle<FibonacciNode<T>>?
+    child Handle<FibonacciNode<T>>?
+    left Handle<FibonacciNode<T>>?
+    right Handle<FibonacciNode<T>>?
+    degree int
+    marked bool
+
+/// A priority queue that returns its least key first.
+///
+/// Keys may repeat. `insert` returns a handle to its node, which names that
+/// key until the key is removed; `decrease_key` and `delete` take the handle.
+/// A handle whose key has been removed is stale: those operations answer
+/// `false` or `None` and change nothing.
+///
+/// Example:
+///     var queue = FibonacciHeap<int>()
+///     let far = queue.insert(9)
+///     queue.insert(4)
+///     queue.decrease_key(far, 1)
+///     println(f"{queue.extract_min()}")    // Some(1)
+class FibonacciHeap<T>
+    private var nodes Arena<FibonacciNode<T>>
+    private var least Handle<FibonacciNode<T>>?
+    private var count int
+
+    /// Creates an empty heap.
+    fn init()
+        self.nodes = Arena<FibonacciNode<T>>()
+        self.least = None
+        self.count = 0
+
+    /// Returns the number of keys in the heap.
+    public fn length() int
+        self.count
+
+    /// Returns the least key, or `None` when the heap is empty. Does not remove it.
+    public fn minimum() T?
+        match self.least
+            Some(handle): Some(self.node(handle).key)
+            None: None
+
+    /// Adds `key` and returns the handle of its node.
+    public fn insert(key T) Handle<FibonacciNode<T>>
+        let handle = self.nodes.insert(FibonacciNode<T>(key: key, parent: None, child: None, left: None, right: None, degree: 0, marked: false))
+        self.set_left(handle, handle)
+        self.set_right(handle, handle)
+        self.add_to_roots(handle)
+        self.count += 1
+        handle
+
+    /// Removes the least key and returns it, or returns `None` when the heap is
+    /// empty. Among equal least keys, which one goes is not specified.
+    public fn extract_min() T?
+        match self.least
+            None: None
+            Some(least_handle)
+                let least_node = self.node(least_handle)
+                var roots = List<Handle<FibonacciNode<T>>>()
+                for member in self.ring(least_handle)
+                    if member != least_handle: roots.push(member)
+                if let Some(first_child) = least_node.child
+                    // The children are roots once their parent leaves; they
+                    // are collected before any of them is relinked.
+                    for child in self.ring(first_child)
+                        self.set_parent(child, None)
+                        roots.push(child)
+                let _ = self.nodes.remove(least_handle)
+                self.count -= 1
+                self.least = None
+                self.consolidate(roots)
+                Some(least_node.key)
+
+    /// Lowers the key of the node at `handle` to `key` and answers `true`. When
+    /// the handle is stale it answers `false` and changes nothing. Stops the
+    /// program when `key` is greater than the key the node holds.
+    public fn decrease_key(handle Handle<FibonacciNode<T>>, key T) bool
+        if not self.nodes.contains(handle): return false
+        var node = self.node(handle)
+        if key > node.key: panic("decrease_key cannot raise a key")
+        node.key = key
+        self.store(handle, node)
+        if let Some(parent_handle) = node.parent
+            if key < self.node(parent_handle).key
+                self.cut(handle, parent_handle)
+                self.cascading_cut(parent_handle)
+        self.consider_least(handle)
+        true
+
+    /// Removes the key of the node at `handle` and returns it, or returns `None`
+    /// when the handle is stale.
+    public fn delete(handle Handle<FibonacciNode<T>>) T?
+        if not self.nodes.contains(handle): return None
+        if let Some(parent_handle) = self.node(handle).parent
+            self.cut(handle, parent_handle)
+            self.cascading_cut(parent_handle)
+        // The node is now a root; making it the least lets extract-min remove
+        // it, whatever its key is.
+        self.least = Some(handle)
+        self.extract_min()
+
+    /// Adds a copy of every key in `other`, which is left unchanged. The
+    /// textbook merge joins the two root rings in O(1); this one copies the
+    /// keys, because each heap's nodes live in its own arena.
+    public fn merge(other FibonacciHeap<T>)
+        for key in other.keys()
+            let _ = self.insert(key)
+
+    /// Returns every key in the heap, in no particular order.
+    public fn keys() [T]
+        match self.least
+            Some(start): self.keys_under(start)
+            None: List<T>()
+
+    /// Returns whether the heap obeys its rules: each ring links both ways, no
+    /// child's key is less than its parent's, each node's degree is its number
+    /// of children, the least key is the least root, and the heap holds
+    /// `length()` nodes. Written for tests and debugging; a heap built through
+    /// this class always answers true.
+    public fn is_valid() bool
+        match self.least
+            None: self.count == 0
+            Some(least_handle)
+                for root in self.ring(least_handle)
+                    if self.node(root).key < self.node(least_handle).key: return false
+                self.ring_is_valid(least_handle, None) and self.size_under(least_handle) == self.count
+
+    private fn node(handle Handle<FibonacciNode<T>>) FibonacciNode<T>
+        match self.nodes.get(handle)
+            Some(found): found
+            None: panic("a heap handle names a node that was removed")
+
+    private fn store(handle Handle<FibonacciNode<T>>, node FibonacciNode<T>)
+        let _ = self.nodes.set(handle, node)
+
+    private fn right_of(handle Handle<FibonacciNode<T>>) Handle<FibonacciNode<T>>
+        match self.node(handle).right
+            Some(next): next
+            None: panic("a heap node is linked into a ring")
+
+    private fn left_of(handle Handle<FibonacciNode<T>>) Handle<FibonacciNode<T>>
+        match self.node(handle).left
+            Some(previous): previous
+            None: panic("a heap node is linked into a ring")
+
+    private fn set_left(handle Handle<FibonacciNode<T>>, to Handle<FibonacciNode<T>>)
+        var node = self.node(handle)
+        node.left = Some(to)
+        self.store(handle, node)
+
+    private fn set_right(handle Handle<FibonacciNode<T>>, to Handle<FibonacciNode<T>>)
+        var node = self.node(handle)
+        node.right = Some(to)
+        self.store(handle, node)
+
+    private fn set_parent(handle Handle<FibonacciNode<T>>, to Handle<FibonacciNode<T>>?)
+        var node = self.node(handle)
+        node.parent = to
+        self.store(handle, node)
+
+    // The handles of the ring that holds `start`, beginning with `start`.
+    private fn ring(start Handle<FibonacciNode<T>>) [Handle<FibonacciNode<T>>]
+        var members = List<Handle<FibonacciNode<T>>>()
+        var current = start
+        members.push(current)
+        current = self.right_of(current)
+        while current != start
+            members.push(current)
+            current = self.right_of(current)
+        members
+
+    // Puts the node at `handle` into the ring that holds `beside`, just after it.
+    private fn splice(handle Handle<FibonacciNode<T>>, beside Handle<FibonacciNode<T>>)
+        let after = self.right_of(beside)
+        self.set_left(handle, beside)
+        self.set_right(handle, after)
+        self.set_right(beside, handle)
+        self.set_left(after, handle)
+
+    // Adds the node at `handle`, whose ring links are its own, to the root ring.
+    // Reads `least` and `key` fresh each time, because `splice` can alias them.
+    private fn add_to_roots(handle Handle<FibonacciNode<T>>)
+        match self.least
+            Some(current)
+                self.splice(handle, current)
+                self.consider_least(handle)
+            None: self.least = Some(handle)
+
+    private fn consider_least(handle Handle<FibonacciNode<T>>)
+        if let Some(current) = self.least
+            if self.node(handle).key < self.node(current).key: self.least = Some(handle)
+
+    // Takes the node at `handle` out of the child ring of `parent_handle` and
+    // adds it to the root ring with its mark cleared.
+    private fn cut(handle Handle<FibonacciNode<T>>, parent_handle Handle<FibonacciNode<T>>)
+        let before = self.left_of(handle)
+        let after = self.right_of(handle)
+        self.set_right(before, after)
+        self.set_left(after, before)
+        var parent = self.node(parent_handle)
+        parent.degree -= 1
+        if parent.child == Some(handle)
+            if after == handle
+                parent.child = None
+            else
+                parent.child = Some(after)
+        self.store(parent_handle, parent)
+        var moved = self.node(handle)
+        moved.parent = None
+        moved.marked = false
+        self.store(handle, moved)
+        self.add_to_roots(handle)
+
+    // After the node at `handle` has lost a child, marks it. A node that has
+    // already lost one child is cut from its own parent, and the cut goes up.
+    private fn cascading_cut(handle Handle<FibonacciNode<T>>)
+        if let Some(parent_handle) = self.node(handle).parent
+            if self.node(handle).marked
+                self.cut(handle, parent_handle)
+                self.cascading_cut(parent_handle)
+            else
+                var node = self.node(handle)
+                node.marked = true
+                self.store(handle, node)
+
+    // Makes the root `loser` a child of the root `winner`, which has no smaller key.
+    private fn link(loser Handle<FibonacciNode<T>>, winner Handle<FibonacciNode<T>>)
+        self.set_parent(loser, Some(winner))
+        var linked = self.node(loser)
+        linked.marked = false
+        self.store(loser, linked)
+        var parent = self.node(winner)
+        match parent.child
+            Some(first_child): self.splice(loser, first_child)
+            None
+                self.set_left(loser, loser)
+                self.set_right(loser, loser)
+                parent.child = Some(loser)
+        parent.degree += 1
+        self.store(winner, parent)
+
+    // Links roots of equal degree until each degree appears once among `roots`,
+    // then rebuilds the root ring from the survivors.
+    private fn consolidate(roots [Handle<FibonacciNode<T>>])
+        // A node of degree k holds at least Fibonacci(k + 2) nodes, so no degree
+        // exceeds log2(count) + 1; the slot list covers that with room to spare.
+        var slots = List<Handle<FibonacciNode<T>>?>()
+        slots.resize(self.degree_bound(), None)
+        for root in roots
+            var current = root
+            var degree = self.node(root).degree
+            while let Some(other) = slots[degree]
+                var winner = current
+                var loser = other
+                if self.node(other).key < self.node(current).key
+                    winner = other
+                    loser = current
+                self.link(loser, winner)
+                slots[degree] = None
+                degree += 1
+                current = winner
+            slots[degree] = Some(current)
+        self.least = None
+        for slot in slots
+            if let Some(survivor) = slot
+                self.set_left(survivor, survivor)
+                self.set_right(survivor, survivor)
+                self.add_to_roots(survivor)
+
+    private fn degree_bound() int
+        var bound = 2
+        var remaining = self.count
+        while remaining > 0
+            bound += 1
+            remaining = remaining / 2
+        bound
+
+    private fn keys_under(start Handle<FibonacciNode<T>>) [T]
+        var keys = List<T>()
+        for member in self.ring(start)
+            let node = self.node(member)
+            keys.push(node.key)
+            if let Some(first_child) = node.child
+                for key in self.keys_under(first_child)
+                    keys.push(key)
+        keys
+
+    private fn size_under(start Handle<FibonacciNode<T>>) int
+        var total = 0
+        for member in self.ring(start)
+            total += 1
+            if let Some(first_child) = self.node(member).child
+                total += self.size_under(first_child)
+        total
+
+    // Checks the ring that holds `start`, whose parent is `parent` (`None` for the root ring).
+    private fn ring_is_valid(start Handle<FibonacciNode<T>>, parent Handle<FibonacciNode<T>>?) bool
+        for member in self.ring(start)
+            let node = self.node(member)
+            if self.left_of(self.right_of(member)) != member: return false
+            if node.parent != parent: return false
+            if let Some(parent_handle) = parent
+                if self.node(parent_handle).key > node.key: return false
+            match node.child
+                Some(first_child)
+                    if self.ring(first_child).length() != node.degree: return false
+                    if not self.ring_is_valid(first_child, Some(member)): return false
+                None
+                    if node.degree != 0: return false
+        true

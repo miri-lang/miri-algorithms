@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: MIT
+
+// Rope in Miri, with nodes that change in place. A rope stores text as a
+// binary tree whose leaves each hold a piece of the text. Every internal node
+// has a weight: the number of characters in its left subtree. A character is
+// found by walking down from the root and subtracting the weight whenever the
+// walk goes right, so no step copies text. Insertion, deletion and splitting
+// cut the tree at a position and join the pieces again, rewiring handles
+// rather than copying characters.
+//
+// The nodes live in an arena owned by the rope and link by handle. The tree
+// is not rebalanced: each operation costs time proportional to the depth of
+// the tree, which grows with the edits made at one place.
+//
+// Time: O(d) for character_at, insert and delete, where d is the depth; to_text
+// and to_text-based operations take O(n). concatenate copies the other rope's
+// nodes, so it costs O(m) for m nodes in that rope.
+// Space: O(n) characters and nodes; a split leaves the removed text in no node.
+
+use system.collections.arena
+use system.collections.list
+
+/// A node of the rope. A leaf holds `text`, and its `weight` is the length of
+/// that text. An internal node has no text, and its `weight` is the number of
+/// characters in its left subtree; `left` and `right` name its children.
+struct RopeNode
+    text String
+    weight int
+    left Handle<RopeNode>?
+    right Handle<RopeNode>?
+
+/// A leaf holding `text`.
+fn leaf_node(text String) RopeNode
+    RopeNode(text: text, weight: text.length(), left: None, right: None)
+
+/// An internal node over two subtrees, whose left subtree has `weight` characters.
+fn branch_node(weight int, left Handle<RopeNode>, right Handle<RopeNode>) RopeNode
+    RopeNode(text: "", weight: weight, left: Some(left), right: Some(right))
+
+/// A rope: text that can be inserted into, deleted from, split and concatenated
+/// in place, and read one character at a time.
+///
+/// Positions count characters, not bytes, and a range runs from its start up to
+/// but not including its end. Positions outside the rope stop the program.
+///
+/// Example:
+///     var text = Rope("hello world")
+///     text.insert(5, ",")
+///     text.delete(0, 1)
+///     println(text.to_text())    // ello, world
+class Rope
+    private var nodes Arena<RopeNode>
+    private var root Handle<RopeNode>
+    private var count int
+
+    /// Creates a rope holding `text`.
+    fn init(text String)
+        self.nodes = Arena<RopeNode>()
+        self.root = self.nodes.insert(leaf_node(text))
+        self.count = text.length()
+
+    /// Returns the number of characters in the rope.
+    public fn length() int
+        self.count
+
+    /// Returns the text of the rope.
+    public fn to_text() String
+        var pieces = List<String>()
+        var pending = List<Handle<RopeNode>>()
+        pending.push(self.root)
+        while let Some(current) = pending.pop()
+            let node = self.node(current)
+            match node.left
+                None: pieces.push(node.text)
+                Some(left_handle)
+                    // The stack pops the last push first, so the right child is pushed first.
+                    if let Some(right_handle) = node.right
+                        pending.push(right_handle)
+                    pending.push(left_handle)
+        "".join(pieces)
+
+    /// Returns the character at `position`, or `None` when the position lies
+    /// outside the rope.
+    public fn character_at(position int) String?
+        if position < 0 or position >= self.count: return None
+        var handle = self.root
+        var offset = position
+        var node = self.node(handle)
+        while node.left != None
+            if offset < node.weight
+                handle = self.required(node.left)
+            else
+                offset -= node.weight
+                handle = self.required(node.right)
+            node = self.node(handle)
+        Some(node.text.element_at(offset))
+
+    /// Inserts `text` so that it starts at `position`, which may be the length of
+    /// the rope to append. Inserting empty text changes nothing.
+    public fn insert(position int, text String)
+        if position < 0 or position > self.count: panic("insert position lies outside the rope")
+        if text.length() == 0: return
+        let before = self.split_at(Some(self.root), position)
+        let middle = Some(self.nodes.insert(leaf_node(text)))
+        let joined = self.join(self.join(before.0, middle), before.1)
+        self.root = self.or_empty(joined)
+        self.count += text.length()
+
+    /// Removes the characters from `start` up to but not including `end`. An
+    /// empty range changes nothing.
+    public fn delete(start int, end int)
+        if start < 0 or end > self.count or start > end: panic("delete range lies outside the rope")
+        if start == end: return
+        let head = self.split_at(Some(self.root), start)
+        let tail = self.split_at(head.1, end - start)
+        self.discard(tail.0)
+        self.root = self.or_empty(self.join(head.0, tail.1))
+        self.count -= end - start
+
+    /// Removes the characters from `position` to the end and returns them as a
+    /// new rope; this rope keeps the characters before `position`. The new rope
+    /// has its own nodes, so the text is copied.
+    public fn split(position int) Rope
+        if position < 0 or position > self.count: panic("split position lies outside the rope")
+        let text = self.to_text()
+        let tail = Rope(text.substring(position, self.count))
+        self.delete(position, self.count)
+        tail
+
+    /// Appends the text of `other` to this rope. `other` is left unchanged. Its
+    /// nodes are copied into this rope's arena, so the cost is proportional to
+    /// the size of `other`.
+    public fn concatenate(other Rope)
+        let copied = self.import(other, other.root)
+        self.root = self.or_empty(self.join(Some(self.root), Some(copied)))
+        self.count += other.count
+
+    /// Returns whether the tree is consistent: every leaf has its text's length
+    /// as its weight, every internal node has two children and a weight equal to
+    /// the length of its left subtree, and the rope holds `length()` characters.
+    /// Written for tests and debugging; a rope built through this class always
+    /// answers true.
+    public fn is_valid() bool
+        self.shape_is_valid(self.root) and self.length_of(Some(self.root)) == self.count
+
+    private fn node(handle Handle<RopeNode>) RopeNode
+        match self.nodes.get(handle)
+            Some(found): found
+            None: panic("a rope handle names a node that was removed")
+
+    // The child an internal node always has; an absent one means the tree is broken.
+    private fn required(handle Handle<RopeNode>?) Handle<RopeNode>
+        match handle
+            Some(found): found
+            None: panic("an internal rope node has two children")
+
+    private fn or_empty(handle Handle<RopeNode>?) Handle<RopeNode>
+        match handle
+            Some(found): found
+            None: self.nodes.insert(leaf_node(""))
+
+    // The number of characters under `handle`: a leaf's weight, or the weight of
+    // an internal node plus the characters in its right subtree.
+    private fn length_of(handle Handle<RopeNode>?) int
+        match handle
+            None: 0
+            Some(found)
+                let node = self.node(found)
+                match node.left
+                    None: node.weight
+                    Some(_): node.weight + self.length_of(node.right)
+
+    // Joins two subtrees under a new internal node whose weight is the length of
+    // the left one. An absent side is simply dropped.
+    private fn join(left Handle<RopeNode>?, right Handle<RopeNode>?) Handle<RopeNode>?
+        match left
+            None: right
+            Some(left_handle)
+                match right
+                    None: left
+                    Some(right_handle)
+                        Some(self.nodes.insert(branch_node(self.length_of(left), left_handle, right_handle)))
+
+    // Splits the subtree at `handle` so that the first `position` characters
+    // go left and the rest go right. Returns (left, right), either of which may
+    // be absent. Each internal node on the way is replaced by the joins it
+    // takes part in, and the node it replaces is removed.
+    private fn split_at(handle Handle<RopeNode>?, position int) (Handle<RopeNode>?, Handle<RopeNode>?)
+        match handle
+            None: (None, None)
+            Some(found)
+                let node = self.node(found)
+                match node.left
+                    None: self.split_leaf(found, node.text, position)
+                    Some(left_handle)
+                        let right_handle = node.right
+                        let _ = self.nodes.remove(found)
+                        if position <= node.weight
+                            let parts = self.split_at(Some(left_handle), position)
+                            (parts.0, self.join(parts.1, right_handle))
+                        else
+                            let parts = self.split_at(right_handle, position - node.weight)
+                            (self.join(Some(left_handle), parts.0), parts.1)
+
+    // Splits a leaf's text into two leaves, each present only when it has text.
+    private fn split_leaf(handle Handle<RopeNode>, text String, position int) (Handle<RopeNode>?, Handle<RopeNode>?)
+        let _ = self.nodes.remove(handle)
+        let head = text.substring(0, position)
+        let tail = text.substring(position, text.length())
+        var left Handle<RopeNode>? = None
+        var right Handle<RopeNode>? = None
+        if head.length() > 0: left = Some(self.nodes.insert(leaf_node(head)))
+        if tail.length() > 0: right = Some(self.nodes.insert(leaf_node(tail)))
+        (left, right)
+
+    // Removes every node of the subtree at `handle`.
+    private fn discard(handle Handle<RopeNode>?)
+        match handle
+            None: return
+            Some(found)
+                var pending = List<Handle<RopeNode>>()
+                pending.push(found)
+                while let Some(current) = pending.pop()
+                    let node = self.node(current)
+                    if let Some(left_handle) = node.left
+                        pending.push(left_handle)
+                    if let Some(right_handle) = node.right
+                        pending.push(right_handle)
+                    let _ = self.nodes.remove(current)
+
+    // Copies the subtree at `handle` of `source` into this rope's arena, keeping its shape.
+    private fn import(source Rope, handle Handle<RopeNode>) Handle<RopeNode>
+        let node = source.node(handle)
+        match node.left
+            None: self.nodes.insert(node)
+            Some(left_handle)
+                let copied_left = self.import(source, left_handle)
+                let copied_right = self.import(source, source.required(node.right))
+                self.nodes.insert(branch_node(node.weight, copied_left, copied_right))
+
+    private fn shape_is_valid(handle Handle<RopeNode>) bool
+        let node = self.node(handle)
+        match node.left
+            None: node.right == None and node.weight == node.text.length()
+            Some(left_handle)
+                match node.right
+                    None: false
+                    Some(right_handle)
+                        node.weight == self.length_of(Some(left_handle)) and self.shape_is_valid(left_handle) and self.shape_is_valid(right_handle)

@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{max, min}
+use system.testing.{assert_eq}
+use local.k_d_tree
+
+/// The points of `points` inside `rectangle`, by a scan of the whole list.
+fn brute_points_in(points [Point], rectangle Rectangle) [Point]
+    var found = List<Point>()
+    for point in points
+        if point.x >= rectangle.low_x and point.x <= rectangle.high_x and point.y >= rectangle.low_y and point.y <= rectangle.high_y
+            found.push(point)
+    found
+
+/// The point of `points` nearest to `target`, with the tree's tie rule.
+fn brute_nearest(points [Point], target Point) Point?
+    var best Point? = None
+    for point in points
+        match best
+            Some(found)
+                let point_distance = (point.x - target.x) * (point.x - target.x) + (point.y - target.y) * (point.y - target.y)
+                let found_distance = (found.x - target.x) * (found.x - target.x) + (found.y - target.y) * (found.y - target.y)
+                if point_distance < found_distance or point_distance == found_distance and (point.x < found.x or point.x == found.x and point.y < found.y)
+                    best = Some(point)
+            None: best = Some(point)
+    best
+
+/// The points sorted by x, then y, so that lists of points compare by content.
+fn sorted_points(points [Point]) [Point]
+    points.sorted_by(fn(first Point, second Point) int: first.x - second.x if first.x != second.x else first.y - second.y)
+
+/// The textbook point set of the two-dimensional tree.
+fn textbook_points() [Point]
+    List([Point(x: 2, y: 3), Point(x: 5, y: 4), Point(x: 9, y: 6), Point(x: 4, y: 7), Point(x: 8, y: 1), Point(x: 7, y: 2)])
+
+@test
+fn an_empty_tree_has_no_nearest_point_and_no_points()
+    let tree = KdTree(List<Point>())
+    assert_eq(tree.length(), 0)
+    assert_eq(tree.nearest(Point(x: 0, y: 0)), None)
+    assert_eq(tree.points_in(Rectangle(low_x: -10, low_y: -10, high_x: 10, high_y: 10)).length(), 0)
+
+@test
+fn a_single_point_is_its_own_nearest_point()
+    let tree = KdTree(List([Point(x: 4, y: 4)]))
+    assert_eq(tree.nearest(Point(x: 0, y: 9)), Some(Point(x: 4, y: 4)))
+    assert_eq(tree.points_in(Rectangle(low_x: 4, low_y: 4, high_x: 4, high_y: 4)), List([Point(x: 4, y: 4)]))
+    assert_eq(tree.points_in(Rectangle(low_x: 0, low_y: 0, high_x: 3, high_y: 9)).length(), 0)
+
+@test
+fn the_textbook_tree_finds_the_nearest_point_to_each_target()
+    let tree = KdTree(textbook_points())
+    assert_eq(tree.length(), 6)
+    assert_eq(tree.nearest(Point(x: 9, y: 2)), Some(Point(x: 8, y: 1)))
+    assert_eq(tree.nearest(Point(x: 6, y: 5)), Some(Point(x: 5, y: 4)))
+    assert_eq(tree.nearest(Point(x: 2, y: 9)), Some(Point(x: 4, y: 7)))
+    assert_eq(tree.nearest(Point(x: 2, y: 3)), Some(Point(x: 2, y: 3)))
+
+@test
+fn a_range_search_returns_the_points_inside_the_rectangle()
+    let tree = KdTree(textbook_points())
+    let found = sorted_points(tree.points_in(Rectangle(low_x: 4, low_y: 1, high_x: 8, high_y: 4)))
+    assert_eq(found, sorted_points(List([Point(x: 5, y: 4), Point(x: 8, y: 1), Point(x: 7, y: 2)])))
+
+@test
+fn a_range_search_includes_the_edges_of_its_rectangle()
+    let tree = KdTree(textbook_points())
+    assert_eq(tree.points_in(Rectangle(low_x: 2, low_y: 3, high_x: 2, high_y: 3)), List([Point(x: 2, y: 3)]))
+    assert_eq(tree.points_in(Rectangle(low_x: 9, low_y: 6, high_x: 12, high_y: 9)), List([Point(x: 9, y: 6)]))
+
+@test
+fn an_empty_rectangle_holds_no_points()
+    let tree = KdTree(textbook_points())
+    assert_eq(tree.points_in(Rectangle(low_x: 8, low_y: 0, high_x: 2, high_y: 9)).length(), 0)
+    assert_eq(tree.points_in(Rectangle(low_x: 0, low_y: 9, high_x: 9, high_y: 2)).length(), 0)
+
+@test
+fn points_that_share_a_coordinate_are_all_found()
+    let line = KdTree(List([Point(x: 5, y: 0), Point(x: 5, y: 1), Point(x: 5, y: 2), Point(x: 5, y: 3), Point(x: 5, y: 4)]))
+    assert_eq(line.nearest(Point(x: 5, y: 9)), Some(Point(x: 5, y: 4)))
+    assert_eq(sorted_points(line.points_in(Rectangle(low_x: 5, low_y: 1, high_x: 5, high_y: 2))), sorted_points(List([Point(x: 5, y: 1), Point(x: 5, y: 2)])))
+    assert_eq(line.points_in(Rectangle(low_x: 0, low_y: 0, high_x: 4, high_y: 9)).length(), 0)
+
+@test
+fn duplicate_points_are_stored_and_reported_once_per_copy()
+    let tree = KdTree(List([Point(x: 1, y: 1), Point(x: 1, y: 1), Point(x: 1, y: 1), Point(x: 3, y: 3)]))
+    assert_eq(tree.length(), 4)
+    assert_eq(tree.points_in(Rectangle(low_x: 1, low_y: 1, high_x: 1, high_y: 1)).length(), 3)
+    assert_eq(tree.nearest(Point(x: 0, y: 0)), Some(Point(x: 1, y: 1)))
+
+@test
+fn equally_near_points_resolve_to_the_smaller_x_then_y()
+    let tree = KdTree(List([Point(x: 1, y: 0), Point(x: 0, y: 1)]))
+    assert_eq(tree.nearest(Point(x: 0, y: 0)), Some(Point(x: 0, y: 1)))
+    let column = KdTree(List([Point(x: 2, y: 4), Point(x: 2, y: 2)]))
+    assert_eq(column.nearest(Point(x: 2, y: 3)), Some(Point(x: 2, y: 2)))
+
+@test
+fn an_inserted_point_is_found_by_nearest_and_by_a_range_search()
+    let tree = KdTree(List<Point>())
+    tree.insert(Point(x: 3, y: 3))
+    tree.insert(Point(x: 6, y: 6))
+    tree.insert(Point(x: 6, y: 6))
+    assert_eq(tree.length(), 3)
+    assert_eq(tree.nearest(Point(x: 7, y: 7)), Some(Point(x: 6, y: 6)))
+    assert_eq(tree.points_in(Rectangle(low_x: 5, low_y: 5, high_x: 9, high_y: 9)).length(), 2)
+
+@test
+fn a_point_inserted_into_a_built_tree_is_found()
+    let tree = KdTree(textbook_points())
+    tree.insert(Point(x: 6, y: 6))
+    assert_eq(tree.length(), 7)
+    assert_eq(tree.nearest(Point(x: 6, y: 7)), Some(Point(x: 6, y: 6)))
+    assert_eq(tree.points_in(Rectangle(low_x: 6, low_y: 6, high_x: 6, high_y: 6)), List([Point(x: 6, y: 6)]))
+
+@test
+fn building_does_not_change_the_list_it_is_given()
+    let points = textbook_points()
+    let tree = KdTree(points)
+    assert_eq(points.length(), 6)
+    assert_eq(points[0], Point(x: 2, y: 3))
+    assert_eq(tree.length(), 6)
+
+@test
+fn a_generated_point_set_agrees_with_brute_force_on_range_and_nearest_queries()
+    let side = 100
+    var state = 31
+    var points = List<Point>()
+    for index in 0..300
+        state = (state * 1103515245 + 12345) % 2147483648
+        points.push(Point(x: state / 65536 % side, y: state / 256 % side))
+    let tree = KdTree(points)
+    var later = KdTree(List<Point>())
+    for point in points
+        later.insert(point)
+    assert_eq(tree.length(), 300)
+    for query in 0..40
+        state = (state * 1103515245 + 12345) % 2147483648
+        let first_x = state / 65536 % side
+        let first_y = state / 256 % side
+        let second_x = state / 1024 % side
+        let second_y = state / 4096 % side
+        let rectangle = Rectangle(low_x: min(first_x, second_x), low_y: min(first_y, second_y), high_x: max(first_x, second_x), high_y: max(first_y, second_y))
+        assert_eq(sorted_points(tree.points_in(rectangle)), sorted_points(brute_points_in(points, rectangle)))
+        assert_eq(sorted_points(later.points_in(rectangle)), sorted_points(brute_points_in(points, rectangle)))
+        let target = Point(x: first_x, y: second_y)
+        assert_eq(tree.nearest(target), brute_nearest(points, target))
+        assert_eq(later.nearest(target), brute_nearest(points, target))

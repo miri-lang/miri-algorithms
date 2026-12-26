@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: MIT
+
+// Dancing links in Miri, Knuth's implementation of Algorithm X for the exact
+// cover problem: choose rows of a 0-1 matrix so that every column has exactly
+// one chosen row with a 1 in it. Each 1 is a node, and the nodes of a row and
+// the nodes of a column form two circular doubly linked lists, with a header
+// node per column heading the column list. A node is removed from both lists
+// by pointing its neighbours past it, and put back by using the links it kept,
+// so covering a column takes the same few steps whatever the matrix is, and
+// backtracking undoes them in place.
+//
+// The search covers the column with the fewest rows at each step, so it tries
+// the most constrained choice first. Columns can be primary, which must be
+// covered exactly once, or secondary, which may be covered at most once; a
+// secondary column is not in the list of columns still to be covered.
+//
+// The nodes live in an arena and are linked by handles. Every node is inserted
+// once and never removed; the links of the root and of the headers and cells
+// point back at their own nodes when a list is empty.
+//
+// Time: exponential in the worst case, as exact cover is NP-complete. Each
+// step costs time proportional to the nodes it covers or uncovers.
+// Space: O(number of ones in the matrix + number of columns).
+
+use system.collections.arena
+use system.collections.list
+use system.collections.set
+
+/// A node of the structure: a 1 of the matrix (a cell), a column header, or the
+/// root. The four links are circular list neighbours; they are empty only while
+/// the structure is being built.
+struct Node
+    left Handle<Node>?
+    right Handle<Node>?
+    up Handle<Node>?
+    down Handle<Node>?
+    // The header of the column of a cell; `None` for headers and the root.
+    column Handle<Node>?
+    // The index of the row of a cell; -1 for headers and the root.
+    row int
+    // On a header, the number of cells in its column that are still in the matrix.
+    size int
+
+/// The node with no links, for `column` and `row`, before its links are set.
+fn blank(row int, column Handle<Node>?) Node
+    Node(left: None, right: None, up: None, down: None, column: column, row: row, size: 0)
+
+/// Exact cover of a 0-1 matrix, given as rows of the columns each row covers.
+class ExactCover
+    private var nodes Arena<Node>
+    private var root Handle<Node>
+    // `headers[column]` is the header of each column, primary columns first.
+    private var headers List<Handle<Node>>
+    // The rows chosen so far by the search, in the order it chose them.
+    private var chosen List<int>
+    // The solutions found by the latest call to `solutions`.
+    private var found List<List<int>>
+
+    /// Builds the structure for a matrix with `primary` columns that must be
+    /// covered exactly once and `secondary` columns that may be covered at most
+    /// once. Row `index` of `rows` lists the columns it covers, which are numbered
+    /// from 0 with the primary columns first. Stops the program when a row covers
+    /// no column, names a column outside the matrix, or names one twice.
+    fn init(primary int, secondary int, rows [[int]])
+        self.nodes = Arena<Node>()
+        self.headers = List<Handle<Node>>()
+        self.chosen = List<int>()
+        self.found = List<List<int>>()
+        self.root = self.nodes.insert(blank(-1, None))
+        self.set_left(self.root, self.root)
+        self.set_right(self.root, self.root)
+        for column in 0..primary + secondary
+            let header = self.new_header()
+            self.headers.push(header)
+            if column < primary: self.append_header(header)
+        for index in 0..rows.length()
+            let row = rows[index]
+            if row.length() == 0: panic("a row covers at least one column")
+            var seen = Set<int>()
+            var first Handle<Node>? = None
+            for column in row
+                if column < 0 or column >= primary + secondary: panic("a row names only columns of the matrix")
+                if seen.contains(column): panic("a row names each column once")
+                seen.add(column)
+                let header = self.headers[column]
+                let cell = self.nodes.insert(blank(index, Some(header)))
+                self.append_to_column(header, cell)
+                match first
+                    None
+                        // A row's first cell is the only cell of its ring so far.
+                        self.set_left(cell, cell)
+                        self.set_right(cell, cell)
+                        first = Some(cell)
+                    Some(row_first): self.append_to_row(row_first, cell)
+
+    /// Returns every solution: a solution is the sorted row indices of a set of
+    /// rows that covers each primary column exactly once and each secondary column
+    /// at most once. The solutions come in the order the search finds them.
+    public fn solutions() [[int]]
+        self.found = List<List<int>>()
+        self.chosen = List<int>()
+        self.search()
+        self.found
+
+    /// Chooses rows for the columns that are still uncovered, backtracking through
+    /// every choice, and records each complete choice in `found`. The structure is
+    /// restored on return.
+    fn search()
+        if self.target(self.node(self.root).right) == self.root
+            var solution = self.chosen.clone()
+            solution.sort()
+            self.found.push(solution)
+            return
+        let column = self.smallest_column()
+        if self.node(column).size == 0: return
+        self.cover(column)
+        var row_cell = self.target(self.node(column).down)
+        while row_cell != column
+            self.chosen.push(self.node(row_cell).row)
+            // Choosing this row covers every other column it has a cell in.
+            var cell = self.target(self.node(row_cell).right)
+            while cell != row_cell
+                self.cover(self.column_of(cell))
+                cell = self.target(self.node(cell).right)
+            self.search()
+            cell = self.target(self.node(row_cell).left)
+            while cell != row_cell
+                self.uncover(self.column_of(cell))
+                cell = self.target(self.node(cell).left)
+            self.chosen.pop()
+            row_cell = self.target(self.node(row_cell).down)
+        self.uncover(column)
+
+    /// The header of the primary column with the fewest cells still in the matrix.
+    /// Needs at least one primary column still uncovered.
+    fn smallest_column() Handle<Node>
+        var best = self.target(self.node(self.root).right)
+        var candidate = best
+        while candidate != self.root
+            if self.node(candidate).size < self.node(best).size: best = candidate
+            candidate = self.target(self.node(candidate).right)
+        best
+
+    /// Removes `column` from the columns to cover and removes every row that has a
+    /// cell in it from the other columns. The removed nodes keep their own links,
+    /// which `uncover` uses.
+    fn cover(column Handle<Node>)
+        let before = self.target(self.node(column).left)
+        let after = self.target(self.node(column).right)
+        self.set_right(before, after)
+        self.set_left(after, before)
+        var row_cell = self.target(self.node(column).down)
+        while row_cell != column
+            var cell = self.target(self.node(row_cell).right)
+            while cell != row_cell
+                let above = self.target(self.node(cell).up)
+                let below = self.target(self.node(cell).down)
+                self.set_down(above, below)
+                self.set_up(below, above)
+                self.change_size(self.column_of(cell), -1)
+                cell = self.target(self.node(cell).right)
+            row_cell = self.target(self.node(row_cell).down)
+
+    /// Undoes `cover(column)`. The cells are put back in the reverse order they
+    /// were taken out, so each one's kept links are the links it had.
+    fn uncover(column Handle<Node>)
+        var row_cell = self.target(self.node(column).up)
+        while row_cell != column
+            var cell = self.target(self.node(row_cell).left)
+            while cell != row_cell
+                self.change_size(self.column_of(cell), 1)
+                let above = self.target(self.node(cell).up)
+                let below = self.target(self.node(cell).down)
+                self.set_down(above, cell)
+                self.set_up(below, cell)
+                cell = self.target(self.node(cell).left)
+            row_cell = self.target(self.node(row_cell).up)
+        let before = self.target(self.node(column).left)
+        let after = self.target(self.node(column).right)
+        self.set_right(before, column)
+        self.set_left(after, column)
+
+    /// Creates a header that links to itself: a column with no cells yet.
+    fn new_header() Handle<Node>
+        let header = self.nodes.insert(blank(-1, None))
+        self.set_left(header, header)
+        self.set_right(header, header)
+        self.set_up(header, header)
+        self.set_down(header, header)
+        header
+
+    /// Adds a primary header at the end of the ring of columns still to cover.
+    fn append_header(header Handle<Node>)
+        let last = self.target(self.node(self.root).left)
+        self.set_right(last, header)
+        self.set_left(header, last)
+        self.set_right(header, self.root)
+        self.set_left(self.root, header)
+
+    /// Adds `cell` at the bottom of the column of `header`.
+    fn append_to_column(header Handle<Node>, cell Handle<Node>)
+        let last = self.target(self.node(header).up)
+        self.set_down(last, cell)
+        self.set_up(cell, last)
+        self.set_down(cell, header)
+        self.set_up(header, cell)
+        self.change_size(header, 1)
+
+    /// Adds `cell` at the right end of the row whose first cell is `first`.
+    fn append_to_row(first Handle<Node>, cell Handle<Node>)
+        let last = self.target(self.node(first).left)
+        self.set_right(last, cell)
+        self.set_left(cell, last)
+        self.set_right(cell, first)
+        self.set_left(first, cell)
+
+    /// The header of the column of a cell.
+    fn column_of(cell Handle<Node>) Handle<Node>
+        self.target(self.node(cell).column)
+
+    /// Adds `delta` to the size of a header.
+    fn change_size(header Handle<Node>, delta int)
+        var node = self.node(header)
+        node.size += delta
+        self.store(header, node)
+
+    /// The node a link names. Every link is set once the structure is built, so an
+    /// empty link is a fault in this file.
+    fn target(link Handle<Node>?) Handle<Node>
+        link ?? panic("every link is set once the structure is built")
+
+    /// Sets the left neighbour of `handle` to `value`.
+    fn set_left(handle Handle<Node>, value Handle<Node>)
+        var node = self.node(handle)
+        node.left = Some(value)
+        self.store(handle, node)
+
+    /// Sets the right neighbour of `handle` to `value`.
+    fn set_right(handle Handle<Node>, value Handle<Node>)
+        var node = self.node(handle)
+        node.right = Some(value)
+        self.store(handle, node)
+
+    /// Sets the node above `handle` to `value`.
+    fn set_up(handle Handle<Node>, value Handle<Node>)
+        var node = self.node(handle)
+        node.up = Some(value)
+        self.store(handle, node)
+
+    /// Sets the node below `handle` to `value`.
+    fn set_down(handle Handle<Node>, value Handle<Node>)
+        var node = self.node(handle)
+        node.down = Some(value)
+        self.store(handle, node)
+
+    /// A copy of the node `handle` names. Nodes are never removed, so every handle is live.
+    fn node(handle Handle<Node>) Node
+        match self.nodes.get(handle)
+            Some(found): found
+            None: panic("dancing links nodes are never removed")
+
+    /// Writes `node` back under `handle`.
+    fn store(handle Handle<Node>, node Node)
+        if not self.nodes.set(handle, node): panic("dancing links nodes are never removed")

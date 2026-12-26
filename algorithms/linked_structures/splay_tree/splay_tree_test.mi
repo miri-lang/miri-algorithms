@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.splay_tree
+
+@test
+fn an_empty_tree_holds_nothing()
+    let tree = SplayTree<int>()
+    assert_eq(tree.length(), 0)
+    assert_eq(tree.root_key(), None)
+    assert(not tree.contains(1))
+    assert(not tree.remove(1))
+    assert_eq(tree.in_order(), List<int>())
+    assert(tree.is_valid())
+
+@test
+fn a_single_key_is_the_root_and_removing_it_empties_the_tree()
+    let tree = SplayTree<int>()
+    assert(tree.insert(7))
+    assert_eq(tree.length(), 1)
+    assert_eq(tree.root_key(), Some(7))
+    assert(tree.is_valid())
+    assert(tree.remove(7))
+    assert_eq(tree.length(), 0)
+    assert_eq(tree.root_key(), None)
+    assert(not tree.contains(7))
+    assert(tree.is_valid())
+
+@test
+fn a_key_inserted_last_is_the_root()
+    let tree = SplayTree<int>()
+    tree.insert(4)
+    tree.insert(9)
+    tree.insert(2)
+    assert_eq(tree.root_key(), Some(2))
+    assert_eq(tree.in_order(), List([2, 4, 9]))
+    assert(tree.is_valid())
+
+@test
+fn a_deep_key_in_a_straight_chain_is_splayed_to_the_root()
+    // Ascending inserts leave the chain 3, 2, 1 going down the left side. Finding
+    // Both links on the way to 1 lean left, so the first rotation is over the parent.
+    let tree = SplayTree<int>()
+    tree.insert(1)
+    tree.insert(2)
+    tree.insert(3)
+    assert_eq(tree.root_key(), Some(3))
+    assert(tree.contains(1))
+    assert_eq(tree.root_key(), Some(1))
+    assert_eq(tree.in_order(), List([1, 2, 3]))
+    assert(tree.is_valid())
+
+@test
+fn a_missing_key_splays_the_last_node_the_search_reached()
+    let tree = SplayTree<int>()
+    tree.insert(10)
+    tree.insert(20)
+    tree.insert(30)
+    // The search for 25 goes 30, 20, then falls off to the right of 20.
+    assert(not tree.contains(25))
+    assert_eq(tree.root_key(), Some(20))
+    assert_eq(tree.length(), 3)
+    assert(tree.is_valid())
+
+@test
+fn inserting_a_duplicate_keeps_one_copy_and_answers_false()
+    let tree = SplayTree<int>()
+    assert(tree.insert(3))
+    assert(tree.insert(8))
+    assert(not tree.insert(3))
+    assert_eq(tree.length(), 2)
+    assert_eq(tree.root_key(), Some(3))
+    assert_eq(tree.in_order(), List([3, 8]))
+    assert(tree.is_valid())
+
+@test
+fn removing_the_smallest_and_largest_keys_keeps_the_rest_in_order()
+    let tree = SplayTree<int>()
+    for key in [5, 2, 8, 1, 9, 3]
+        tree.insert(key)
+    assert(tree.remove(1))
+    assert_eq(tree.in_order(), List([2, 3, 5, 8, 9]))
+    assert(tree.remove(9))
+    assert_eq(tree.in_order(), List([2, 3, 5, 8]))
+    assert_eq(tree.length(), 4)
+    assert(tree.is_valid())
+
+@test
+fn removing_the_root_joins_its_two_sides()
+    let tree = SplayTree<int>()
+    tree.insert(2)
+    tree.insert(1)
+    tree.insert(3)
+    assert_eq(tree.root_key(), Some(3))
+    assert(tree.remove(3))
+    assert_eq(tree.in_order(), List([1, 2]))
+    assert_eq(tree.length(), 2)
+    assert(tree.is_valid())
+
+@test
+fn removing_an_absent_key_changes_no_keys()
+    let tree = SplayTree<int>()
+    for key in [4, 6]
+        tree.insert(key)
+    assert(not tree.remove(5))
+    assert_eq(tree.in_order(), List([4, 6]))
+    assert_eq(tree.length(), 2)
+    assert(tree.is_valid())
+
+@test
+fn zero_and_negative_keys_sort_below_the_positive_ones()
+    let tree = SplayTree<int>()
+    for key in [3, 0, -4, 2, -1]
+        tree.insert(key)
+    assert_eq(tree.in_order(), List([-4, -1, 0, 2, 3]))
+    assert(tree.remove(-4))
+    assert(tree.remove(0))
+    assert_eq(tree.in_order(), List([-1, 2, 3]))
+    assert(tree.is_valid())
+
+@test
+fn ascending_and_descending_input_stays_in_order()
+    let ascending = SplayTree<int>()
+    let descending = SplayTree<int>()
+    for key in 0..300
+        ascending.insert(key)
+        descending.insert(299 - key)
+    assert_eq(ascending.length(), 300)
+    assert_eq(descending.length(), 300)
+    assert(ascending.is_valid())
+    assert(descending.is_valid())
+    assert_eq(ascending.in_order(), descending.in_order())
+    assert_eq(ascending.in_order()[0], 0)
+    assert_eq(descending.in_order()[299], 299)
+
+@test
+fn strings_are_kept_in_alphabetical_order()
+    let tree = SplayTree<String>()
+    for word in ["pear", "apple", "fig", "cherry"]
+        tree.insert(word)
+    assert_eq(tree.in_order(), List(["apple", "cherry", "fig", "pear"]))
+    assert(tree.contains("fig"))
+    assert_eq(tree.root_key(), Some("fig"))
+    assert(tree.remove("apple"))
+    assert_eq(tree.in_order(), List(["cherry", "fig", "pear"]))
+    assert(tree.is_valid())
+
+@test
+fn a_long_generated_mix_of_operations_agrees_with_a_presence_table()
+    // The oracle holds one flag per key in 0..200, so its answers are read off
+    // directly and its keys in order are the flags read from 0 upwards.
+    let key_count = 200
+    let tree = SplayTree<int>()
+    var present = List<bool>()
+    for _ in 0..key_count
+        present.push(false)
+    var state = 20260101
+    for step in 0..2000
+        state = (state * 1103515245 + 12345) % 2147483648
+        let key = state / 65536 % key_count
+        state = (state * 1103515245 + 12345) % 2147483648
+        let choice = state / 65536 % 3
+        if choice == 0
+            assert_eq(tree.insert(key), not present[key])
+            present[key] = true
+        else if choice == 1
+            assert_eq(tree.remove(key), present[key])
+            present[key] = false
+        else
+            assert_eq(tree.contains(key), present[key])
+        var expected = List<int>()
+        var count = 0
+        for key_in_order in 0..key_count
+            if present[key_in_order]
+                expected.push(key_in_order)
+                count += 1
+        assert_eq(tree.length(), count)
+        assert_eq(tree.in_order(), expected)
+        assert(tree.is_valid())

@@ -1,0 +1,414 @@
+// SPDX-License-Identifier: MIT
+
+// B+ tree in Miri. An ordered map kept in a B+ tree: internal nodes hold only
+// separator keys that route a search, and every key sits with its value in a
+// leaf. The leaves are chained left to right by handles, so a range query
+// descends once to its first leaf and then walks the chain, never climbing
+// back up the tree.
+//
+// With order m, a node holds at most m-1 keys, and every node but the root
+// holds at least (m-1)/2 of them. An internal node with k keys has k+1
+// children: a key below the first separator goes left of it, and a key equal
+// to a separator goes right of it. Insertion splits an overfull node into two
+// halves and passes one separator up; deletion borrows from a sibling or merges
+// with one when a node falls below its minimum, and the root gives up a level
+// when it is left with a single child.
+//
+// Time: O(m log_m n) for search, insert and delete; a range query adds the
+// number of entries it returns, found by walking the leaf chain.
+// Space: O(n / m) nodes, since every node but the root is at least half full.
+
+use system.collections.arena
+use system.collections.list
+
+/// A node of the tree. A leaf has `keys` and `values` in step and the handle
+/// of the next leaf; an internal node has `keys` and `children`, one more
+/// child than it has keys.
+struct BPlusNode<K, V>
+    keys [K]
+    values [V]
+    children [Handle<BPlusNode<K, V>>]
+    next_leaf Handle<BPlusNode<K, V>>?
+
+/// What an overfull node hands its parent: the separator that now divides the
+/// node from `sibling`, the new right-hand node.
+struct BPlusSplit<K, V>
+    separator K
+    sibling Handle<BPlusNode<K, V>>
+
+/// An ordered map from keys to values, stored in a B+ tree of order `order`.
+///
+/// Each key is held once. Inserting a key the map holds replaces its value.
+///
+/// Example:
+///     var prices = BPlusTree<String, int>(4)
+///     prices.insert("apple", 3)
+///     prices.insert("pear", 5)
+///     let later = prices.range("b", "z")    // [("pear", 5)]
+class BPlusTree<K, V>
+    private var nodes Arena<BPlusNode<K, V>>
+    private var root Handle<BPlusNode<K, V>>
+    private var order int
+    private var count int
+
+    /// Creates an empty map whose nodes hold at most `order - 1` keys. An order
+    /// below three stops the program.
+    fn init(order int >= 3)
+        self.nodes = Arena<BPlusNode<K, V>>()
+        self.root = self.nodes.insert(BPlusNode<K, V>(keys: List<K>(), values: List<V>(), children: List<Handle<BPlusNode<K, V>>>(), next_leaf: None))
+        self.order = order
+        self.count = 0
+
+    /// Returns the number of keys in the map.
+    public fn length() int
+        self.count
+
+    /// Returns the number of levels: 1 for a tree that is one leaf, and one
+    /// more each time the root splits.
+    public fn height() int
+        var levels = 1
+        var node = self.node(self.root)
+        while node.children.length() > 0
+            node = self.node(node.children[0])
+            levels += 1
+        levels
+
+    /// Returns the value stored under `key`, or `None` when the map has no
+    /// such key.
+    public fn search(key K) V?
+        let leaf = self.node(self.leaf_for(key))
+        let index = self.position(leaf.keys, key)
+        if index < leaf.keys.length() and leaf.keys[index] == key
+            return Some(leaf.values[index])
+        None
+
+    /// Stores `value` under `key`, replacing the value of a key the map holds.
+    public fn insert(key K, value V)
+        if not self.holds(key): self.count += 1
+        if let Some(split) = self.put(self.root, key, value)
+            let old_root = self.root
+            let keys = List([split.separator])
+            let children = List([old_root, split.sibling])
+            self.root = self.nodes.insert(self.make_branch(keys, children))
+
+    /// Removes `key` and answers whether the map held it.
+    public fn delete(key K) bool
+        if not self.remove_from(self.root, key): return false
+        self.count -= 1
+        let top = self.node(self.root)
+        if top.children.length() > 0 and top.keys.length() == 0
+            let old_root = self.root
+            self.root = top.children[0]
+            let _ = self.nodes.remove(old_root)
+        true
+
+    /// Returns every entry whose key lies between `low` and `high`, both
+    /// included, in ascending key order. The result is empty when `low` is
+    /// above `high` or no key lies between them.
+    public fn range(low K, high K) [(K, V)]
+        var pairs = List<(K, V)>()
+        if high < low: return pairs
+        var handle = self.leaf_for(low)
+        var walking = true
+        while walking
+            let leaf = self.node(handle)
+            var past_high = false
+            for i in 0..leaf.keys.length()
+                if leaf.keys[i] > high
+                    past_high = true
+                else if leaf.keys[i] >= low
+                    pairs.push((leaf.keys[i], leaf.values[i]))
+            if past_high
+                walking = false
+            else
+                match leaf.next_leaf
+                    Some(next_leaf): handle = next_leaf
+                    None: walking = false
+        pairs
+
+    /// Returns whether the map obeys every B+ tree rule: node sizes within
+    /// bounds, keys ascending within each node and inside the range its
+    /// separators give it, every leaf at the same depth, and the leaf chain
+    /// holding `length()` keys in strictly ascending order. Written for tests
+    /// and debugging; a map built through this class always answers true.
+    public fn is_valid() bool
+        let sorted = self.chain_keys()
+        if sorted.length() != self.count: return false
+        for i in 1..sorted.length()
+            if sorted[i - 1] >= sorted[i]: return false
+        self.shape_is_valid(self.root, true, 0, self.height() - 1, None, None)
+
+    private fn node(handle Handle<BPlusNode<K, V>>) BPlusNode<K, V>
+        match self.nodes.get(handle)
+            Some(found): found
+            None: panic("a B+ tree handle names a node that was removed")
+
+    private fn store(handle Handle<BPlusNode<K, V>>, keys [K], values [V], children [Handle<BPlusNode<K, V>>], next_leaf Handle<BPlusNode<K, V>>?)
+        let _ = self.nodes.set(handle, BPlusNode<K, V>(keys: keys, values: values, children: children, next_leaf: next_leaf))
+
+    private fn make_leaf(keys [K], values [V], next_leaf Handle<BPlusNode<K, V>>?) BPlusNode<K, V>
+        BPlusNode<K, V>(keys: keys, values: values, children: List<Handle<BPlusNode<K, V>>>(), next_leaf: next_leaf)
+
+    private fn make_branch(keys [K], children [Handle<BPlusNode<K, V>>]) BPlusNode<K, V>
+        BPlusNode<K, V>(keys: keys, values: List<V>(), children: children, next_leaf: None)
+
+    private fn min_keys() int
+        (self.order - 1) / 2
+
+    // The index of the first key that is not less than `key`.
+    private fn position(keys [K], key K) int
+        var index = 0
+        while index < keys.length() and keys[index] < key
+            index += 1
+        index
+
+    // The child a search for `key` descends into: the number of separators
+    // that are not greater than `key`. A key equal to a separator lives in the
+    // child to its right, because a split copies that key up from there.
+    private fn routing_index(keys [K], key K) int
+        var index = 0
+        while index < keys.length() and keys[index] <= key
+            index += 1
+        index
+
+    private fn leaf_for(key K) Handle<BPlusNode<K, V>>
+        var handle = self.root
+        var node = self.node(handle)
+        while node.children.length() > 0
+            handle = node.children[self.routing_index(node.keys, key)]
+            node = self.node(handle)
+        handle
+
+    private fn first_leaf() Handle<BPlusNode<K, V>>
+        var handle = self.root
+        var node = self.node(handle)
+        while node.children.length() > 0
+            handle = node.children[0]
+            node = self.node(handle)
+        handle
+
+    private fn holds(key K) bool
+        let leaf = self.node(self.leaf_for(key))
+        let index = self.position(leaf.keys, key)
+        index < leaf.keys.length() and leaf.keys[index] == key
+
+    // Stores `value` under `key` below `handle`. Returns the split that the
+    // parent must absorb when the node at `handle` overflowed, or `None`.
+    private fn put(handle Handle<BPlusNode<K, V>>, key K, value V) BPlusSplit<K, V>?
+        let node = self.node(handle)
+        if node.children.length() == 0
+            return self.put_in_leaf(handle, key, value)
+        let child_index = self.routing_index(node.keys, key)
+        if let Some(split) = self.put(node.children[child_index], key, value)
+            var keys = node.keys
+            keys.insert(child_index, split.separator)
+            var children = node.children
+            children.insert(child_index + 1, split.sibling)
+            if keys.length() < self.order
+                self.store(handle, keys, node.values, children, None)
+                return None
+            // The order-th key is full, so the node holds `order` keys and
+            // `order + 1` children. The middle key rises and is not kept in
+            // either half.
+            let middle = keys.length() / 2
+            let sibling = self.nodes.insert(self.make_branch(keys.skip(middle + 1), children.skip(middle + 1)))
+            self.store(handle, keys.take(middle), node.values, children.take(middle + 1), None)
+            return Some(BPlusSplit<K, V>(separator: keys[middle], sibling: sibling))
+        None
+
+    private fn put_in_leaf(handle Handle<BPlusNode<K, V>>, key K, value V) BPlusSplit<K, V>?
+        let node = self.node(handle)
+        let index = self.position(node.keys, key)
+        var keys = node.keys
+        var values = node.values
+        if index < keys.length() and keys[index] == key
+            values.set(index, value)
+            self.store(handle, keys, values, List<Handle<BPlusNode<K, V>>>(), node.next_leaf)
+            return None
+        keys.insert(index, key)
+        values.insert(index, value)
+        if keys.length() < self.order
+            self.store(handle, keys, values, List<Handle<BPlusNode<K, V>>>(), node.next_leaf)
+            return None
+        // A full leaf holds `order` entries. Each half keeps at least half of
+        // them, and the first key of the right half becomes the separator.
+        let half = keys.length() / 2
+        let sibling = self.nodes.insert(self.make_leaf(keys.skip(half), values.skip(half), node.next_leaf))
+        self.store(handle, keys.take(half), values.take(half), List<Handle<BPlusNode<K, V>>>(), Some(sibling))
+        Some(BPlusSplit<K, V>(separator: keys[half], sibling: sibling))
+
+    // Removes `key` from the subtree at `handle`, answering whether it was held.
+    // Each parent repairs an underfull child on the way back up.
+    private fn remove_from(handle Handle<BPlusNode<K, V>>, key K) bool
+        let node = self.node(handle)
+        if node.children.length() == 0
+            let index = self.position(node.keys, key)
+            let found = index < node.keys.length() and node.keys[index] == key
+            if not found: return false
+            var keys = node.keys
+            keys.remove_at(index)
+            var values = node.values
+            values.remove_at(index)
+            self.store(handle, keys, values, List<Handle<BPlusNode<K, V>>>(), node.next_leaf)
+            return true
+        let child_index = self.routing_index(node.keys, key)
+        if not self.remove_from(node.children[child_index], key): return false
+        self.rebalance(handle, child_index)
+        true
+
+    // Brings the child at `index` back to the minimum size after a removal below
+    // it: a sibling that has a spare entry lends one, otherwise the child merges
+    // with a sibling. A merge can leave this node short, which its own parent
+    // repairs on the way back up.
+    private fn rebalance(handle Handle<BPlusNode<K, V>>, index int)
+        let node = self.node(handle)
+        let child = self.node(node.children[index])
+        if child.keys.length() >= self.min_keys(): return
+        if index > 0 and self.node(node.children[index - 1]).keys.length() > self.min_keys()
+            self.borrow_from_left(handle, index)
+            return
+        if index < node.keys.length() and self.node(node.children[index + 1]).keys.length() > self.min_keys()
+            self.borrow_from_right(handle, index)
+            return
+        if index > 0
+            self.merge(handle, index - 1)
+        else
+            self.merge(handle, index)
+
+    // Moves the last entry of the left sibling to the front of the child at
+    // `index` and makes it the parent's separator. For internal nodes the
+    // separator moves down into the child, and the left sibling's last child
+    // moves with it.
+    private fn borrow_from_left(handle Handle<BPlusNode<K, V>>, index int)
+        let node = self.node(handle)
+        let child_handle = node.children[index]
+        let left_handle = node.children[index - 1]
+        let child = self.node(child_handle)
+        let left = self.node(left_handle)
+        let last = left.keys.length() - 1
+        var child_keys = child.keys
+        var child_values = child.values
+        var child_children = child.children
+        var left_keys = left.keys
+        var left_values = left.values
+        var left_children = left.children
+        var parent_keys = node.keys
+        if child.children.length() == 0
+            child_keys.insert(0, left_keys[last])
+            child_values.insert(0, left_values[last])
+            left_keys.remove_at(last)
+            left_values.remove_at(last)
+            parent_keys.set(index - 1, child_keys[0])
+        else
+            child_keys.insert(0, node.keys[index - 1])
+            child_children.insert(0, left_children[last + 1])
+            parent_keys.set(index - 1, left_keys[last])
+            left_keys.remove_at(last)
+            left_children.remove_at(last + 1)
+        self.store(child_handle, child_keys, child_values, child_children, child.next_leaf)
+        self.store(left_handle, left_keys, left_values, left_children, left.next_leaf)
+        self.store(handle, parent_keys, node.values, node.children, node.next_leaf)
+
+    // Moves the first entry of the right sibling to the end of the child at
+    // `index`, and makes the right sibling's new first key the separator. For
+    // internal nodes the separator moves down into the child instead.
+    private fn borrow_from_right(handle Handle<BPlusNode<K, V>>, index int)
+        let node = self.node(handle)
+        let child_handle = node.children[index]
+        let right_handle = node.children[index + 1]
+        let child = self.node(child_handle)
+        let right = self.node(right_handle)
+        var child_keys = child.keys
+        var child_values = child.values
+        var child_children = child.children
+        var right_keys = right.keys
+        var right_values = right.values
+        var right_children = right.children
+        var parent_keys = node.keys
+        if child.children.length() == 0
+            child_keys.push(right_keys[0])
+            child_values.push(right_values[0])
+            right_keys.remove_at(0)
+            right_values.remove_at(0)
+            parent_keys.set(index, right_keys[0])
+        else
+            child_keys.push(node.keys[index])
+            child_children.push(right_children[0])
+            parent_keys.set(index, right_keys[0])
+            right_keys.remove_at(0)
+            right_children.remove_at(0)
+        self.store(child_handle, child_keys, child_values, child_children, child.next_leaf)
+        self.store(right_handle, right_keys, right_values, right_children, right.next_leaf)
+        self.store(handle, parent_keys, node.values, node.children, node.next_leaf)
+
+    // Merges the child at `index + 1` into the child at `index`, drops the
+    // parent's separator between them and the link to the right child, and
+    // frees the right child. For internal nodes the separator comes down
+    // between the two halves; for leaves the chain skips over the freed leaf.
+    private fn merge(handle Handle<BPlusNode<K, V>>, index int)
+        let node = self.node(handle)
+        let left_handle = node.children[index]
+        let right_handle = node.children[index + 1]
+        let left = self.node(left_handle)
+        let right = self.node(right_handle)
+        var keys = left.keys
+        var values = left.values
+        var children = left.children
+        if left.children.length() == 0
+            for key in right.keys
+                keys.push(key)
+            for value in right.values
+                values.push(value)
+        else
+            keys.push(node.keys[index])
+            for key in right.keys
+                keys.push(key)
+            for child in right.children
+                children.push(child)
+        self.store(left_handle, keys, values, children, right.next_leaf)
+        var parent_keys = node.keys
+        parent_keys.remove_at(index)
+        var parent_children = node.children
+        parent_children.remove_at(index + 1)
+        self.store(handle, parent_keys, node.values, parent_children, node.next_leaf)
+        let _ = self.nodes.remove(right_handle)
+
+    // Every key on the leaf chain, from the first leaf to the last.
+    private fn chain_keys() [K]
+        var keys = List<K>()
+        var handle = self.first_leaf()
+        var walking = true
+        while walking
+            let leaf = self.node(handle)
+            for key in leaf.keys
+                keys.push(key)
+            match leaf.next_leaf
+                Some(next_leaf): handle = next_leaf
+                None: walking = false
+        keys
+
+    // Checks the subtree at `handle`, at `level` (the root is level 0), whose
+    // keys must lie in [lower, upper): a key below `lower` or at or above `upper`
+    // belongs to a neighbour. Every leaf must sit at `leaf_level`.
+    private fn shape_is_valid(handle Handle<BPlusNode<K, V>>, is_root bool, level int, leaf_level int, lower K?, upper K?) bool
+        let node = self.node(handle)
+        let size = node.keys.length()
+        if size > self.order - 1: return false
+        if not is_root and size < self.min_keys(): return false
+        for i in 1..size
+            if node.keys[i - 1] >= node.keys[i]: return false
+        for key in node.keys
+            if let Some(low) = lower
+                if key < low: return false
+            if let Some(high) = upper
+                if key >= high: return false
+        if node.children.length() == 0
+            return node.values.length() == size and level == leaf_level
+        if size == 0 or node.children.length() != size + 1: return false
+        for i in 0..node.children.length()
+            var child_lower = lower
+            var child_upper = upper
+            if i > 0: child_lower = Some(node.keys[i - 1])
+            if i < size: child_upper = Some(node.keys[i])
+            if not self.shape_is_valid(node.children[i], false, level + 1, leaf_level, child_lower, child_upper): return false
+        true

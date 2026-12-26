@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.interval_tree
+
+/// Returns one number for each interval, ordered as the intervals are: every low
+/// end is below 100 in these tests, so low * 100 + high sorts the same way.
+fn code(interval Interval<int>) int
+    interval.low * 100 + interval.high
+
+/// Returns the codes of `intervals`, in the order given.
+fn codes(intervals [Interval<int>]) [int]
+    var found = List<int>()
+    for interval in intervals
+        found.push(code(interval))
+    found
+
+/// Returns whether two closed integer intervals overlap, for the brute-force oracle.
+fn overlapping(first Interval<int>, second Interval<int>) bool
+    first.low <= second.high and second.low <= first.high
+
+@test
+fn an_empty_tree_holds_no_intervals()
+    let tree = IntervalTree<int>()
+    assert_eq(tree.length(), 0)
+    assert_eq(tree.any_overlap(Interval<int>(low: 1, high: 9)), None)
+    assert_eq(codes(tree.all_overlaps(Interval<int>(low: 1, high: 9))), List<int>())
+    assert(not tree.remove(Interval<int>(low: 1, high: 9)))
+    assert_eq(codes(tree.in_order()), List<int>())
+    assert(tree.is_valid())
+
+@test
+fn a_single_interval_overlaps_a_query_that_touches_either_end()
+    let tree = IntervalTree<int>()
+    assert(tree.insert(Interval<int>(low: 3, high: 6)))
+    assert_eq(tree.length(), 1)
+    // Closed intervals: sharing one endpoint is an overlap.
+    assert_eq(tree.any_overlap(Interval<int>(low: 6, high: 9)), Some(Interval<int>(low: 3, high: 6)))
+    assert_eq(tree.any_overlap(Interval<int>(low: 0, high: 3)), Some(Interval<int>(low: 3, high: 6)))
+    assert_eq(tree.any_overlap(Interval<int>(low: 7, high: 9)), None)
+    assert_eq(tree.any_overlap(Interval<int>(low: 0, high: 2)), None)
+    assert(tree.is_valid())
+
+@test
+fn the_standard_example_lists_every_overlap_of_a_query()
+    // The intervals of the standard example of an interval tree.
+    let tree = IntervalTree<int>()
+    for pair in [[16, 21], [8, 9], [25, 30], [5, 8], [15, 23], [17, 19], [26, 26], [0, 3], [6, 10], [19, 20]]
+        tree.insert(Interval<int>(low: pair[0], high: pair[1]))
+    assert_eq(tree.length(), 10)
+    assert_eq(codes(tree.all_overlaps(Interval<int>(low: 14, high: 16))), List([1523, 1621]))
+    assert_eq(codes(tree.all_overlaps(Interval<int>(low: 11, high: 14))), List<int>())
+    assert_eq(codes(tree.all_overlaps(Interval<int>(low: 0, high: 100))).length(), 10)
+    assert(tree.is_valid())
+
+@test
+fn intervals_sharing_a_low_end_are_kept_apart_by_their_high_end()
+    let tree = IntervalTree<int>()
+    assert(tree.insert(Interval<int>(low: 2, high: 5)))
+    assert(tree.insert(Interval<int>(low: 2, high: 9)))
+    assert_eq(codes(tree.in_order()), List([205, 209]))
+    assert_eq(codes(tree.all_overlaps(Interval<int>(low: 3, high: 3))), List([205, 209]))
+    assert_eq(codes(tree.all_overlaps(Interval<int>(low: 6, high: 6))), List([209]))
+    assert(tree.is_valid())
+
+@test
+fn a_duplicate_interval_is_refused_and_changes_nothing()
+    let tree = IntervalTree<int>()
+    assert(tree.insert(Interval<int>(low: 4, high: 8)))
+    assert(not tree.insert(Interval<int>(low: 4, high: 8)))
+    assert_eq(tree.length(), 1)
+    assert(tree.contains(Interval<int>(low: 4, high: 8)))
+    assert(not tree.contains(Interval<int>(low: 4, high: 7)))
+    assert(tree.is_valid())
+
+@test
+fn removing_a_wide_interval_stops_it_from_overlapping()
+    // The wide interval is the root, so its removal must lower the highest end the
+    // rest of the tree reports.
+    let tree = IntervalTree<int>()
+    tree.insert(Interval<int>(low: 1, high: 90))
+    tree.insert(Interval<int>(low: 2, high: 3))
+    tree.insert(Interval<int>(low: 5, high: 6))
+    assert_eq(tree.any_overlap(Interval<int>(low: 50, high: 60)), Some(Interval<int>(low: 1, high: 90)))
+    assert(tree.remove(Interval<int>(low: 1, high: 90)))
+    assert_eq(tree.any_overlap(Interval<int>(low: 50, high: 60)), None)
+    assert_eq(codes(tree.in_order()), List([203, 506]))
+    assert(tree.is_valid())
+
+@test
+fn removing_the_first_and_last_intervals_keeps_the_others()
+    let tree = IntervalTree<int>()
+    for pair in [[4, 5], [1, 2], [7, 9], [3, 3]]
+        tree.insert(Interval<int>(low: pair[0], high: pair[1]))
+    assert(tree.remove(Interval<int>(low: 1, high: 2)))
+    assert(tree.remove(Interval<int>(low: 7, high: 9)))
+    assert_eq(codes(tree.in_order()), List([303, 405]))
+    assert_eq(tree.length(), 2)
+    assert(tree.is_valid())
+
+@test
+fn removing_an_absent_interval_changes_nothing()
+    let tree = IntervalTree<int>()
+    tree.insert(Interval<int>(low: 1, high: 4))
+    assert(not tree.remove(Interval<int>(low: 1, high: 5)))
+    assert_eq(tree.length(), 1)
+    assert_eq(codes(tree.in_order()), List([104]))
+    assert(tree.is_valid())
+
+@test
+fn an_interval_whose_low_end_is_above_its_high_end_stops_the_program()
+    let tree = IntervalTree<int>()
+    assert_panics(fn(): tree.insert(Interval<int>(low: 5, high: 1)))
+    assert_panics(fn(): tree.any_overlap(Interval<int>(low: 5, high: 1)))
+    assert_panics(fn(): tree.all_overlaps(Interval<int>(low: 5, high: 1)))
+    assert_eq(tree.length(), 0)
+
+@test
+fn many_disjoint_intervals_are_all_found_by_a_range_query()
+    // Intervals [2i, 2i + 1] for i in 0..300 do not touch each other.
+    let tree = IntervalTree<int>()
+    for index in 0..300
+        tree.insert(Interval<int>(low: 2 * index, high: 2 * index + 1))
+    assert_eq(tree.length(), 300)
+    // Only the intervals starting between 100 and 104 meet [101, 104].
+    assert_eq(codes(tree.all_overlaps(Interval<int>(low: 101, high: 104))), List([10101, 10303, 10505]))
+    assert(tree.any_overlap(Interval<int>(low: 101, high: 104)) != None)
+    assert_eq(tree.any_overlap(Interval<int>(low: 600, high: 601)), None)
+    assert(tree.is_valid())
+
+@test
+fn strings_are_ordered_and_overlap_like_numbers()
+    let tree = IntervalTree<String>()
+    tree.insert(Interval<String>(low: "apple", high: "cherry"))
+    tree.insert(Interval<String>(low: "date", high: "fig"))
+    tree.insert(Interval<String>(low: "grape", high: "pear"))
+    // Both the first and the second interval meet this query, so either may be found.
+    assert(tree.any_overlap(Interval<String>(low: "cherry", high: "date")) != None)
+    let meeting = tree.all_overlaps(Interval<String>(low: "dog", high: "egg"))
+    assert_eq(meeting.length(), 1)
+    assert_eq(meeting[0], Interval<String>(low: "date", high: "fig"))
+    assert(tree.remove(Interval<String>(low: "date", high: "fig")))
+    assert_eq(tree.all_overlaps(Interval<String>(low: "dog", high: "egg")).length(), 0)
+    assert(tree.is_valid())
+
+@test
+fn a_long_generated_mix_of_operations_agrees_with_a_brute_force_scan()
+    // Intervals have ends in 0..40. The oracle keeps one flag per possible interval
+    // and answers each query by scanning every interval, in the same order as the tree.
+    let span = 41
+    let tree = IntervalTree<int>()
+    var present = List<bool>()
+    for _ in 0..span * span
+        present.push(false)
+    var size = 0
+    var state = 20260105
+    for _ in 0..1200
+        state = (state * 1103515245 + 12345) % 2147483648
+        let first = state / 65536 % span
+        state = (state * 1103515245 + 12345) % 2147483648
+        let second = state / 65536 % span
+        let low = first if first < second else second
+        let high = second if first < second else first
+        let interval = Interval<int>(low: low, high: high)
+        state = (state * 1103515245 + 12345) % 2147483648
+        let choice = state / 65536 % 3
+        if choice == 0
+            let fresh = not present[low * span + high]
+            assert_eq(tree.insert(interval), fresh)
+            if fresh
+                size += 1
+            present[low * span + high] = true
+        else if choice == 1
+            let held = present[low * span + high]
+            assert_eq(tree.remove(interval), held)
+            if held
+                size -= 1
+            present[low * span + high] = false
+        else
+            var expected = List<int>()
+            for start in 0..span
+                for end in start..span
+                    if present[start * span + end] and overlapping(Interval<int>(low: start, high: end), interval)
+                        expected.push(start * 100 + end)
+            assert_eq(codes(tree.all_overlaps(interval)), expected)
+            match tree.any_overlap(interval)
+                Some(found)
+                    assert(overlapping(found, interval))
+                    assert(expected.length() > 0)
+                None
+                    assert_eq(expected.length(), 0)
+        assert_eq(tree.length(), size)
+        var everything = List<int>()
+        for start in 0..span
+            for end in start..span
+                if present[start * span + end]
+                    everything.push(start * 100 + end)
+        assert_eq(codes(tree.in_order()), everything)
+        assert(tree.is_valid())

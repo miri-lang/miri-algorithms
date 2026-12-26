@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: MIT
+
+// LRU cache with handles in Miri. A cache of fixed capacity that, when full,
+// evicts the entry used longest ago. The entries live in one arena the cache
+// owns. Each entry names the entries used just before and just after it, by
+// handle, so the recency order is a doubly linked list threaded through the
+// arena. A map from key to handle finds an entry in constant time, and the
+// links move an entry to the newest end in constant time too. Evicting the
+// oldest entry removes its handle from the map as well, so the map never
+// names an entry the arena has dropped.
+//
+// Time: O(1) expected for get, put, peek and contains.
+// Space: O(c) for a capacity of c entries.
+
+use system.collections.arena
+use system.collections.map
+use system.collections.list
+use system.ops
+
+/// A cached key and value, with the handles of the entries used just after
+/// (`newer`) and just before (`older`) it. A `None` link marks an end.
+private struct Entry<K, V>
+    key K
+    value V
+    newer Handle<Entry<K, V>>?
+    older Handle<Entry<K, V>>?
+
+/// A cache holding at most `capacity` entries, evicting the least recently
+/// used one to make room.
+class LruCache<K implements Hashable and Equatable, V>
+    private var entries Arena<Entry<K, V>>
+    private var handle_of {K: Handle<Entry<K, V>>}
+    private var newest Handle<Entry<K, V>>?
+    private var oldest Handle<Entry<K, V>>?
+    private var limit int
+
+    /// Creates an empty cache that holds at most `capacity` entries.
+    fn init(capacity int > 0)
+        self.entries = Arena<Entry<K, V>>()
+        self.handle_of = Map<K, Handle<Entry<K, V>>>()
+        self.newest = None
+        self.oldest = None
+        self.limit = capacity
+
+    /// Returns the number of entries held.
+    public fn length() int
+        self.handle_of.length()
+
+    /// Returns the most entries the cache holds.
+    public fn capacity() int
+        self.limit
+
+    /// Returns whether `key` has an entry, without counting as a use.
+    public fn contains(key K) bool
+        self.handle_of.contains_key(key)
+
+    /// Returns the value under `key`, or `None` when it is absent, without
+    /// counting as a use.
+    public fn peek(key K) V?
+        match self.handle_of.get(key)
+            Some(handle): Some(self.entry(handle).value)
+            None: None
+
+    /// Returns the value under `key`, or `None` when it is absent, and marks
+    /// the entry as the most recently used.
+    public fn get(key K) V?
+        match self.handle_of.get(key)
+            Some(handle)
+                self.mark_newest(handle)
+                Some(self.entry(handle).value)
+            None: None
+
+    /// Stores `value` under `key` and marks the entry as the most recently
+    /// used. When the key is new and the cache is full, the least recently
+    /// used entry is evicted to make room.
+    public fn put(key K, value V)
+        match self.handle_of.get(key)
+            Some(handle)
+                self.store(handle, value)
+                self.mark_newest(handle)
+            None: self.insert(key, value)
+
+    /// Returns the keys from the most recently used to the least.
+    public fn keys_by_recency() [K]
+        var ordered = List<K>()
+        var cursor = self.newest
+        while let Some(handle) = cursor
+            let entry = self.entry(handle)
+            ordered.push(entry.key)
+            cursor = entry.older
+        ordered
+
+    /// Adds a new entry for `key` as the newest, evicting the oldest first
+    /// when the cache is full.
+    private fn insert(key K, value V)
+        if self.handle_of.length() == self.limit: self.evict_oldest()
+        let handle = self.entries.insert(Entry(key: key, value: value, newer: None, older: None))
+        self.handle_of[key] = handle
+        self.link_as_newest(handle)
+
+    /// Drops the least recently used entry from the recency order, the arena
+    /// and the map.
+    private fn evict_oldest()
+        match self.oldest
+            Some(handle)
+                let evicted = self.entry(handle)
+                self.unlink(handle)
+                self.entries.remove(handle)
+                self.handle_of.remove(evicted.key)
+            None: panic("a full cache has an oldest entry")
+
+    /// Moves the entry `handle` names to the newest end of the recency order.
+    private fn mark_newest(handle Handle<Entry<K, V>>)
+        self.unlink(handle)
+        self.link_as_newest(handle)
+
+    /// Takes the entry `handle` names out of the recency order, joining its
+    /// neighbours to each other.
+    private fn unlink(handle Handle<Entry<K, V>>)
+        let current = self.entry(handle)
+        match current.newer
+            Some(newer): self.set_older(newer, current.older)
+            None: self.newest = current.older
+        match current.older
+            Some(older): self.set_newer(older, current.newer)
+            None: self.oldest = current.newer
+
+    /// Puts the entry `handle` names at the newest end. The entry must be out
+    /// of the recency order, so its links are rewritten here.
+    private fn link_as_newest(handle Handle<Entry<K, V>>)
+        self.set_links(handle, None, self.newest)
+        match self.newest
+            Some(previous): self.set_newer(previous, Some(handle))
+            None: self.oldest = Some(handle)
+        self.newest = Some(handle)
+
+    /// Replaces the value of the entry `handle` names, keeping its links.
+    private fn store(handle Handle<Entry<K, V>>, value V)
+        let _ = self.entries.update(handle, fn(entry Entry<K, V>) Entry<K, V>: Entry(key: entry.key, value: value, newer: entry.newer, older: entry.older))
+
+    /// Sets the link to the entry used just after `handle`. The entry is live
+    /// by the cache's invariant, so the update always lands.
+    private fn set_newer(handle Handle<Entry<K, V>>, newer Handle<Entry<K, V>>?)
+        let current = self.entry(handle)
+        self.set_links(handle, newer, current.older)
+
+    /// Sets the link to the entry used just before `handle`.
+    private fn set_older(handle Handle<Entry<K, V>>, older Handle<Entry<K, V>>?)
+        let current = self.entry(handle)
+        self.set_links(handle, current.newer, older)
+
+    /// Writes both recency links of the entry `handle` names.
+    private fn set_links(handle Handle<Entry<K, V>>, newer Handle<Entry<K, V>>?, older Handle<Entry<K, V>>?)
+        let _ = self.entries.update(handle, fn(entry Entry<K, V>) Entry<K, V>: Entry(key: entry.key, value: entry.value, newer: newer, older: older))
+
+    /// Returns the entry `handle` names. Only called with handles the cache
+    /// holds, which are live by its invariant.
+    private fn entry(handle Handle<Entry<K, V>>) Entry<K, V>
+        match self.entries.get(handle)
+            Some(entry): entry
+            None: panic("the cache holds a handle to a removed entry")

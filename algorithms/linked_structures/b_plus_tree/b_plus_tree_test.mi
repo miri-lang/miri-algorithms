@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq, assert_panics}
+use local.b_plus_tree
+
+// Keys from a linear congruential generator, so a run is the same every time.
+fn next_seed(seed int) int
+    (seed * 1103515245 + 12345) % 2147483648
+
+fn build_with_order(order int)
+    let _ = BPlusTree<int, int>(order)
+
+// The oracle's entries in ascending key order.
+fn entries_of(oracle {int: int}) [(int, int)]
+    var keys = List<int>()
+    for key in oracle
+        keys.push(key)
+    keys.sort()
+    var entries = List<(int, int)>()
+    for key in keys
+        entries.push((key, oracle[key]))
+    entries
+
+// The tree must agree with the oracle over the whole key range, and obey every
+// B+ tree rule, after a step.
+fn assert_matches(tree BPlusTree<int, int>, oracle {int: int})
+    assert_eq(tree.length(), oracle.length())
+    assert_eq(tree.range(-1000000, 1000000), entries_of(oracle))
+    assert(tree.is_valid())
+
+// Returns true when 2 to the power `levels` is at most `bound`.
+fn power_of_two_at_most(levels int, bound int) bool
+    var power = 1
+    for level in 0..levels
+        power *= 2
+    power <= bound
+
+@test
+fn an_empty_map_finds_nothing()
+    let map = BPlusTree<int, int>(3)
+    assert_eq(map.length(), 0)
+    assert_eq(map.search(3), None)
+    assert_eq(map.range(0, 10), List<(int, int)>())
+    assert_eq(map.height(), 1)
+    assert(map.is_valid())
+
+@test
+fn a_single_entry_is_found_and_ranged()
+    var map = BPlusTree<int, int>(4)
+    map.insert(4, 40)
+    assert_eq(map.search(4), Some(40))
+    assert_eq(map.search(5), None)
+    assert_eq(map.range(0, 10), List([(4, 40)]))
+    assert(map.is_valid())
+
+@test
+fn search_returns_the_value_stored_under_each_string_key()
+    var prices = BPlusTree<String, int>(3)
+    for name in List(["pear", "apple", "fig", "plum", "kiwi"])
+        prices.insert(name, name.length())
+    assert_eq(prices.search("apple"), Some(5))
+    assert_eq(prices.search("fig"), Some(3))
+    assert_eq(prices.search("banana"), None)
+    assert_eq(prices.length(), 5)
+    assert(prices.is_valid())
+
+@test
+fn inserting_an_existing_key_replaces_its_value_and_keeps_the_length()
+    var map = BPlusTree<int, int>(3)
+    map.insert(1, 10)
+    map.insert(1, 20)
+    assert_eq(map.length(), 1)
+    assert_eq(map.search(1), Some(20))
+    assert_eq(map.range(0, 5), List([(1, 20)]))
+
+@test
+fn a_range_includes_both_bounds_and_nothing_outside_them()
+    var map = BPlusTree<int, int>(3)
+    for key in 1..=10
+        map.insert(key, key * 10)
+    assert_eq(map.range(3, 6), List([(3, 30), (4, 40), (5, 50), (6, 60)]))
+    assert_eq(map.range(0, 2), List([(1, 10), (2, 20)]))
+    assert_eq(map.range(7, 7), List([(7, 70)]))
+    assert_eq(map.range(11, 20), List<(int, int)>())
+    assert_eq(map.range(7, 6), List<(int, int)>())
+    assert(map.is_valid())
+
+@test
+fn a_range_starts_at_the_next_held_key_when_its_low_bound_is_absent()
+    var map = BPlusTree<int, int>(3)
+    for key in List([2, 4, 6, 8, 10])
+        map.insert(key, key)
+    assert_eq(map.range(3, 7), List([(4, 4), (6, 6)]))
+    assert_eq(map.range(-5, 1), List<(int, int)>())
+
+@test
+fn a_range_spanning_many_leaves_follows_the_chain()
+    var map = BPlusTree<int, int>(3)
+    for key in 1..=100
+        map.insert(key, key + 1000)
+    var expected = List<(int, int)>()
+    for key in 10..=90
+        expected.push((key, key + 1000))
+    assert_eq(map.range(10, 90), expected)
+    assert(map.height() > 2)
+    assert(map.is_valid())
+
+@test
+fn a_root_split_adds_a_level()
+    var map = BPlusTree<int, int>(3)
+    map.insert(1, 1)
+    map.insert(2, 2)
+    assert_eq(map.height(), 1)
+    map.insert(3, 3)
+    assert_eq(map.height(), 2)
+    assert_eq(map.range(1, 3), List([(1, 1), (2, 2), (3, 3)]))
+    assert(map.is_valid())
+
+@test
+fn keys_inserted_in_descending_order_scan_in_ascending_order()
+    var map = BPlusTree<int, int>(4)
+    for key in 1..=30
+        map.insert(31 - key, key)
+    var expected = List<(int, int)>()
+    for key in 1..=30
+        expected.push((key, 31 - key))
+    assert_eq(map.range(0, 100), expected)
+    assert(map.is_valid())
+
+@test
+fn negative_and_zero_keys_scan_in_order()
+    var map = BPlusTree<int, int>(5)
+    for key in List([3, -1, 0, -7, 5, -3, 2])
+        map.insert(key, key * key)
+    assert_eq(map.range(-10, 10), List([(-7, 49), (-3, 9), (-1, 1), (0, 0), (2, 4), (3, 9), (5, 25)]))
+    assert(map.is_valid())
+
+@test
+fn deleting_the_only_entry_empties_the_map()
+    var map = BPlusTree<int, int>(3)
+    map.insert(5, 50)
+    assert(map.delete(5))
+    assert_eq(map.length(), 0)
+    assert_eq(map.search(5), None)
+    assert_eq(map.range(0, 10), List<(int, int)>())
+    assert(map.is_valid())
+
+@test
+fn deleting_an_absent_key_answers_false_and_changes_nothing()
+    var map = BPlusTree<int, int>(3)
+    for key in 1..=5
+        map.insert(key, key)
+    assert(not map.delete(9))
+    assert_eq(map.length(), 5)
+    assert_eq(map.range(0, 10), List([(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)]))
+    assert(map.is_valid())
+
+@test
+fn deleting_the_first_and_the_last_keys_keeps_the_rest_scannable()
+    var map = BPlusTree<int, int>(3)
+    for key in 1..=20
+        map.insert(key, key)
+    assert(map.delete(1))
+    assert(map.delete(20))
+    var expected = List<(int, int)>()
+    for key in 2..=19
+        expected.push((key, key))
+    assert_eq(map.range(0, 100), expected)
+    assert(map.is_valid())
+
+@test
+fn deleting_every_key_in_ascending_order_empties_the_map()
+    var map = BPlusTree<int, int>(4)
+    var oracle = Map<int, int>()
+    for key in 1..=60
+        map.insert(key, key)
+        oracle[key] = key
+    for key in 1..=60
+        assert(map.delete(key))
+        oracle.remove(key)
+        assert_matches(map, oracle)
+    assert_eq(map.height(), 1)
+
+@test
+fn deleting_every_key_in_descending_order_empties_the_map()
+    var map = BPlusTree<int, int>(3)
+    var oracle = Map<int, int>()
+    for key in 1..=50
+        map.insert(key, key * 2)
+        oracle[key] = key * 2
+    for key in 1..=50
+        let last = 51 - key
+        assert(map.delete(last))
+        oracle.remove(last)
+        assert_matches(map, oracle)
+    assert_eq(map.length(), 0)
+    assert_eq(map.height(), 1)
+
+@test
+fn an_order_below_three_stops_the_program()
+    assert_panics(fn(): build_with_order(2))
+    assert_panics(fn(): build_with_order(1))
+
+@test
+fn a_long_random_run_matches_a_sorted_map_at_every_step_for_order_three()
+    var map = BPlusTree<int, int>(3)
+    var oracle = Map<int, int>()
+    var seed = 11
+    for step in 0..3000
+        seed = next_seed(seed)
+        let key = seed / 65536 % 300
+        if seed / 1024 % 3 < 2
+            map.insert(key, step)
+            oracle[key] = step
+        else
+            assert_eq(map.delete(key), oracle.remove(key))
+        assert_matches(map, oracle)
+
+@test
+fn a_long_random_run_matches_a_sorted_map_at_every_step_for_order_six()
+    var map = BPlusTree<int, int>(6)
+    var oracle = Map<int, int>()
+    var seed = 2024
+    for step in 0..3000
+        seed = next_seed(seed)
+        let key = seed / 65536 % 500
+        if seed / 1024 % 5 < 3
+            map.insert(key, step)
+            oracle[key] = step
+        else
+            assert_eq(map.delete(key), oracle.remove(key))
+        assert_matches(map, oracle)

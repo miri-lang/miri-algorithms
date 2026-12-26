@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: MIT
+
+// Doubly linked list in Miri. Each element sits in a node that names its
+// neighbours on both sides. The nodes live in one arena the list owns, and
+// the links are handles into that arena, so a node is unhooked or relinked
+// without moving any other node. A handle names its element for as long as
+// the element stays in the list; once removed, the handle is stale and the
+// list refuses it instead of following it.
+//
+// Time: O(1) for push, pop, insert, remove, get and set; O(n) for to_list
+// and to_list_backwards.
+// Space: O(n).
+
+use system.collections.arena
+use system.collections.list
+
+/// One element of a `DoublyLinkedList`, with the handles of its neighbours.
+/// Callers never build or read nodes; they hold the handles a list returns.
+public struct Node<T>
+    value T
+    previous Handle<Node<T>>?
+    next Handle<Node<T>>?
+
+/// A sequence of values that grows and shrinks at both ends, and at any
+/// element a handle names.
+public class DoublyLinkedList<T>
+    private var nodes Arena<Node<T>>
+    private var head Handle<Node<T>>?
+    private var tail Handle<Node<T>>?
+    private var count int
+
+    /// Creates an empty list.
+    fn init()
+        self.nodes = Arena<Node<T>>()
+        self.head = None
+        self.tail = None
+        self.count = 0
+
+    /// Returns the number of elements.
+    public fn length() int
+        self.count
+
+    /// Returns whether the list has no elements.
+    public fn is_empty() bool
+        self.count == 0
+
+    /// Returns the handle of the first element, or `None` when the list is
+    /// empty.
+    public fn front() Handle<Node<T>>?
+        self.head
+
+    /// Returns the handle of the last element, or `None` when the list is
+    /// empty.
+    public fn back() Handle<Node<T>>?
+        self.tail
+
+    /// Returns the element `handle` names, or `None` when the handle is stale.
+    public fn get(handle Handle<Node<T>>) T?
+        match self.nodes.get(handle)
+            Some(node): Some(node.value)
+            None: None
+
+    /// Replaces the element `handle` names and answers `true`, or answers
+    /// `false` and changes nothing when the handle is stale.
+    @must_use
+    public fn set(handle Handle<Node<T>>, value T) bool
+        self.nodes.update(handle, fn(node Node<T>) Node<T>: Node(value: value, previous: node.previous, next: node.next))
+
+    /// Adds `value` before the first element and returns its handle.
+    public fn push_front(value T) Handle<Node<T>>
+        self.link(value, None, self.head)
+
+    /// Adds `value` after the last element and returns its handle.
+    public fn push_back(value T) Handle<Node<T>>
+        self.link(value, self.tail, None)
+
+    /// Adds `value` right after the element `handle` names and returns the
+    /// new element's handle, or `None` when `handle` is stale.
+    public fn insert_after(handle Handle<Node<T>>, value T) Handle<Node<T>>?
+        match self.nodes.get(handle)
+            Some(node): Some(self.link(value, Some(handle), node.next))
+            None: None
+
+    /// Adds `value` right before the element `handle` names and returns the
+    /// new element's handle, or `None` when `handle` is stale.
+    public fn insert_before(handle Handle<Node<T>>, value T) Handle<Node<T>>?
+        match self.nodes.get(handle)
+            Some(node): Some(self.link(value, node.previous, Some(handle)))
+            None: None
+
+    /// Removes the first element and returns it, or `None` when the list is
+    /// empty.
+    public fn pop_front() T?
+        match self.head
+            Some(handle): self.remove(handle)
+            None: None
+
+    /// Removes the last element and returns it, or `None` when the list is
+    /// empty.
+    public fn pop_back() T?
+        match self.tail
+            Some(handle): self.remove(handle)
+            None: None
+
+    /// Removes the element `handle` names in constant time and returns it, or
+    /// returns `None` when `handle` is stale. Every handle to the element is
+    /// stale from then on.
+    public fn remove(handle Handle<Node<T>>) T?
+        match self.nodes.remove(handle)
+            Some(node)
+                self.join(node.previous, node.next)
+                self.count -= 1
+                Some(node.value)
+            None: None
+
+    /// Returns the elements from the first to the last.
+    public fn to_list() [T]
+        var values = List<T>()
+        var cursor = self.head
+        while let Some(handle) = cursor
+            let node = self.at(handle)
+            values.push(node.value)
+            cursor = node.next
+        values
+
+    /// Returns the elements from the last to the first.
+    public fn to_list_backwards() [T]
+        var values = List<T>()
+        var cursor = self.tail
+        while let Some(handle) = cursor
+            let node = self.at(handle)
+            values.push(node.value)
+            cursor = node.previous
+        values
+
+    /// Stores `value` between `previous` and `next`, either of which is
+    /// `None` at an end of the list, and points both neighbours at it.
+    private fn link(value T, previous Handle<Node<T>>?, next Handle<Node<T>>?) Handle<Node<T>>
+        let handle = self.nodes.insert(Node(value: value, previous: previous, next: next))
+        match previous
+            Some(before): self.set_next(before, Some(handle))
+            None: self.head = Some(handle)
+        match next
+            Some(after): self.set_previous(after, Some(handle))
+            None: self.tail = Some(handle)
+        self.count += 1
+        handle
+
+    /// Makes `previous` and `next` neighbours once the element between them
+    /// has been removed.
+    private fn join(previous Handle<Node<T>>?, next Handle<Node<T>>?)
+        match previous
+            Some(before): self.set_next(before, next)
+            None: self.head = next
+        match next
+            Some(after): self.set_previous(after, previous)
+            None: self.tail = previous
+
+    /// Points the node `handle` names at `next`. Every link names a live
+    /// node, so the update always lands and its answer is not needed.
+    private fn set_next(handle Handle<Node<T>>, next Handle<Node<T>>?)
+        let _ = self.nodes.update(handle, fn(node Node<T>) Node<T>: Node(value: node.value, previous: node.previous, next: next))
+
+    /// Points the node `handle` names at `previous`. As in `set_next`, the
+    /// node is live by the list's invariant.
+    private fn set_previous(handle Handle<Node<T>>, previous Handle<Node<T>>?)
+        let _ = self.nodes.update(handle, fn(node Node<T>) Node<T>: Node(value: node.value, previous: previous, next: node.next))
+
+    /// Returns the node `handle` names. Only called with links the list
+    /// holds, which are live by its invariant.
+    private fn at(handle Handle<Node<T>>) Node<T>
+        match self.nodes.get(handle)
+            Some(node): node
+            None: panic("a link names a removed node")

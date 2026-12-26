@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.arena
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.doubly_linked_list
+
+@test
+fn an_empty_list_has_no_elements()
+    let list = DoublyLinkedList<int>()
+    assert_eq(list.length(), 0)
+    assert(list.is_empty())
+    assert_eq(list.front(), None)
+    assert_eq(list.back(), None)
+    assert_eq(list.to_list(), List<int>())
+    assert_eq(list.to_list_backwards(), List<int>())
+    assert_eq(list.pop_front(), None)
+    assert_eq(list.pop_back(), None)
+
+@test
+fn pushing_at_both_ends_orders_the_elements()
+    let list = DoublyLinkedList<int>()
+    list.push_back(2)
+    list.push_front(1)
+    list.push_back(3)
+    list.push_front(0)
+    assert_eq(list.length(), 4)
+    assert_eq(list.to_list(), List([0, 1, 2, 3]))
+    assert_eq(list.to_list_backwards(), List([3, 2, 1, 0]))
+
+@test
+fn popping_from_both_ends_returns_the_elements_in_order()
+    let list = DoublyLinkedList<int>()
+    list.push_back(1)
+    list.push_back(2)
+    list.push_back(3)
+    list.push_back(4)
+    assert_eq(list.pop_front(), Some(1))
+    assert_eq(list.pop_back(), Some(4))
+    assert_eq(list.to_list(), List([2, 3]))
+    assert_eq(list.pop_front(), Some(2))
+    assert_eq(list.pop_back(), Some(3))
+    assert_eq(list.pop_front(), None)
+    assert(list.is_empty())
+
+@test
+fn insert_after_places_the_element_after_the_handle()
+    let list = DoublyLinkedList<String>()
+    let first = list.push_back("a")
+    list.push_back("c")
+    let inserted = list.insert_after(first, "b") ?? first
+    assert_eq(list.get(inserted), Some("b"))
+    assert_eq(list.to_list(), List(["a", "b", "c"]))
+
+@test
+fn insert_before_places_the_element_before_the_handle()
+    let list = DoublyLinkedList<String>()
+    list.push_back("a")
+    let last = list.push_back("c")
+    list.insert_before(last, "b")
+    assert_eq(list.to_list(), List(["a", "b", "c"]))
+    assert_eq(list.to_list_backwards(), List(["c", "b", "a"]))
+
+@test
+fn removing_the_only_element_empties_the_list()
+    let list = DoublyLinkedList<int>()
+    let only = list.push_back(7)
+    assert_eq(list.remove(only), Some(7))
+    assert(list.is_empty())
+    assert_eq(list.front(), None)
+    assert_eq(list.back(), None)
+    assert_eq(list.to_list(), List<int>())
+    list.push_front(8)
+    assert_eq(list.to_list(), List([8]))
+    assert_eq(list.to_list_backwards(), List([8]))
+
+@test
+fn removing_the_first_element_relinks_the_second()
+    let list = DoublyLinkedList<int>()
+    let first = list.push_back(1)
+    list.push_back(2)
+    list.push_back(3)
+    assert_eq(list.remove(first), Some(1))
+    assert_eq(list.to_list(), List([2, 3]))
+    assert_eq(list.to_list_backwards(), List([3, 2]))
+    assert_eq(list.pop_front(), Some(2))
+
+@test
+fn removing_the_last_element_relinks_the_penultimate()
+    let list = DoublyLinkedList<int>()
+    list.push_back(1)
+    list.push_back(2)
+    let last = list.push_back(3)
+    assert_eq(list.remove(last), Some(3))
+    assert_eq(list.to_list(), List([1, 2]))
+    assert_eq(list.to_list_backwards(), List([2, 1]))
+    assert_eq(list.pop_back(), Some(2))
+
+@test
+fn removing_from_the_middle_keeps_both_directions_in_agreement()
+    let list = DoublyLinkedList<int>()
+    list.push_back(1)
+    list.push_back(2)
+    let middle = list.push_back(3)
+    list.push_back(4)
+    list.push_back(5)
+    assert_eq(list.remove(middle), Some(3))
+    assert_eq(list.to_list(), List([1, 2, 4, 5]))
+    assert_eq(list.to_list_backwards(), List([5, 4, 2, 1]))
+    assert_eq(list.length(), 4)
+
+@test
+fn a_removed_handle_is_stale_and_refused()
+    let list = DoublyLinkedList<int>()
+    list.push_back(1)
+    let middle = list.push_back(2)
+    list.push_back(3)
+    assert_eq(list.remove(middle), Some(2))
+    assert_eq(list.get(middle), None)
+    assert_eq(list.remove(middle), None)
+    assert_eq(list.insert_after(middle, 9), None)
+    assert_eq(list.insert_before(middle, 9), None)
+    assert(not list.set(middle, 9))
+    assert_eq(list.to_list(), List([1, 3]))
+
+@test
+fn a_stale_handle_does_not_reach_an_element_put_in_its_place()
+    let list = DoublyLinkedList<int>()
+    let old = list.push_back(1)
+    list.remove(old)
+    let fresh = list.push_back(2)
+    assert_eq(list.get(old), None)
+    assert_eq(list.get(fresh), Some(2))
+    assert_eq(list.remove(old), None)
+    assert_eq(list.to_list(), List([2]))
+
+@test
+fn set_replaces_the_value_at_the_handle()
+    let list = DoublyLinkedList<String>()
+    list.push_back("x")
+    let middle = list.push_back("y")
+    list.push_back("z")
+    assert(list.set(middle, "Y"))
+    assert_eq(list.get(middle), Some("Y"))
+    assert_eq(list.to_list(), List(["x", "Y", "z"]))
+
+@test
+fn equal_values_are_separate_elements()
+    let list = DoublyLinkedList<int>()
+    let first = list.push_back(5)
+    let second = list.push_back(5)
+    assert(first != second)
+    assert_eq(list.remove(second), Some(5))
+    assert_eq(list.get(first), Some(5))
+    assert_eq(list.to_list(), List([5]))
+
+@test
+fn zero_and_negative_values_are_kept()
+    let list = DoublyLinkedList<int>()
+    list.push_back(0)
+    list.push_front(-1)
+    assert_eq(list.to_list(), List([-1, 0]))
+    assert_eq(list.pop_back(), Some(0))
+    assert_eq(list.pop_front(), Some(-1))
+
+@test
+fn strings_keep_their_order_from_both_ends()
+    let list = DoublyLinkedList<String>()
+    list.push_back("middle")
+    list.push_front("first")
+    list.push_back("last")
+    assert_eq(list.to_list(), List(["first", "middle", "last"]))
+    assert_eq(list.pop_back(), Some("last"))
+    assert_eq(list.to_list_backwards(), List(["middle", "first"]))
+
+@test
+fn a_long_sequence_of_operations_matches_a_list_model()
+    let list = DoublyLinkedList<int>()
+    var model = List<int>()
+    var handles = List<Handle<Node<int>>>()
+    var stale = List<Handle<Node<int>>>()
+    var state = 12345
+    for step in 0..3000
+        state = next_state(state)
+        let size = model.length()
+        let choice = 0 if size == 0 else state / 65536 % 8
+        state = next_state(state)
+        let value = state / 65536 % 1000 - 500
+        state = next_state(state)
+        let spot = 0 if size == 0 else state / 65536 % size
+        match choice
+            0
+                handles.push(list.push_back(value))
+                model.push(value)
+            1
+                handles.insert(0, list.push_front(value))
+                model.insert(0, value)
+            2
+                match list.insert_after(handles[spot], value)
+                    Some(handle)
+                        handles.insert(spot + 1, handle)
+                        model.insert(spot + 1, value)
+                    None: assert(false, "a live handle was refused")
+            3
+                match list.insert_before(handles[spot], value)
+                    Some(handle)
+                        handles.insert(spot, handle)
+                        model.insert(spot, value)
+                    None: assert(false, "a live handle was refused")
+            4
+                if size > 0
+                    assert_eq(list.remove(handles[spot]), Some(model[spot]))
+                    model.remove_at(spot)
+                    if let Some(gone) = handles.remove_at(spot): stale.push(gone)
+            5
+                if size > 0
+                    assert_eq(list.pop_front(), Some(model[0]))
+                    model.remove_at(0)
+                    if let Some(gone) = handles.remove_at(0): stale.push(gone)
+            6
+                if size > 0
+                    assert_eq(list.pop_back(), Some(model[size - 1]))
+                    model.remove_at(size - 1)
+                    if let Some(gone) = handles.remove_at(size - 1): stale.push(gone)
+            _
+                if size > 0
+                    assert(list.set(handles[spot], value))
+                    model[spot] = value
+        assert_matches_model(list, model, handles)
+        if step % 100 == 0
+            for gone in stale
+                assert_eq(list.get(gone), None)
+
+/// Checks that `list` holds `model` in both directions and that each live
+/// handle still names its element.
+fn assert_matches_model(list DoublyLinkedList<int>, model [int], handles [Handle<Node<int>>])
+    assert_eq(list.length(), model.length())
+    assert_eq(list.to_list(), model)
+    assert_eq(list.to_list_backwards(), model.reversed())
+    for index in 0..model.length()
+        assert_eq(list.get(handles[index]), Some(model[index]))
+
+/// The next state of a linear congruential generator with modulus 2^31, so
+/// every product stays inside 64-bit integers.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648

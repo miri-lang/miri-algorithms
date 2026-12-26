@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: MIT
+
+// Link-cut tree in Miri, the structure of Sleator and Tarjan. It keeps a forest
+// of rooted trees on the vertices 0 to n - 1 and supports linking a tree root
+// below another vertex, cutting a vertex from its parent, and asking for the
+// root of a vertex's tree. Each vertex carries a value, and the sum of the
+// values on the path from a vertex up to its root is answered as well.
+//
+// The forest is split into preferred paths: each path runs from a vertex down
+// through child links, and every path is stored as a splay tree ordered by
+// depth. A parent link that joins one path to the path above it is a path
+// parent, kept as the splay tree's parent pointer. Making a vertex's path
+// preferred, so that the root-to-vertex path is one splay tree, is the access
+// step; every query and update starts with it. The splay tree of a vertex
+// after access holds exactly the vertices from the root down to it, so the
+// sum over that tree is the path sum, and the leftmost node of that tree is
+// the root.
+//
+// The nodes live in an arena and are linked by handles. Every vertex is one
+// node, inserted once and never removed, so its handle stays live.
+//
+// Time: O(log n) amortised per operation.
+// Space: O(n).
+
+use system.collections.arena
+use system.collections.list
+
+/// One vertex in a splay tree. The links are handles, empty when the vertex
+/// has no such neighbour; `total` is the sum of `value` over the splay subtree.
+struct Node
+    vertex int
+    value int
+    total int
+    parent Handle<Node>?
+    left Handle<Node>?
+    right Handle<Node>?
+
+/// A forest on the vertices 0 to `count` - 1, every vertex starting as the root
+/// of a tree of its own with value 0.
+class LinkCutForest
+    private var nodes Arena<Node>
+    // `handles[vertex]` names the node of each vertex.
+    private var handles List<Handle<Node>>
+
+    /// Creates `count` vertices, each a single-vertex tree.
+    fn init(count int)
+        self.nodes = Arena<Node>()
+        self.handles = List<Handle<Node>>()
+        for vertex in 0..count
+            let handle = self.nodes.insert(Node(vertex: vertex, value: 0, total: 0, parent: None, left: None, right: None))
+            self.handles.push(handle)
+
+    /// Makes `child` a child of `parent`. Returns `true` when it did so. Returns
+    /// `false` and changes nothing when `child` is not the root of its tree, or
+    /// when `parent` is in the tree of `child`, which would close a cycle. Stops
+    /// the program when either vertex is outside 0 to `count` - 1.
+    public fn link(child int, parent int) bool
+        if self.find_root(child) != child: return false
+        if self.find_root(parent) == child: return false
+        let child_handle = self.handle_of(child)
+        self.access(child_handle)
+        var child_node = self.node(child_handle)
+        child_node.parent = Some(self.handle_of(parent))
+        self.store(child_handle, child_node)
+        true
+
+    /// Removes the edge from `vertex` to its parent, which makes `vertex` the
+    /// root of a tree of its own. Returns `true` when it did so, and `false`
+    /// when `vertex` is already a root. Stops the program when `vertex` is
+    /// outside 0 to `count` - 1.
+    public fn cut(vertex int) bool
+        let handle = self.handle_of(vertex)
+        self.access(handle)
+        var node = self.node(handle)
+        match node.left
+            None: false
+            Some(above)
+                // After access the left subtree is exactly the path above `vertex`.
+                // Detaching it leaves that path as a tree of its own.
+                var above_node = self.node(above)
+                above_node.parent = None
+                self.store(above, above_node)
+                node.left = None
+                self.store(handle, node)
+                self.refresh(handle)
+                true
+
+    /// Returns the root of the tree that holds `vertex`. Two vertices are in the
+    /// same tree exactly when their roots are equal. Stops the program when
+    /// `vertex` is outside 0 to `count` - 1.
+    public fn find_root(vertex int) int
+        let handle = self.handle_of(vertex)
+        self.access(handle)
+        var root = handle
+        while let Some(above) = self.node(root).left
+            root = above
+        // Splaying the root keeps the walk down to it amortised cheap.
+        self.splay(root)
+        self.node(root).vertex
+
+    /// Returns whether `first` and `second` are in the same tree. Stops the
+    /// program when either vertex is outside 0 to `count` - 1.
+    public fn connected(first int, second int) bool
+        self.find_root(first) == self.find_root(second)
+
+    /// Returns the sum of the values on the path from `vertex` up to the root of
+    /// its tree, both ends included. Stops the program when `vertex` is outside
+    /// 0 to `count` - 1.
+    public fn path_sum(vertex int) int
+        let handle = self.handle_of(vertex)
+        self.access(handle)
+        self.node(handle).total
+
+    /// Sets the value of `vertex`. Stops the program when `vertex` is outside
+    /// 0 to `count` - 1.
+    public fn set_value(vertex int, value int)
+        let handle = self.handle_of(vertex)
+        self.access(handle)
+        var node = self.node(handle)
+        node.value = value
+        self.store(handle, node)
+        self.refresh(handle)
+
+    /// The handle of `vertex`; stops the program when `vertex` is outside 0 to `count` - 1.
+    fn handle_of(vertex int) Handle<Node>
+        if vertex < 0 or vertex >= self.handles.length(): panic("link-cut tree vertices are 0 to count - 1")
+        self.handles[vertex]
+
+    /// A copy of the node `handle` names. No node is removed, so every handle is live.
+    fn node(handle Handle<Node>) Node
+        match self.nodes.get(handle)
+            Some(found): found
+            None: panic("link-cut tree nodes are never removed")
+
+    /// Writes `node` back under `handle`.
+    fn store(handle Handle<Node>, node Node)
+        if not self.nodes.set(handle, node): panic("link-cut tree nodes are never removed")
+
+    /// Recomputes `total` of the node from its value and its children's totals.
+    fn refresh(handle Handle<Node>)
+        var node = self.node(handle)
+        node.total = node.value + self.total_of(node.left) + self.total_of(node.right)
+        self.store(handle, node)
+
+    /// The sum over the splay subtree a link names, or 0 for an empty link.
+    fn total_of(link Handle<Node>?) int
+        match link
+            Some(handle): self.node(handle).total
+            None: 0
+
+    /// Whether `child` is the left child of `node`.
+    fn is_left_child(node Node, child Handle<Node>) bool
+        match node.left
+            Some(left): left == child
+            None: false
+
+    /// Whether `child` is the right child of `node`.
+    fn is_right_child(node Node, child Handle<Node>) bool
+        match node.right
+            Some(right): right == child
+            None: false
+
+    /// Whether the node is the root of its splay tree. A node whose parent does
+    /// not list it as a child is a root: its parent link is a path parent.
+    fn is_splay_root(handle Handle<Node>) bool
+        match self.node(handle).parent
+            None: true
+            Some(parent)
+                let parent_node = self.node(parent)
+                not (self.is_left_child(parent_node, handle) or self.is_right_child(parent_node, handle))
+
+    /// Lifts `child` one level above its splay parent, keeping the in-order
+    /// sequence of the splay tree. Three nodes change links: the child, its old
+    /// parent, and the subtree that moves from one to the other.
+    fn rotate(child Handle<Node>)
+        var lower = self.node(child)
+        let upper_handle = lower.parent ?? panic("a rotated node has a parent")
+        var upper = self.node(upper_handle)
+        let above = upper.parent
+        if self.is_left_child(upper, child)
+            let moved = lower.right
+            upper.left = moved
+            lower.right = Some(upper_handle)
+            self.reparent(moved, upper_handle)
+        else
+            let moved = lower.left
+            upper.right = moved
+            lower.left = Some(upper_handle)
+            self.reparent(moved, upper_handle)
+        upper.parent = Some(child)
+        lower.parent = above
+        self.store(upper_handle, upper)
+        self.store(child, lower)
+        // The upper node may be the top of its path, so its parent lists it as no
+        // child; then the link is a path parent and the grandparent stays as it is.
+        match above
+            Some(grand)
+                var grand_node = self.node(grand)
+                if self.is_left_child(grand_node, upper_handle)
+                    grand_node.left = Some(child)
+                    self.store(grand, grand_node)
+                else if self.is_right_child(grand_node, upper_handle)
+                    grand_node.right = Some(child)
+                    self.store(grand, grand_node)
+            None: None
+        self.refresh(upper_handle)
+        self.refresh(child)
+
+    /// Sets the parent of the node a link names, when it names one.
+    fn reparent(link Handle<Node>?, parent Handle<Node>)
+        match link
+            Some(handle)
+                var node = self.node(handle)
+                node.parent = Some(parent)
+                self.store(handle, node)
+            None: None
+
+    /// Rotates `handle` up to the root of its splay tree. When the node and its
+    /// parent hang on the same side, the parent rotates first, so the path is
+    /// straightened; when they hang on opposite sides, the node rotates twice.
+    fn splay(handle Handle<Node>)
+        while not self.is_splay_root(handle)
+            let upper = self.node(handle).parent ?? panic("a node below the splay root has a parent")
+            if self.is_splay_root(upper)
+                self.rotate(handle)
+            else
+                let top = self.node(upper).parent ?? panic("a node below the splay root has a parent")
+                let zig_zig = self.is_left_child(self.node(top), upper) == self.is_left_child(self.node(upper), handle)
+                if zig_zig
+                    self.rotate(upper)
+                else
+                    self.rotate(handle)
+                self.rotate(handle)
+
+    /// Makes the path from the root of the tree down to `handle` preferred: the
+    /// node ends at the root of one splay tree whose right subtree is empty, so
+    /// that tree holds exactly that path.
+    fn access(handle Handle<Node>)
+        var last Handle<Node>? = None
+        var current Handle<Node>? = Some(handle)
+        while let Some(step) = current
+            self.splay(step)
+            var node = self.node(step)
+            // The old right subtree stays linked to `step` as a path parent, so
+            // the deeper part of the old path is kept, just no longer preferred.
+            node.right = last
+            self.store(step, node)
+            self.refresh(step)
+            last = Some(step)
+            current = self.node(step).parent
+        self.splay(handle)

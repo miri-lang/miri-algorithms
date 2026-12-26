@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.map
+use system.testing.{assert, assert_eq, assert_panics}
+use local.lru_cache_with_handles
+
+@test
+fn a_new_cache_is_empty()
+    let cache = LruCache<int, String>(3)
+    assert_eq(cache.length(), 0)
+    assert_eq(cache.capacity(), 3)
+    assert_eq(cache.get(1), None)
+    assert_eq(cache.keys_by_recency(), List<int>())
+
+@test
+fn a_stored_value_is_returned()
+    let cache = LruCache<String, int>(2)
+    cache.put("apple", 3)
+    assert_eq(cache.get("apple"), Some(3))
+    assert_eq(cache.get("pear"), None)
+    assert(cache.contains("apple"))
+
+@test
+fn the_least_recently_used_entry_is_evicted()
+    let cache = LruCache<int, int>(2)
+    cache.put(1, 10)
+    cache.put(2, 20)
+    cache.put(3, 30)
+    assert(not cache.contains(1))
+    assert_eq(cache.get(2), Some(20))
+    assert_eq(cache.get(3), Some(30))
+    assert_eq(cache.length(), 2)
+
+@test
+fn reading_an_entry_saves_it_from_eviction()
+    let cache = LruCache<int, int>(2)
+    cache.put(1, 10)
+    cache.put(2, 20)
+    assert_eq(cache.get(1), Some(10))
+    cache.put(3, 30)
+    assert(cache.contains(1))
+    assert(not cache.contains(2))
+    assert_eq(cache.keys_by_recency(), List([3, 1]))
+
+@test
+fn peeking_and_contains_do_not_count_as_a_use()
+    let cache = LruCache<int, int>(2)
+    cache.put(1, 10)
+    cache.put(2, 20)
+    assert_eq(cache.peek(1), Some(10))
+    assert(cache.contains(1))
+    assert_eq(cache.peek(9), None)
+    cache.put(3, 30)
+    assert(not cache.contains(1))
+    assert_eq(cache.keys_by_recency(), List([3, 2]))
+
+@test
+fn putting_an_existing_key_replaces_its_value_and_refreshes_it()
+    let cache = LruCache<String, int>(2)
+    cache.put("a", 1)
+    cache.put("b", 2)
+    cache.put("a", 100)
+    assert_eq(cache.length(), 2)
+    assert_eq(cache.keys_by_recency(), List(["a", "b"]))
+    cache.put("c", 3)
+    assert_eq(cache.get("a"), Some(100))
+    assert(not cache.contains("b"))
+    assert_eq(cache.keys_by_recency(), List(["a", "c"]))
+
+@test
+fn a_cache_of_one_keeps_only_the_latest_entry()
+    let cache = LruCache<int, int>(1)
+    cache.put(1, 10)
+    cache.put(2, 20)
+    assert_eq(cache.get(1), None)
+    assert_eq(cache.get(2), Some(20))
+    cache.put(2, 21)
+    assert_eq(cache.get(2), Some(21))
+    assert_eq(cache.length(), 1)
+
+@test
+fn an_evicted_key_can_be_stored_again_as_a_new_entry()
+    let cache = LruCache<int, int>(2)
+    cache.put(1, 10)
+    cache.put(2, 20)
+    cache.put(3, 30)
+    cache.put(1, 11)
+    assert_eq(cache.get(1), Some(11))
+    assert(not cache.contains(2))
+    assert_eq(cache.keys_by_recency(), List([1, 3]))
+
+@test
+fn a_zero_capacity_is_refused()
+    assert_panics(fn(): LruCache<int, int>(0))
+
+@test
+fn keys_are_listed_from_newest_to_oldest_use()
+    let cache = LruCache<String, int>(4)
+    cache.put("a", 1)
+    cache.put("b", 2)
+    cache.put("c", 3)
+    assert_eq(cache.get("a"), Some(1))
+    assert_eq(cache.keys_by_recency(), List(["a", "c", "b"]))
+
+@test
+fn a_long_sequence_of_operations_matches_a_recency_list_model()
+    let capacity = 5
+    let cache = LruCache<int, int>(capacity)
+    var order = List<int>()
+    var values = Map<int, int>()
+    var state = 777
+    for step in 0..4000
+        state = next_state(state)
+        let choice = state / 65536 % 4
+        state = next_state(state)
+        let key = state / 65536 % 12
+        state = next_state(state)
+        let value = state / 65536 % 1000
+        match choice
+            0
+                cache.put(key, value)
+                if order.remove(key)
+                    values[key] = value
+                    order.insert(0, key)
+                else
+                    if order.length() == capacity
+                        let oldest = order.remove_at(order.length() - 1) ?? key
+                        values.remove(oldest)
+                    values[key] = value
+                    order.insert(0, key)
+            1
+                let found = cache.get(key)
+                if values.contains_key(key)
+                    assert_eq(found, Some(values[key]))
+                    order.remove(key)
+                    order.insert(0, key)
+                else
+                    assert_eq(found, None)
+            2
+                assert_eq(cache.peek(key), Some(values[key]) if values.contains_key(key) else None)
+            _
+                assert_eq(cache.contains(key), values.contains_key(key))
+        assert_eq(cache.length(), order.length())
+        assert_eq(cache.keys_by_recency(), order)
+        if step % 50 == 0
+            for key in 0..12
+                assert_eq(cache.contains(key), values.contains_key(key))
+
+/// The next state of a linear congruential generator with modulus 2^31, so
+/// every product stays inside 64-bit integers.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648

@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+// Object pool in Miri. A fixed capacity of reusable slots. `acquire` stores
+// a value in a free slot and hands back a handle to it; `release` takes the
+// value out, returns the slot to the free ones, and makes the handle stale.
+// The slots live in one arena, which reuses the storage a released element
+// leaves. Each arena slot keeps a generation that its handles record, so a
+// handle to a released object never reaches the object acquired into the same
+// slot later. The pool counts the objects in use and refuses an acquire past
+// its capacity with a `Result`, so a caller can see the limit and react to it.
+//
+// Time: O(1) for acquire, release, get, set and contains.
+// Space: O(c) for a capacity of c objects.
+
+use system.collections.arena
+
+/// Why `acquire` could not take a slot.
+public enum PoolError
+    /// Every slot of the pool is in use.
+    Exhausted
+
+/// A pool of at most `capacity` objects in use at once, handed out by handle.
+public class ObjectPool<T>
+    private var slots Arena<T>
+    private var limit int
+    private var busy int
+
+    /// Creates an empty pool that holds at most `capacity` objects at once.
+    fn init(capacity int > 0)
+        self.slots = Arena<T>()
+        self.limit = capacity
+        self.busy = 0
+
+    /// Returns the most objects the pool holds at once.
+    public fn capacity() int
+        self.limit
+
+    /// Returns how many objects are in use.
+    public fn in_use() int
+        self.busy
+
+    /// Returns whether `handle` names an object in use: false once the object
+    /// is released.
+    public fn contains(handle Handle<T>) bool
+        self.slots.contains(handle)
+
+    /// Stores `value` in a free slot and returns the handle to it, or returns
+    /// `PoolError.Exhausted` when every slot is in use.
+    public fn acquire(value T) Result<Handle<T>, PoolError>
+        if self.busy == self.limit: return Result.Err(PoolError.Exhausted)
+        self.busy += 1
+        Result.Ok(self.slots.insert(value))
+
+    /// Returns the object `handle` names, or `None` when the handle is stale.
+    public fn get(handle Handle<T>) T?
+        self.slots.get(handle)
+
+    /// Replaces the object `handle` names and answers `true`, or answers
+    /// `false` and changes nothing when the handle is stale.
+    @must_use
+    public fn set(handle Handle<T>, value T) bool
+        self.slots.set(handle, value)
+
+    /// Takes the object `handle` names out of the pool and frees its slot for
+    /// the next acquire. Returns the object, or `None` when the handle is
+    /// stale, which includes a second release of the same handle.
+    public fn release(handle Handle<T>) T?
+        match self.slots.remove(handle)
+            Some(value)
+                self.busy -= 1
+                Some(value)
+            None: None

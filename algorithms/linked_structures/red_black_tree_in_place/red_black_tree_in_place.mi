@@ -1,0 +1,423 @@
+// SPDX-License-Identifier: MIT
+
+// Red-black tree in Miri, changed in place, following the insert and delete of
+// Cormen, Leiserson, Rivest and Stein. Every node is red or black, under three
+// rules: the root is black, a red node has only black children, and every path
+// from a node down to an empty link crosses the same number of black nodes.
+// Those rules keep the longest path at most twice the shortest, so the tree
+// stays shallow through any sequence of inserts and removals.
+//
+// An insert adds a red leaf. If its parent is red too, a repair follows the
+// path up: a red uncle is recoloured, and a black uncle is fixed by one or two
+// rotations. A removal takes out a node, and if the node taken out was black,
+// the black it carried is pushed up until a red node or the root absorbs it.
+// An empty link counts as black, so no sentinel node is kept.
+//
+// The nodes live in an arena and link to their parent as well as their
+// children, so the walk back up needs no stack.
+//
+// Time: O(log n) for insert, remove and contains, for a tree of n keys.
+// Space: O(n) for the nodes; the operations use O(1) extra space.
+
+use system.collections.arena
+use system.collections.list
+use system.math
+
+/// The colour of a node in a red-black tree.
+enum Color
+    Red
+    Black
+
+/// A node of a red-black tree. A link is `None` where there is no such node.
+private struct Node<T>
+    key T
+    color Color
+    parent Handle<Node<T>>?
+    left Handle<Node<T>>?
+    right Handle<Node<T>>?
+
+/// A set of keys kept in search order, rebalanced in place by recolouring and
+/// rotation.
+class RedBlackTree<T>
+    private var nodes Arena<Node<T>>
+    private var root Handle<Node<T>>?
+    private var count int
+
+    /// Creates an empty tree.
+    fn init()
+        self.nodes = Arena<Node<T>>()
+        self.root = None
+        self.count = 0
+
+    /// Returns the number of keys in the tree.
+    public fn length() int
+        self.count
+
+    /// Returns whether the tree holds `key`.
+    public fn contains(key T) bool
+        self.find(key) != None
+
+    /// Returns the number of nodes on the longest path from the root down, 0 for
+    /// an empty tree. It reads every node, so it is for checking the tree.
+    public fn height() int
+        self.subtree_height(self.root)
+
+    /// Adds `key` and answers true. A key the tree already holds is not added
+    /// twice: the tree is left as it was and the answer is false.
+    public fn insert(key T) bool
+        var parent_handle Handle<Node<T>>? = None
+        var goes_left = false
+        var current = self.root
+        while let Some(handle) = current
+            let node = self.node(handle)
+            if key == node.key
+                return false
+            parent_handle = Some(handle)
+            goes_left = key < node.key
+            if goes_left
+                current = node.left
+            else
+                current = node.right
+        let leaf = self.nodes.insert(Node<T>(key: key, color: Color.Red, parent: parent_handle, left: None, right: None))
+        match parent_handle
+            None: self.root = Some(leaf)
+            Some(parent)
+                if goes_left
+                    self.set_left(parent, Some(leaf))
+                else
+                    self.set_right(parent, Some(leaf))
+                self.repair_insert(leaf)
+        self.paint_root_black()
+        self.count += 1
+        true
+
+    /// Removes `key` and answers true. A key the tree does not hold is left
+    /// alone, and the answer is false.
+    public fn remove(key T) bool
+        match self.find(key)
+            None: false
+            Some(doomed)
+                let node = self.node(doomed)
+                // `spliced` is the node that leaves its place in the tree. It is
+                // `doomed` itself, or, when `doomed` has two children, the node
+                // after it in order, which takes `doomed`'s place.
+                var spliced_color = node.color
+                var replacement = node.right
+                var replacement_parent = node.parent
+                if node.left == None
+                    self.transplant(doomed, node.right)
+                else if node.right == None
+                    replacement = node.left
+                    self.transplant(doomed, node.left)
+                else
+                    let successor = self.smallest_in(node.right ?? panic("a node with two children has a right subtree"))
+                    let successor_node = self.node(successor)
+                    spliced_color = successor_node.color
+                    replacement = successor_node.right
+                    if successor_node.parent == Some(doomed)
+                        replacement_parent = Some(successor)
+                    else
+                        replacement_parent = successor_node.parent
+                        self.transplant(successor, successor_node.right)
+                        self.set_right(successor, node.right)
+                        self.relink(node.right, Some(successor))
+                    self.transplant(doomed, Some(successor))
+                    self.set_left(successor, node.left)
+                    self.relink(node.left, Some(successor))
+                    self.set_color(successor, node.color)
+                self.nodes.remove(doomed)
+                self.count -= 1
+                if spliced_color == Color.Black
+                    self.repair_remove(replacement, replacement_parent)
+                true
+
+    /// Returns the keys in ascending order.
+    public fn in_order() [T]
+        var keys = List<T>()
+        for handle in self.handles_in_order()
+            keys.push(self.node(handle).key)
+        keys
+
+    /// Returns whether the tree is a valid red-black tree: its keys are in
+    /// strictly ascending order, the count matches the nodes reachable from the
+    /// root, every child's parent link points back at its parent, the root is
+    /// black, no red node has a red child, and every path to an empty link
+    /// crosses the same number of black nodes.
+    public fn is_valid() bool
+        let handles = self.handles_in_order()
+        if handles.length() != self.count
+            return false
+        if let Some(top) = self.root
+            if self.node(top).parent != None or self.is_red(self.root)
+                return false
+        for index in 0..handles.length()
+            let handle = handles[index]
+            let node = self.node(handle)
+            if index > 0 and self.node(handles[index - 1]).key >= node.key
+                return false
+            if let Some(left) = node.left
+                if self.node(left).parent != Some(handle)
+                    return false
+            if let Some(right) = node.right
+                if self.node(right).parent != Some(handle)
+                    return false
+        self.black_height(self.root) >= 0
+
+    /// Returns the handle of the node holding `key`, or None when there is none.
+    fn find(key T) Handle<Node<T>>?
+        var current = self.root
+        while let Some(handle) = current
+            let node = self.node(handle)
+            if key < node.key
+                current = node.left
+            else if key > node.key
+                current = node.right
+            else
+                return Some(handle)
+        None
+
+    /// Restores the rules after a red leaf joined the tree. While the node and its
+    /// parent are both red, the grandparent is black and either recoloured or
+    /// rotated, which ends the repair. A red uncle is recoloured, and the repair
+    /// moves up to the grandparent. A black uncle needs one rotation for a node
+    /// on the outside of its parent, and two for a bend.
+    fn repair_insert(leaf Handle<Node<T>>)
+        var child = leaf
+        while self.is_red(self.node(child).parent)
+            let parent_handle = self.node(child).parent ?? panic("a red node has a parent, since the root is black")
+            let grand_handle = self.node(parent_handle).parent ?? panic("a red parent is not the root, so it has a parent")
+            if self.is_left_child(parent_handle, grand_handle)
+                let uncle = self.node(grand_handle).right
+                if self.is_red(uncle)
+                    self.set_color(parent_handle, Color.Black)
+                    self.set_color(uncle ?? panic("a red uncle exists"), Color.Black)
+                    self.set_color(grand_handle, Color.Red)
+                    child = grand_handle
+                else
+                    if not self.is_left_child(child, parent_handle)
+                        // A bend: rotating the child over its parent turns it into
+                        // the outside case, with the old parent as the child.
+                        self.rotate_up(child)
+                        child = parent_handle
+                    let top = self.node(child).parent ?? panic("the child has a parent after the bend")
+                    self.set_color(top, Color.Black)
+                    self.set_color(grand_handle, Color.Red)
+                    self.rotate_up(top)
+            else
+                let uncle = self.node(grand_handle).left
+                if self.is_red(uncle)
+                    self.set_color(parent_handle, Color.Black)
+                    self.set_color(uncle ?? panic("a red uncle exists"), Color.Black)
+                    self.set_color(grand_handle, Color.Red)
+                    child = grand_handle
+                else
+                    if self.is_left_child(child, parent_handle)
+                        self.rotate_up(child)
+                        child = parent_handle
+                    let top = self.node(child).parent ?? panic("the child has a parent after the bend")
+                    self.set_color(top, Color.Black)
+                    self.set_color(grand_handle, Color.Red)
+                    self.rotate_up(top)
+
+    /// Restores the rules after a black node left the tree, so that the paths
+    /// through `start` have one black node less than the rest. `start` is the
+    /// node that took the removed node's place, or None for an empty link, and
+    /// `start_parent` is its parent. The extra black moves up while it has no red
+    /// node to absorb it: a red sibling is rotated away, a black sibling with
+    /// black children gives up a black, and otherwise a rotation and recolouring
+    /// finish the job. Ends by colouring the node that carries the black black.
+    fn repair_remove(start Handle<Node<T>>?, start_parent Handle<Node<T>>?)
+        var child = start
+        var parent = start_parent
+        while child != self.root and not self.is_red(child)
+            let parent_handle = parent ?? panic("a node below the root has a parent")
+            // An empty link can be either child of its parent. It is the left child
+            // here, and the mirror cases below handle the right child; a deficient
+            // link always has a sibling, so the choice does not change the result.
+            if self.node(parent_handle).left == child
+                var sibling = self.node(parent_handle).right ?? panic("a deficient side has a sibling")
+                if self.is_red(Some(sibling))
+                    self.set_color(sibling, Color.Black)
+                    self.set_color(parent_handle, Color.Red)
+                    self.rotate_up(sibling)
+                    sibling = self.node(parent_handle).right ?? panic("the sibling moved under the parent")
+                if not self.is_red(self.node(sibling).left) and not self.is_red(self.node(sibling).right)
+                    self.set_color(sibling, Color.Red)
+                    child = Some(parent_handle)
+                    parent = self.node(parent_handle).parent
+                else
+                    if not self.is_red(self.node(sibling).right)
+                        let near = self.node(sibling).left ?? panic("a red near nephew exists")
+                        self.set_color(near, Color.Black)
+                        self.set_color(sibling, Color.Red)
+                        self.rotate_up(near)
+                        sibling = self.node(parent_handle).right ?? panic("the sibling moved under the parent")
+                    self.set_color(sibling, self.node(parent_handle).color)
+                    self.set_color(parent_handle, Color.Black)
+                    self.set_color(self.node(sibling).right ?? panic("a red far nephew exists"), Color.Black)
+                    self.rotate_up(sibling)
+                    child = self.root
+                    parent = None
+            else
+                var sibling = self.node(parent_handle).left ?? panic("a deficient side has a sibling")
+                if self.is_red(Some(sibling))
+                    self.set_color(sibling, Color.Black)
+                    self.set_color(parent_handle, Color.Red)
+                    self.rotate_up(sibling)
+                    sibling = self.node(parent_handle).left ?? panic("the sibling moved under the parent")
+                if not self.is_red(self.node(sibling).left) and not self.is_red(self.node(sibling).right)
+                    self.set_color(sibling, Color.Red)
+                    child = Some(parent_handle)
+                    parent = self.node(parent_handle).parent
+                else
+                    if not self.is_red(self.node(sibling).left)
+                        let near = self.node(sibling).right ?? panic("a red near nephew exists")
+                        self.set_color(near, Color.Black)
+                        self.set_color(sibling, Color.Red)
+                        self.rotate_up(near)
+                        sibling = self.node(parent_handle).left ?? panic("the sibling moved under the parent")
+                    self.set_color(sibling, self.node(parent_handle).color)
+                    self.set_color(parent_handle, Color.Black)
+                    self.set_color(self.node(sibling).left ?? panic("a red far nephew exists"), Color.Black)
+                    self.rotate_up(sibling)
+                    child = self.root
+                    parent = None
+        if let Some(carrier) = child
+            self.set_color(carrier, Color.Black)
+
+    /// Returns the number of black nodes on each path from the subtree at `link`
+    /// down to an empty link, counting the empty link as one. Returns -1 when the
+    /// subtree breaks a rule: its two sides disagree, or a red node has a red
+    /// child. It reads each node once.
+    fn black_height(link Handle<Node<T>>?) int
+        match link
+            None: 1
+            Some(handle)
+                let node = self.node(handle)
+                let left = self.black_height(node.left)
+                let right = self.black_height(node.right)
+                if left < 0 or right < 0 or left != right
+                    return -1
+                if node.color == Color.Red and (self.is_red(node.left) or self.is_red(node.right))
+                    return -1
+                if node.color == Color.Black: left + 1
+                else: left
+
+    /// Returns the height of the subtree at `link`, 0 for no subtree.
+    fn subtree_height(link Handle<Node<T>>?) int
+        match link
+            None: 0
+            Some(handle)
+                let node = self.node(handle)
+                1 + max(self.subtree_height(node.left), self.subtree_height(node.right))
+
+    /// Replaces the subtree at `old` with the one at `replacement` in the parent's
+    /// place, and points the replacement's parent link at the old parent.
+    fn transplant(old Handle<Node<T>>, replacement Handle<Node<T>>?)
+        let parent = self.node(old).parent
+        self.replace_link(parent, old, replacement)
+        self.relink(replacement, parent)
+
+    /// Rotates `child` over its parent, keeping the keys in order. The subtree
+    /// that changes sides moves with it, and the parent takes the place the child
+    /// had under the grandparent. Colours are left for the caller to set.
+    fn rotate_up(child Handle<Node<T>>)
+        let parent_handle = self.node(child).parent ?? panic("a node rotates only above its parent")
+        let grand_handle = self.node(parent_handle).parent
+        let from_left = self.is_left_child(child, parent_handle)
+        let moved = self.node(child).right if from_left else self.node(child).left
+        if from_left
+            self.set_left(parent_handle, moved)
+            self.set_right(child, Some(parent_handle))
+        else
+            self.set_right(parent_handle, moved)
+            self.set_left(child, Some(parent_handle))
+        self.relink(moved, Some(parent_handle))
+        self.set_parent(parent_handle, Some(child))
+        self.set_parent(child, grand_handle)
+        self.replace_link(grand_handle, parent_handle, Some(child))
+
+    /// Makes `replacement` take the place of `old` under `grand`, or at the root
+    /// when `grand` is None.
+    fn replace_link(grand Handle<Node<T>>?, old Handle<Node<T>>, replacement Handle<Node<T>>?)
+        match grand
+            None: self.root = replacement
+            Some(grand_handle)
+                if self.is_left_child(old, grand_handle)
+                    self.set_left(grand_handle, replacement)
+                else
+                    self.set_right(grand_handle, replacement)
+
+    /// Returns whether `child` is the left child of `parent`.
+    fn is_left_child(child Handle<Node<T>>, parent Handle<Node<T>>) bool
+        self.node(parent).left == Some(child)
+
+    /// Returns whether `link` names a red node. An empty link is black.
+    fn is_red(link Handle<Node<T>>?) bool
+        match link
+            None: false
+            Some(handle): self.node(handle).color == Color.Red
+
+    /// Colours the root black, after a change that may have made it red.
+    fn paint_root_black()
+        if let Some(top) = self.root
+            self.set_color(top, Color.Black)
+
+    /// Returns the handles of the nodes in ascending key order.
+    fn handles_in_order() [Handle<Node<T>>]
+        var found = List<Handle<Node<T>>>()
+        var pending = List<Handle<Node<T>>>()
+        var current = self.root
+        while true
+            // Walk left as far as the tree goes, remembering each node to visit
+            // on the way back up.
+            while let Some(handle) = current
+                pending.push(handle)
+                current = self.node(handle).left
+            match pending.pop()
+                Some(handle)
+                    found.push(handle)
+                    current = self.node(handle).right
+                None: return found
+
+    /// Returns the handle of the smallest key in the subtree at `handle`.
+    fn smallest_in(handle Handle<Node<T>>) Handle<Node<T>>
+        var current = handle
+        while let Some(left) = self.node(current).left
+            current = left
+        current
+
+    /// Returns the node `handle` names. The tree only follows links to live
+    /// nodes, so a stale handle here is a defect in the tree.
+    fn node(handle Handle<Node<T>>) Node<T>
+        self.nodes.get(handle) ?? panic("the tree followed a link to a removed node")
+
+    /// Writes `node` under `handle`.
+    fn put(handle Handle<Node<T>>, node Node<T>)
+        if not self.nodes.set(handle, node)
+            panic("the tree wrote to a removed node")
+
+    fn set_left(handle Handle<Node<T>>, child Handle<Node<T>>?)
+        var node = self.node(handle)
+        node.left = child
+        self.put(handle, node)
+
+    fn set_right(handle Handle<Node<T>>, child Handle<Node<T>>?)
+        var node = self.node(handle)
+        node.right = child
+        self.put(handle, node)
+
+    fn set_parent(handle Handle<Node<T>>, parent Handle<Node<T>>?)
+        var node = self.node(handle)
+        node.parent = parent
+        self.put(handle, node)
+
+    fn set_color(handle Handle<Node<T>>, color Color)
+        var node = self.node(handle)
+        node.color = color
+        self.put(handle, node)
+
+    /// Points the parent link of `link`, when there is a node there, at `parent`.
+    fn relink(link Handle<Node<T>>?, parent Handle<Node<T>>?)
+        if let Some(handle) = link
+            self.set_parent(handle, parent)

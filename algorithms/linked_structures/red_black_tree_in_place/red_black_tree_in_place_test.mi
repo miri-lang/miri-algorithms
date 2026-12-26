@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.red_black_tree_in_place
+
+@test
+fn an_empty_tree_holds_nothing()
+    let tree = RedBlackTree<int>()
+    assert_eq(tree.length(), 0)
+    assert_eq(tree.height(), 0)
+    assert(not tree.contains(1))
+    assert(not tree.remove(1))
+    assert_eq(tree.in_order(), List<int>())
+    assert(tree.is_valid())
+
+@test
+fn a_single_key_is_inserted_and_removed()
+    let tree = RedBlackTree<int>()
+    assert(tree.insert(7))
+    assert_eq(tree.length(), 1)
+    assert(tree.contains(7))
+    assert(tree.is_valid())
+    assert(tree.remove(7))
+    assert_eq(tree.length(), 0)
+    assert(not tree.contains(7))
+    assert(tree.is_valid())
+
+@test
+fn the_textbook_insert_sequence_gives_a_valid_tree()
+    // The keys of the standard red-black example, inserted in that order.
+    let tree = RedBlackTree<int>()
+    for key in [41, 38, 31, 12, 19, 8]
+        tree.insert(key)
+    assert_eq(tree.in_order(), List([8, 12, 19, 31, 38, 41]))
+    assert_eq(tree.length(), 6)
+    assert(tree.height() <= 4)
+    assert(tree.is_valid())
+
+@test
+fn a_red_uncle_is_recoloured_and_the_repair_moves_up()
+    // 10 is black with two red children. Inserting 3 under the red 5 makes two
+    // red nodes in a row with a red uncle, which the repair recolours.
+    let tree = RedBlackTree<int>()
+    for key in [10, 5, 15, 3]
+        tree.insert(key)
+    assert_eq(tree.in_order(), List([3, 5, 10, 15]))
+    assert_eq(tree.height(), 3)
+    assert(tree.is_valid())
+
+@test
+fn the_four_insert_shapes_are_each_repaired()
+    // Straight lines to the left and right need one rotation; bends need two.
+    let left_line = RedBlackTree<int>()
+    for key in [3, 2, 1]
+        left_line.insert(key)
+    assert_eq(left_line.height(), 2)
+    assert(left_line.is_valid())
+    let right_line = RedBlackTree<int>()
+    for key in [1, 2, 3]
+        right_line.insert(key)
+    assert_eq(right_line.height(), 2)
+    assert(right_line.is_valid())
+    let left_bend = RedBlackTree<int>()
+    for key in [3, 1, 2]
+        left_bend.insert(key)
+    assert_eq(left_bend.height(), 2)
+    assert_eq(left_bend.in_order(), List([1, 2, 3]))
+    assert(left_bend.is_valid())
+    let right_bend = RedBlackTree<int>()
+    for key in [1, 3, 2]
+        right_bend.insert(key)
+    assert_eq(right_bend.height(), 2)
+    assert_eq(right_bend.in_order(), List([1, 2, 3]))
+    assert(right_bend.is_valid())
+
+@test
+fn duplicates_are_refused_and_change_nothing()
+    let tree = RedBlackTree<int>()
+    assert(tree.insert(5))
+    assert(tree.insert(2))
+    assert(not tree.insert(5))
+    assert_eq(tree.length(), 2)
+    assert_eq(tree.in_order(), List([2, 5]))
+    assert(tree.is_valid())
+
+@test
+fn removing_a_red_leaf_needs_no_repair()
+    let tree = RedBlackTree<int>()
+    for key in [10, 5, 15]
+        tree.insert(key)
+    assert(tree.remove(5))
+    assert_eq(tree.in_order(), List([10, 15]))
+    assert(tree.is_valid())
+
+@test
+fn removing_a_black_leaf_repairs_the_black_heights()
+    // Inserting 1 to 7 in order leaves 4 at the root with 2 and 6 beside it. Each
+    // removal below takes out a black node and the repair must restore the balance.
+    let tree = RedBlackTree<int>()
+    for key in 1..8
+        tree.insert(key)
+    assert(tree.remove(1))
+    assert(tree.is_valid())
+    assert(tree.remove(7))
+    assert_eq(tree.in_order(), List([2, 3, 4, 5, 6]))
+    assert(tree.is_valid())
+
+@test
+fn removing_a_node_with_two_children_takes_its_successor_place()
+    let tree = RedBlackTree<int>()
+    for key in [4, 2, 6, 1, 3, 5, 7]
+        tree.insert(key)
+    assert(tree.remove(4))
+    assert_eq(tree.in_order(), List([1, 2, 3, 5, 6, 7]))
+    assert_eq(tree.length(), 6)
+    assert(tree.is_valid())
+    assert(tree.remove(2))
+    assert_eq(tree.in_order(), List([1, 3, 5, 6, 7]))
+    assert(tree.is_valid())
+
+@test
+fn removing_the_smallest_and_largest_keys_keeps_the_rest_in_order()
+    let tree = RedBlackTree<int>()
+    for key in [5, 2, 8, 1, 9, 3]
+        tree.insert(key)
+    assert(tree.remove(1))
+    assert_eq(tree.in_order(), List([2, 3, 5, 8, 9]))
+    assert(tree.remove(9))
+    assert_eq(tree.in_order(), List([2, 3, 5, 8]))
+    assert(tree.is_valid())
+
+@test
+fn removing_an_absent_key_changes_nothing()
+    let tree = RedBlackTree<int>()
+    for key in [10, 20, 30]
+        tree.insert(key)
+    assert(not tree.remove(25))
+    assert_eq(tree.length(), 3)
+    assert_eq(tree.in_order(), List([10, 20, 30]))
+    assert(tree.is_valid())
+
+@test
+fn emptying_the_tree_one_key_at_a_time_leaves_it_valid()
+    let tree = RedBlackTree<int>()
+    for key in [6, 3, 9, 1, 4, 8, 10]
+        tree.insert(key)
+    for key in [4, 10, 1, 6, 3, 8, 9]
+        assert(tree.remove(key))
+        assert(tree.is_valid())
+    assert_eq(tree.length(), 0)
+    assert_eq(tree.height(), 0)
+
+@test
+fn ascending_and_descending_input_gives_a_shallow_tree()
+    let ascending = RedBlackTree<int>()
+    let descending = RedBlackTree<int>()
+    for key in 0..1000
+        ascending.insert(key)
+        descending.insert(999 - key)
+    assert_eq(ascending.length(), 1000)
+    assert_eq(descending.length(), 1000)
+    // A red-black tree of n keys is at most 2 log2(n + 1) levels high, and 1000
+    // keys need at least 10 levels, so 20 is a generous bound.
+    assert(ascending.height() >= 10 and ascending.height() <= 20)
+    assert(descending.height() >= 10 and descending.height() <= 20)
+    assert(ascending.is_valid())
+    assert(descending.is_valid())
+    assert_eq(ascending.in_order(), descending.in_order())
+
+@test
+fn zero_and_negative_keys_sort_below_the_positive_ones()
+    let tree = RedBlackTree<int>()
+    for key in [3, 0, -4, 2, -1]
+        tree.insert(key)
+    assert_eq(tree.in_order(), List([-4, -1, 0, 2, 3]))
+    assert(tree.remove(-4))
+    assert(tree.remove(0))
+    assert_eq(tree.in_order(), List([-1, 2, 3]))
+    assert(tree.is_valid())
+
+@test
+fn strings_are_kept_in_alphabetical_order()
+    let tree = RedBlackTree<String>()
+    for word in ["pear", "apple", "fig", "cherry", "date"]
+        tree.insert(word)
+    assert_eq(tree.in_order(), List(["apple", "cherry", "date", "fig", "pear"]))
+    assert(tree.contains("fig"))
+    assert(tree.remove("pear"))
+    assert_eq(tree.in_order(), List(["apple", "cherry", "date", "fig"]))
+    assert(tree.is_valid())
+
+@test
+fn a_long_generated_mix_of_operations_agrees_with_a_presence_table()
+    // The oracle holds one flag per key in 0..200, so its keys in order are the
+    // flags read from 0 upwards.
+    let key_count = 200
+    let tree = RedBlackTree<int>()
+    var present = List<bool>()
+    for _ in 0..key_count
+        present.push(false)
+    var state = 20260103
+    for _ in 0..2000
+        state = (state * 1103515245 + 12345) % 2147483648
+        let key = state / 65536 % key_count
+        state = (state * 1103515245 + 12345) % 2147483648
+        let choice = state / 65536 % 3
+        if choice == 0
+            assert_eq(tree.insert(key), not present[key])
+            present[key] = true
+        else if choice == 1
+            assert_eq(tree.remove(key), present[key])
+            present[key] = false
+        else
+            assert_eq(tree.contains(key), present[key])
+        var expected = List<int>()
+        for key_in_order in 0..key_count
+            if present[key_in_order]
+                expected.push(key_in_order)
+        assert_eq(tree.length(), expected.length())
+        assert_eq(tree.in_order(), expected)
+        assert(tree.is_valid())
+        // The height bound is 2 * ceil(log2(n + 1)) for n keys.
+        var levels = 0
+        var power = 1
+        while power < expected.length() + 1
+            power *= 2
+            levels += 1
+        assert(tree.height() <= 2 * levels)

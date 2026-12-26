@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: MIT
+
+// Splay tree in Miri, a binary search tree that adjusts itself on every use.
+// After each lookup, insert or removal, the node the operation ended on is
+// rotated up to the root, one rotation at a time, so keys that are used often
+// stay near the top. Nothing is stored for balance. A single operation can
+// reach a deep node, but any run of operations costs about what the same keys
+// would cost in a balanced tree.
+//
+// The nodes live in an arena, and each node links to its parent as well as to
+// its children. A splay starts at the node it is given and climbs through the
+// parent links, so it never walks down from the root first.
+//
+// Time: O(log n) amortised per insert, remove and contains, for a tree of n keys.
+// Space: O(n) for the nodes; a splay uses O(1) extra space.
+
+use system.collections.arena
+use system.collections.list
+
+/// A node of a splay tree. A link is `None` where there is no such node.
+private struct Node<T>
+    key T
+    parent Handle<Node<T>>?
+    left Handle<Node<T>>?
+    right Handle<Node<T>>?
+
+/// A set of keys kept in search order, where every operation moves the node it
+/// ends on to the root.
+class SplayTree<T>
+    private var nodes Arena<Node<T>>
+    private var root Handle<Node<T>>?
+    private var count int
+
+    /// Creates an empty tree.
+    fn init()
+        self.nodes = Arena<Node<T>>()
+        self.root = None
+        self.count = 0
+
+    /// Returns the number of keys in the tree.
+    public fn length() int
+        self.count
+
+    /// Returns the key at the root, which is the key the latest operation
+    /// reached, or `None` for an empty tree.
+    public fn root_key() T?
+        match self.root
+            Some(handle): Some(self.node(handle).key)
+            None: None
+
+    /// Returns whether the tree holds `key`. The node holding `key` is splayed
+    /// to the root; when `key` is absent, the last node the search reached is.
+    public fn contains(key T) bool
+        match self.reach(key)
+            Some(handle)
+                self.splay(handle)
+                self.node(handle).key == key
+            None: false
+
+    /// Adds `key` and splays it to the root, and answers true. A key the tree
+    /// already holds is not added twice: the tree answers false and splays the
+    /// key it holds to the root.
+    public fn insert(key T) bool
+        match self.reach(key)
+            None
+                self.root = Some(self.add(key, None))
+                self.count = 1
+                true
+            Some(handle)
+                let node = self.node(handle)
+                if node.key == key
+                    self.splay(handle)
+                    return false
+                let fresh = self.add(key, Some(handle))
+                if key < node.key
+                    self.set_left(handle, Some(fresh))
+                else
+                    self.set_right(handle, Some(fresh))
+                self.splay(fresh)
+                self.count += 1
+                true
+
+    /// Removes `key` and answers true, or answers false and changes nothing but
+    /// the splay when the tree does not hold it.
+    public fn remove(key T) bool
+        match self.reach(key)
+            None: false
+            Some(handle)
+                self.splay(handle)
+                if self.node(handle).key != key
+                    return false
+                // The node is now the root, so cutting it out leaves two trees.
+                // The left one is splayed to its own root by its largest key,
+                // which then has no right child to hold the right tree.
+                let node = self.node(handle)
+                match node.left
+                    None
+                        self.root = node.right
+                        self.relink(node.right, None)
+                    Some(left)
+                        self.relink(Some(left), None)
+                        let top = self.largest_in(left)
+                        self.splay(top)
+                        self.set_right(top, node.right)
+                        self.relink(node.right, Some(top))
+                        self.root = Some(top)
+                self.nodes.remove(handle)
+                self.count -= 1
+                true
+
+    /// Returns the keys in ascending order.
+    public fn in_order() [T]
+        var keys = List<T>()
+        for handle in self.handles_in_order()
+            keys.push(self.node(handle).key)
+        keys
+
+    /// Returns whether the tree is well formed: its keys are in strictly
+    /// ascending order, the count matches the nodes reachable from the root,
+    /// the root has no parent, and every child's parent link points back at the
+    /// node above it.
+    public fn is_valid() bool
+        let handles = self.handles_in_order()
+        if handles.length() != self.count
+            return false
+        if let Some(top) = self.root
+            if self.node(top).parent != None
+                return false
+        for index in 0..handles.length()
+            let node = self.node(handles[index])
+            if index > 0 and self.node(handles[index - 1]).key >= node.key
+                return false
+            if let Some(left) = node.left
+                if self.node(left).parent != Some(handles[index])
+                    return false
+            if let Some(right) = node.right
+                if self.node(right).parent != Some(handles[index])
+                    return false
+        true
+
+    /// Returns the handle of the node holding `key`, or else of the last node the
+    /// search visited before it fell off the tree. None only for an empty tree.
+    fn reach(key T) Handle<Node<T>>?
+        var last Handle<Node<T>>? = None
+        var current = self.root
+        while let Some(handle) = current
+            last = Some(handle)
+            let node = self.node(handle)
+            if key < node.key
+                current = node.left
+            else if key > node.key
+                current = node.right
+            else
+                return last
+        last
+
+    /// Rotates `handle` up until it is the root. Where its parent is the root, a
+    /// single rotation does it. Otherwise the first step depends on the shape:
+    /// when the two links lean the same way, the parent is rotated over the
+    /// grandparent first; when they lean apart, `handle` is rotated twice. Either
+    /// way each step moves `handle` up two levels.
+    fn splay(handle Handle<Node<T>>)
+        while let Some(parent_handle) = self.node(handle).parent
+            match self.node(parent_handle).parent
+                None: self.rotate_up(handle)
+                Some(grand_handle)
+                    let same_side = self.is_left_child(parent_handle, grand_handle) == self.is_left_child(handle, parent_handle)
+                    if same_side
+                        self.rotate_up(parent_handle)
+                    else
+                        self.rotate_up(handle)
+                    self.rotate_up(handle)
+
+    /// Rotates `child` over its parent, keeping the keys in order. The subtree
+    /// that changes sides moves with it, and the parent takes the place the
+    /// child had under the grandparent.
+    fn rotate_up(child Handle<Node<T>>)
+        let parent_handle = self.node(child).parent ?? panic("a node rotates only above its parent")
+        let grand_handle = self.node(parent_handle).parent
+        let from_left = self.is_left_child(child, parent_handle)
+        let moved = self.node(child).right if from_left else self.node(child).left
+        if from_left
+            self.set_left(parent_handle, moved)
+            self.set_right(child, Some(parent_handle))
+        else
+            self.set_right(parent_handle, moved)
+            self.set_left(child, Some(parent_handle))
+        self.relink(moved, Some(parent_handle))
+        self.set_parent(parent_handle, Some(child))
+        self.set_parent(child, grand_handle)
+        self.replace_link(grand_handle, parent_handle, child)
+
+    /// Makes `replacement` take the place of `old` under `grand`, or at the root
+    /// when `grand` is None.
+    fn replace_link(grand Handle<Node<T>>?, old Handle<Node<T>>, replacement Handle<Node<T>>)
+        match grand
+            None: self.root = Some(replacement)
+            Some(grand_handle)
+                if self.is_left_child(old, grand_handle)
+                    self.set_left(grand_handle, Some(replacement))
+                else
+                    self.set_right(grand_handle, Some(replacement))
+
+    /// Returns whether `child` is the left child of `parent`.
+    fn is_left_child(child Handle<Node<T>>, parent Handle<Node<T>>) bool
+        self.node(parent).left == Some(child)
+
+    /// Returns the handles of the nodes in ascending key order.
+    fn handles_in_order() [Handle<Node<T>>]
+        var found = List<Handle<Node<T>>>()
+        var pending = List<Handle<Node<T>>>()
+        var current = self.root
+        while true
+            // Walk left as far as the tree goes, remembering each node to visit
+            // on the way back up.
+            while let Some(handle) = current
+                pending.push(handle)
+                current = self.node(handle).left
+            match pending.pop()
+                Some(handle)
+                    found.push(handle)
+                    current = self.node(handle).right
+                None: return found
+
+    /// Returns the handle of the largest key in the subtree at `handle`.
+    fn largest_in(handle Handle<Node<T>>) Handle<Node<T>>
+        var current = handle
+        while let Some(right) = self.node(current).right
+            current = right
+        current
+
+    /// Stores a new node holding `key` with no children, under `parent`.
+    fn add(key T, parent Handle<Node<T>>?) Handle<Node<T>>
+        self.nodes.insert(Node<T>(key: key, parent: parent, left: None, right: None))
+
+    /// Returns the node `handle` names. The tree only follows links to live
+    /// nodes, so a stale handle here is a defect in the tree.
+    fn node(handle Handle<Node<T>>) Node<T>
+        self.nodes.get(handle) ?? panic("the tree followed a link to a removed node")
+
+    /// Writes `node` under `handle`.
+    fn put(handle Handle<Node<T>>, node Node<T>)
+        if not self.nodes.set(handle, node)
+            panic("the tree wrote to a removed node")
+
+    fn set_left(handle Handle<Node<T>>, child Handle<Node<T>>?)
+        var node = self.node(handle)
+        node.left = child
+        self.put(handle, node)
+
+    fn set_right(handle Handle<Node<T>>, child Handle<Node<T>>?)
+        var node = self.node(handle)
+        node.right = child
+        self.put(handle, node)
+
+    fn set_parent(handle Handle<Node<T>>, parent Handle<Node<T>>?)
+        var node = self.node(handle)
+        node.parent = parent
+        self.put(handle, node)
+
+    /// Points the parent link of `link`, when there is a node there, at `parent`.
+    fn relink(link Handle<Node<T>>?, parent Handle<Node<T>>?)
+        if let Some(handle) = link
+            self.set_parent(handle, parent)

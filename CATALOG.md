@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-526 algorithms: 526 ready, 0 waiting on a compiler fix.
+548 algorithms: 548 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -316,6 +316,33 @@ Every algorithm and data structure in this library, written in the
 | [Polynomial rolling hash](algorithms/hashing/polynomial_rolling_hash) | O(n) for n values and any window length; O(n + k) to hash one window. | O(n) for the list of window hashes. | 16 | ready |
 | [Spreadsheet column names](algorithms/hashing/spreadsheet_column_names) | O(log n) to name column n; O(k) to read a name of k letters. | O(log n) for the letters of a name. | 16 | ready |
 | [UTF-8 decoding](algorithms/hashing/utf8_decoding) | O(n) for n bytes. | O(n) for the characters held in a list until they are joined. | 21 | ready |
+
+## Linked structures
+
+| Algorithm | Time | Space | Tests | Status |
+|---|---|---|---|---|
+| [AVL tree in place](algorithms/linked_structures/avl_tree_in_place) | O(log n) for insert, remove and contains, for a tree of n keys. | O(n) for the nodes; the operations use O(1) extra space. | 15 | ready |
+| [B+ tree](algorithms/linked_structures/b_plus_tree) | O(m log_m n) for search, insert and delete; a range query adds the number of entries it returns, found by walking the leaf chain. | O(n / m) nodes, since every node but the root is at least half full. | 18 | ready |
+| [B-tree](algorithms/linked_structures/b_tree) | O(t log_t n) for search, insert and delete: each of the O(log_t n) levels is scanned and shifted in O(t) steps. | O(n / t) nodes, since every node but the root holds at least t-1 keys. | 18 | ready |
+| [Circular linked list](algorithms/linked_structures/circular_linked_list) | O(1) for front, back, get, next_of, push_back, insert_after, remove_after and pop_front; O(s) for rotate by s steps, where s is taken modulo the length; O(n) for to_list. | O(n). | 17 | ready |
+| [Dancing links](algorithms/linked_structures/dancing_links) | exponential in the worst case, as exact cover is NP-complete. Each step costs time proportional to the nodes it covers or uncovers. | O(number of ones in the matrix + number of columns). | 17 | ready |
+| [Doubly linked list](algorithms/linked_structures/doubly_linked_list) | O(1) for push, pop, insert, remove, get and set; O(n) for to_list and to_list_backwards. | O(n). | 16 | ready |
+| [Fibonacci heap](algorithms/linked_structures/fibonacci_heap) | O(1) amortised for insert, minimum and decrease-key; O(log n) amortised for extract-min and delete. Merge costs O(m) for m keys in the other heap. | O(n) nodes, plus O(log n) slots while consolidating. | 21 | ready |
+| [Mutable directed graph](algorithms/linked_structures/graph_with_node_handles) | O(d) for add_edge, remove_edge and has_edge, where d is the number of edges leaving the vertex; O(1) for add_vertex, label and successors; O(s) for remove_vertex, where s is the number of edges at the vertex's neighbours; O(V + E) for reachable. | O(V + E). | 14 | ready |
+| [Interval tree](algorithms/linked_structures/interval_tree) | O(log n) for insert and remove, for a tree of n intervals; O(log n) to find one overlapping interval; O(log n + k) to list the k overlapping ones. | O(n) for the nodes; the operations use O(log n) extra space for the recursive search. | 12 | ready |
+| [k-d tree](algorithms/linked_structures/k_d_tree) | O(n log^2 n) to build, since each level sorts its points. O(log n) to insert into a balanced tree, and O(log n) expected for a nearest-neighbour search or a range search over points spread out evenly; the worst case visits every node. | O(n). | 13 | ready |
+| [Link-cut tree](algorithms/linked_structures/link_cut_tree) | O(log n) amortised per operation. | O(n). | 14 | ready |
+| [LRU cache with handles](algorithms/linked_structures/lru_cache_with_handles) | O(1) expected for get, put, peek and contains. | O(c) for a capacity of c entries. | 11 | ready |
+| [Object pool](algorithms/linked_structures/object_pool) | O(1) for acquire, release, get, set and contains. | O(c) for a capacity of c objects. | 10 | ready |
+| [Order-statistic tree](algorithms/linked_structures/order_statistic_tree) | O(log n) for insert, remove, contains, select and rank, for a tree of n keys. | O(n) for the nodes; the operations use O(1) extra space. | 14 | ready |
+| [Pairing heap with decrease-key](algorithms/linked_structures/pairing_heap_in_place) | O(1) for insert, minimum and meld; O(log n) amortised for extract-min and delete; decrease-key is O(log n) amortised. | O(n) nodes. | 18 | ready |
+| [Quadtree](algorithms/linked_structures/quad_tree) | insert and contains descend one cell per level, at most log2(side) levels, then scan one leaf. A rectangle query visits the cells it overlaps. A nearest-point query visits the cells that might hold a closer point, which is a few for spread-out points and every cell in the worst case. | O(n log side) in the worst case, for n points. | 13 | ready |
+| [Red-black tree in place](algorithms/linked_structures/red_black_tree_in_place) | O(log n) for insert, remove and contains, for a tree of n keys. | O(n) for the nodes; the operations use O(1) extra space. | 16 | ready |
+| [Rope](algorithms/linked_structures/rope_in_place) | O(d) for character_at, insert and delete, where d is the depth; to_text and to_text-based operations take O(n). concatenate copies the other rope's nodes, so it costs O(m) for m nodes in that rope. | O(n) characters and nodes; a split leaves the removed text in no node. | 18 | ready |
+| [Skip list](algorithms/linked_structures/skip_list) | O(log n) expected for insert, contains and remove; O(n) for to_list. | O(n) expected. | 13 | ready |
+| [Splay tree](algorithms/linked_structures/splay_tree) | O(log n) amortised per insert, remove and contains, for a tree of n keys. | O(n) for the nodes; a splay uses O(1) extra space. | 13 | ready |
+| [Suffix tree](algorithms/linked_structures/suffix_tree) | O(n) to build, O(m) to find a pattern of m characters, and O(m + occurrences) to count them; the longest repeated substring and the count of distinct substrings take time linear in the tree. | O(n). | 13 | ready |
+| [Van Emde Boas tree](algorithms/linked_structures/van_emde_boas_tree) | O(log log u) for every operation. | O(n log log u) for n keys, plus O(sqrt(u)) slots in the top node. | 16 | ready |
 
 ## Math
 

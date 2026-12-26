@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: MIT
+
+// Pairing heap in Miri, with nodes that change in place. A heap-ordered tree
+// in which each node keeps its children as a list of siblings. Insert and
+// meld link two roots in constant time: the larger root becomes the first
+// child of the smaller. Extract-min removes the root and combines its children
+// by two-pass pairing: adjacent children are melded left to right, then the
+// results are melded right to left. Decrease-key cuts a node from its parent
+// and melds it back into the root.
+//
+// Each node stores its parent, its first child, its next sibling and its
+// previous sibling (none for a first child), so a node is cut out of its
+// place without a search. The nodes live in an arena and link by handle; a
+// meld changes handles, never copies a subtree.
+//
+// Time: O(1) for insert, minimum and meld; O(log n) amortised for extract-min
+// and delete; decrease-key is O(log n) amortised.
+// Space: O(n) nodes.
+
+use system.collections.arena
+use system.collections.list
+
+/// A node of the heap: its key and its links. `parent` names the node it hangs
+/// under, `child` its first child, and `sibling` and `previous` its neighbours
+/// in the child list of its parent. A root has no parent and no siblings.
+public struct PairingNode<T>
+    key T
+    parent Handle<PairingNode<T>>?
+    child Handle<PairingNode<T>>?
+    sibling Handle<PairingNode<T>>?
+    previous Handle<PairingNode<T>>?
+
+/// A priority queue that returns its least key first and can lower a key in
+/// place.
+///
+/// Keys may repeat. `insert` returns a handle to its node; `decrease_key` and
+/// `delete` take that handle. A handle whose key has been removed is stale:
+/// those operations answer `false` or `None` and change nothing.
+///
+/// Example:
+///     var queue = PairingHeap<int>()
+///     queue.insert(8)
+///     let late = queue.insert(12)
+///     queue.decrease_key(late, 2)
+///     println(f"{queue.extract_min()}")    // Some(2)
+class PairingHeap<T>
+    private var nodes Arena<PairingNode<T>>
+    private var root Handle<PairingNode<T>>?
+    private var count int
+
+    /// Creates an empty heap.
+    fn init()
+        self.nodes = Arena<PairingNode<T>>()
+        self.root = None
+        self.count = 0
+
+    /// Returns the number of keys in the heap.
+    public fn length() int
+        self.count
+
+    /// Returns the least key, or `None` when the heap is empty. Does not remove it.
+    public fn minimum() T?
+        match self.root
+            Some(least): Some(self.node(least).key)
+            None: None
+
+    /// Adds `key` and returns the handle of its node.
+    public fn insert(key T) Handle<PairingNode<T>>
+        let handle = self.nodes.insert(PairingNode<T>(key: key, parent: None, child: None, sibling: None, previous: None))
+        self.join(handle)
+        self.count += 1
+        handle
+
+    /// Removes the least key and returns it, or returns `None` when the heap is
+    /// empty. Among equal least keys, which one goes is not specified.
+    public fn extract_min() T?
+        match self.root
+            None: None
+            Some(least)
+                let key = self.node(least).key
+                let children = self.detached_children(least)
+                let _ = self.nodes.remove(least)
+                self.count -= 1
+                self.root = self.combine(children)
+                Some(key)
+
+    /// Lowers the key of the node at `handle` to `key` and answers `true`. When
+    /// the handle is stale it answers `false` and changes nothing. Stops the
+    /// program when `key` is greater than the key the node holds.
+    public fn decrease_key(handle Handle<PairingNode<T>>, key T) bool
+        if not self.nodes.contains(handle): return false
+        var node = self.node(handle)
+        if key > node.key: panic("decrease_key cannot raise a key")
+        node.key = key
+        self.store(handle, node)
+        if self.root != Some(handle)
+            self.cut(handle)
+            self.join(handle)
+        true
+
+    /// Removes the key of the node at `handle` and returns it, or returns `None`
+    /// when the handle is stale.
+    public fn delete(handle Handle<PairingNode<T>>) T?
+        if not self.nodes.contains(handle): return None
+        if self.root == Some(handle): return self.extract_min()
+        let key = self.node(handle).key
+        self.cut(handle)
+        let children = self.detached_children(handle)
+        let _ = self.nodes.remove(handle)
+        self.count -= 1
+        if let Some(merged) = self.combine(children)
+            self.join(merged)
+        Some(key)
+
+    /// Returns every key in the heap, in no particular order.
+    public fn keys() [T]
+        var found = List<T>()
+        var pending = List<Handle<PairingNode<T>>>()
+        if let Some(least) = self.root
+            pending.push(least)
+        while let Some(current) = pending.pop()
+            let node = self.node(current)
+            found.push(node.key)
+            if let Some(next) = node.sibling
+                pending.push(next)
+            if let Some(first_child) = node.child
+                pending.push(first_child)
+        found
+
+    /// Returns whether the heap obeys its rules: a child's key is not less than
+    /// its parent's, every link has a matching back link, the root has no
+    /// parent or siblings, and the heap holds `length()` nodes. Written for
+    /// tests and debugging; a heap built through this class always answers true.
+    public fn is_valid() bool
+        match self.root
+            None: self.count == 0
+            Some(least)
+                var visited = 0
+                var pending = List<Handle<PairingNode<T>>>()
+                pending.push(least)
+                while let Some(current) = pending.pop()
+                    visited += 1
+                    let node = self.node(current)
+                    if let Some(parent_handle) = node.parent
+                        if self.node(parent_handle).key > node.key: return false
+                        if node.previous == None and self.node(parent_handle).child != Some(current): return false
+                    else
+                        if current != least or node.previous != None or node.sibling != None: return false
+                    if let Some(previous_handle) = node.previous
+                        if self.node(previous_handle).sibling != Some(current): return false
+                    if let Some(next) = node.sibling
+                        if self.node(next).previous != Some(current): return false
+                        if self.node(next).parent != node.parent: return false
+                        pending.push(next)
+                    if let Some(first_child) = node.child
+                        if self.node(first_child).parent != Some(current): return false
+                        pending.push(first_child)
+                visited == self.count
+
+    private fn node(handle Handle<PairingNode<T>>) PairingNode<T>
+        match self.nodes.get(handle)
+            Some(found): found
+            None: panic("a heap handle names a node that was removed")
+
+    private fn store(handle Handle<PairingNode<T>>, node PairingNode<T>)
+        let _ = self.nodes.set(handle, node)
+
+    private fn set_parent(handle Handle<PairingNode<T>>, to Handle<PairingNode<T>>?)
+        var node = self.node(handle)
+        node.parent = to
+        self.store(handle, node)
+
+    private fn set_previous(handle Handle<PairingNode<T>>, to Handle<PairingNode<T>>?)
+        var node = self.node(handle)
+        node.previous = to
+        self.store(handle, node)
+
+    private fn set_sibling(handle Handle<PairingNode<T>>, to Handle<PairingNode<T>>?)
+        var node = self.node(handle)
+        node.sibling = to
+        self.store(handle, node)
+
+    private fn set_child(handle Handle<PairingNode<T>>, to Handle<PairingNode<T>>?)
+        var node = self.node(handle)
+        node.child = to
+        self.store(handle, node)
+
+    // Makes the node at `handle`, which is a root of its own, the heap's root,
+    // melding it with the current root.
+    private fn join(handle Handle<PairingNode<T>>)
+        match self.root
+            Some(current): self.root = Some(self.meld(current, handle))
+            None: self.root = Some(handle)
+
+    // Melds two roots: the one with the larger key becomes the first child of
+    // the other. Returns the handle of the root that remains.
+    private fn meld(first Handle<PairingNode<T>>, second Handle<PairingNode<T>>) Handle<PairingNode<T>>
+        var winner = first
+        var loser = second
+        if self.node(second).key < self.node(first).key
+            winner = second
+            loser = first
+        let old_first_child = self.node(winner).child
+        self.set_parent(loser, Some(winner))
+        self.set_previous(loser, None)
+        self.set_sibling(loser, old_first_child)
+        if let Some(old_child) = old_first_child
+            self.set_previous(old_child, Some(loser))
+        self.set_child(winner, Some(loser))
+        winner
+
+    // Cuts the non-root node at `handle` out of its parent's child list.
+    private fn cut(handle Handle<PairingNode<T>>)
+        let node = self.node(handle)
+        if let Some(parent_handle) = node.parent
+            match node.previous
+                Some(previous_handle): self.set_sibling(previous_handle, node.sibling)
+                None: self.set_child(parent_handle, node.sibling)
+            if let Some(next) = node.sibling
+                self.set_previous(next, node.previous)
+            self.detach(handle)
+
+    // Clears the parent and sibling links of a node that is about to be a root of its own.
+    private fn detach(handle Handle<PairingNode<T>>)
+        var node = self.node(handle)
+        node.parent = None
+        node.previous = None
+        node.sibling = None
+        self.store(handle, node)
+
+    // Detaches each child of `handle` and returns them in their original order.
+    private fn detached_children(handle Handle<PairingNode<T>>) [Handle<PairingNode<T>>]
+        var children = List<Handle<PairingNode<T>>>()
+        var current = self.node(handle).child
+        while let Some(child) = current
+            children.push(child)
+            current = self.node(child).sibling
+        for child in children
+            self.detach(child)
+        children
+
+    // Two-pass pairing: meld neighbours left to right, then fold the results
+    // from right to left. Returns `None` when there is nothing to combine.
+    private fn combine(children [Handle<PairingNode<T>>]) Handle<PairingNode<T>>?
+        var paired = List<Handle<PairingNode<T>>>()
+        var index = 0
+        while index < children.length()
+            if index + 1 < children.length()
+                paired.push(self.meld(children[index], children[index + 1]))
+            else
+                paired.push(children[index])
+            index += 2
+        if paired.length() == 0: return None
+        var folded = paired[paired.length() - 1]
+        var position = paired.length() - 2
+        while position >= 0
+            folded = self.meld(paired[position], folded)
+            position -= 1
+        Some(folded)

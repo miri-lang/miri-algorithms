@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: MIT
+
+// Skip list in Miri. A sorted set kept as several linked lists stacked on one
+// another. The bottom list holds every element in order. Each element also
+// joins the lists above it with a probability of one half per level, so a
+// search starts on the sparse top list, moves right while the next element
+// is still below the value sought, and drops a level when it overshoots. The
+// height of each element is drawn from a random source handed to the set, so
+// the same seed builds the same structure every time. Each node keeps one
+// forward handle per level it belongs to; the nodes live in one arena the set
+// owns.
+//
+// Time: O(log n) expected for insert, contains and remove; O(n) for to_list.
+// Space: O(n) expected.
+
+use system.collections.arena
+use system.collections.list
+
+/// The tallest a tower is allowed to grow. Two to this power elements are
+/// expected before the top level is ever needed, so the cap is never reached
+/// in practice.
+const MAX_LEVEL = 32
+
+/// A source of random numbers for choosing tower heights. A skip list draws
+/// from the source it was given and never from the environment.
+public trait RandomSource
+    /// Returns a number from 0 up to `bound` - 1, for a `bound` above zero.
+    public fn next_below(bound int) int
+
+/// A linear congruential generator, seeded by the caller. The same seed gives
+/// the same sequence on every run, which makes a skip list reproducible.
+public class SeededRandom implements RandomSource
+    private var state int
+
+    /// Starts the sequence at `seed`, reduced modulo 2^31.
+    fn init(seed int)
+        self.state = (seed % 2147483648 + 2147483648) % 2147483648
+
+    /// Advances the generator and returns a number from 0 up to `bound` - 1.
+    /// The high bits are used, which are the better-mixed ones.
+    public fn next_below(bound int) int
+        self.state = (self.state * 1103515245 + 12345) % 2147483648
+        self.state / 65536 % bound
+
+/// One element with a forward link for each level its tower occupies.
+/// `forward[level]` is the next element on that level, or `None` at its end.
+struct Node<T>
+    value T
+    forward [Handle<Node<T>>?]
+
+/// A sorted set of values, each kept once, in ascending order.
+public class SkipSet<T implements Comparable and Equatable>
+    private var nodes Arena<Node<T>>
+    private var head [Handle<Node<T>>?]
+    private var random RandomSource
+    private var count int
+
+    /// Creates an empty set whose element heights come from `random`.
+    fn init(random RandomSource)
+        self.nodes = Arena<Node<T>>()
+        self.head = List<Handle<Node<T>>?>()
+        self.head.resize(MAX_LEVEL, None)
+        self.random = random
+        self.count = 0
+
+    /// Returns the number of elements.
+    public fn length() int
+        self.count
+
+    /// Returns whether the set has no elements.
+    public fn is_empty() bool
+        self.count == 0
+
+    /// Returns whether the set holds `value`.
+    public fn contains(value T) bool
+        let before = self.predecessors(value)
+        self.holds(self.forward_of(before[0], 0), value)
+
+    /// Adds `value` and answers `true`, or answers `false` and changes nothing
+    /// when the set already holds an equal value.
+    public fn insert(value T) bool
+        let before = self.predecessors(value)
+        if self.holds(self.forward_of(before[0], 0), value): return false
+        let height = self.draw_height()
+        var forward = List<Handle<Node<T>>?>()
+        for level in 0..height
+            forward.push(self.forward_of(before[level], level))
+        let inserted = self.nodes.insert(Node(value: value, forward: forward))
+        for level in 0..height
+            self.set_forward(before[level], level, Some(inserted))
+        self.count += 1
+        true
+
+    /// Removes the element equal to `value` and answers `true`, or answers
+    /// `false` and changes nothing when the set does not hold it.
+    public fn remove(value T) bool
+        let before = self.predecessors(value)
+        match self.forward_of(before[0], 0)
+            Some(handle) if self.at(handle).value == value
+                self.unlink(handle, before)
+                true
+            _: false
+
+    /// Returns the elements in ascending order.
+    public fn to_list() [T]
+        var values = List<T>()
+        var cursor = self.head[0]
+        while let Some(handle) = cursor
+            let node = self.at(handle)
+            values.push(node.value)
+            cursor = node.forward[0]
+        values
+
+    /// Returns, for each level, the last element below `value` on that level,
+    /// or `None` when the head is the last one there.
+    private fn predecessors(value T) [Handle<Node<T>>?]
+        var found = List<Handle<Node<T>>?>()
+        found.resize(MAX_LEVEL, None)
+        var current Handle<Node<T>>? = None
+        // Each level starts where the level above stopped: an element on a
+        // higher level is also on every level below it.
+        for offset in 0..MAX_LEVEL
+            let level = MAX_LEVEL - 1 - offset
+            var ahead = self.forward_of(current, level)
+            while let Some(handle) = ahead
+                let node = self.at(handle)
+                if node.value < value
+                    current = Some(handle)
+                    ahead = node.forward[level]
+                else
+                    break
+            found[level] = current
+        found
+
+    /// Returns the height of a new element: one level, plus one for each coin
+    /// toss won, up to `MAX_LEVEL`.
+    private fn draw_height() int
+        var height = 1
+        while height < MAX_LEVEL and self.random.next_below(2) == 0
+            height += 1
+        height
+
+    /// Returns whether `handle` names an element equal to `value`.
+    private fn holds(handle Handle<Node<T>>?, value T) bool
+        match handle
+            Some(found): self.at(found).value == value
+            None: false
+
+    /// Returns the element after `previous` on `level`, where `None` stands
+    /// for the head.
+    private fn forward_of(previous Handle<Node<T>>?, level int) Handle<Node<T>>?
+        match previous
+            Some(handle): self.at(handle).forward[level]
+            None: self.head[level]
+
+    /// Points the element `previous` names (or the head, for `None`) at
+    /// `target` on `level`. The element is live by the set's invariant, so the update
+    /// always lands.
+    private fn set_forward(previous Handle<Node<T>>?, level int, target Handle<Node<T>>?)
+        match previous
+            Some(handle)
+                let _ = self.nodes.update(handle, fn(node Node<T>) Node<T>: Node(value: node.value, forward: with_link(node.forward, level, target)))
+            None: self.head[level] = target
+
+    /// Takes the element `handle` names out of every level it is on. Its
+    /// predecessors on those levels are in `before`, so each one is joined to
+    /// the element after the removed one.
+    private fn unlink(handle Handle<Node<T>>, before [Handle<Node<T>>?])
+        let node = self.at(handle)
+        for level in 0..node.forward.length()
+            self.set_forward(before[level], level, node.forward[level])
+        self.nodes.remove(handle)
+        self.count -= 1
+
+    /// Returns the node `handle` names. Only called with links the set holds,
+    /// which are live by its invariant.
+    private fn at(handle Handle<Node<T>>) Node<T>
+        match self.nodes.get(handle)
+            Some(node): node
+            None: panic("a link names a removed node")
+
+/// Returns `links` with its entry at `level` replaced by `target`.
+private fn with_link<T>(links [Handle<Node<T>>?], level int, target Handle<Node<T>>?) [Handle<Node<T>>?]
+    var replaced = links
+    replaced[level] = target
+    replaced

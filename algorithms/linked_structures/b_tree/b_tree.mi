@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: MIT
+
+// B-tree in Miri. A search tree whose nodes each hold many keys, so a tree of
+// a million keys is only a few levels deep and each level costs one node
+// read. With minimum degree t, every node except the root holds between t-1
+// and 2t-1 keys; an internal node with k keys has k+1 children, and the
+// subtree left of a key holds smaller keys while the one right of it holds
+// larger keys. Every leaf sits at the same depth.
+//
+// Insertion walks down from the root and splits each full node it passes, so
+// the parent of a split always has room for the key that moves up. Deletion
+// walks down the same way and first raises each node it enters to at least t
+// keys, by borrowing from a sibling or merging with one (the CLRS algorithms).
+// Nodes live in an arena and name their children by handle, so a split or a
+// merge relinks handles and never copies a subtree.
+//
+// Time: O(t log_t n) for search, insert and delete: each of the O(log_t n)
+// levels is scanned and shifted in O(t) steps.
+// Space: O(n / t) nodes, since every node but the root holds at least t-1 keys.
+
+use system.collections.arena
+use system.collections.list
+
+/// A node of the tree: its keys in ascending order and, when it is not a
+/// leaf, the handles of its children. A leaf has no children.
+struct BTreeNode<K>
+    keys [K]
+    children [Handle<BTreeNode<K>>]
+
+/// A sorted set of keys stored in a B-tree of minimum degree `degree`.
+///
+/// Each node but the root holds between `degree - 1` and `2 * degree - 1`
+/// keys. Keys are unique: inserting a key the tree holds changes nothing.
+///
+/// Example:
+///     var tree = BTree<int>(2)
+///     tree.insert(5)
+///     tree.insert(1)
+///     println(f"{tree.keys()}")    // [1, 5]
+class BTree<K>
+    private var nodes Arena<BTreeNode<K>>
+    private var root Handle<BTreeNode<K>>
+    private var degree int
+    private var count int
+
+    /// Creates an empty tree of minimum degree `degree`. A degree below two
+    /// stops the program.
+    fn init(degree int >= 2)
+        self.nodes = Arena<BTreeNode<K>>()
+        self.root = self.nodes.insert(BTreeNode<K>(keys: List<K>(), children: List<Handle<BTreeNode<K>>>()))
+        self.degree = degree
+        self.count = 0
+
+    /// Returns the number of keys in the tree.
+    public fn length() int
+        self.count
+
+    /// Returns the number of levels: 1 for a tree that is one leaf, and one
+    /// more each time the root splits.
+    public fn height() int
+        var levels = 1
+        var node = self.node(self.root)
+        while node.children.length() > 0
+            node = self.node(node.children[0])
+            levels += 1
+        levels
+
+    /// Returns whether `key` is in the tree.
+    public fn contains(key K) bool
+        self.find(self.root, key)
+
+    /// Returns every key in ascending order.
+    public fn keys() [K]
+        self.collect(self.root)
+
+    /// Adds `key`. A key the tree already holds is left as it is.
+    public fn insert(key K)
+        if self.contains(key): return
+        if self.node(self.root).keys.length() == self.max_keys()
+            let old_root = self.root
+            self.root = self.nodes.insert(BTreeNode<K>(keys: List<K>(), children: List([old_root])))
+            self.split_child(self.root, 0)
+        self.insert_into(self.root, key)
+        self.count += 1
+
+    /// Removes `key` and answers whether the tree held it.
+    public fn delete(key K) bool
+        if not self.contains(key): return false
+        self.remove_from(self.root, key)
+        let top = self.node(self.root)
+        if top.keys.length() == 0 and top.children.length() > 0
+            let old_root = self.root
+            self.root = top.children[0]
+            let _ = self.nodes.remove(old_root)
+        self.count -= 1
+        return true
+
+    /// Returns whether the tree obeys every B-tree rule: each node's key count
+    /// is within bounds, an internal node has one more child than keys, every
+    /// leaf is at the same depth, and the keys read in order are strictly
+    /// ascending and number `length()`. Written for tests and debugging; a
+    /// tree built through this class always answers true.
+    public fn is_valid() bool
+        let sorted = self.keys()
+        if sorted.length() != self.count: return false
+        for i in 1..sorted.length()
+            if sorted[i - 1] >= sorted[i]: return false
+        self.shape_is_valid(self.root, true, 0, self.height() - 1)
+
+    private fn node(handle Handle<BTreeNode<K>>) BTreeNode<K>
+        match self.nodes.get(handle)
+            Some(found): found
+            None: panic("a B-tree handle names a node that was removed")
+
+    private fn store(handle Handle<BTreeNode<K>>, node BTreeNode<K>)
+        let _ = self.nodes.set(handle, node)
+
+    private fn max_keys() int
+        2 * self.degree - 1
+
+    private fn min_keys() int
+        self.degree - 1
+
+    // The index of the first key that is not less than `key`: where `key`
+    // belongs in `keys`, and its own index when it is already there.
+    private fn position(keys [K], key K) int
+        var index = 0
+        while index < keys.length() and keys[index] < key
+            index += 1
+        index
+
+    private fn find(handle Handle<BTreeNode<K>>, key K) bool
+        let node = self.node(handle)
+        let index = self.position(node.keys, key)
+        if index < node.keys.length() and node.keys[index] == key: return true
+        if node.children.length() == 0: return false
+        self.find(node.children[index], key)
+
+    private fn collect(handle Handle<BTreeNode<K>>) [K]
+        let node = self.node(handle)
+        var keys = List<K>()
+        let internal = node.children.length() > 0
+        for i in 0..node.keys.length()
+            if internal
+                for key in self.collect(node.children[i])
+                    keys.push(key)
+            keys.push(node.keys[i])
+        if internal
+            for key in self.collect(node.children[node.keys.length()])
+                keys.push(key)
+        keys
+
+    // Splits the full child at `index` of the node at `parent`. The child keeps
+    // its first t-1 keys and children; its median key moves up into the parent
+    // and everything after the median moves into a new right sibling. For a
+    // leaf the children lists are empty, so the same two `skip` and `take`
+    // calls split it correctly.
+    private fn split_child(parent Handle<BTreeNode<K>>, index int)
+        let parent_node = self.node(parent)
+        let full_handle = parent_node.children[index]
+        let full = self.node(full_handle)
+        let t = self.degree
+        let median = full.keys[t - 1]
+        let sibling_handle = self.nodes.insert(BTreeNode<K>(keys: full.keys.skip(t), children: full.children.skip(t)))
+        self.store(full_handle, BTreeNode<K>(keys: full.keys.take(t - 1), children: full.children.take(t)))
+        var keys = parent_node.keys
+        keys.insert(index, median)
+        var children = parent_node.children
+        children.insert(index + 1, sibling_handle)
+        self.store(parent, BTreeNode<K>(keys: keys, children: children))
+
+    // Adds `key` below `handle`, which is not full. The walk splits every full
+    // child before it enters it, so the node that receives the key always has
+    // room, and no split ever needs to reach back up the tree.
+    private fn insert_into(handle Handle<BTreeNode<K>>, key K)
+        let node = self.node(handle)
+        let index = self.position(node.keys, key)
+        if node.children.length() == 0
+            var keys = node.keys
+            keys.insert(index, key)
+            self.store(handle, BTreeNode<K>(keys: keys, children: node.children))
+        else
+            var child_index = index
+            if self.node(node.children[index]).keys.length() == self.max_keys()
+                self.split_child(handle, index)
+                // The median that just rose is the key that separates the two halves.
+                if key > self.node(handle).keys[index]: child_index = index + 1
+            self.insert_into(self.node(handle).children[child_index], key)
+
+    // Removes `key` from the subtree at `handle`, which holds it. Every node the
+    // walk enters has at least t keys (or is the root), so removing one key
+    // from a leaf never leaves a node short.
+    private fn remove_from(handle Handle<BTreeNode<K>>, key K)
+        let node = self.node(handle)
+        let index = self.position(node.keys, key)
+        if index < node.keys.length() and node.keys[index] == key
+            if node.children.length() == 0
+                var keys = node.keys
+                keys.remove_at(index)
+                self.store(handle, BTreeNode<K>(keys: keys, children: node.children))
+            else
+                self.remove_from_internal(handle, index)
+        else
+            // The key is not in this node, so it lies in the child between the
+            // neighbouring keys; the key being held guarantees that child exists.
+            self.remove_from(self.make_room(handle, index), key)
+
+    // Removes the key at `index` of the internal node at `handle`. The key is
+    // replaced by its predecessor or successor, taken from a child that can
+    // spare one; when neither child can, the two children and the key merge and
+    // the key is removed from the merged node.
+    private fn remove_from_internal(handle Handle<BTreeNode<K>>, index int)
+        let node = self.node(handle)
+        let key = node.keys[index]
+        let left = node.children[index]
+        let right = node.children[index + 1]
+        if self.node(left).keys.length() >= self.degree
+            let predecessor = self.last_key(left)
+            self.replace_key(handle, index, predecessor)
+            self.remove_from(left, predecessor)
+        else if self.node(right).keys.length() >= self.degree
+            let successor = self.first_key(right)
+            self.replace_key(handle, index, successor)
+            self.remove_from(right, successor)
+        else
+            let merged = self.merge(handle, index)
+            self.remove_from(merged, key)
+
+    // Returns the handle of the child at `index` after making sure it holds at
+    // least t keys. A sibling with a spare key lends one through the parent;
+    // otherwise the child merges with a sibling, and the merged node is the
+    // one that covers the child's key range.
+    private fn make_room(handle Handle<BTreeNode<K>>, index int) Handle<BTreeNode<K>>
+        let node = self.node(handle)
+        let child = node.children[index]
+        if self.node(child).keys.length() >= self.degree: return child
+        if index > 0 and self.node(node.children[index - 1]).keys.length() >= self.degree
+            self.borrow_from_left(handle, index)
+            return child
+        if index < node.keys.length() and self.node(node.children[index + 1]).keys.length() >= self.degree
+            self.borrow_from_right(handle, index)
+            return child
+        if index < node.keys.length(): return self.merge(handle, index)
+        self.merge(handle, index - 1)
+
+    // Moves the parent's key at `index - 1` down to the front of the child at
+    // `index`, and the left sibling's last key up to take its place.
+    private fn borrow_from_left(handle Handle<BTreeNode<K>>, index int)
+        let node = self.node(handle)
+        let child_handle = node.children[index]
+        let left_handle = node.children[index - 1]
+        let child = self.node(child_handle)
+        let left = self.node(left_handle)
+        let last = left.keys.length() - 1
+        var child_keys = child.keys
+        child_keys.insert(0, node.keys[index - 1])
+        var child_children = child.children
+        var left_children = left.children
+        if child.children.length() > 0
+            child_children.insert(0, left.children[left.children.length() - 1])
+            left_children.remove_at(left.children.length() - 1)
+        self.store(child_handle, BTreeNode<K>(keys: child_keys, children: child_children))
+        var left_keys = left.keys
+        left_keys.remove_at(last)
+        self.store(left_handle, BTreeNode<K>(keys: left_keys, children: left_children))
+        var parent_keys = node.keys
+        parent_keys.set(index - 1, left.keys[last])
+        self.store(handle, BTreeNode<K>(keys: parent_keys, children: node.children))
+
+    // Moves the parent's key at `index` down to the end of the child at `index`,
+    // and the right sibling's first key up to take its place.
+    private fn borrow_from_right(handle Handle<BTreeNode<K>>, index int)
+        let node = self.node(handle)
+        let child_handle = node.children[index]
+        let right_handle = node.children[index + 1]
+        let child = self.node(child_handle)
+        let right = self.node(right_handle)
+        var child_keys = child.keys
+        child_keys.push(node.keys[index])
+        var child_children = child.children
+        var right_children = right.children
+        if child.children.length() > 0
+            child_children.push(right.children[0])
+            right_children.remove_at(0)
+        self.store(child_handle, BTreeNode<K>(keys: child_keys, children: child_children))
+        var right_keys = right.keys
+        right_keys.remove_at(0)
+        self.store(right_handle, BTreeNode<K>(keys: right_keys, children: right_children))
+        var parent_keys = node.keys
+        parent_keys.set(index, right.keys[0])
+        self.store(handle, BTreeNode<K>(keys: parent_keys, children: node.children))
+
+    // Merges the child at `index + 1` and the parent's key at `index` into the
+    // child at `index`, removes the parent's key and that child link, and
+    // returns the handle of the merged node.
+    private fn merge(handle Handle<BTreeNode<K>>, index int) Handle<BTreeNode<K>>
+        let node = self.node(handle)
+        let left_handle = node.children[index]
+        let right_handle = node.children[index + 1]
+        let left = self.node(left_handle)
+        let right = self.node(right_handle)
+        var keys = left.keys
+        keys.push(node.keys[index])
+        for key in right.keys
+            keys.push(key)
+        var children = left.children
+        for child in right.children
+            children.push(child)
+        self.store(left_handle, BTreeNode<K>(keys: keys, children: children))
+        var parent_keys = node.keys
+        parent_keys.remove_at(index)
+        var parent_children = node.children
+        parent_children.remove_at(index + 1)
+        self.store(handle, BTreeNode<K>(keys: parent_keys, children: parent_children))
+        let _ = self.nodes.remove(right_handle)
+        left_handle
+
+    private fn replace_key(handle Handle<BTreeNode<K>>, index int, key K)
+        let node = self.node(handle)
+        var keys = node.keys
+        keys.set(index, key)
+        self.store(handle, BTreeNode<K>(keys: keys, children: node.children))
+
+    private fn first_key(handle Handle<BTreeNode<K>>) K
+        var node = self.node(handle)
+        while node.children.length() > 0
+            node = self.node(node.children[0])
+        node.keys[0]
+
+    private fn last_key(handle Handle<BTreeNode<K>>) K
+        var node = self.node(handle)
+        while node.children.length() > 0
+            node = self.node(node.children[node.children.length() - 1])
+        node.keys[node.keys.length() - 1]
+
+    // Checks the shape of the subtree at `handle`, which sits at `level` (the
+    // root is level 0): key counts, child counts, and every leaf at `leaf_level`.
+    private fn shape_is_valid(handle Handle<BTreeNode<K>>, is_root bool, level int, leaf_level int) bool
+        let node = self.node(handle)
+        let size = node.keys.length()
+        if size > self.max_keys(): return false
+        if not is_root and size < self.min_keys(): return false
+        if is_root and size == 0 and node.children.length() > 0: return false
+        if node.children.length() == 0: return level == leaf_level
+        if node.children.length() != size + 1: return false
+        for child in node.children
+            if not self.shape_is_valid(child, false, level + 1, leaf_level): return false
+        true

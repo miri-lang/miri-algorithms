@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.math.{max}
+use system.testing.{assert, assert_eq}
+use local.suffix_tree
+
+/// The characters of `text`, one String each.
+fn characters_of(text String) [String]
+    var chars = List<String>()
+    for ch in text
+        chars.push(ch)
+    chars
+
+/// Counts the positions where `pattern` starts in `text`, overlaps included.
+fn brute_occurrences(text String, pattern String) int
+    let chars = characters_of(text)
+    let width = pattern.length()
+    if width > chars.length(): return 0
+    var count = 0
+    for start in 0..chars.length() - width + 1
+        if text.substring(start, start + width) == pattern: count += 1
+    count
+
+/// The number of distinct non-empty substrings, found by collecting them all.
+fn brute_distinct(text String) int
+    let chars = characters_of(text)
+    var seen = Set<String>()
+    for start in 0..chars.length()
+        for end in start + 1..chars.length() + 1
+            seen.add(text.substring(start, end))
+    seen.length()
+
+/// The length of the longest substring that occurs twice, from the longest
+/// common prefix of every pair of suffixes.
+fn brute_longest_repeat_length(text String) int
+    let chars = characters_of(text)
+    var best = 0
+    for first in 0..chars.length()
+        for second in first + 1..chars.length()
+            var common = 0
+            while second + common < chars.length() and chars[first + common] == chars[second + common]
+                common += 1
+            best = max(best, common)
+    best
+
+/// A pseudo-random text over the alphabet `a` and `b`, from a linear congruential generator.
+fn generated_text(length int, seed int) String
+    var state = seed
+    var text = ""
+    for position in 0..length
+        state = (state * 1103515245 + 12345) % 2147483648
+        text = text + ("a" if state / 65536 % 2 == 0 else "b")
+    text
+
+@test
+fn an_empty_text_contains_only_the_empty_pattern()
+    let tree = SuffixTree("")
+    assert(tree.contains(""))
+    assert(not tree.contains("a"))
+    assert_eq(tree.occurrences(""), 1)
+    assert_eq(tree.longest_repeated_substring(), None)
+    assert_eq(tree.distinct_substrings(), 0)
+
+@test
+fn a_single_character_text_has_one_substring()
+    let tree = SuffixTree("a")
+    assert(tree.contains("a"))
+    assert(not tree.contains("b"))
+    assert_eq(tree.occurrences("a"), 1)
+    assert_eq(tree.longest_repeated_substring(), None)
+    assert_eq(tree.distinct_substrings(), 1)
+
+@test
+fn banana_has_the_textbook_answers()
+    let tree = SuffixTree("banana")
+    assert(tree.contains("ana"))
+    assert(tree.contains("nan"))
+    assert(not tree.contains("nab"))
+    assert_eq(tree.occurrences("ana"), 2)
+    assert_eq(tree.occurrences("a"), 3)
+    assert_eq(tree.occurrences("na"), 2)
+    assert_eq(tree.longest_repeated_substring(), Some("ana"))
+    assert_eq(tree.distinct_substrings(), 15)
+
+@test
+fn mississippi_repeats_issi_and_nothing_longer()
+    let tree = SuffixTree("mississippi")
+    assert_eq(tree.occurrences("issi"), 2)
+    assert_eq(tree.occurrences("ssi"), 2)
+    assert_eq(tree.occurrences("i"), 4)
+    assert_eq(tree.longest_repeated_substring(), Some("issi"))
+    assert_eq(tree.distinct_substrings(), brute_distinct("mississippi"))
+
+@test
+fn overlapping_occurrences_are_all_counted()
+    let tree = SuffixTree("aaaa")
+    assert_eq(tree.occurrences("aa"), 3)
+    assert_eq(tree.occurrences("aaaa"), 1)
+    assert_eq(tree.longest_repeated_substring(), Some("aaa"))
+    assert_eq(tree.distinct_substrings(), 4)
+
+@test
+fn a_repeated_block_is_the_longest_repeat()
+    let tree = SuffixTree("abcabcabc")
+    assert_eq(tree.longest_repeated_substring(), Some("abcabc"))
+    assert_eq(tree.occurrences("abc"), 3)
+    assert_eq(tree.occurrences("cab"), 2)
+
+@test
+fn a_text_of_distinct_characters_repeats_nothing()
+    let tree = SuffixTree("abcd")
+    assert_eq(tree.longest_repeated_substring(), None)
+    assert_eq(tree.distinct_substrings(), 10)
+    assert(tree.contains("bcd"))
+
+@test
+fn a_pattern_longer_than_the_text_is_absent()
+    let tree = SuffixTree("ab")
+    assert(not tree.contains("abc"))
+    assert_eq(tree.occurrences("abc"), 0)
+
+@test
+fn every_suffix_and_every_prefix_of_the_text_is_found()
+    let text = "abracadabra"
+    let tree = SuffixTree(text)
+    for start in 0..text.length()
+        assert(tree.contains(text.substring(start, text.length())))
+        assert(tree.contains(text.substring(0, start + 1)))
+    assert(not tree.contains(text + "a"))
+
+@test
+fn a_text_with_non_ascii_characters_is_indexed_by_character()
+    let tree = SuffixTree("héllo wörld")
+    assert(tree.contains("wö"))
+    assert(tree.contains("ö"))
+    assert(not tree.contains("wo"))
+    assert_eq(tree.occurrences("l"), 3)
+    assert_eq(tree.distinct_substrings(), brute_distinct("héllo wörld"))
+
+@test
+fn a_generated_text_agrees_with_brute_force_on_every_short_pattern()
+    let text = generated_text(160, 7)
+    let tree = SuffixTree(text)
+    for length in 1..5
+        for start in 0..text.length() - length + 1
+            let pattern = text.substring(start, start + length)
+            assert_eq(tree.occurrences(pattern), brute_occurrences(text, pattern))
+    assert_eq(tree.occurrences("c"), 0)
+    assert(not tree.contains("ccc"))
+
+@test
+fn a_generated_text_counts_its_distinct_substrings_like_brute_force()
+    let text = generated_text(120, 99)
+    assert_eq(SuffixTree(text).distinct_substrings(), brute_distinct(text))
+
+@test
+fn a_generated_text_has_the_longest_repeat_brute_force_finds()
+    let text = generated_text(150, 4242)
+    let found = SuffixTree(text).longest_repeated_substring()
+    match found
+        Some(repeat)
+            assert_eq(repeat.length(), brute_longest_repeat_length(text))
+            assert(brute_occurrences(text, repeat) >= 2)
+        None: assert_eq(brute_longest_repeat_length(text), 0)

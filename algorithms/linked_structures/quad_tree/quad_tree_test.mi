@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{max, min}
+use system.testing.{assert, assert_eq, assert_panics}
+use local.quad_tree
+
+/// The points of `points` inside `rectangle`, by a scan of the whole list.
+fn brute_points_in(points List<Point>, rectangle Rectangle) [Point]
+    var found = List<Point>()
+    for point in points
+        if point.x >= rectangle.low_x and point.x <= rectangle.high_x and point.y >= rectangle.low_y and point.y <= rectangle.high_y
+            found.push(point)
+    found
+
+/// The point of `points` nearest to `target`, with the same tie rule as the tree.
+fn brute_nearest(points List<Point>, target Point) Point?
+    var best Point? = None
+    for point in points
+        let distance = (point.x - target.x) * (point.x - target.x) + (point.y - target.y) * (point.y - target.y)
+        match best
+            Some(found)
+                let found_distance = (found.x - target.x) * (found.x - target.x) + (found.y - target.y) * (found.y - target.y)
+                if distance < found_distance or distance == found_distance and (point.x < found.x or point.x == found.x and point.y < found.y)
+                    best = Some(point)
+            None: best = Some(point)
+    best
+
+/// The sorted x, then y, of every point, so that two lists of points compare by
+/// content however they were ordered.
+fn sorted_points(points [Point]) [Point]
+    points.sorted_by(fn(first Point, second Point) int: first.x - second.x if first.x != second.x else first.y - second.y)
+
+@test
+fn an_empty_tree_holds_nothing()
+    let tree = QuadTree(8, 2)
+    assert_eq(tree.length(), 0)
+    assert(not tree.contains(Point(x: 3, y: 3)))
+    assert_eq(tree.points_in(Rectangle(low_x: 0, low_y: 0, high_x: 7, high_y: 7)).length(), 0)
+    assert_eq(tree.nearest(Point(x: 3, y: 3)), None)
+
+@test
+fn a_single_point_is_found_by_contains_and_by_a_query_over_it()
+    let tree = QuadTree(8, 2)
+    assert(tree.insert(Point(x: 5, y: 2)))
+    assert_eq(tree.length(), 1)
+    assert(tree.contains(Point(x: 5, y: 2)))
+    assert(not tree.contains(Point(x: 2, y: 5)))
+    assert_eq(tree.points_in(Rectangle(low_x: 5, low_y: 2, high_x: 5, high_y: 2)), List([Point(x: 5, y: 2)]))
+
+@test
+fn inserting_a_point_twice_keeps_one_copy()
+    let tree = QuadTree(4, 1)
+    assert(tree.insert(Point(x: 1, y: 1)))
+    assert(not tree.insert(Point(x: 1, y: 1)))
+    assert_eq(tree.length(), 1)
+    assert_eq(tree.points_in(Rectangle(low_x: 0, low_y: 0, high_x: 3, high_y: 3)).length(), 1)
+
+@test
+fn the_corners_of_the_square_are_stored_and_found()
+    let tree = QuadTree(16, 1)
+    tree.insert(Point(x: 0, y: 0))
+    tree.insert(Point(x: 15, y: 0))
+    tree.insert(Point(x: 0, y: 15))
+    tree.insert(Point(x: 15, y: 15))
+    assert_eq(tree.length(), 4)
+    assert(tree.contains(Point(x: 15, y: 15)))
+    assert_eq(tree.points_in(Rectangle(low_x: 15, low_y: 15, high_x: 15, high_y: 15)), List([Point(x: 15, y: 15)]))
+    assert_eq(tree.nearest(Point(x: 14, y: 14)), Some(Point(x: 15, y: 15)))
+
+@test
+fn a_full_leaf_splits_and_keeps_every_point()
+    let tree = QuadTree(8, 2)
+    let points = [Point(x: 0, y: 0), Point(x: 1, y: 0), Point(x: 0, y: 1), Point(x: 1, y: 1), Point(x: 6, y: 6)]
+    for point in points
+        tree.insert(point)
+    assert_eq(tree.length(), 5)
+    for point in points
+        assert(tree.contains(point))
+    assert(not tree.contains(Point(x: 6, y: 7)))
+
+@test
+fn a_capacity_of_one_splits_on_every_second_point()
+    let tree = QuadTree(4, 1)
+    for x in 0..4
+        for y in 0..4
+            tree.insert(Point(x: x, y: y))
+    assert_eq(tree.length(), 16)
+    assert_eq(tree.points_in(Rectangle(low_x: 0, low_y: 0, high_x: 3, high_y: 3)).length(), 16)
+
+@test
+fn a_rectangle_includes_its_edges()
+    let tree = QuadTree(8, 2)
+    tree.insert(Point(x: 2, y: 2))
+    tree.insert(Point(x: 4, y: 2))
+    tree.insert(Point(x: 4, y: 5))
+    tree.insert(Point(x: 5, y: 5))
+    let found = sorted_points(tree.points_in(Rectangle(low_x: 2, low_y: 2, high_x: 4, high_y: 5)))
+    assert_eq(found, List([Point(x: 2, y: 2), Point(x: 4, y: 2), Point(x: 4, y: 5)]))
+
+@test
+fn an_empty_rectangle_holds_no_points()
+    let tree = QuadTree(8, 2)
+    tree.insert(Point(x: 2, y: 2))
+    assert_eq(tree.points_in(Rectangle(low_x: 3, low_y: 0, high_x: 2, high_y: 7)).length(), 0)
+    assert_eq(tree.points_in(Rectangle(low_x: 0, low_y: 3, high_x: 7, high_y: 2)).length(), 0)
+
+@test
+fn the_nearest_point_is_found_with_a_target_outside_the_square()
+    let tree = QuadTree(8, 2)
+    tree.insert(Point(x: 0, y: 7))
+    tree.insert(Point(x: 6, y: 1))
+    assert_eq(tree.nearest(Point(x: -5, y: 9)), Some(Point(x: 0, y: 7)))
+    assert_eq(tree.nearest(Point(x: 7, y: -3)), Some(Point(x: 6, y: 1)))
+
+@test
+fn equally_near_points_resolve_to_the_smaller_x_then_y()
+    let tree = QuadTree(8, 1)
+    tree.insert(Point(x: 5, y: 3))
+    tree.insert(Point(x: 3, y: 5))
+    tree.insert(Point(x: 3, y: 1))
+    // From (4, 2), (3, 1) and (5, 3) are both at squared distance 2: the smaller x wins.
+    assert_eq(tree.nearest(Point(x: 4, y: 2)), Some(Point(x: 3, y: 1)))
+    // From (4, 4), (3, 5) and (5, 3) are both at squared distance 2.
+    assert_eq(tree.nearest(Point(x: 4, y: 4)), Some(Point(x: 3, y: 5)))
+    let column = QuadTree(8, 1)
+    column.insert(Point(x: 2, y: 4))
+    column.insert(Point(x: 2, y: 2))
+    assert_eq(column.nearest(Point(x: 2, y: 3)), Some(Point(x: 2, y: 2)))
+
+@test
+fn a_point_outside_the_square_is_refused()
+    let tree = QuadTree(8, 2)
+    assert_panics(fn(): tree.insert(Point(x: 8, y: 0)))
+    assert(not tree.contains(Point(x: -1, y: 0)))
+
+@test
+fn a_side_that_is_not_a_power_of_two_is_refused()
+    assert_panics(fn(): QuadTree(6, 2))
+
+@test
+fn a_generated_point_set_agrees_with_a_scan_on_queries_and_nearest()
+    let side = 64
+    let tree = QuadTree(side, 3)
+    var stored = List<Point>()
+    var state = 17
+    for step in 0..400
+        state = (state * 1103515245 + 12345) % 2147483648
+        let point = Point(x: state / 65536 % side, y: state / 256 % side)
+        let fresh = not tree.contains(point)
+        assert_eq(tree.insert(point), fresh)
+        if fresh: stored.push(point)
+    assert_eq(tree.length(), stored.length())
+    for point in stored
+        assert(tree.contains(point))
+    for query in 0..40
+        state = (state * 1103515245 + 12345) % 2147483648
+        let first_x = state / 65536 % side
+        let first_y = state / 256 % side
+        let second_x = state / 1024 % side
+        let second_y = state / 4096 % side
+        let rectangle = Rectangle(low_x: min(first_x, second_x), low_y: min(first_y, second_y), high_x: max(first_x, second_x), high_y: max(first_y, second_y))
+        assert_eq(sorted_points(tree.points_in(rectangle)), sorted_points(brute_points_in(stored, rectangle)))
+        let target = Point(x: first_x - 8, y: second_y + 8)
+        assert_eq(tree.nearest(target), brute_nearest(stored, target))

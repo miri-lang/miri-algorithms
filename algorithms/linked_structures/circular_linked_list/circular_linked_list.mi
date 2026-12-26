@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: MIT
+
+// Circular linked list in Miri. A singly linked list whose last element links
+// back to its first, so the ring has no end: every element has a successor,
+// and walking on from the last element returns to the first. The list keeps
+// a handle to its first element, the entry, and one to its last. Rotating
+// moves the entry round the ring. Each node names its successor by a handle
+// into one arena the list owns. A singly linked link cannot reach the element
+// before it, so removal takes the element after a given one (`remove_after`),
+// which is what a ring needs for a removal in constant time.
+//
+// Time: O(1) for front, back, get, next_of, push_back, insert_after,
+// remove_after and pop_front; O(s) for rotate by s steps, where s is taken
+// modulo the length; O(n) for to_list.
+// Space: O(n).
+
+use system.collections.arena
+use system.collections.list
+
+/// One element of a `CircularList`, with the handle of its successor.
+/// Callers hold the handles a list returns, never nodes.
+public struct Node<T>
+    value T
+    next Handle<Node<T>>?
+
+/// A ring of values: a list whose last element is followed by its first.
+public class CircularList<T>
+    private var nodes Arena<Node<T>>
+    private var head Handle<Node<T>>?
+    private var tail Handle<Node<T>>?
+    private var count int
+
+    /// Creates an empty ring.
+    fn init()
+        self.nodes = Arena<Node<T>>()
+        self.head = None
+        self.tail = None
+        self.count = 0
+
+    /// Returns the number of elements.
+    public fn length() int
+        self.count
+
+    /// Returns whether the ring has no elements.
+    public fn is_empty() bool
+        self.count == 0
+
+    /// Returns the handle of the entry, the first element a walk from the
+    /// front reaches, or `None` when the ring is empty.
+    public fn front() Handle<Node<T>>?
+        self.head
+
+    /// Returns the handle of the element just before the entry, the last one
+    /// a walk from the front reaches, or `None` when the ring is empty.
+    public fn back() Handle<Node<T>>?
+        self.tail
+
+    /// Returns the value of the element `handle` names, or `None` when the
+    /// handle is stale.
+    public fn get(handle Handle<Node<T>>) T?
+        match self.nodes.get(handle)
+            Some(node): Some(node.value)
+            None: None
+
+    /// Returns the handle of the element after the one `handle` names, wrapping
+    /// from the last element to the first, or `None` when the handle is stale.
+    public fn next_of(handle Handle<Node<T>>) Handle<Node<T>>?
+        if not self.nodes.contains(handle): return None
+        Some(self.following(handle))
+
+    /// Adds `value` after the last element, so it is reached last by a walk
+    /// from the front, and returns its handle.
+    public fn push_back(value T) Handle<Node<T>>
+        match self.tail
+            Some(last): self.link_after(last, value)
+            None
+                let only = self.nodes.insert(Node(value: value, next: None))
+                self.set_next(only, Some(only))
+                self.head = Some(only)
+                self.tail = Some(only)
+                self.count = 1
+                only
+
+    /// Adds `value` right after the element `handle` names and returns the
+    /// new element's handle, or `None` when `handle` is stale.
+    public fn insert_after(handle Handle<Node<T>>, value T) Handle<Node<T>>?
+        if not self.nodes.contains(handle): return None
+        Some(self.link_after(handle, value))
+
+    /// Removes the element after the one `handle` names, wrapping round to the
+    /// first element when `handle` names the last, and returns its value. When
+    /// `handle` is the only element, that element is removed. Returns `None`
+    /// when `handle` is stale. Every handle to the removed element is stale
+    /// from then on.
+    public fn remove_after(handle Handle<Node<T>>) T?
+        if not self.nodes.contains(handle): return None
+        let victim = self.following(handle)
+        if victim == handle
+            self.head = None
+            self.tail = None
+        else
+            let after = self.following(victim)
+            self.set_next(handle, Some(after))
+            if Some(victim) == self.head: self.head = Some(after)
+            if Some(victim) == self.tail: self.tail = Some(handle)
+        let value = self.at(victim).value
+        self.nodes.remove(victim)
+        self.count -= 1
+        Some(value)
+
+    /// Removes the first element and returns it, or `None` when the ring is
+    /// empty. The element after it becomes the first.
+    public fn pop_front() T?
+        match self.tail
+            Some(last): self.remove_after(last)
+            None: None
+
+    /// Moves the entry `steps` places round the ring: forward for a positive
+    /// count, backward for a negative one. After one step forward the old
+    /// first element is last and the old second is first. Does nothing on an
+    /// empty ring.
+    public fn rotate(steps int)
+        if self.count == 0: return
+        let forward = (steps % self.count + self.count) % self.count
+        for _ in 0..forward
+            let first = self.first_handle()
+            self.tail = Some(first)
+            self.head = Some(self.following(first))
+
+    /// Returns the elements from the entry round to the element before it.
+    public fn to_list() [T]
+        var values = List<T>()
+        if self.count == 0: return values
+        var cursor = self.first_handle()
+        for _ in 0..self.count
+            let node = self.at(cursor)
+            values.push(node.value)
+            cursor = self.following(cursor)
+        values
+
+    /// Stores `value` after the element `handle` names, which is live, and
+    /// returns the new handle. A new element after the last becomes the last.
+    private fn link_after(handle Handle<Node<T>>, value T) Handle<Node<T>>
+        let inserted = self.nodes.insert(Node(value: value, next: Some(self.following(handle))))
+        self.set_next(handle, Some(inserted))
+        if Some(handle) == self.tail: self.tail = Some(inserted)
+        self.count += 1
+        inserted
+
+    /// Returns the handle of the successor of the live element `handle`.
+    private fn following(handle Handle<Node<T>>) Handle<Node<T>>
+        match self.at(handle).next
+            Some(next): next
+            None: panic("a ring element has no successor")
+
+    /// Returns the entry. Called only while the ring has an element.
+    private fn first_handle() Handle<Node<T>>
+        match self.head
+            Some(first): first
+            None: panic("the ring has no entry")
+
+    /// Points the node `handle` names at `next`. The node is live, so the
+    /// update always lands and its answer is not needed.
+    private fn set_next(handle Handle<Node<T>>, next Handle<Node<T>>?)
+        let _ = self.nodes.update(handle, fn(node Node<T>) Node<T>: Node(value: node.value, next: next))
+
+    /// Returns the node `handle` names. Only called with links the ring holds,
+    /// which are live by its invariant.
+    private fn at(handle Handle<Node<T>>) Node<T>
+        match self.nodes.get(handle)
+            Some(node): node
+            None: panic("a link names a removed node")

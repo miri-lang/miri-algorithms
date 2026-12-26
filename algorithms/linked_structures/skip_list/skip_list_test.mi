@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.skip_list
+
+/// A random source that always answers 0, so every tower climbs to the cap.
+class AllZeros implements RandomSource
+    public fn next_below(_bound int) int
+        0
+
+/// A random source that always answers the top of its range, so every tower
+/// has height one and the set is a plain sorted list.
+class AllTop implements RandomSource
+    public fn next_below(bound int) int
+        bound - 1
+
+@test
+fn an_empty_set_has_no_elements()
+    let set = SkipSet<int>(SeededRandom(1))
+    assert_eq(set.length(), 0)
+    assert(set.is_empty())
+    assert(not set.contains(0))
+    assert_eq(set.to_list(), List<int>())
+
+@test
+fn a_single_element_is_held_and_removed()
+    let set = SkipSet<int>(SeededRandom(2))
+    assert(set.insert(5))
+    assert(set.contains(5))
+    assert_eq(set.length(), 1)
+    assert(set.remove(5))
+    assert(not set.contains(5))
+    assert(set.is_empty())
+    assert_eq(set.to_list(), List<int>())
+
+@test
+fn inserted_values_are_listed_in_ascending_order()
+    let set = SkipSet<int>(SeededRandom(3))
+    for value in [5, 1, 4, 2, 3]
+        set.insert(value)
+    assert_eq(set.to_list(), List([1, 2, 3, 4, 5]))
+    assert_eq(set.length(), 5)
+
+@test
+fn a_duplicate_is_refused_and_held_once()
+    let set = SkipSet<int>(SeededRandom(4))
+    assert(set.insert(3))
+    assert(not set.insert(3))
+    assert_eq(set.length(), 1)
+    assert_eq(set.to_list(), List([3]))
+
+@test
+fn contains_answers_for_values_below_between_and_above_the_set()
+    let set = SkipSet<int>(SeededRandom(5))
+    for value in [10, 20, 30]
+        set.insert(value)
+    assert(not set.contains(5))
+    assert(set.contains(10))
+    assert(not set.contains(15))
+    assert(set.contains(20))
+    assert(not set.contains(25))
+    assert(set.contains(30))
+    assert(not set.contains(35))
+
+@test
+fn removing_the_smallest_and_the_largest_element_keeps_the_rest()
+    let set = SkipSet<int>(SeededRandom(6))
+    for value in [1, 2, 3, 4, 5]
+        set.insert(value)
+    assert(set.remove(1))
+    assert(set.remove(5))
+    assert_eq(set.to_list(), List([2, 3, 4]))
+    assert(not set.contains(1))
+    assert(not set.contains(5))
+
+@test
+fn removing_an_absent_value_changes_nothing()
+    let set = SkipSet<int>(SeededRandom(7))
+    for value in [2, 4, 6]
+        set.insert(value)
+    assert(not set.remove(5))
+    assert(not set.remove(1))
+    assert(not set.remove(9))
+    assert_eq(set.to_list(), List([2, 4, 6]))
+    assert_eq(set.length(), 3)
+
+@test
+fn zero_and_negative_values_are_ordered_with_the_rest()
+    let set = SkipSet<int>(SeededRandom(8))
+    for value in [7, 0, -3, -1]
+        set.insert(value)
+    assert_eq(set.to_list(), List([-3, -1, 0, 7]))
+    assert(set.contains(-1))
+
+@test
+fn strings_are_ordered_by_comparison()
+    let set = SkipSet<String>(SeededRandom(9))
+    for word in ["pear", "apple", "fig"]
+        set.insert(word)
+    assert_eq(set.to_list(), List(["apple", "fig", "pear"]))
+    assert(set.contains("fig"))
+    assert(not set.contains("plum"))
+    assert(set.remove("fig"))
+    assert_eq(set.to_list(), List(["apple", "pear"]))
+
+@test
+fn the_contents_do_not_depend_on_the_random_source()
+    let values = scrambled(300, 17)
+    let seeded = SkipSet<int>(SeededRandom(1))
+    let other_seed = SkipSet<int>(SeededRandom(99999))
+    let zeros = SkipSet<int>(AllZeros())
+    let top = SkipSet<int>(AllTop())
+    for value in values
+        seeded.insert(value)
+        other_seed.insert(value)
+        zeros.insert(value)
+        top.insert(value)
+    assert_eq(other_seed.to_list(), seeded.to_list())
+    assert_eq(zeros.to_list(), seeded.to_list())
+    assert_eq(top.to_list(), seeded.to_list())
+
+@test
+fn every_element_on_the_tallest_towers_is_still_found_and_removed()
+    let set = SkipSet<int>(AllZeros())
+    for value in 0..200
+        set.insert(value * 3)
+    for value in 0..200
+        assert(set.contains(value * 3))
+        assert(not set.contains(value * 3 + 1))
+    for value in 0..100
+        assert(set.remove(value * 6))
+    assert_eq(set.length(), 100)
+    assert(not set.contains(6))
+    assert(set.contains(3))
+
+@test
+fn a_long_sequence_of_operations_matches_a_sorted_list_model()
+    let set = SkipSet<int>(SeededRandom(42))
+    var model = List<int>()
+    var state = 31337
+    for step in 0..4000
+        state = next_state(state)
+        let choice = state / 65536 % 3
+        state = next_state(state)
+        let value = state / 65536 % 200 - 100
+        if choice == 0
+            let position = position_at_or_after(model, value)
+            let fresh = not (position < model.length() and model[position] == value)
+            assert_eq(set.insert(value), fresh)
+            if fresh: model.insert(position, value)
+        else if choice == 1
+            let position = position_at_or_after(model, value)
+            let present = position < model.length() and model[position] == value
+            assert_eq(set.remove(value), present)
+            if present: model.remove_at(position)
+        else
+            assert_eq(set.contains(value), model.contains(value))
+        assert_eq(set.length(), model.length())
+        if step % 40 == 0
+            assert_eq(set.to_list(), model)
+
+@test
+fn a_large_set_built_and_emptied_stays_sorted()
+    let set = SkipSet<int>(SeededRandom(2026))
+    let values = scrambled(1000, 7)
+    for value in values
+        set.insert(value)
+    var expected = List<int>()
+    for value in 1..=1000
+        expected.push(value)
+    assert_eq(set.to_list(), expected)
+    for value in values
+        assert(set.remove(value))
+    assert(set.is_empty())
+    assert_eq(set.to_list(), List<int>())
+
+/// Returns the numbers `0` to `count - 1` in a scrambled order, from a
+/// linear congruential walk with a step coprime to `count`.
+fn scrambled(count int, step int) [int]
+    var values = List<int>()
+    var current = 0
+    for _ in 0..count
+        values.push(current + 1)
+        current = (current + step) % count
+    values
+
+/// Returns the index of the first element of the ascending `items` that is
+/// not below `value`, or the length of `items` when there is none.
+fn position_at_or_after(items [int], value int) int
+    var position = 0
+    while position < items.length() and items[position] < value
+        position += 1
+    position
+
+/// The next state of a linear congruential generator with modulus 2^31, so
+/// every product stays inside 64-bit integers.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648

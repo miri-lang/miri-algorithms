@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.arena
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.circular_linked_list
+
+@test
+fn an_empty_ring_has_no_elements()
+    let ring = CircularList<int>()
+    assert_eq(ring.length(), 0)
+    assert(ring.is_empty())
+    assert_eq(ring.front(), None)
+    assert_eq(ring.back(), None)
+    assert_eq(ring.to_list(), List<int>())
+    assert_eq(ring.pop_front(), None)
+    ring.rotate(5)
+    assert_eq(ring.to_list(), List<int>())
+
+@test
+fn a_single_element_follows_itself()
+    let ring = CircularList<int>()
+    let only = ring.push_back(7)
+    assert_eq(ring.front(), Some(only))
+    assert_eq(ring.back(), Some(only))
+    assert_eq(ring.next_of(only), Some(only))
+    assert_eq(ring.to_list(), List([7]))
+
+@test
+fn push_back_adds_elements_in_ring_order()
+    let ring = CircularList<int>()
+    ring.push_back(1)
+    ring.push_back(2)
+    let last = ring.push_back(3)
+    ring.push_back(4)
+    assert_eq(ring.length(), 4)
+    assert_eq(ring.to_list(), List([1, 2, 3, 4]))
+    assert_eq(ring.get(ring.back() ?? last), Some(4))
+    // Walking four steps from the entry returns to the entry.
+    let first = ring.front() ?? last
+    var cursor = first
+    for _ in 0..4
+        cursor = ring.next_of(cursor) ?? cursor
+    assert_eq(cursor, first)
+
+@test
+fn insert_after_places_the_element_after_the_handle_and_wraps()
+    let ring = CircularList<int>()
+    let first = ring.push_back(1)
+    let last = ring.push_back(3)
+    let middle = ring.insert_after(first, 2) ?? first
+    assert_eq(ring.get(middle), Some(2))
+    assert_eq(ring.to_list(), List([1, 2, 3]))
+    // Inserting after the last element makes the new one the last.
+    ring.insert_after(last, 4)
+    assert_eq(ring.to_list(), List([1, 2, 3, 4]))
+    ring.push_back(5)
+    assert_eq(ring.to_list(), List([1, 2, 3, 4, 5]))
+
+@test
+fn remove_after_removes_the_element_that_follows_the_handle()
+    let ring = CircularList<int>()
+    let first = ring.push_back(1)
+    ring.push_back(2)
+    ring.push_back(3)
+    ring.push_back(4)
+    assert_eq(ring.remove_after(first), Some(2))
+    assert_eq(ring.to_list(), List([1, 3, 4]))
+    assert_eq(ring.length(), 3)
+
+@test
+fn removing_after_the_last_element_removes_the_entry()
+    let ring = CircularList<int>()
+    ring.push_back(1)
+    ring.push_back(2)
+    let last = ring.push_back(3)
+    assert_eq(ring.remove_after(last), Some(1))
+    assert_eq(ring.to_list(), List([2, 3]))
+    assert_eq(ring.pop_front(), Some(2))
+    assert_eq(ring.to_list(), List([3]))
+
+@test
+fn removing_the_only_element_empties_the_ring()
+    let ring = CircularList<int>()
+    let only = ring.push_back(9)
+    assert_eq(ring.remove_after(only), Some(9))
+    assert(ring.is_empty())
+    assert_eq(ring.front(), None)
+    assert_eq(ring.back(), None)
+    assert_eq(ring.get(only), None)
+    ring.push_back(10)
+    assert_eq(ring.to_list(), List([10]))
+
+@test
+fn pop_front_removes_the_entry_and_the_next_element_becomes_the_entry()
+    let ring = CircularList<int>()
+    ring.push_back(1)
+    ring.push_back(2)
+    ring.push_back(3)
+    assert_eq(ring.pop_front(), Some(1))
+    assert_eq(ring.to_list(), List([2, 3]))
+    assert_eq(ring.pop_front(), Some(2))
+    assert_eq(ring.pop_front(), Some(3))
+    assert_eq(ring.pop_front(), None)
+
+@test
+fn rotate_moves_the_entry_forward_round_the_ring()
+    let ring = CircularList<int>()
+    ring.push_back(1)
+    ring.push_back(2)
+    ring.push_back(3)
+    ring.push_back(4)
+    ring.rotate(1)
+    assert_eq(ring.to_list(), List([2, 3, 4, 1]))
+    ring.rotate(3)
+    assert_eq(ring.to_list(), List([1, 2, 3, 4]))
+    ring.rotate(4)
+    assert_eq(ring.to_list(), List([1, 2, 3, 4]))
+    ring.rotate(10)
+    assert_eq(ring.to_list(), List([3, 4, 1, 2]))
+
+@test
+fn rotate_by_a_negative_count_moves_the_entry_backward()
+    let ring = CircularList<int>()
+    ring.push_back(1)
+    ring.push_back(2)
+    ring.push_back(3)
+    ring.push_back(4)
+    ring.rotate(-1)
+    assert_eq(ring.to_list(), List([4, 1, 2, 3]))
+    ring.rotate(-5)
+    assert_eq(ring.to_list(), List([3, 4, 1, 2]))
+
+@test
+fn a_removed_handle_is_stale_and_refused()
+    let ring = CircularList<int>()
+    let first = ring.push_back(1)
+    let gone = ring.push_back(2)
+    ring.push_back(3)
+    assert_eq(ring.remove_after(first), Some(2))
+    assert_eq(ring.get(gone), None)
+    assert_eq(ring.next_of(gone), None)
+    assert_eq(ring.insert_after(gone, 9), None)
+    assert_eq(ring.remove_after(gone), None)
+    assert_eq(ring.to_list(), List([1, 3]))
+
+@test
+fn a_stale_handle_does_not_reach_an_element_put_in_its_place()
+    let ring = CircularList<int>()
+    let old = ring.push_back(1)
+    let second = ring.push_back(2)
+    // The element after `second` is `old`, the entry, so this removes `old`.
+    assert_eq(ring.remove_after(second), Some(1))
+    let fresh = ring.push_back(3)
+    assert_eq(ring.get(old), None)
+    assert_eq(ring.get(fresh), Some(3))
+    assert_eq(ring.remove_after(old), None)
+    assert_eq(ring.to_list(), List([2, 3]))
+
+@test
+fn strings_keep_their_ring_order_through_rotation()
+    let ring = CircularList<String>()
+    ring.push_back("a")
+    ring.push_back("b")
+    ring.push_back("c")
+    ring.rotate(2)
+    assert_eq(ring.to_list(), List(["c", "a", "b"]))
+    assert_eq(ring.pop_front(), Some("c"))
+    assert_eq(ring.to_list(), List(["a", "b"]))
+
+@test
+fn the_classic_circle_of_seven_counting_threes_eliminates_in_order()
+    // Leaving in the order 3, 6, 2, 7, 5, 1: person 4 is left.
+    assert_eq(elimination_order(7, 3), List([3, 6, 2, 7, 5, 1]))
+
+@test
+fn the_last_person_standing_matches_the_josephus_recurrence()
+    for people in 1..=60
+        for step in 1..=12
+            assert_eq(last_standing(people, step), josephus_survivor(people, step))
+
+@test
+fn a_step_longer_than_the_circle_still_eliminates_everyone_but_one()
+    assert_eq(last_standing(5, 67), josephus_survivor(5, 67))
+    assert_eq(elimination_order(5, 67).length(), 4)
+
+@test
+fn a_long_sequence_of_operations_matches_a_ring_model()
+    let ring = CircularList<int>()
+    var model = List<int>()
+    var handles = List<Handle<Node<int>>>()
+    var stale = List<Handle<Node<int>>>()
+    var state = 2024
+    for step in 0..3000
+        state = next_state(state)
+        let size = model.length()
+        let choice = 0 if size == 0 else state / 65536 % 7
+        state = next_state(state)
+        let value = state / 65536 % 1000 - 500
+        state = next_state(state)
+        let spot = 0 if size == 0 else state / 65536 % size
+        match choice
+            0
+                handles.push(ring.push_back(value))
+                model.push(value)
+            1
+                match ring.insert_after(handles[spot], value)
+                    Some(handle)
+                        handles.insert(spot + 1, handle)
+                        model.insert(spot + 1, value)
+                    None: assert(false, "a live handle was refused")
+            2
+                if size > 0
+                    let after = (spot + 1) % size
+                    assert_eq(ring.remove_after(handles[spot]), Some(model[after]))
+                    model.remove_at(after)
+                    if let Some(gone) = handles.remove_at(after): stale.push(gone)
+            3
+                if size > 0
+                    assert_eq(ring.pop_front(), Some(model[0]))
+                    model.remove_at(0)
+                    if let Some(gone) = handles.remove_at(0): stale.push(gone)
+            4
+                if size > 0
+                    ring.rotate(spot)
+                    model = rotated(model, spot)
+                    handles = rotated(handles, spot)
+            5
+                if size > 0
+                    ring.rotate(-spot)
+                    model = rotated(model, size - spot)
+                    handles = rotated(handles, size - spot)
+            _
+                if size > 0
+                    // A stale handle is refused, and nothing changes.
+                    if let Some(gone) = stale.pop()
+                        assert_eq(ring.remove_after(gone), None)
+        assert_matches_model(ring, model, handles)
+        if step % 100 == 0
+            for gone in stale
+                assert_eq(ring.get(gone), None)
+
+/// Returns the values in the order a circle of `people` loses them when every
+/// `step`-th person is removed from the front, the last one left excepted.
+fn elimination_order(people int, step int) [int]
+    let ring = CircularList<int>()
+    for person in 1..=people
+        ring.push_back(person)
+    var order = List<int>()
+    while ring.length() > 1
+        ring.rotate(step - 1)
+        match ring.pop_front()
+            Some(person): order.push(person)
+            None: assert(false, "the ring is not empty")
+    order
+
+/// Returns the one person left when every `step`-th person of a circle of
+/// `people` is removed, read off the last element that remains.
+fn last_standing(people int, step int) int
+    let ring = CircularList<int>()
+    for person in 1..=people
+        ring.push_back(person)
+    while ring.length() > 1
+        ring.rotate(step - 1)
+        ring.pop_front()
+    ring.to_list()[0]
+
+/// Returns the survivor (numbered from 1) of the Josephus problem, from the
+/// recurrence J(1) = 0 and J(m) = (J(m - 1) + step) mod m, for 0-based
+/// positions.
+fn josephus_survivor(people int, step int) int
+    var position = 0
+    for size in 2..=people
+        position = (position + step) % size
+    position + 1
+
+/// Checks that `ring` holds `model` from its entry round, that each live
+/// handle still names its element and that each handle's successor is the
+/// next handle in the model.
+fn assert_matches_model(ring CircularList<int>, model [int], handles [Handle<Node<int>>])
+    assert_eq(ring.length(), model.length())
+    assert_eq(ring.to_list(), model)
+    for index in 0..model.length()
+        assert_eq(ring.get(handles[index]), Some(model[index]))
+        assert_eq(ring.next_of(handles[index]), Some(handles[(index + 1) % model.length()]))
+
+/// Returns `items` turned so that the element at `count` comes first.
+fn rotated<E>(items [E], count int) [E]
+    var turned = List<E>()
+    for index in 0..items.length()
+        turned.push(items[(index + count) % items.length()])
+    turned
+
+/// The next state of a linear congruential generator with modulus 2^31, so
+/// every product stays inside 64-bit integers.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648

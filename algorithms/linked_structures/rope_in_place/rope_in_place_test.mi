@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq, assert_panics}
+use local.rope_in_place
+
+// Keys from a linear congruential generator, so a run is the same every time.
+fn next_seed(seed int) int
+    (seed * 1103515245 + 12345) % 2147483648
+
+// A letter chosen by `seed` from a fixed alphabet.
+fn letter(seed int) String
+    "abcdefgh".element_at(seed % 8)
+
+// The text the oracle builds: `length` letters chosen by the seed.
+fn random_text(seed int, length int) String
+    var text = ""
+    var state = seed
+    for index in 0..length
+        state = next_seed(state)
+        text = text + letter(state / 65536)
+    text
+
+fn insert_outside()
+    let rope = Rope("abc")
+    rope.insert(4, "x")
+
+fn delete_outside()
+    let rope = Rope("abc")
+    rope.delete(1, 5)
+
+@test
+fn an_empty_rope_has_no_text()
+    let rope = Rope("")
+    assert_eq(rope.length(), 0)
+    assert_eq(rope.to_text(), "")
+    assert_eq(rope.character_at(0), None)
+    assert(rope.is_valid())
+
+@test
+fn a_rope_reads_back_its_text_and_characters()
+    let rope = Rope("hello")
+    assert_eq(rope.length(), 5)
+    assert_eq(rope.to_text(), "hello")
+    assert_eq(rope.character_at(0), Some("h"))
+    assert_eq(rope.character_at(4), Some("o"))
+    assert_eq(rope.character_at(5), None)
+    assert_eq(rope.character_at(-1), None)
+    assert(rope.is_valid())
+
+@test
+fn text_inserted_at_the_start_middle_and_end_lands_in_place()
+    var rope = Rope("rope")
+    rope.insert(0, "a ")
+    assert_eq(rope.to_text(), "a rope")
+    rope.insert(4, "-")
+    assert_eq(rope.to_text(), "a ro-pe")
+    rope.insert(rope.length(), "!")
+    assert_eq(rope.to_text(), "a ro-pe!")
+    assert_eq(rope.length(), 8)
+    assert(rope.is_valid())
+
+@test
+fn inserting_empty_text_changes_nothing()
+    var rope = Rope("abc")
+    rope.insert(1, "")
+    assert_eq(rope.to_text(), "abc")
+    assert_eq(rope.length(), 3)
+    assert(rope.is_valid())
+
+@test
+fn inserting_outside_the_rope_stops_the_program()
+    assert_panics(fn(): insert_outside())
+
+@test
+fn a_range_is_removed_from_the_middle()
+    var rope = Rope("abcdefgh")
+    rope.delete(2, 5)
+    assert_eq(rope.to_text(), "abfgh")
+    assert_eq(rope.length(), 5)
+    assert_eq(rope.character_at(2), Some("f"))
+    assert(rope.is_valid())
+
+@test
+fn deleting_the_whole_text_leaves_an_empty_rope()
+    var rope = Rope("abcdefgh")
+    rope.delete(0, 8)
+    assert_eq(rope.length(), 0)
+    assert_eq(rope.to_text(), "")
+    rope.insert(0, "new")
+    assert_eq(rope.to_text(), "new")
+    assert(rope.is_valid())
+
+@test
+fn deleting_an_empty_range_changes_nothing()
+    var rope = Rope("abc")
+    rope.delete(2, 2)
+    assert_eq(rope.to_text(), "abc")
+    assert(rope.is_valid())
+
+@test
+fn deleting_the_first_and_the_last_characters_keeps_the_middle()
+    var rope = Rope("xabcy")
+    rope.delete(0, 1)
+    rope.delete(3, 4)
+    assert_eq(rope.to_text(), "abc")
+    assert(rope.is_valid())
+
+@test
+fn deleting_outside_the_rope_stops_the_program()
+    assert_panics(fn(): delete_outside())
+
+@test
+fn split_returns_the_tail_and_keeps_the_head()
+    var rope = Rope("hello world")
+    let tail = rope.split(5)
+    assert_eq(rope.to_text(), "hello")
+    assert_eq(rope.length(), 5)
+    assert_eq(tail.to_text(), " world")
+    assert_eq(tail.length(), 6)
+    assert(rope.is_valid())
+    assert(tail.is_valid())
+
+@test
+fn splitting_at_the_ends_gives_an_empty_side()
+    var rope = Rope("abc")
+    let everything = rope.split(0)
+    assert_eq(rope.to_text(), "")
+    assert_eq(everything.to_text(), "abc")
+    var other = Rope("abc")
+    let nothing = other.split(3)
+    assert_eq(other.to_text(), "abc")
+    assert_eq(nothing.to_text(), "")
+    assert(nothing.is_valid())
+
+@test
+fn concatenate_joins_two_ropes_and_leaves_the_other_unchanged()
+    var left = Rope("foo")
+    let right = Rope("bar")
+    left.concatenate(right)
+    assert_eq(left.to_text(), "foobar")
+    assert_eq(left.length(), 6)
+    assert_eq(right.to_text(), "bar")
+    assert_eq(right.length(), 3)
+    assert(left.is_valid())
+    assert(right.is_valid())
+
+@test
+fn concatenating_an_empty_rope_changes_nothing()
+    var rope = Rope("abc")
+    rope.concatenate(Rope(""))
+    assert_eq(rope.to_text(), "abc")
+    assert(rope.is_valid())
+
+@test
+fn positions_count_characters_not_bytes()
+    var rope = Rope("héllo wörld")
+    assert_eq(rope.length(), 11)
+    assert_eq(rope.character_at(1), Some("é"))
+    rope.delete(1, 2)
+    assert_eq(rope.to_text(), "hllo wörld")
+    assert_eq(rope.character_at(9), Some("d"))
+    assert(rope.is_valid())
+
+@test
+fn repeated_inserts_at_one_place_keep_their_order()
+    var rope = Rope("")
+    for index in 0..10
+        rope.insert(0, letter(index))
+    assert_eq(rope.to_text(), "bahgfedcba")
+    assert(rope.is_valid())
+
+@test
+fn a_split_and_a_concatenation_restore_a_long_text()
+    let original = random_text(3, 300)
+    var rope = Rope(original)
+    var seed = 21
+    for step in 0..20
+        seed = next_seed(seed)
+        let position = seed / 65536 % (rope.length() + 1)
+        let tail = rope.split(position)
+        assert(rope.is_valid())
+        rope.concatenate(tail)
+        assert_eq(rope.to_text(), original)
+        assert(rope.is_valid())
+
+@test
+fn a_long_random_run_matches_plain_string_operations_at_every_step()
+    var rope = Rope("")
+    var expected = ""
+    var seed = 31
+    for step in 0..1500
+        seed = next_seed(seed)
+        let choice = seed / 1024 % 4
+        let position = seed / 65536 % (expected.length() + 1)
+        if choice < 2
+            let text = random_text(seed, 1 + seed / 8192 % 4)
+            rope.insert(position, text)
+            expected = expected.substring(0, position) + text + expected.substring(position, expected.length())
+        else if choice == 2
+            let end = position + seed / 8192 % 6
+            let bounded = expected.length() if end > expected.length() else end
+            rope.delete(position, bounded)
+            expected = expected.substring(0, position) + expected.substring(bounded, expected.length())
+        else
+            let kept = rope.split(position)
+            assert_eq(kept.length() + rope.length(), expected.length())
+            rope.concatenate(kept)
+        assert_eq(rope.length(), expected.length())
+        assert_eq(rope.to_text(), expected)
+        assert(rope.is_valid())
+        if expected.length() > 0
+            let index = seed / 2048 % expected.length()
+            assert_eq(rope.character_at(index), Some(expected.substring(index, index + 1)))

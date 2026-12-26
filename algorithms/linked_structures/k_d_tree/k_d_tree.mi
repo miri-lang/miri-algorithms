@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: MIT
+
+// K-d tree in Miri, a 2-d tree over integer points. Each node stores a point
+// and splits the plane through it: the points with a smaller x (at the
+// root), or smaller y (one level down), than the node's point lie in its left
+// subtree, and the others in its right subtree. The axis alternates with the
+// depth. A tree built from a list of points splits at the median along the
+// current axis, which keeps the tree balanced. Points that tie on the split
+// coordinate may sit on either side, so the rule is "left at most, right at
+// least", and every search that prunes a side checks against that rule.
+//
+// Nearest-neighbour search follows the side that holds the target first, and
+// visits the other side only when the splitting line is closer to the target
+// than the best point found so far. A range search visits a side only when
+// the rectangle reaches across the splitting line.
+//
+// Time: O(n log^2 n) to build, since each level sorts its points. O(log n) to
+// insert into a balanced tree, and O(log n) expected for a nearest-neighbour
+// search or a range search over points spread out evenly; the worst case
+// visits every node.
+// Space: O(n).
+
+use system.collections.arena
+use system.collections.list
+
+/// A point with integer coordinates.
+struct Point
+    x int
+    y int
+
+/// A rectangle of integer points, both corners included. It is empty when
+/// `low_x` exceeds `high_x` or `low_y` exceeds `high_y`.
+struct Rectangle
+    low_x int
+    low_y int
+    high_x int
+    high_y int
+
+/// A node: the point it stores, the axis it splits on (0 for x, 1 for y), and
+/// its two subtrees, either of which may be empty.
+struct Node
+    point Point
+    axis int
+    left Handle<Node>?
+    right Handle<Node>?
+
+/// The coordinate of `point` on `axis`: x for axis 0, y for axis 1.
+fn coordinate(point Point, axis int) int
+    if axis == 0: point.x
+    else: point.y
+
+/// Whether `point` is nearer to `target` than `current`, with equal distances
+/// resolved to the smaller x and then the smaller y.
+fn closer(point Point, current Point, target Point) bool
+    let point_distance = squared_distance(point, target)
+    let current_distance = squared_distance(current, target)
+    if point_distance != current_distance: return point_distance < current_distance
+    if point.x != current.x: return point.x < current.x
+    point.y < current.y
+
+/// The squared straight-line distance between two points.
+fn squared_distance(first Point, second Point) int
+    (first.x - second.x) * (first.x - second.x) + (first.y - second.y) * (first.y - second.y)
+
+/// A multiset of points, split by median along the axis at each level of the
+/// tree. A point stored twice is found twice.
+class KdTree
+    private var nodes Arena<Node>
+    private var root Handle<Node>?
+    private var count int
+
+    /// Builds a balanced tree holding `points`. The list passed in is not changed.
+    /// An empty list gives an empty tree.
+    fn init(points [Point])
+        self.nodes = Arena<Node>()
+        self.count = points.length()
+        self.root = self.build(points, 0)
+
+    /// Returns the number of points stored, counting repeats.
+    public fn length() int
+        self.count
+
+    /// Stores another copy of `point`. A point equal to a node's point on the
+    /// split coordinate goes to the right, so an equal point is found by the same
+    /// search that finds the first copy.
+    public fn insert(point Point)
+        self.count += 1
+        match self.root
+            None: self.root = Some(self.new_leaf(point, 0))
+            Some(top): self.insert_below(top, point)
+
+    /// Returns the stored point nearest to `target` by straight-line distance, or
+    /// `None` when the tree is empty. Between points at equal distance, the one
+    /// with the smaller x wins, and then the smaller y. The target need not be a
+    /// point of the tree.
+    public fn nearest(target Point) Point?
+        self.nearest_below(self.root, target, None)
+
+    /// Returns every stored point inside `rectangle`, both edges included, with
+    /// repeats, in no particular order. An empty rectangle has none.
+    public fn points_in(rectangle Rectangle) [Point]
+        var found = List<Point>()
+        var stack = List<Handle<Node>>()
+        match self.root
+            Some(top): stack.push(top)
+            None: None
+        while let Some(current) = stack.pop()
+            let node = self.node(current)
+            if self.within(node.point, rectangle): found.push(node.point)
+            // Left holds coordinates up to the split, right holds coordinates from
+            // it: each side is searched only when the rectangle reaches it.
+            let split = coordinate(node.point, node.axis)
+            let low = rectangle.low_x if node.axis == 0 else rectangle.low_y
+            let high = rectangle.high_x if node.axis == 0 else rectangle.high_y
+            match node.left
+                Some(child): if low <= split: stack.push(child)
+                None: None
+            match node.right
+                Some(child): if split <= high: stack.push(child)
+                None: None
+        found
+
+    /// Builds the subtree for `points`, splitting on the axis of `depth`. Returns
+    /// the root of that subtree, or `None` when there are no points.
+    fn build(points [Point], depth int) Handle<Node>?
+        if points.length() == 0: return None
+        let axis = depth % 2
+        let ordered = points.sorted_by(fn(first Point, second Point) int: coordinate(first, axis) - coordinate(second, axis))
+        // The median goes to the node. Points before it on the sorted axis go left
+        // and points after it go right; equal coordinates may fall on either side.
+        let middle = ordered.length() / 2
+        let left = self.build(ordered.take(middle), depth + 1)
+        let right = self.build(ordered.skip(middle + 1), depth + 1)
+        Some(self.nodes.insert(Node(point: ordered[middle], axis: axis, left: left, right: right)))
+
+    /// Stores `point` in the subtree of `current`, going left below a split it
+    /// lies under and right otherwise, and hangs a leaf at the first empty link.
+    fn insert_below(current Handle<Node>, point Point)
+        var node = self.node(current)
+        if coordinate(point, node.axis) < coordinate(node.point, node.axis)
+            match node.left
+                Some(left): self.insert_below(left, point)
+                None
+                    node.left = Some(self.new_leaf(point, (node.axis + 1) % 2))
+                    self.store(current, node)
+        else
+            match node.right
+                Some(right): self.insert_below(right, point)
+                None
+                    node.right = Some(self.new_leaf(point, (node.axis + 1) % 2))
+                    self.store(current, node)
+
+    /// Creates a node with no subtrees for `point`, splitting on `axis`.
+    fn new_leaf(point Point, axis int) Handle<Node>
+        self.nodes.insert(Node(point: point, axis: axis, left: None, right: None))
+
+    /// The nearest point to `target` in the subtree of `current`, compared with
+    /// `best`. The side that holds the target is searched first; the other side is
+    /// searched only when the splitting line is no farther than the best point,
+    /// since equal distance may still win on the tie rule.
+    fn nearest_below(current Handle<Node>?, target Point, best Point?) Point?
+        match current
+            None: best
+            Some(handle)
+                let node = self.node(handle)
+                var answer = best
+                match answer
+                    None: answer = Some(node.point)
+                    Some(found)
+                        if closer(node.point, found, target): answer = Some(node.point)
+                let difference = coordinate(target, node.axis) - coordinate(node.point, node.axis)
+                let near = node.left if difference < 0 else node.right
+                let far = node.right if difference < 0 else node.left
+                answer = self.nearest_below(near, target, answer)
+                match answer
+                    None: answer
+                    Some(found)
+                        if difference * difference <= squared_distance(found, target)
+                            self.nearest_below(far, target, answer)
+                        else
+                            answer
+
+    /// Whether `point` lies in `rectangle`, edges included.
+    fn within(point Point, rectangle Rectangle) bool
+        point.x >= rectangle.low_x and point.x <= rectangle.high_x and point.y >= rectangle.low_y and point.y <= rectangle.high_y
+
+    /// A copy of the node `handle` names. Nodes are never removed, so every handle is live.
+    fn node(handle Handle<Node>) Node
+        match self.nodes.get(handle)
+            Some(found): found
+            None: panic("k-d tree nodes are never removed")
+
+    /// Writes `node` back under `handle`.
+    fn store(handle Handle<Node>, node Node)
+        if not self.nodes.set(handle, node): panic("k-d tree nodes are never removed")

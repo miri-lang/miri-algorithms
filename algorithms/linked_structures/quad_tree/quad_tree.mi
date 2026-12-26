@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: MIT
+
+// Quadtree in Miri, a point-region quadtree over the integer points of a square.
+// The square is split into four equal quadrants, and each quadrant that holds
+// more points than a leaf's capacity is split again in four, until every leaf
+// holds at most that many points. A point is found by descending from the
+// root, choosing at each level the quadrant that contains it, so the tree
+// answers which points lie in a rectangle, and which point is nearest to a
+// target, by visiting only the cells that can contain an answer.
+//
+// The square's side is a power of two, so every cell splits into four squares
+// of exactly half its side. A cell of side one holds at most one point, so the
+// splitting always stops. The points are a set: inserting a point that is
+// already present changes nothing.
+//
+// Time: insert and contains descend one cell per level, at most log2(side)
+// levels, then scan one leaf. A rectangle query visits the cells it overlaps.
+// A nearest-point query visits the cells that might hold a closer point, which
+// is a few for spread-out points and every cell in the worst case.
+// Space: O(n log side) in the worst case, for n points.
+
+use system.collections.arena
+use system.collections.list
+use system.math.{max, min}
+
+/// A point with integer coordinates.
+struct Point
+    x int
+    y int
+
+/// A rectangle of integer points, both corners included. It is empty when
+/// `low_x` exceeds `high_x` or `low_y` exceeds `high_y`.
+struct Rectangle
+    low_x int
+    low_y int
+    high_x int
+    high_y int
+
+/// A cell of the tree: the square with lower corner (`x`, `y`) and side `side`,
+/// which holds `points` when it is a leaf, or has four `children` in the order
+/// lower-left, lower-right, upper-left, upper-right when it is not.
+struct Node
+    x int
+    y int
+    side int
+    points List<Point>
+    children List<Handle<Node>>
+
+/// The points of a square of side `side` (a power of two) with coordinates
+/// from 0 to side - 1. A leaf holds at most `capacity` points before it splits.
+class QuadTree
+    private var nodes Arena<Node>
+    private var root Handle<Node>
+    private var side int
+    private var capacity int
+    private var count int
+
+    /// Creates an empty tree over the square with the given side, which must be
+    /// a power of two, and whose leaves split beyond `capacity` points. Stops the
+    /// program when the side is not a power of two or the capacity is below 1.
+    fn init(side int, capacity int)
+        if side < 1 or side & (side - 1) != 0: panic("a quadtree side is a power of two")
+        if capacity < 1: panic("a quadtree leaf holds at least one point")
+        self.side = side
+        self.capacity = capacity
+        self.count = 0
+        self.nodes = Arena<Node>()
+        self.root = self.nodes.insert(Node(x: 0, y: 0, side: side, points: List<Point>(), children: List<Handle<Node>>()))
+
+    /// Returns the number of points stored.
+    public fn length() int
+        self.count
+
+    /// Stores `point` and returns `true`, or returns `false` and changes nothing
+    /// when `point` is already stored. Stops the program when `point` lies
+    /// outside the square.
+    public fn insert(point Point) bool
+        if not self.inside_square(point): panic("a quadtree point lies inside its square")
+        let stored = self.insert_into(self.root, point)
+        if stored: self.count += 1
+        stored
+
+    /// Returns whether `point` is stored. A point outside the square is not.
+    public fn contains(point Point) bool
+        if not self.inside_square(point): return false
+        var current = self.root
+        while self.node(current).children.length() > 0
+            let node = self.node(current)
+            current = node.children[self.quadrant(node, point)]
+        self.node(current).points.contains(point)
+
+    /// Returns every stored point inside `rectangle`, both edges included, in no
+    /// particular order. An empty rectangle has none.
+    public fn points_in(rectangle Rectangle) [Point]
+        var found = List<Point>()
+        var stack = List<Handle<Node>>()
+        stack.push(self.root)
+        while let Some(current) = stack.pop()
+            let node = self.node(current)
+            if not self.overlaps(node, rectangle): continue
+            if node.children.length() == 0
+                for point in node.points
+                    if self.within(point, rectangle): found.push(point)
+            else
+                for child in node.children
+                    stack.push(child)
+        found
+
+    /// Returns the stored point nearest to `target` by straight-line distance,
+    /// or `None` when the tree is empty. Between points at equal distance, the one
+    /// with the smaller x wins, and then the smaller y. The target need not lie
+    /// inside the square.
+    public fn nearest(target Point) Point?
+        var best Point? = None
+        var stack = List<Handle<Node>>()
+        stack.push(self.root)
+        while let Some(current) = stack.pop()
+            let node = self.node(current)
+            // A cell farther from the target than the best point so far cannot
+            // hold a better one. Equal distance is still visited, for the tie rule.
+            match best
+                Some(found)
+                    if self.cell_distance(node, target) > self.distance(found, target): continue
+                None: None
+            if node.children.length() == 0
+                for point in node.points
+                    match best
+                        Some(found)
+                            if self.closer(point, found, target): best = Some(point)
+                        None: best = Some(point)
+            else
+                for child in node.children
+                    stack.push(child)
+        best
+
+    /// Stores `point` below `current`, splitting leaves that overflow. Returns
+    /// `false` when the point is already stored there.
+    fn insert_into(current Handle<Node>, point Point) bool
+        let node = self.node(current)
+        if node.children.length() > 0
+            return self.insert_into(node.children[self.quadrant(node, point)], point)
+        if node.points.contains(point): return false
+        var leaf = node
+        leaf.points.push(point)
+        self.store(current, leaf)
+        // A cell of side one holds at most one point, so it cannot split further.
+        if leaf.points.length() > self.capacity and node.side > 1: self.split(current)
+        true
+
+    /// Turns the leaf `current` into a cell with four children and moves its
+    /// points into them.
+    fn split(current Handle<Node>)
+        var node = self.node(current)
+        let half = node.side / 2
+        var children = List<Handle<Node>>()
+        for quadrant in 0..4
+            let child_x = node.x + quadrant % 2 * half
+            let child_y = node.y + quadrant / 2 * half
+            children.push(self.nodes.insert(Node(x: child_x, y: child_y, side: half, points: List<Point>(), children: List<Handle<Node>>())))
+        let moved = node.points
+        node.points = List<Point>()
+        node.children = children
+        self.store(current, node)
+        for point in moved
+            self.insert_into(current, point)
+
+    /// The index, from 0 to 3, of the child of `node` whose quadrant holds `point`.
+    /// Bit 0 is set for the right half and bit 1 for the upper half.
+    fn quadrant(node Node, point Point) int
+        let half = node.side / 2
+        var index = 0
+        if point.x >= node.x + half: index += 1
+        if point.y >= node.y + half: index += 2
+        index
+
+    /// Whether `point` lies in the square of the tree.
+    fn inside_square(point Point) bool
+        point.x >= 0 and point.x < self.side and point.y >= 0 and point.y < self.side
+
+    /// Whether `point` lies in `rectangle`, edges included.
+    fn within(point Point, rectangle Rectangle) bool
+        point.x >= rectangle.low_x and point.x <= rectangle.high_x and point.y >= rectangle.low_y and point.y <= rectangle.high_y
+
+    /// Whether the square of `node` shares a point with `rectangle`.
+    fn overlaps(node Node, rectangle Rectangle) bool
+        let last = node.side - 1
+        node.x <= rectangle.high_x and node.x + last >= rectangle.low_x and node.y <= rectangle.high_y and node.y + last >= rectangle.low_y
+
+    /// The squared distance from `target` to the nearest point of the square of `node`.
+    fn cell_distance(node Node, target Point) int
+        let last = node.side - 1
+        let nearest_x = min(max(target.x, node.x), node.x + last)
+        let nearest_y = min(max(target.y, node.y), node.y + last)
+        (nearest_x - target.x) * (nearest_x - target.x) + (nearest_y - target.y) * (nearest_y - target.y)
+
+    /// The squared distance from `point` to `target`.
+    fn distance(point Point, target Point) int
+        (point.x - target.x) * (point.x - target.x) + (point.y - target.y) * (point.y - target.y)
+
+    /// Whether `candidate` is a better answer than `current` for `target`: nearer,
+    /// or equally near with the smaller x, and then the smaller y.
+    fn closer(candidate Point, current Point, target Point) bool
+        let candidate_distance = self.distance(candidate, target)
+        let current_distance = self.distance(current, target)
+        if candidate_distance != current_distance: return candidate_distance < current_distance
+        if candidate.x != current.x: return candidate.x < current.x
+        candidate.y < current.y
+
+    /// A copy of the node `handle` names. Nodes are never removed, so every handle is live.
+    fn node(handle Handle<Node>) Node
+        match self.nodes.get(handle)
+            Some(found): found
+            None: panic("quadtree nodes are never removed")
+
+    /// Writes `node` back under `handle`.
+    fn store(handle Handle<Node>, node Node)
+        if not self.nodes.set(handle, node): panic("quadtree nodes are never removed")
