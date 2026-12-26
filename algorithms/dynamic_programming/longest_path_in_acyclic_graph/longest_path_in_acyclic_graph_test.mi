@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{max}
+use system.testing.{assert, assert_eq, assert_panics}
+use local.longest_path_in_acyclic_graph
+
+/// Returns the next state of a linear congruential generator.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648
+
+/// Returns the length of the longest path that starts at `vertex` with
+/// `so_far` already walked, by enumerating every path that leaves it.
+fn longest_from(edges [[Edge]], vertex int, so_far int) int
+    var best = so_far
+    for edge in edges[vertex]
+        best = max(best, longest_from(edges, edge.to, so_far + edge.weight))
+    best
+
+/// Returns the length of the longest path by enumerating every path from every
+/// vertex. A graph with no vertices has the empty path of length zero.
+fn best_by_search(edges [[Edge]]) int
+    var best = 0
+    for vertex in 0..edges.length()
+        best = max(best, longest_from(edges, vertex, 0))
+    best
+
+/// Returns the weight of the first edge from `source` to `target`, or `None`.
+fn weight_between(edges [[Edge]], source int, target int) int?
+    for edge in edges[source]
+        if edge.to == target: return Some(edge.weight)
+    None
+
+/// Checks that `path` is a walk along edges of `edges` whose weights add up to
+/// its stated length.
+fn assert_walk(path Path, edges [[Edge]])
+    assert(not path.vertices.is_empty(), "a path visits at least one vertex")
+    var total = 0
+    for vertex, index in path.vertices
+        if index > 0
+            match weight_between(edges, path.vertices[index - 1], vertex)
+                Some(weight): total += weight
+                None: panic("consecutive vertices of the path are not joined by an edge")
+    assert_eq(total, path.length)
+
+/// Checks that `path` is a walk along `edges` of the stated length, and that
+/// the length is the longest.
+fn assert_path(path Path, edges [[Edge]])
+    assert_walk(path, edges)
+    assert_eq(path.length, best_by_search(edges))
+
+/// Returns the answer for `edges`, stopping the program when it has a cycle.
+fn found(edges [[Edge]]) Path
+    match longest_path_in_acyclic_graph(edges)
+        Result.Ok(path): path
+        Result.Err(unplaced): panic("the graph has a cycle")
+
+/// Runs the search on `edges` for its effect on the program alone.
+fn search_and_discard(edges [[Edge]])
+    let _ = longest_path_in_acyclic_graph(edges)
+
+/// Returns a random acyclic graph on `count` vertices. A hidden random order of
+/// the vertices is the topological order: every edge leads forward in it, so
+/// the vertex numbers themselves are not in topological order.
+fn random_dag(count int, seed int) [[Edge]]
+    var order = List<int>()
+    for vertex in 0..count
+        order.push(vertex)
+    var state = seed
+    for i in 1..count
+        let k = count - i
+        state = next_state(state)
+        let j = state % (k + 1)
+        let displaced = order[k]
+        order.set(k, order[j])
+        order.set(j, displaced)
+    var edges = List<[Edge]>()
+    for _ in 0..count
+        edges.push(List<Edge>())
+    for i in 0..count
+        for j in i + 1..count
+            state = next_state(state)
+            if state % 3 == 0: edges[order[i]].push(Edge(to: order[j], weight: state / 3 % 21 - 10))
+    edges
+
+@test
+fn the_longest_path_is_the_chain_past_the_shortcut()
+    // The chain 0 -> 1 -> 2 -> 3 has length 2 + 3 + 4 = 9, longer than the
+    // shortcut 0 -> 2 -> 3 of length 1 + 4 = 5.
+    let edges = List([List([Edge(to: 1, weight: 2), Edge(to: 2, weight: 1)]), List([Edge(to: 2, weight: 3)]), List([Edge(to: 3, weight: 4)]), List<Edge>()])
+    assert_eq(longest_path_in_acyclic_graph(edges), Result.Ok(Path(length: 9, vertices: List([0, 1, 2, 3]))))
+
+@test
+fn a_path_may_start_at_any_vertex()
+    let edges = List([List([Edge(to: 1, weight: 1)]), List<Edge>(), List([Edge(to: 3, weight: 9)]), List<Edge>()])
+    assert_eq(longest_path_in_acyclic_graph(edges), Result.Ok(Path(length: 9, vertices: List([2, 3]))))
+
+@test
+fn an_empty_graph_has_the_empty_path()
+    assert_eq(longest_path_in_acyclic_graph(List<[Edge]>()), Result.Ok(Path(length: 0, vertices: List<int>())))
+
+@test
+fn a_single_vertex_is_a_path_of_length_zero()
+    assert_eq(longest_path_in_acyclic_graph(List([List<Edge>()])), Result.Ok(Path(length: 0, vertices: List([0]))))
+
+@test
+fn when_every_edge_is_negative_the_path_is_a_single_vertex()
+    let edges = List([List([Edge(to: 1, weight: -3), Edge(to: 2, weight: -10)]), List([Edge(to: 2, weight: -4)]), List<Edge>()])
+    let path = found(edges)
+    assert_eq(path.length, 0)
+    assert_eq(path.vertices.length(), 1)
+
+@test
+fn a_negative_edge_is_not_extended_into_a_longer_path()
+    let edges = List([List([Edge(to: 1, weight: 5)]), List([Edge(to: 2, weight: -1)]), List<Edge>()])
+    assert_eq(longest_path_in_acyclic_graph(edges), Result.Ok(Path(length: 5, vertices: List([0, 1]))))
+
+@test
+fn a_cycle_is_an_error_holding_the_vertices_that_cannot_be_ordered()
+    // 0 -> 1 -> 2 -> 0 is a cycle, 3 is reached from it, and 4 is free.
+    let edges = List([List([Edge(to: 1, weight: 1)]), List([Edge(to: 2, weight: 1)]), List([Edge(to: 0, weight: 1), Edge(to: 3, weight: 1)]), List<Edge>(), List<Edge>()])
+    assert_eq(longest_path_in_acyclic_graph(edges), Result.Err(List([0, 1, 2, 3])))
+
+@test
+fn a_self_loop_is_a_cycle()
+    assert_eq(longest_path_in_acyclic_graph(List([List([Edge(to: 0, weight: 2)])])), Result.Err(List([0])))
+
+@test
+fn an_edge_to_a_missing_vertex_stops_the_program()
+    assert_panics(fn(): search_and_discard(List([List([Edge(to: 2, weight: 1)]), List<Edge>()])))
+
+@test
+fn agrees_with_every_path_on_small_random_graphs()
+    for seed in 1..=60
+        let edges = random_dag(seed % 7 + 1, seed)
+        assert_path(found(edges), edges)
+
+@test
+fn a_larger_graph_matches_a_scan_in_the_hidden_order()
+    // The hidden order is rebuilt with the same generator, so the scan below
+    // visits the vertices in an order that every edge follows.
+    let count = 300
+    let edges = random_dag(count, 23)
+    var order = List<int>()
+    for vertex in 0..count
+        order.push(vertex)
+    var state = 23
+    for i in 1..count
+        let k = count - i
+        state = next_state(state)
+        let j = state % (k + 1)
+        let displaced = order[k]
+        order.set(k, order[j])
+        order.set(j, displaced)
+    var best = List<int?>()
+    best.resize(count, None)
+    var overall = 0
+    for vertex in order
+        var length = 0
+        if let Some(known) = best[vertex]: length = known
+        overall = max(overall, length)
+        for edge in edges[vertex]
+            let reached = length + edge.weight
+            match best[edge.to]
+                Some(current): if reached > current: best[edge.to] = Some(reached)
+                None: best[edge.to] = Some(reached)
+    let path = found(edges)
+    assert_eq(path.length, overall)
+    assert_walk(path, edges)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let edges = List([List([Edge(to: 1, weight: 2)]), List<Edge>()])
+    let _path = longest_path_in_acyclic_graph(edges)
+    assert_eq(edges, List([List([Edge(to: 1, weight: 2)]), List<Edge>()]))

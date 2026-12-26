@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+
+// Burst balloons in Miri. Balloons stand in a row, each carrying a number;
+// bursting one earns the product of its number and the numbers of its two
+// neighbours at that moment, a missing neighbour counting as 1. Which balloon
+// is burst last decides everything: it splits the row into two halves that
+// were burst independently before it, and its own neighbours are then the
+// two ends of its gap. So the most coins for the balloons strictly between
+// two positions is the best choice of that last balloon, plus the best for
+// each half, plus the product of its number with the two ends.
+//
+// Each gap reads only the shorter gaps inside it, so the table is filled by
+// growing length. Beside it the last balloon of every gap is kept, and the
+// bursting order is written out: each half is burst first, left then right,
+// and the chosen balloon last.
+//
+// Time: O(n^3) for n balloons.
+// Space: O(n^2) for the table of coins and the table of last balloons.
+
+use system.collections.list
+
+/// The most coins bursting every balloon can earn, and an order that earns
+/// them.
+struct Bursting
+    /// The coins earned.
+    coins int
+    /// The positions (counting from 0) of the balloons, in the order they are
+    /// burst.
+    order [int]
+
+/// Returns the most coins that bursting every balloon in `values` can earn,
+/// with an order that earns them. Each value is a balloon's number and must
+/// be zero or more; with no balloons the result is 0 coins and an empty
+/// order. Of several orders that earn the most, the one whose last balloon
+/// comes earliest in the row is chosen, and the same inside each half. Every
+/// total must fit in an `int`.
+fn burst_balloons(values [int]) Bursting
+    for value in values
+        if value < 0: panic("burst_balloons needs balloon numbers that are zero or more")
+    // Padding with a 1 at each end gives the balloons beside the row the
+    // value 1. Balloon i (counting from 0) sits at padded position i + 1.
+    var padded = List<int>()
+    padded.push(1)
+    for value in values
+        padded.push(value)
+    padded.push(1)
+    let size = padded.length()
+    // coins[a][b] is the most coins for the balloons strictly between padded
+    // positions a and b, and last[a][b] the balloon burst last among them.
+    var coins = List<[int]>()
+    var last = List<[int]>()
+    for _ in 0..size
+        var totals = List<int>()
+        totals.resize(size, 0)
+        coins.push(totals)
+        var lasts = List<int>()
+        lasts.resize(size, 0)
+        last.push(lasts)
+    for length in 2..size
+        for left in 0..size - length
+            let right = left + length
+            for middle in left + 1..right
+                let total = coins[left][middle] + coins[middle][right] + padded[left] * padded[middle] * padded[right]
+                if middle == left + 1 or total > coins[left][right]
+                    coins[left][right] = total
+                    last[left][right] = middle
+    var order = List<int>()
+    for position in bursting_order(last, 0, size - 1)
+        order.push(position - 1)
+    Bursting(coins[0][size - 1], order)
+
+/// Returns the padded positions of the balloons strictly between `left` and
+/// `right`, in the order they are burst. The balloon `last` burst last in
+/// that gap is written after the two gaps on either side of it.
+fn bursting_order(last [[int]], left int, right int) [int]
+    var order = List<int>()
+    if right - left < 2: return order
+    let middle = last[left][right]
+    for position in bursting_order(last, left, middle)
+        order.push(position)
+    for position in bursting_order(last, middle, right)
+        order.push(position)
+    order.push(middle)
+    order

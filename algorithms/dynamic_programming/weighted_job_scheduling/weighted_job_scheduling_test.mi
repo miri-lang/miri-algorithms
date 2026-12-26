@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.weighted_job_scheduling
+
+/// Returns whether two jobs can both be done: one finishes no later than the
+/// other starts.
+fn compatible(first Job, second Job) bool
+    first.finish <= second.start or second.finish <= first.start
+
+/// Checks that `schedule` is a valid answer for `jobs`: its jobs come from
+/// `jobs`, are in order of finish, do not overlap, and add up to its weight,
+/// which is the best total found by trying every set of jobs.
+fn assert_schedule(jobs [Job], schedule Schedule)
+    var total = 0
+    for chosen, k in schedule.jobs
+        assert(jobs.contains(chosen), f"the job {chosen.start} to {chosen.finish} is not one of the jobs")
+        if k > 0: assert(schedule.jobs[k - 1].finish <= chosen.finish, "the jobs are not in order of finish")
+        for other in schedule.jobs
+            if other != chosen: assert(compatible(other, chosen), "two chosen jobs overlap")
+        total += chosen.weight
+    assert_eq(total, schedule.weight)
+    assert_eq(schedule.weight, best_by_enumeration(jobs))
+
+/// Returns the largest total weight of jobs that do not overlap, by trying
+/// every subset of `jobs`, which is only feasible for short lists.
+fn best_by_enumeration(jobs [Job]) int
+    var subsets = 1
+    for _ in jobs
+        subsets *= 2
+    var best = 0
+    for subset in 0..subsets
+        var bits = subset
+        var chosen = List<Job>()
+        for position in 0..jobs.length()
+            if bits % 2 == 1: chosen.push(jobs[position])
+            bits /= 2
+        var overlap = false
+        for first in 0..chosen.length()
+            for second in first + 1..chosen.length()
+                if not compatible(chosen[first], chosen[second]): overlap = true
+        if overlap: continue
+        var total = 0
+        for job in chosen
+            total += job.weight
+        if total > best: best = total
+    best
+
+/// Returns the largest total weight by the same recurrence with a linear scan
+/// in place of the binary search, over the jobs sorted by finish and start.
+fn best_by_linear_scan(jobs [Job]) int
+    let sorted = jobs.sorted_by(fn(a Job, b Job) int: a.start - b.start if a.finish == b.finish else a.finish - b.finish)
+    var best = List<int>()
+    best.resize(sorted.length() + 1, 0)
+    for i in 0..sorted.length()
+        var done = 0
+        while done < i and sorted[done].finish <= sorted[i].start
+            done += 1
+        let with_job = sorted[i].weight + best[done]
+        best[i + 1] = with_job if with_job > best[i] else best[i]
+    best[sorted.length()]
+
+/// Returns `count` jobs from a linear congruential generator started at
+/// `seed`: starts up to 49, lengths up to 9, weights up to 19.
+fn generated_jobs(seed int, count int) [Job]
+    var jobs = List<Job>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        let start = state / 65536 % 50
+        let length = state / 1048576 % 10
+        state = (state * 1103515245 + 12345) % 2147483648
+        jobs.push(Job(start, start + length, state / 65536 % 20))
+    jobs
+
+@test
+fn the_textbook_jobs_are_scheduled_for_the_most_weight()
+    let jobs = List([Job(1, 4, 5), Job(3, 5, 1), Job(0, 6, 8), Job(4, 7, 4), Job(3, 8, 6), Job(5, 9, 3), Job(6, 10, 2), Job(8, 11, 4)])
+    assert_eq(weighted_job_scheduling(jobs), Schedule(13, List([Job(1, 4, 5), Job(4, 7, 4), Job(8, 11, 4)])))
+
+@test
+fn no_jobs_give_an_empty_schedule()
+    assert_eq(weighted_job_scheduling(List<Job>()), Schedule(0, List<Job>()))
+
+@test
+fn a_single_job_is_scheduled()
+    assert_eq(weighted_job_scheduling(List([Job(2, 5, 9)])), Schedule(9, List([Job(2, 5, 9)])))
+
+@test
+fn a_job_that_ends_as_another_starts_does_not_overlap_it()
+    assert_eq(weighted_job_scheduling(List([Job(0, 2, 3), Job(2, 4, 4)])), Schedule(7, List([Job(0, 2, 3), Job(2, 4, 4)])))
+
+@test
+fn overlapping_jobs_give_the_heavier_one()
+    assert_eq(weighted_job_scheduling(List([Job(0, 3, 5), Job(2, 5, 6)])), Schedule(6, List([Job(2, 5, 6)])))
+
+@test
+fn a_job_of_weight_zero_is_never_chosen()
+    assert_eq(weighted_job_scheduling(List([Job(0, 5, 0), Job(1, 2, 1)])), Schedule(1, List([Job(1, 2, 1)])))
+
+@test
+fn a_zero_length_job_can_share_its_finish_time_with_the_job_before_it()
+    // The zero-length job at 5 and the job from 2 to 5 do not overlap, so both
+    // are done; they must be seen as compatible whichever comes first in the list.
+    assert_eq(weighted_job_scheduling(List([Job(5, 5, 3), Job(2, 5, 4)])), Schedule(7, List([Job(2, 5, 4), Job(5, 5, 3)])))
+
+@test
+fn the_order_of_the_jobs_in_the_list_does_not_change_the_total()
+    let jobs = List([Job(8, 11, 4), Job(0, 6, 8), Job(1, 4, 5), Job(5, 9, 3), Job(4, 7, 4), Job(3, 8, 6), Job(6, 10, 2), Job(3, 5, 1)])
+    assert_eq(weighted_job_scheduling(jobs).weight, 13)
+
+@test
+fn a_job_that_finishes_before_it_starts_stops_the_program()
+    assert_panics(fn(): weighted_job_scheduling(List([Job(5, 2, 1)])))
+
+@test
+fn a_negative_weight_stops_the_program()
+    assert_panics(fn(): weighted_job_scheduling(List([Job(0, 2, -1)])))
+
+@test
+fn agrees_with_enumeration_on_every_subset_of_small_lists()
+    for seed in 1..=60
+        let jobs = generated_jobs(seed, seed % 9)
+        assert_schedule(jobs, weighted_job_scheduling(jobs))
+
+@test
+fn the_jobs_are_left_as_they_were()
+    let jobs = List([Job(4, 6, 2), Job(0, 3, 5)])
+    let _schedule = weighted_job_scheduling(jobs)
+    assert_eq(jobs, List([Job(4, 6, 2), Job(0, 3, 5)]))
+
+@test
+fn a_long_list_of_generated_jobs_has_the_best_total_of_the_linear_scan()
+    let jobs = generated_jobs(4242, 400)
+    let schedule = weighted_job_scheduling(jobs)
+    assert_eq(schedule.weight, best_by_linear_scan(jobs))
+    var total = 0
+    for chosen, k in schedule.jobs
+        total += chosen.weight
+        if k > 0: assert(schedule.jobs[k - 1].finish <= chosen.start, "two chosen jobs overlap")
+    assert_eq(total, schedule.weight)

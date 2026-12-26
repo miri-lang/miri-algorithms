@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.knuth_optimization
+
+/// Returns the least cost of merging the piles into one by trying every
+/// order of merges: at each step any two neighbouring piles may merge, and
+/// the cost of a merge is the sum of its two piles.
+fn cheapest_by_merging_neighbours(piles [int]) int
+    if piles.length() <= 1: return 0
+    var best = -1
+    for index in 0..piles.length() - 1
+        var merged = List<int>()
+        for slot in 0..piles.length()
+            if slot == index
+                merged.push(piles[index] + piles[index + 1])
+            else if slot != index + 1
+                merged.push(piles[slot])
+        let cost = piles[index] + piles[index + 1] + cheapest_by_merging_neighbours(merged)
+        if best < 0 or cost < best: best = cost
+    best
+
+/// Returns the least merge cost by the plain interval dynamic programme, which
+/// tries every split point of every run: O(n^3), with no speedup.
+fn cheapest_by_every_split(piles [int]) int
+    let count = piles.length()
+    var sums = List<int>()
+    var running = 0
+    for pile in piles
+        sums.push(running)
+        running += pile
+    sums.push(running)
+    var cost = List<[int]>()
+    for _ in 0..=count
+        var costs = List<int>()
+        costs.resize(count + 1, 0)
+        cost.push(costs)
+    for span in 2..=count
+        for first in 0..=count - span
+            let last = first + span
+            var best = 0
+            for cut in first + 1..last
+                let candidate = cost[first][cut] + cost[cut][last] + sums[last] - sums[first]
+                if cut == first + 1 or candidate < best: best = candidate
+            cost[first][last] = best
+    cost[0][count]
+
+/// Returns every row of `length` values, each from 0 to `largest`.
+fn every_row(length int, largest int) [[int]]
+    var rows = List<[int]>()
+    var count = 1
+    for _ in 0..length
+        count *= largest + 1
+    for code in 0..count
+        var row = List<int>()
+        var rest = code
+        for _ in 0..length
+            row.push(rest % (largest + 1))
+            rest = rest / (largest + 1)
+        rows.push(row)
+    rows
+
+/// Returns `count` values from a linear congruential generator, each from 1 to
+/// `largest`, starting from `seed`.
+fn generated_values(count int, largest int, seed int) [int]
+    var values = List<int>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103 + 12345) % 65536
+        values.push(state % largest + 1)
+    values
+
+@test
+fn three_piles_merge_cheapest_by_joining_the_two_smallest_first()
+    assert_eq(knuth_optimization(List([1, 2, 3])), 9)
+
+@test
+fn four_piles_of_tens_merge_for_190()
+    assert_eq(knuth_optimization(List([10, 20, 30, 40])), 190)
+
+@test
+fn six_piles_merge_for_47()
+    assert_eq(knuth_optimization(List([4, 1, 1, 4, 2, 9])), 47)
+
+@test
+fn two_piles_cost_their_total()
+    assert_eq(knuth_optimization(List([3, 4])), 7)
+
+@test
+fn four_equal_piles_merge_for_40()
+    assert_eq(knuth_optimization(List([5, 5, 5, 5])), 40)
+
+@test
+fn a_single_pile_costs_nothing()
+    assert_eq(knuth_optimization(List([7])), 0)
+
+@test
+fn no_piles_cost_nothing()
+    assert_eq(knuth_optimization(List<int>()), 0)
+
+@test
+fn piles_of_no_stones_cost_nothing()
+    assert_eq(knuth_optimization(List([0, 0, 0])), 0)
+
+@test
+fn zero_piles_still_cost_the_merges_they_take_part_in()
+    assert_eq(knuth_optimization(List([0, 3, 0, 4])), 13)
+
+@test
+fn every_row_of_up_to_five_small_piles_merges_for_the_cheapest_order()
+    for count in 0..=5
+        for piles in every_row(count, 3)
+            assert_eq(knuth_optimization(piles), cheapest_by_merging_neighbours(piles))
+
+@test
+fn the_windowed_search_agrees_with_every_split_on_many_lengths()
+    for count in 1..=40
+        let piles = generated_values(count, 30, count * 7 + 1)
+        assert_eq(knuth_optimization(piles), cheapest_by_every_split(piles))
+
+@test
+fn a_generated_row_of_one_hundred_twenty_piles_agrees_with_every_split()
+    let piles = generated_values(120, 50, 99)
+    assert_eq(knuth_optimization(piles), cheapest_by_every_split(piles))
+
+@test
+fn the_piles_are_left_as_they_were()
+    let piles = List([10, 20, 30, 40])
+    let _cost = knuth_optimization(piles)
+    assert_eq(piles, List([10, 20, 30, 40]))
+
+@test
+fn a_negative_pile_stops_the_program()
+    let piles = List([1, -2, 3])
+    assert_panics(fn(): knuth_optimization(piles))

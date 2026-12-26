@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.domino_tiling
+
+/// Returns the number of tilings of a grid with `columns` columns, where
+/// `covered` marks the cells, in reading order, that are already covered, by
+/// backtracking: the first uncovered cell is covered by a horizontal or a
+/// vertical domino, and each choice is followed through to the end.
+fn tilings_by_backtracking(columns int, covered [bool], start int) int
+    var cell = start
+    while cell < covered.length() and covered[cell]
+        cell += 1
+    if cell == covered.length(): return 1
+    var total = 0
+    let column = cell % columns
+    if column + 1 < columns and not covered[cell + 1]
+        var next = covered
+        next.set(cell, true)
+        next.set(cell + 1, true)
+        total += tilings_by_backtracking(columns, next, cell + 1)
+    if cell + columns < covered.length() and not covered[cell + columns]
+        var next = covered
+        next.set(cell, true)
+        next.set(cell + columns, true)
+        total += tilings_by_backtracking(columns, next, cell + 1)
+    total
+
+/// Returns the number of tilings of a `rows` by `columns` grid by backtracking.
+fn tilings_of_grid(rows int, columns int) int
+    var covered = List<bool>()
+    covered.resize(rows * columns, false)
+    tilings_by_backtracking(columns, covered, 0)
+
+@test
+fn a_two_by_two_board_has_two_tilings()
+    assert_eq(domino_tilings(2, 2), 2)
+
+@test
+fn a_two_by_three_board_has_three_tilings()
+    assert_eq(domino_tilings(2, 3), 3)
+
+@test
+fn a_four_by_four_board_has_thirty_six_tilings()
+    assert_eq(domino_tilings(4, 4), 36)
+
+@test
+fn the_eight_by_eight_board_has_twelve_million_tilings()
+    assert_eq(domino_tilings(8, 8), 12988816)
+
+@test
+fn the_ten_by_ten_board_has_two_hundred_fifty_eight_billion_tilings()
+    assert_eq(domino_tilings(10, 10), 258584046368)
+
+@test
+fn a_board_with_an_odd_number_of_cells_has_no_tiling()
+    assert_eq(domino_tilings(3, 3), 0)
+    assert_eq(domino_tilings(5, 5), 0)
+    for odd in List([1, 3, 5, 7, 9])
+        assert_eq(domino_tilings(3, odd), 0)
+
+@test
+fn three_rows_of_even_length_follow_a_known_sequence()
+    assert_eq(domino_tilings(3, 2), 3)
+    assert_eq(domino_tilings(3, 4), 11)
+    assert_eq(domino_tilings(3, 6), 41)
+    assert_eq(domino_tilings(3, 8), 153)
+
+@test
+fn a_single_row_is_tiled_only_when_its_length_is_even()
+    for length in 0..=10
+        let expected = 1 if length % 2 == 0 else 0
+        assert_eq(domino_tilings(1, length), expected)
+
+@test
+fn an_empty_board_has_one_tiling()
+    assert_eq(domino_tilings(0, 5), 1)
+    assert_eq(domino_tilings(5, 0), 1)
+    assert_eq(domino_tilings(0, 0), 1)
+
+@test
+fn a_board_and_its_transpose_have_the_same_count()
+    assert_eq(domino_tilings(3, 8), domino_tilings(8, 3))
+    assert_eq(domino_tilings(4, 6), domino_tilings(6, 4))
+    assert_eq(domino_tilings(5, 6), domino_tilings(6, 5))
+
+@test
+fn agrees_with_backtracking_on_every_board_up_to_five_by_five()
+    for rows in 0..=5
+        for columns in 0..=5
+            assert_eq(domino_tilings(rows, columns), tilings_of_grid(rows, columns))
+
+@test
+fn a_larger_board_agrees_with_backtracking()
+    assert_eq(domino_tilings(6, 8), tilings_of_grid(6, 8))
+    assert_eq(domino_tilings(7, 6), tilings_of_grid(7, 6))
+
+@test
+fn a_negative_size_stops_the_program()
+    for rows in List([-1, -4])
+        assert_panics(fn(): domino_tilings(rows, 3))
+    for columns in List([-1, -4])
+        assert_panics(fn(): domino_tilings(3, columns))

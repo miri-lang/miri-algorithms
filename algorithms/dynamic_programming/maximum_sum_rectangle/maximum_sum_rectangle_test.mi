@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.maximum_sum_rectangle
+
+/// Returns the next state of a linear congruential generator.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648
+
+/// Returns the sum of the cells from row `top` to row `bottom` and from column
+/// `left` to column `right`, all inclusive.
+fn rectangle_sum(grid [[int]], top int, bottom int, left int, right int) int
+    var total = 0
+    for row in top..=bottom
+        for column in left..=right
+            total += grid[row][column]
+    total
+
+/// Returns the largest sum of any rectangle by trying every pair of top and
+/// bottom rows and every pair of left and right columns.
+fn best_by_search(grid [[int]]) int
+    var best = grid[0][0]
+    for top in 0..grid.length()
+        for bottom in top..grid.length()
+            for left in 0..grid[0].length()
+                for right in left..grid[0].length()
+                    let total = rectangle_sum(grid, top, bottom, left, right)
+                    if total > best: best = total
+    best
+
+/// Returns the rectangle of a grid that has cells, stopping the program when
+/// the grid has none.
+fn found(grid [[int]]) Rectangle
+    match maximum_sum_rectangle(grid)
+        Some(rectangle): rectangle
+        None: panic("expected a rectangle")
+
+/// Checks that `answer` names a rectangle inside the grid whose cells add up to
+/// the stated sum, and that the sum is the largest.
+fn assert_answer(answer Rectangle, grid [[int]])
+    assert(0 <= answer.top and answer.top <= answer.bottom and answer.bottom < grid.length(), "the rows are out of the grid")
+    assert(0 <= answer.left and answer.left <= answer.right and answer.right < grid[0].length(), "the columns are out of the grid")
+    assert_eq(rectangle_sum(grid, answer.top, answer.bottom, answer.left, answer.right), answer.sum)
+    assert_eq(answer.sum, best_by_search(grid))
+
+@test
+fn finds_the_rectangle_of_the_classic_example()
+    let grid = List([List([1, 2, -1, -4, -20]), List([-8, -3, 4, 2, 1]), List([3, 8, 10, 1, 3]), List([-4, -1, 1, 7, -6])])
+    assert_eq(maximum_sum_rectangle(grid), Some(Rectangle(sum: 29, top: 1, bottom: 3, left: 1, right: 3)))
+
+@test
+fn a_single_cell_is_its_own_rectangle()
+    assert_eq(maximum_sum_rectangle(List([List([-3])])), Some(Rectangle(sum: -3, top: 0, bottom: 0, left: 0, right: 0)))
+
+@test
+fn an_empty_grid_has_no_rectangle()
+    assert_eq(maximum_sum_rectangle(List<[int]>()), None)
+
+@test
+fn rows_with_no_cells_have_no_rectangle()
+    assert_eq(maximum_sum_rectangle(List([List<int>(), List<int>()])), None)
+
+@test
+fn a_single_row_is_a_best_run_of_its_cells()
+    assert_eq(maximum_sum_rectangle(List([List([2, -5, 3, 1])])), Some(Rectangle(sum: 4, top: 0, bottom: 0, left: 2, right: 3)))
+
+@test
+fn a_single_column_is_a_best_run_of_its_cells()
+    assert_eq(maximum_sum_rectangle(List([List([1]), List([-2]), List([3]), List([4])])), Some(Rectangle(sum: 7, top: 2, bottom: 3, left: 0, right: 0)))
+
+@test
+fn an_all_negative_grid_returns_its_largest_cell()
+    assert_eq(maximum_sum_rectangle(List([List([-5, -2]), List([-9, -3])])), Some(Rectangle(sum: -2, top: 0, bottom: 0, left: 1, right: 1)))
+
+@test
+fn a_grid_of_zeros_has_sum_zero()
+    let grid = List([List([0, 0]), List([0, 0])])
+    let answer = found(grid)
+    assert_eq(answer.sum, 0)
+
+@test
+fn agrees_with_every_rectangle_on_small_grids()
+    for seed in 1..=40
+        var grid = List<[int]>()
+        var state = seed
+        for _ in 0..seed % 4 + 1
+            var row = List<int>()
+            for _ in 0..seed % 5 + 1
+                state = next_state(state)
+                row.push(state % 12 - 5)
+            grid.push(row)
+        assert_answer(found(grid), grid)
+
+@test
+fn a_larger_grid_matches_the_prefix_sum_of_every_rectangle()
+    // prefix[r][c] is the sum of the cells above row r and left of column c,
+    // so any rectangle is four lookups.
+    var grid = List<[int]>()
+    var state = 17
+    for _ in 0..30
+        var row = List<int>()
+        for _ in 0..25
+            state = next_state(state)
+            row.push(state % 201 - 100)
+        grid.push(row)
+    var prefix = List<[int]>()
+    var zeros = List<int>()
+    zeros.resize(26, 0)
+    prefix.push(zeros)
+    for row in 0..30
+        var sums = List<int>()
+        sums.push(0)
+        for column in 0..25
+            sums.push(prefix[row][column + 1] + sums[column] + grid[row][column] - prefix[row][column])
+        prefix.push(sums)
+    var best = grid[0][0]
+    for top in 0..30
+        for bottom in top..30
+            for left in 0..25
+                for right in left..25
+                    let total = prefix[bottom + 1][right + 1] - prefix[top][right + 1] - prefix[bottom + 1][left] + prefix[top][left]
+                    if total > best: best = total
+    let answer = found(grid)
+    assert_eq(answer.sum, best)
+    assert_eq(rectangle_sum(grid, answer.top, answer.bottom, answer.left, answer.right), answer.sum)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let grid = List([List([1, -2]), List([3, -4])])
+    let _answer = maximum_sum_rectangle(grid)
+    assert_eq(grid, List([List([1, -2]), List([3, -4])]))
+
+@test
+fn rows_of_different_lengths_stop_the_program()
+    assert_panics(fn(): maximum_sum_rectangle(List([List([1, 2]), List([3])])))

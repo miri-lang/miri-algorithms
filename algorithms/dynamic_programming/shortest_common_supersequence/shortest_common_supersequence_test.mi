@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{max}
+use system.testing.{assert, assert_eq}
+use local.shortest_common_supersequence
+
+/// Returns the characters of `text`, in order.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters
+
+/// Returns whether `part` is a subsequence of `whole`: its characters occur in
+/// `whole` in the same order, not necessarily next to each other.
+fn is_subsequence(part String, whole String) bool
+    let wanted = characters_of(part)
+    var next = 0
+    for character in whole
+        if next < wanted.length() and wanted[next] == character: next += 1
+    next == wanted.length()
+
+/// Returns the length of a longest common subsequence, from the start of both
+/// texts, as a table filled forwards: a different order from the solution.
+fn lcs_length(first String, second String) int
+    let left = characters_of(first)
+    let right = characters_of(second)
+    var lengths = List<[int]>()
+    for _ in 0..=left.length()
+        var row = List<int>()
+        row.resize(right.length() + 1, 0)
+        lengths.push(row)
+    for i in 1..=left.length()
+        for j in 1..=right.length()
+            if left[i - 1] == right[j - 1]
+                lengths[i][j] = lengths[i - 1][j - 1] + 1
+            else
+                lengths[i][j] = max(lengths[i - 1][j], lengths[i][j - 1])
+    lengths[left.length()][right.length()]
+
+/// Returns the text of `length` characters, each `a` or `b`, whose positions
+/// are the binary digits of `code`, the first character the lowest digit.
+fn binary_text(code int, length int) String
+    var bits = code
+    var characters = List<String>()
+    for _ in 0..length
+        characters.push("b" if bits % 2 == 1 else "a")
+        bits /= 2
+    "".join(characters)
+
+/// Returns whether some text of `length` characters over `a` and `b` has both
+/// texts as subsequences, by trying every such text.
+fn exists_of_length(first String, second String, length int) bool
+    var texts = 1
+    for _ in 0..length
+        texts *= 2
+    for code in 0..texts
+        let candidate = binary_text(code, length)
+        if is_subsequence(first, candidate) and is_subsequence(second, candidate): return true
+    false
+
+/// Returns the length of a shortest text over `a` and `b` that has both
+/// texts as subsequences, found by trying lengths in turn from the longer text.
+fn shortest_length_by_enumeration(first String, second String) int
+    var length = max(first.length(), second.length())
+    while not exists_of_length(first, second, length)
+        length += 1
+    length
+
+/// Checks that `text` has both texts as subsequences and has the length the
+/// recurrence gives, which the longest common subsequence determines.
+fn assert_answers(text String, first String, second String)
+    assert(is_subsequence(first, text), f"{text} does not contain {first}")
+    assert(is_subsequence(second, text), f"{text} does not contain {second}")
+    assert_eq(text.length(), first.length() + second.length() - lcs_length(first, second))
+
+/// Returns a text of `count` characters from the alphabet acgt, from a linear
+/// congruential generator started at `seed`.
+fn dna(seed int, count int) String
+    let letters = characters_of("acgt")
+    var state = seed
+    var characters = List<String>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        characters.push(letters[state / 65536 % 4])
+    "".join(characters)
+
+@test
+fn the_textbook_pair_shares_their_longest_common_subsequence()
+    assert_eq(shortest_common_supersequence("abcbdab", "bdcaba"), "abcbdcaba")
+
+@test
+fn an_empty_first_text_gives_the_second()
+    assert_eq(shortest_common_supersequence("", "abc"), "abc")
+
+@test
+fn an_empty_second_text_gives_the_first()
+    assert_eq(shortest_common_supersequence("abc", ""), "abc")
+
+@test
+fn two_empty_texts_give_the_empty_text()
+    assert_eq(shortest_common_supersequence("", ""), "")
+
+@test
+fn a_single_shared_character_is_written_once()
+    assert_eq(shortest_common_supersequence("a", "a"), "a")
+
+@test
+fn identical_texts_are_their_own_supersequence()
+    assert_eq(shortest_common_supersequence("miri", "miri"), "miri")
+
+@test
+fn a_text_inside_the_other_is_the_longer_one()
+    assert_eq(shortest_common_supersequence("ace", "abcde"), "abcde")
+    assert_eq(shortest_common_supersequence("abcde", "ace"), "abcde")
+
+@test
+fn texts_with_no_character_in_common_are_joined_end_to_end()
+    assert_eq(shortest_common_supersequence("abc", "xyz"), "abcxyz")
+
+@test
+fn on_a_tie_the_character_of_the_first_text_is_written_first()
+    assert_eq(shortest_common_supersequence("ab", "ba"), "aba")
+
+@test
+fn a_multibyte_character_counts_once()
+    assert_eq(shortest_common_supersequence("é🙂", "🙂ü"), "é🙂ü")
+
+@test
+fn the_answer_is_as_short_as_any_text_over_two_letters()
+    for first_code in 0..15
+        for second_code in 0..15
+            let first = binary_text(first_code, first_code % 4)
+            let second = binary_text(second_code, second_code % 4)
+            let text = shortest_common_supersequence(first, second)
+            assert_answers(text, first, second)
+            assert_eq(text.length(), shortest_length_by_enumeration(first, second))
+
+@test
+fn a_long_pair_of_generated_texts_has_the_length_the_common_subsequence_gives()
+    for seed in 1..=4
+        let first = dna(seed, 240 + seed * 10)
+        let second = dna(seed * 31, 200 + seed * 7)
+        assert_answers(shortest_common_supersequence(first, second), first, second)

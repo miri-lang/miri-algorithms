@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-369 algorithms: 369 ready, 0 waiting on a compiler fix.
+390 algorithms: 390 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -100,10 +100,20 @@ Every algorithm and data structure in this library, written in the
 
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
+| [Minimum-cost assignment](algorithms/dynamic_programming/assignment_by_subsets) | O(2^n * n) for n workers and jobs. | O(2^n) for the table of costs and of the last job of each set. | 12 | ready |
+| [Boolean parenthesization](algorithms/dynamic_programming/boolean_parenthesization) | O(n^3) for n operands. | O(n^2) for the table of counts. | 16 | ready |
+| [Burst balloons](algorithms/dynamic_programming/burst_balloons) | O(n^3) for n balloons. | O(n^2) for the table of coins and the table of last balloons. | 10 | ready |
 | [Climbing stairs](algorithms/dynamic_programming/climbing_stairs) | O(n). | O(1). | 9 | ready |
 | [Coin change (fewest coins)](algorithms/dynamic_programming/coin_change_fewest_coins) | O(k * amount) for k denominations. | O(amount) for the two rows. | 11 | ready |
 | [Coin change (number of ways)](algorithms/dynamic_programming/coin_change_ways) | O(k * amount) for k denominations. | O(amount) for the one row. | 12 | ready |
+| [Convex hull trick](algorithms/dynamic_programming/convex_hull_trick) | O(n) for n numbers, the lines and queries being amortized constant. | O(n) for the lines. | 17 | ready |
+| [Counting longest increasing subsequences](algorithms/dynamic_programming/count_longest_increasing_subsequences) | O(n^2) comparisons for n elements. | O(n) for the lengths and counts. | 15 | ready |
 | [Decode ways](algorithms/dynamic_programming/decode_ways) | O(n) for a text of n characters. | O(1). | 11 | ready |
+| [Dice sum probabilities](algorithms/dynamic_programming/dice_sum_probabilities) | O(count^2 * faces^2) for `count` dice with `faces` faces. | O(count * faces) for the distribution. | 17 | ready |
+| [Digit counting](algorithms/dynamic_programming/digit_counting) | O(d * s * 10) for a limit of d digits and digit sums up to s; and O(d * 10 * 10) for counting numbers without repeated neighbours. | O(d * s) and O(d * 10) for the tables of completions. | 14 | ready |
+| [Distinct subsequences](algorithms/dynamic_programming/distinct_subsequences) | O(n * m) for a text of n characters and a pattern of m characters; the second count takes O(n) map operations. | O(m) for the first row, O(n) for the second. | 18 | ready |
+| [Divide and conquer optimization](algorithms/dynamic_programming/divide_and_conquer_optimization) | O(k * n * log n) for n values and k groups. | O(k * n) for the table of starts, O(n) for each layer of costs. | 13 | ready |
+| [Domino tiling](algorithms/dynamic_programming/domino_tiling) | O(rows * columns * 2^columns). | O(2^columns) for the counts of the profiles. | 13 | ready |
 | [Edit distance](algorithms/dynamic_programming/edit_distance) | O(n * m) for strings of n and m characters. | O(m). | 13 | ready |
 | [Egg dropping](algorithms/dynamic_programming/egg_dropping) | O(min(e, 63) * d), where d is the answer. | O(min(e, 63)) for the one row. | 10 | ready |
 | [Memoized Fibonacci](algorithms/dynamic_programming/fibonacci_memoized) | O(n) additions the first time, O(1) for a value already known. | O(n) for the memo and the recursion depth. | 11 | ready |
@@ -111,24 +121,35 @@ Every algorithm and data structure in this library, written in the
 | [Interleaving strings](algorithms/dynamic_programming/interleaving_strings) | O(n * m) for texts of n and m characters. | O(m) for the row. | 8 | ready |
 | [0/1 knapsack](algorithms/dynamic_programming/knapsack_01) | O(n * capacity) for n items. | O(n * capacity) for the decisions, O(capacity) for the values. | 10 | ready |
 | [Unbounded knapsack](algorithms/dynamic_programming/knapsack_unbounded) | O(n * capacity) for n items. | O(capacity + n). | 11 | ready |
+| [Knuth optimization](algorithms/dynamic_programming/knuth_optimization) | O(n^2) for n piles. | O(n^2) for the table of costs and the table of split points. | 14 | ready |
 | [Longest common subsequence](algorithms/dynamic_programming/longest_common_subsequence) | O(n * m) for texts of n and m characters. | O(n * m) for the table. | 10 | ready |
 | [Longest common substring](algorithms/dynamic_programming/longest_common_substring) | O(n * m) for texts of n and m characters. | O(m) for the two rows. | 9 | ready |
 | [Longest increasing subsequence](algorithms/dynamic_programming/longest_increasing_subsequence) | O(n^2) comparisons. | O(n) for the lengths and the links. | 11 | ready |
 | [Longest increasing subsequence in O(n log n)](algorithms/dynamic_programming/longest_increasing_subsequence_fast) | O(n log n) comparisons. | O(n) for the tails and the links. | 11 | ready |
 | [Longest palindromic subsequence](algorithms/dynamic_programming/longest_palindromic_subsequence) | O(n^2) for a text of n characters. | O(n^2) for the table. | 9 | ready |
+| [Longest path in an acyclic graph](algorithms/dynamic_programming/longest_path_in_acyclic_graph) | O(V + E) for V vertices and E edges. | O(V + E) for the order, the lengths and the links back along the path. | 12 | ready |
 | [Matrix chain multiplication](algorithms/dynamic_programming/matrix_chain_multiplication) | O(n^3) for a chain of n matrices. | O(n^2) for the table of costs and the table of splits. | 11 | ready |
 | [Maximal square](algorithms/dynamic_programming/maximal_square) | O(rows * columns). | O(columns) for one row of sides. | 11 | ready |
+| [Maximum weight independent set in a tree](algorithms/dynamic_programming/maximum_independent_set_in_tree) | O(n) for n vertices. | O(n). | 17 | ready |
+| [Maximum sum rectangle](algorithms/dynamic_programming/maximum_sum_rectangle) | O(rows^2 * columns) for a grid of `rows` rows and `columns` columns. | O(columns). | 12 | ready |
 | [Min cost climbing stairs](algorithms/dynamic_programming/min_cost_climbing_stairs) | O(n). | O(1) for the cost alone; O(n) for the strides that name the steps. | 9 | ready |
 | [Minimum jumps to reach the end](algorithms/dynamic_programming/minimum_jumps) | O(n). | O(n) for the position each jump left from. | 11 | ready |
 | [Minimum path sum](algorithms/dynamic_programming/minimum_path_sum) | O(rows * columns). | O(columns) for the sum; O(rows * columns) for the choices when the path is asked for. | 11 | ready |
+| [Optimal binary search tree](algorithms/dynamic_programming/optimal_binary_search_tree) | O(n^3) for n keys. | O(n^2) for the table of costs and the table of roots. | 13 | ready |
 | [Paint house](algorithms/dynamic_programming/paint_house) | O(n * k) for n houses and k colours. | O(k) for the cost; O(n + k) when the colours are asked for. | 11 | ready |
 | [Palindrome partitioning with the fewest cuts](algorithms/dynamic_programming/palindrome_partitioning_min_cuts) | O(n^2) for a text of n characters. | O(n) for the two rows and the characters. | 9 | ready |
 | [Partition equal subset sum](algorithms/dynamic_programming/partition_equal_subset_sum) | O(n * s) for n items adding up to s. | O(s) for the one row of the table, plus O(n) for the halves. | 10 | ready |
 | [Perfect squares](algorithms/dynamic_programming/perfect_squares) | O(n * sqrt(n)). | O(n) for the two rows. | 10 | ready |
 | [Rod cutting](algorithms/dynamic_programming/rod_cutting) | O(n^2) for a rod of length n. | O(n) for the two rows. | 11 | ready |
+| [Shortest common supersequence](algorithms/dynamic_programming/shortest_common_supersequence) | O(n * m) for texts of n and m characters. | O(n * m) for the table. | 12 | ready |
+| [Sprague–Grundy theory](algorithms/dynamic_programming/sprague_grundy) | O(s * m) for a pile of s stones with m allowed takes. | O(s) for the numbers of one pile. | 19 | ready |
+| [Stone game](algorithms/dynamic_programming/stone_game) | O(n^2) for n piles. | O(n^2) for the table of differences. | 13 | ready |
 | [Subset sum](algorithms/dynamic_programming/subset_sum) | O(n * t) for n items and a target t. | O(t) for the one row of the table. | 12 | ready |
+| [Text justification](algorithms/dynamic_programming/text_justification) | O(n * k) for n words, where k is the most words that fit on a line. | O(n) for the costs and breaks, and for the lines produced. | 12 | ready |
+| [Travelling salesman problem (Held–Karp)](algorithms/dynamic_programming/travelling_salesman_held_karp) | O(2^n * n^2) for n cities. | O(2^n * n) for the table of lengths and of the cities before. | 16 | ready |
 | [Triangle minimum path](algorithms/dynamic_programming/triangle_minimum_path) | O(n^2) for a triangle of n rows. | O(n) for the sum; O(n^2) for the choices when the path is asked for. | 9 | ready |
 | [Unique paths](algorithms/dynamic_programming/unique_paths) | O(rows * columns). | O(columns) for one row of counts. | 12 | ready |
+| [Weighted job scheduling](algorithms/dynamic_programming/weighted_job_scheduling) | O(n log n) for n jobs, dominated by the sort and the searches. | O(n) for the table and the sorted copy of the jobs. | 13 | ready |
 | [Word break](algorithms/dynamic_programming/word_break) | O(n * w^2) for a text of n characters and words of at most w characters, for the w candidate words at each position and the time to look one up. | O(n) for the row of starts and the characters. | 10 | ready |
 
 ## Graphs

@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MIT
+
+// Travelling salesman problem in Miri, by the Held-Karp dynamic programme: the
+// shortest closed tour that starts at city 0, visits every other city once and
+// returns to city 0. The leg from city a to city b may be missing, and legs
+// need not be symmetric.
+//
+// The cities other than 0 are named by bits: bit i of a set stands for city
+// i + 1. A route from city 0 that visits exactly the cities of a set and ends
+// at city j is shortest when the route before its last leg is shortest among
+// the routes that visit the rest of the set and end at the city before j,
+// plus the leg into j. So the table is filled for ever larger sets, each entry
+// trying every city that could come before its last. The city before the last
+// is kept beside each length, and the tour is walked back from the best end.
+//
+// Time: O(2^n * n^2) for n cities.
+// Space: O(2^n * n) for the table of lengths and of the cities before.
+
+use system.collections.list
+
+/// A closed tour: its length, and the cities in the order they are visited,
+/// starting with city 0. The tour returns from the last city to city 0.
+struct Tour
+    /// The sum of the legs of the tour, including the leg back to city 0.
+    length int
+    /// Every city once, starting with city 0.
+    cities [int]
+
+/// Returns true when `candidate` is shorter than `best`, where no route yet
+/// (`None`) is beaten by any length.
+fn is_shorter(candidate int, best int?) bool
+    match best
+        Some(so_far): candidate < so_far
+        None: true
+
+/// Returns the shortest tour that starts and ends at city 0 and visits every
+/// city once, where `distances[a][b]` is the leg from city `a` to city `b`, or
+/// `None` when that leg is missing. The matrix is square, with one row and one
+/// column per city. There must be at least one city; with one city the tour is
+/// city 0 alone, of length zero. Returns `None` when no tour uses only present
+/// legs. Entries on the diagonal are never used. When several tours share the
+/// shortest length, any one of them may be returned. A length that does not
+/// fit in an `int` stops the program.
+fn travelling_salesman_held_karp(distances [[int?]]) Tour?
+    let count = distances.length()
+    if count == 0: panic("travelling_salesman_held_karp needs at least one city")
+    for row in distances
+        if row.length() != count: panic("travelling_salesman_held_karp needs a square matrix of distances")
+    if count == 1: return Some(Tour(0, List([0])))
+    // powers[i] is the bit of city i + 1. After the loop, `sets` is 2^others,
+    // the number of sets of the other cities.
+    let others = count - 1
+    var powers = List<int>()
+    var power = 1
+    for _ in 0..others
+        powers.push(power)
+        power *= 2
+    let sets = power
+    // shortest[set][last] is the length of the shortest route that starts at
+    // city 0, visits exactly the cities of `set` and ends at the city with bit
+    // `last`, or `None` when there is no such route. Entries for a last city
+    // outside the set are never read.
+    var shortest = List<[int?]>()
+    // before[set][last] is the bit of the city visited just before `last`
+    // on that shortest route; it is `None` when `last` is the first city.
+    var before = List<[int?]>()
+    for _ in 0..sets
+        var lengths = List<int?>()
+        lengths.resize(others, None)
+        shortest.push(lengths)
+        var predecessors = List<int?>()
+        predecessors.resize(others, None)
+        before.push(predecessors)
+    for visited in 1..sets
+        for last in 0..others
+            if visited & powers[last] != 0
+                let city = last + 1
+                // The route reaches `last` from the cities before it, which
+                // form the set without `last`.
+                let rest = visited - powers[last]
+                if rest == 0
+                    shortest[visited][last] = distances[0][city]
+                else
+                    var best int? = None
+                    for earlier in 0..others
+                        if rest & powers[earlier] != 0
+                            if let Some(reached) = shortest[rest][earlier]
+                                if let Some(leg) = distances[earlier + 1][city]
+                                    let candidate = reached + leg
+                                    if is_shorter(candidate, best)
+                                        best = Some(candidate)
+                                        before[visited][last] = Some(earlier)
+                    shortest[visited][last] = best
+    // The tour closes with a leg from the last city back to city 0.
+    let all = sets - 1
+    var closing int? = None
+    var final_bit = 0
+    for last in 0..others
+        if let Some(reached) = shortest[all][last]
+            if let Some(leg) = distances[last + 1][0]
+                let candidate = reached + leg
+                if is_shorter(candidate, closing)
+                    closing = Some(candidate)
+                    final_bit = last
+    match closing
+        None: None
+        Some(length)
+            // Walking back, each city found comes just after city 0 in the
+            // route, so inserting it at position 1 keeps the route in order.
+            var cities = List([0])
+            var remaining = all
+            var bit = final_bit
+            while remaining > 0
+                cities.insert(1, bit + 1)
+                // The first city of the route has no city before it, and the
+                // walk ends with it, so the fallback is never used.
+                let earlier = before[remaining][bit] ?? 0
+                remaining -= powers[bit]
+                bit = earlier
+            Some(Tour(length, cities))

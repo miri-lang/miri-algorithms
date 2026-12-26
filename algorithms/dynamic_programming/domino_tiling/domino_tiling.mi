@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+
+// Domino tiling in Miri: the number of ways to cover a grid of cells with
+// dominoes, each a 1 by 2 rectangle, so that every cell is covered exactly
+// once. The grid is walked one cell at a time in reading order, and the
+// walk keeps a profile of the frontier: bit j says whether the cell in column
+// j is already covered. For a column the walk has passed in this row, the bit
+// is about the cell below it; for a column it has not reached yet, about the
+// cell in the row being walked. Each cell is then either already covered, or
+// it starts a domino: one covering it and the cell below, or one covering it
+// and the cell to its right.
+//
+// Profiles are bit masks over the columns, so the count is exact and the walk
+// keeps one count for each of the 2^columns profiles. There is no shift
+// operator, so the powers of two are built by doubling.
+//
+// Time: O(rows * columns * 2^columns).
+// Space: O(2^columns) for the counts of the profiles.
+
+use system.collections.list
+
+/// Returns the number of ways to cover a grid of `rows` by `columns` cells
+/// with dominoes, each covering two cells side by side or one above the other,
+/// with every cell covered exactly once. A grid with no cells has one tiling,
+/// and a grid with an odd number of cells has none. The count is exact, so one
+/// that does not fit in an `int` stops the program. Both sizes must not be
+/// negative.
+fn domino_tilings(rows int >= 0, columns int >= 0) int
+    // powers[j] is the bit of column j in a profile.
+    var powers = List<int>()
+    var power = 1
+    for _ in 0..columns
+        powers.push(power)
+        power *= 2
+    let profiles = power
+    // ways[profile] counts the coverings of the cells walked so far that
+    // leave the frontier in that profile. The walk starts with nothing covered.
+    var ways = List<int>()
+    ways.resize(profiles, 0)
+    ways[0] = 1
+    for row in 0..rows
+        for column in 0..columns
+            let bit = powers[column]
+            var next = List<int>()
+            next.resize(profiles, 0)
+            for profile in 0..profiles
+                let count = ways[profile]
+                if count != 0
+                    if profile & bit != 0
+                        // The cell is covered from above, so the walk moves on
+                        // with the cell below it still uncovered.
+                        next[profile - bit] = next[profile - bit] + count
+                    else
+                        // A vertical domino covers the cell below, which is
+                        // in the next row, so it cannot be on the last row.
+                        if row + 1 < rows
+                            next[profile | bit] = next[profile | bit] + count
+                        // A horizontal domino covers the cell to the right,
+                        // which must be free; the cell to its left is then
+                        // done, so its bit stays clear.
+                        if column + 1 < columns and profile & powers[column + 1] == 0
+                            let target = profile | powers[column + 1]
+                            next[target] = next[target] + count
+            ways = next
+    // After the last cell no cell is covered from below, so the profile is empty.
+    ways[0]

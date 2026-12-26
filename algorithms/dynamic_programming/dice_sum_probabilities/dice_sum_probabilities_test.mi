@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{abs}
+use system.testing.{assert, assert_eq, assert_panics}
+use local.dice_sum_probabilities
+
+/// Checks that two probabilities agree to within a billionth.
+fn assert_close(actual float, expected float)
+    assert(abs(actual - expected) < 0.000000001, f"{actual} is not {expected}")
+
+/// Returns how many of the faces^count outcomes give each total, by writing
+/// every outcome as `count` digits in base `faces` and adding up the faces.
+fn counts_by_enumeration(count int, faces int) [int]
+    var outcomes = 1
+    for _ in 0..count
+        outcomes *= faces
+    var counts = List<int>()
+    counts.resize(count * faces + 1, 0)
+    for outcome in 0..outcomes
+        var rest = outcome
+        var total = 0
+        for _ in 0..count
+            total += rest % faces + 1
+            rest /= faces
+        counts[total] += 1
+    counts
+
+@test
+fn two_six_sided_dice_roll_a_seven_one_time_in_six()
+    assert_close(dice_sum_probabilities(2, 6)[7], 6.0 / 36.0)
+
+@test
+fn three_six_sided_dice_total_ten_in_one_case_in_eight()
+    assert_close(dice_sum_probabilities(3, 6)[10], 27.0 / 216.0)
+
+@test
+fn two_six_sided_dice_total_at_least_eleven_in_one_case_in_twelve()
+    assert_close(probability_of_sum_at_least(dice_sum_probabilities(2, 6), 11), 3.0 / 36.0)
+
+@test
+fn two_six_sided_dice_total_at_least_seven_in_twenty_one_cases()
+    assert_close(probability_of_sum_at_least(dice_sum_probabilities(2, 6), 7), 21.0 / 36.0)
+
+@test
+fn two_six_sided_dice_cannot_total_below_two()
+    let distribution = dice_sum_probabilities(2, 6)
+    assert_eq(distribution.length(), 13)
+    assert_close(distribution[0], 0.0)
+    assert_close(distribution[1], 0.0)
+    assert_close(distribution[2], 1.0 / 36.0)
+
+@test
+fn no_dice_total_zero_with_certainty()
+    let distribution = dice_sum_probabilities(0, 6)
+    assert_eq(distribution.length(), 1)
+    assert_close(distribution[0], 1.0)
+
+@test
+fn one_four_sided_die_is_uniform()
+    let distribution = dice_sum_probabilities(1, 4)
+    assert_eq(distribution.length(), 5)
+    assert_close(distribution[0], 0.0)
+    for total in 1..=4
+        assert_close(distribution[total], 0.25)
+
+@test
+fn a_die_with_one_face_always_shows_one()
+    let distribution = dice_sum_probabilities(3, 1)
+    assert_eq(distribution.length(), 4)
+    assert_close(distribution[3], 1.0)
+    assert_close(distribution[2], 0.0)
+
+@test
+fn every_distribution_sums_to_one()
+    for count in 0..=12
+        for faces in 1..=6
+            var total = 0.0
+            for probability in dice_sum_probabilities(count, faces)
+                total += probability
+            assert_close(total, 1.0)
+
+@test
+fn the_distribution_is_symmetric_about_its_middle()
+    for count in 1..=6
+        for faces in 2..=8
+            let distribution = dice_sum_probabilities(count, faces)
+            let mirror = count * (faces + 1)
+            for total in count..=count * faces
+                assert_close(distribution[total], distribution[mirror - total])
+
+@test
+fn agrees_with_counting_every_outcome_on_small_inputs()
+    for count in 0..=4
+        for faces in 1..=4
+            let counts = counts_by_enumeration(count, faces)
+            var outcomes = 1
+            for _ in 0..count
+                outcomes *= faces
+            let distribution = dice_sum_probabilities(count, faces)
+            assert_eq(distribution.length(), counts.length())
+            for total in 0..counts.length()
+                assert_close(distribution[total], counts[total] as float / outcomes as float)
+
+@test
+fn rolling_dice_in_two_batches_convolves_the_two_distributions()
+    // Dice rolled together are independent, so the distribution of 5 dice plus
+    // 7 dice is the convolution of the distribution of 5 dice and of 7.
+    let five = dice_sum_probabilities(5, 6)
+    let seven = dice_sum_probabilities(7, 6)
+    let twelve = dice_sum_probabilities(12, 6)
+    for total in 0..twelve.length()
+        var convolved = 0.0
+        for first in 0..five.length()
+            if total >= first and total - first < seven.length()
+                convolved += five[first] * seven[total - first]
+        assert_close(twelve[total], convolved)
+
+@test
+fn forty_six_sided_dice_have_the_mean_and_variance_of_one_die_summed()
+    // Each die has mean 3.5 and variance 35 / 12, and independent dice add up.
+    let count = 40
+    let distribution = dice_sum_probabilities(count, 6)
+    var mean = 0.0
+    for total in 0..distribution.length()
+        mean += total as float * distribution[total]
+    var variance = 0.0
+    for total in 0..distribution.length()
+        let spread = total as float - mean
+        variance += spread * spread * distribution[total]
+    assert_close(mean, 140.0)
+    assert_close(variance, 40.0 * 35.0 / 12.0)
+
+@test
+fn a_threshold_at_or_below_the_least_total_is_certain()
+    let distribution = dice_sum_probabilities(2, 6)
+    assert_close(probability_of_sum_at_least(distribution, 2), 1.0)
+    assert_close(probability_of_sum_at_least(distribution, 0), 1.0)
+    assert_close(probability_of_sum_at_least(distribution, -5), 1.0)
+
+@test
+fn a_threshold_above_the_greatest_total_is_impossible()
+    assert_close(probability_of_sum_at_least(dice_sum_probabilities(2, 6), 13), 0.0)
+
+@test
+fn negative_dice_stop_the_program()
+    assert_panics(fn(): dice_sum_probabilities(-1, 6))
+
+@test
+fn a_die_without_faces_stops_the_program()
+    assert_panics(fn(): dice_sum_probabilities(2, 0))

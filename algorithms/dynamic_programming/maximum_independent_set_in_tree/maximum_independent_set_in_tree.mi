@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: MIT
+
+// Maximum weight independent set in a tree in Miri. Each vertex has a weight,
+// and the task is to choose vertices, no two of them joined by an edge, whose
+// weights add up to the most. Rooting the tree makes it a question about
+// subtrees: for a vertex, the best choice inside its subtree is either to take
+// the vertex, which forbids its children, or to leave it out, which frees each
+// child to be taken or left out, whichever is better for that child.
+//
+// The subtrees are settled before the vertices above them. A traversal from the
+// root that records vertices as it first meets them lists every parent before
+// its children, so reading that list backwards settles children first. The
+// same list, read forwards, rebuilds the chosen vertices from the root down.
+//
+// Time: O(n) for n vertices.
+// Space: O(n).
+
+use system.collections.list
+use system.math.{max}
+
+/// The vertices of an independent set and the total weight they add up to,
+/// with `vertices` in ascending order.
+struct IndependentSet
+    weight int
+    vertices [int]
+
+/// Returns the independent set of a tree with the largest total weight, with
+/// its vertices in ascending order. The tree has the vertices 0 up to the
+/// number of weights; `neighbors[v]` lists the vertices joined to `v`, and each
+/// edge is listed at both of its ends. The tree is rooted at `root`, which
+/// must be a vertex when there is any. Weights may be negative, and then a
+/// vertex with a negative weight is left out. When taking a vertex and leaving
+/// it out give the same weight, it is left out. With no vertices the set is
+/// empty. Stops the program when the lists do not describe a tree, when they
+/// are not symmetric, or when `root` is not a vertex.
+fn maximum_weight_independent_set(weights [int], neighbors [[int]], root int) IndependentSet
+    let count = weights.length()
+    if neighbors.length() != count: panic("every vertex needs a list of neighbors")
+    if count == 0: return IndependentSet(weight: 0, vertices: List<int>())
+    if root < 0 or root >= count: panic("the root must be a vertex")
+    var edge_ends = 0
+    for vertex in 0..count
+        for next in neighbors[vertex]
+            if next < 0 or next >= count: panic("a neighbor must be a vertex")
+            if not neighbors[next].contains(vertex): panic("an edge must be listed at both of its ends")
+            edge_ends += 1
+    // A connected graph with one edge fewer than its vertices is a tree; the
+    // traversal below rules out cycles and checks that every vertex is reached.
+    if edge_ends != 2 * (count - 1): panic("the lists do not describe a tree")
+
+    // parent[v] is the vertex from which v was reached, or -1 for the root.
+    var parent = List<int>()
+    parent.resize(count, -1)
+    var visited = List<bool>()
+    visited.resize(count, false)
+    visited.set(root, true)
+    var order = List<int>()
+    var stack = List([root])
+    while let Some(vertex) = stack.pop()
+        order.push(vertex)
+        for next in neighbors[vertex]
+            if next == parent[vertex]: continue
+            if visited[next]: panic("the lists contain a cycle")
+            visited[next] = true
+            parent[next] = vertex
+            stack.push(next)
+    if order.length() != count: panic("the lists do not describe a tree")
+
+    // taken[v] is the best weight in v's subtree when v is taken, and
+    // left[v] the best when v is left out. Taking v forbids its children;
+    // leaving v out lets each child contribute whichever of its two is larger.
+    var taken = List<int>()
+    taken.resize(count, 0)
+    var left = List<int>()
+    left.resize(count, 0)
+    for vertex in order.reversed()
+        var with_vertex = weights[vertex]
+        var without_vertex = 0
+        for child in neighbors[vertex]
+            if child != parent[vertex]
+                with_vertex += left[child]
+                without_vertex += max(taken[child], left[child])
+        taken[vertex] = with_vertex
+        left[vertex] = without_vertex
+
+    // Going down from the root, a taken vertex forbids its children. A child of
+    // a left-out vertex is taken only when that is strictly better, which
+    // matches the tie rule above.
+    var in_set = List<bool>()
+    in_set.resize(count, false)
+    for vertex in order
+        var parent_taken = false
+        if vertex != root: parent_taken = in_set[parent[vertex]]
+        in_set[vertex] = not parent_taken and taken[vertex] > left[vertex]
+    var vertices = List<int>()
+    for vertex in 0..count
+        if in_set[vertex]: vertices.push(vertex)
+    IndependentSet(weight: max(taken[root], left[root]), vertices: vertices)

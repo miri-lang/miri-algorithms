@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.text_justification
+
+/// Returns the justification of `words`, panicking when a word is too long.
+fn justified(words [String], width int) Justification
+    match text_justification(words, width)
+        Result.Ok(justification): justification
+        Result.Err(message): panic(message)
+
+/// Returns whether the words `start` to `end` - 1, with their single spaces,
+/// fit on a line of `width` characters.
+fn line_fits(lengths [int], start int, end int, width int) bool
+    var letters = 0
+    for position in start..end
+        letters += lengths[position]
+    letters + (end - start - 1) <= width
+
+/// Returns the cost of the lines that `breaks` gives, every line but the last
+/// costing the square of its slack. The lines must fit.
+fn breaks_cost(lengths [int], breaks [int], width int) int
+    var cost = 0
+    for start, k in breaks
+        let end = breaks[k + 1] if k + 1 < breaks.length() else lengths.length()
+        if k + 1 < breaks.length()
+            var letters = 0
+            for position in start..end
+                letters += lengths[position]
+            let slack = width - letters - (end - start - 1)
+            cost += slack * slack
+    cost
+
+/// Returns the least cost over every way to break the words into consecutive
+/// lines that fit, by trying every set of breaks between the words.
+fn cost_by_enumeration(lengths [int], width int) int
+    if lengths.is_empty(): return 0
+    let gaps = lengths.length() - 1
+    var subsets = 1
+    for _ in 0..gaps
+        subsets *= 2
+    var best = -1
+    for subset in 0..subsets
+        var bits = subset
+        var breaks = List<int>()
+        breaks.push(0)
+        for gap in 0..gaps
+            if bits % 2 == 1: breaks.push(gap + 1)
+            bits /= 2
+        var fits = true
+        for k in 0..breaks.length()
+            let end = breaks[k + 1] if k + 1 < breaks.length() else lengths.length()
+            if not line_fits(lengths, breaks[k], end, width): fits = false
+        if fits
+            let cost = breaks_cost(lengths, breaks, width)
+            if best < 0 or cost < best: best = cost
+    best
+
+/// Returns the least cost by a table built from the front: `prefix[j]` is the
+/// least cost of setting the first j words on full lines, -1 when that cannot
+/// be done, and the last line is free from any start that fits.
+fn cost_by_front_table(lengths [int], width int) int
+    let count = lengths.length()
+    var prefix = List<int>()
+    prefix.resize(count + 1, -1)
+    prefix[0] = 0
+    for end in 1..=count
+        for start in 0..end
+            if prefix[start] < 0 or not line_fits(lengths, start, end, width): continue
+            var letters = 0
+            for position in start..end
+                letters += lengths[position]
+            let slack = width - letters - (end - start - 1)
+            let cost = prefix[start] + slack * slack
+            if prefix[end] < 0 or cost < prefix[end]: prefix[end] = cost
+    var best = -1
+    for start in 0..=count
+        if prefix[start] >= 0 and line_fits(lengths, start, count, width)
+            if best < 0 or prefix[start] < best: best = prefix[start]
+    best
+
+/// Checks that `result` is a valid setting of `words` at `width`: the lines
+/// keep the words in order, every line but the last is exactly `width`
+/// characters long, the last is set with single spaces, and the cost is the
+/// cost its breaks give.
+fn assert_justified(words [String], width int, result Justification)
+    var lengths = List<int>()
+    for word in words
+        lengths.push(word.length())
+    assert_eq(result.lines.length(), result.breaks.length())
+    assert_eq(result.cost, breaks_cost(lengths, result.breaks, width))
+    for line, k in result.lines
+        if k + 1 < result.lines.length()
+            assert_eq(line.length(), width)
+        else
+            assert(line.length() <= width, f"the last line {line} is over the width {width}")
+            var expected = List<String>()
+            for position in result.breaks[k]..words.length()
+                expected.push(words[position])
+            assert_eq(line, " ".join(expected))
+    var joined = ""
+    for line in result.lines
+        joined += line.replace(" ", "")
+    assert_eq(joined, "".join(words))
+
+/// Returns a word of `length` copies of a letter chosen by `letter`.
+fn word_of(letter int, length int) String
+    var copies = List<String>()
+    for _ in 0..length
+        copies.push("a" if letter % 3 == 0 else "b" if letter % 3 == 1 else "c")
+    "".join(copies)
+
+@test
+fn the_textbook_sentence_is_broken_where_the_slack_is_least()
+    let words = List(["This", "is", "an", "example", "of", "text", "justification."])
+    assert_eq(justified(words, 16), Justification(37, List([0, 3, 6]), List(["This    is    an", "example  of text", "justification."])))
+
+@test
+fn no_words_give_no_lines_and_no_cost()
+    assert_eq(justified(List<String>(), 10), Justification(0, List<int>(), List<String>()))
+
+@test
+fn a_single_word_is_the_last_line_and_is_not_padded()
+    assert_eq(justified(List(["hello"]), 10), Justification(0, List([0]), List(["hello"])))
+
+@test
+fn words_that_fill_a_line_exactly_leave_no_slack()
+    assert_eq(justified(List(["ab", "cd", "ef", "gh"]), 5), Justification(0, List([0, 2]), List(["ab cd", "ef gh"])))
+
+@test
+fn the_slack_of_a_line_is_shared_out_over_its_gaps_leftmost_first()
+    assert_eq(justified(List(["a", "b", "c", "d"]), 6), Justification(1, List([0, 3]), List(["a  b c", "d"])))
+
+@test
+fn a_line_of_one_word_is_padded_on_the_right()
+    assert_eq(justified(List(["abc", "de", "fgh"]), 5), Justification(13, List([0, 1, 2]), List(["abc  ", "de   ", "fgh"])))
+
+@test
+fn the_first_line_takes_as_many_words_as_it_can_at_equal_cost()
+    // Breaking after "aaa b" or after "aaa" both cost 4, so the first line
+    // takes the two words.
+    assert_eq(justified(List(["aaa", "b", "ccc", "dd"]), 5), Justification(4, List([0, 2, 3]), List(["aaa b", "ccc  ", "dd"])))
+
+@test
+fn a_word_longer_than_the_width_is_an_error()
+    assert_eq(text_justification(List(["ok", "extraordinary"]), 10), Result.Err("the word extraordinary is 13 characters long, more than the width 10"))
+
+@test
+fn a_width_below_one_stops_the_program()
+    for width in List([0, -4])
+        assert_panics(fn(): justified(List(["a"]), width))
+
+@test
+fn the_words_are_left_as_they_were()
+    let words = List(["ab", "cde", "f"])
+    let _justification = justified(words, 4)
+    assert_eq(words, List(["ab", "cde", "f"]))
+
+@test
+fn agrees_with_enumeration_on_every_break_set_of_small_inputs()
+    for seed in 1..=60
+        var words = List<String>()
+        var state = seed
+        for _ in 0..seed % 7 + 1
+            state = (state * 1103515245 + 12345) % 2147483648
+            words.push(word_of(state / 65536, state / 131072 % 5 + 1))
+        var longest = 0
+        for word in words
+            longest = word.length() if word.length() > longest else longest
+        for width in List([longest, longest + 1, longest + 3, longest + 8])
+            let justification = justified(words, width)
+            var lengths = List<int>()
+            for word in words
+                lengths.push(word.length())
+            assert_eq(justification.cost, cost_by_enumeration(lengths, width))
+            assert_justified(words, width, justification)
+
+@test
+fn a_long_list_of_generated_words_has_the_least_cost_of_the_front_table()
+    var words = List<String>()
+    var state = 77
+    for _ in 0..300
+        state = (state * 1103515245 + 12345) % 2147483648
+        words.push(word_of(state / 65536, state / 131072 % 12 + 1))
+    var lengths = List<int>()
+    for word in words
+        lengths.push(word.length())
+    let justification = justified(words, 40)
+    assert_eq(justification.cost, cost_by_front_table(lengths, 40))
+    assert_justified(words, 40, justification)

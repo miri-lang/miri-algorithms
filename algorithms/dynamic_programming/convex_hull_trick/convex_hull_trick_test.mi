@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{min}
+use system.testing.{assert_eq, assert_panics}
+use local.convex_hull_trick
+
+/// Returns the least total cost of splitting `values` into segments, by the
+/// plain quadratic recurrence: the last segment is tried from every start.
+fn cost_by_quadratic_table(values [int], offset int) int
+    let count = values.length()
+    var sums = List<int>()
+    sums.push(0)
+    for value in values
+        sums.push(sums[sums.length() - 1] + value)
+    var cost = List<int>()
+    cost.resize(count + 1, 0)
+    for end in 1..=count
+        var best = -1
+        for start in 0..end
+            let segment = sums[end] - sums[start] + offset
+            let candidate = cost[start] + segment * segment
+            if best < 0 or candidate < best: best = candidate
+        cost[end] = best
+    cost[count]
+
+/// Returns the least value at `x` of `lines`, by trying every line.
+fn least_value(lines [Line], x int) int
+    var best = lines[0].slope * x + lines[0].intercept
+    for line in lines
+        best = min(best, line.slope * x + line.intercept)
+    best
+
+/// Returns a list of `count` values in 0..=max_value from a linear
+/// congruential generator started at `seed`.
+fn generated_values(seed int, count int, max_value int) [int]
+    var values = List<int>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push(state / 65536 % (max_value + 1))
+    values
+
+@test
+fn one_value_is_one_segment()
+    assert_eq(minimum_segment_cost(List([5]), 1), 36)
+
+@test
+fn two_ones_are_cheaper_split_than_joined()
+    assert_eq(minimum_segment_cost(List([1, 1]), 0), 2)
+
+@test
+fn three_threes_are_cheapest_as_singletons()
+    assert_eq(minimum_segment_cost(List([3, 3, 3]), 0), 27)
+
+@test
+fn a_large_offset_makes_one_segment_cheapest()
+    assert_eq(minimum_segment_cost(List([1, 2, 3]), 10), 256)
+
+@test
+fn no_values_cost_nothing()
+    assert_eq(minimum_segment_cost(List<int>(), 4), 0)
+
+@test
+fn a_single_zero_with_no_offset_costs_nothing()
+    assert_eq(minimum_segment_cost(List([0]), 0), 0)
+
+@test
+fn zeros_cost_nothing_at_any_offset_of_zero()
+    assert_eq(minimum_segment_cost(List([0, 0, 0, 0]), 0), 0)
+
+@test
+fn the_values_are_left_as_they_were()
+    let values = List([4, 1, 2])
+    let _cost = minimum_segment_cost(values, 3)
+    assert_eq(values, List([4, 1, 2]))
+
+@test
+fn agrees_with_the_quadratic_table_on_small_lists()
+    for seed in 1..=60
+        let values = generated_values(seed, seed % 12, 6)
+        assert_eq(minimum_segment_cost(values, seed % 6), cost_by_quadratic_table(values, seed % 6))
+
+@test
+fn a_long_list_agrees_with_the_quadratic_table()
+    let values = generated_values(31337, 400, 50)
+    assert_eq(minimum_segment_cost(values, 7), cost_by_quadratic_table(values, 7))
+
+@test
+fn a_negative_value_stops_the_program()
+    assert_panics(fn(): minimum_segment_cost(List([2, -1]), 0))
+
+@test
+fn a_negative_offset_stops_the_program()
+    for offset in List([-1, -5])
+        assert_panics(fn(): minimum_segment_cost(List([2, 1]), offset))
+
+@test
+fn the_envelope_gives_the_least_line_at_each_query()
+    var envelope = LowerEnvelope()
+    var lines = List<Line>()
+    for line in List([Line(2, 0), Line(0, 3), Line(-2, 1), Line(-3, 9)])
+        envelope.add_line(line.slope, line.intercept)
+        lines.push(line)
+    for x in -4..=6
+        assert_eq(envelope.query(x), least_value(lines, x))
+
+@test
+fn a_line_with_the_same_slope_keeps_the_lower_intercept()
+    var envelope = LowerEnvelope()
+    envelope.add_line(-1, 7)
+    envelope.add_line(-1, 3)
+    envelope.add_line(-1, 9)
+    assert_eq(envelope.query(0), 3)
+    assert_eq(envelope.query(5), -2)
+
+@test
+fn a_query_with_no_lines_stops_the_program()
+    assert_panics(fn(): LowerEnvelope().query(0))
+
+@test
+fn a_line_with_a_greater_slope_than_the_last_stops_the_program()
+    var envelope = LowerEnvelope()
+    envelope.add_line(0, 0)
+    assert_panics(fn(): envelope.add_line(1, 0))
+
+@test
+fn the_envelope_agrees_with_every_line_on_generated_lines()
+    var envelope = LowerEnvelope()
+    var lines = List<Line>()
+    var state = 555
+    var slope = 40
+    var x = -30
+    for _ in 0..120
+        state = (state * 1103515245 + 12345) % 2147483648
+        slope -= state / 65536 % 3
+        state = (state * 1103515245 + 12345) % 2147483648
+        let intercept = state / 65536 % 201 - 100
+        envelope.add_line(slope, intercept)
+        lines.push(Line(slope, intercept))
+        state = (state * 1103515245 + 12345) % 2147483648
+        x += state / 65536 % 3
+        assert_eq(envelope.query(x), least_value(lines, x))

@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: MIT
+
+// Boolean parenthesization in Miri: counts the ways to group a chain of truth
+// values joined by operators, such as T|T&F^T, so that the whole evaluates to
+// true. Operands are T and F; the operators are & (and), | (or) and ^ (exclusive
+// or), which have no precedence here, because the grouping is what is counted.
+//
+// Every grouping has a last operator that joins its left and right parts. For
+// a range of operands, the number of groupings that evaluate to true (and to
+// false) is the sum over that operator of what the two parts can give, paired
+// so that the operator yields the wanted value. Each range reads only the
+// shorter ranges inside it, so the table is filled by growing length.
+//
+// The counts grow exponentially, so they are kept modulo 1000000007, a prime
+// that keeps every product of two counts within an `int`.
+//
+// Time: O(n^3) for n operands.
+// Space: O(n^2) for the table of counts.
+
+use system.collections.list
+
+/// The modulus the counts are reduced by.
+const MODULUS = 1000000007
+
+/// The number of groupings of a part that evaluate to true and to false.
+struct Counts
+    /// Groupings that evaluate to true, modulo `MODULUS`.
+    truths int
+    /// Groupings that evaluate to false, modulo `MODULUS`.
+    falses int
+
+/// Returns the counts for the groupings of `left` joined to `right` by
+/// `operator`, which is "&", "|" or "^". Each pairing of a grouping of the left
+/// part with one of the right part is counted under the value the operator
+/// gives it.
+fn combine(operator String, left Counts, right Counts) Counts
+    if operator == "&"
+        let truths = left.truths * right.truths
+        let falses = left.falses * right.falses + left.falses * right.truths + left.truths * right.falses
+        return Counts(truths % MODULUS, falses % MODULUS)
+    if operator == "|"
+        let falses = left.falses * right.falses
+        let truths = left.truths * right.truths + left.truths * right.falses + left.falses * right.truths
+        return Counts(truths % MODULUS, falses % MODULUS)
+    let truths = left.truths * right.falses + left.falses * right.truths
+    let falses = left.truths * right.truths + left.falses * right.falses
+    Counts(truths % MODULUS, falses % MODULUS)
+
+/// Returns how many ways the expression can be grouped so that it evaluates to
+/// true, modulo 1000000007. The expression alternates operands and operators,
+/// starting and ending with an operand: "T", "F", "T&F", "T|T&F^T". Operands
+/// are "T" or "F", operators "&", "|" or "^". An expression that is empty, has
+/// an even number of symbols, or holds any other symbol stops the program.
+fn count_true_parenthesizations(expression String) int
+    let length = expression.length()
+    if length == 0 or length % 2 == 0
+        panic("count_true_parenthesizations needs operands joined by operators")
+    let count = (length + 1) / 2
+    // Operand i is the symbol at position 2 * i and operator i the symbol
+    // between operand i and operand i + 1, at position 2 * i + 1.
+    var operators = List<String>()
+    var operands = List<Counts>()
+    for position in 0..length
+        let symbol = expression.element_at(position)
+        if position % 2 == 0
+            if symbol == "T"
+                operands.push(Counts(1, 0))
+            else if symbol == "F"
+                operands.push(Counts(0, 1))
+            else
+                panic(f"count_true_parenthesizations found the operand {symbol}, not T or F")
+        else
+            if symbol == "&" or symbol == "|" or symbol == "^"
+                operators.push(symbol)
+            else
+                panic(f"count_true_parenthesizations found the operator {symbol}, not &, | or ^")
+    // counts[first][last] covers operands first to last, both included.
+    var counts = List<[Counts]>()
+    for _ in 0..count
+        var row = List<Counts>()
+        row.resize(count, Counts(0, 0))
+        counts.push(row)
+    for first in 0..count
+        counts[first][first] = operands[first]
+    for span in 2..=count
+        for first in 0..=count - span
+            let last = first + span - 1
+            var total = Counts(0, 0)
+            for split in first..last
+                let paired = combine(operators[split], counts[first][split], counts[split + 1][last])
+                total = Counts((total.truths + paired.truths) % MODULUS, (total.falses + paired.falses) % MODULUS)
+            counts[first][last] = total
+    counts[0][count - 1].truths

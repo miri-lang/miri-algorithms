@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.divide_and_conquer_optimization
+
+/// Returns the sum of squared group totals for the groups `sizes` cut from
+/// `values` in order.
+fn cost_of_sizes(values [int], sizes [int]) int
+    var cost = 0
+    var start = 0
+    for size in sizes
+        var total = 0
+        for position in start..start + size
+            total += values[position]
+        cost += total * total
+        start += size
+    cost
+
+/// Returns the least sum of squared group totals for splitting the values from
+/// `first` to the end into `groups` groups, by trying every way to end the
+/// first group: a recursion that does not use the layers of the algorithm.
+fn cheapest_by_trying_every_split(values [int], first int, groups int) int
+    if groups == 1
+        var total = 0
+        for position in first..values.length()
+            total += values[position]
+        return total * total
+    var best = 0
+    for end in first + 1..=values.length() - groups + 1
+        var total = 0
+        for position in first..end
+            total += values[position]
+        let candidate = total * total + cheapest_by_trying_every_split(values, end, groups - 1)
+        if end == first + 1 or candidate < best: best = candidate
+    best
+
+/// Returns the least cost by the plain layered dynamic programme, which tries
+/// every start of every last group: O(k * n^2), with no speedup.
+fn cheapest_by_plain_layers(values [int], groups int) int
+    let count = values.length()
+    var prefix = List<int>()
+    var running = 0
+    for value in values
+        prefix.push(running)
+        running += value
+    prefix.push(running)
+    var previous = List<int>()
+    for length in 0..=count
+        previous.push(prefix[length] * prefix[length])
+    for layer_groups in 2..=groups
+        var current = List<int>()
+        current.resize(count + 1, 0)
+        for length in layer_groups..=count
+            var best = 0
+            for start in layer_groups - 1..length
+                let total = prefix[length] - prefix[start]
+                let candidate = previous[start] + total * total
+                if start == layer_groups - 1 or candidate < best: best = candidate
+            current[length] = best
+        previous = current
+    previous[count]
+
+/// Returns every row of `length` values, each from 0 to `largest`.
+fn every_row(length int, largest int) [[int]]
+    var rows = List<[int]>()
+    var count = 1
+    for _ in 0..length
+        count *= largest + 1
+    for code in 0..count
+        var row = List<int>()
+        var rest = code
+        for _ in 0..length
+            row.push(rest % (largest + 1))
+            rest = rest / (largest + 1)
+        rows.push(row)
+    rows
+
+/// Returns `count` values from a linear congruential generator, each from 0 to
+/// `largest`, starting from `seed`.
+fn generated_values(count int, largest int, seed int) [int]
+    var values = List<int>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103 + 12345) % 65536
+        values.push(state % (largest + 1))
+    values
+
+@test
+fn three_groups_of_four_values_split_for_52()
+    assert_eq(divide_and_conquer_optimization(List([1, 2, 3, 4]), 2), Split(52, List([3, 1])))
+
+@test
+fn one_group_is_the_square_of_the_whole_total()
+    assert_eq(divide_and_conquer_optimization(List([1, 2, 3, 4]), 1), Split(100, List([4])))
+
+@test
+fn one_group_per_value_costs_the_sum_of_squares()
+    assert_eq(divide_and_conquer_optimization(List([1, 2, 3, 4]), 4), Split(30, List([1, 1, 1, 1])))
+
+@test
+fn a_single_value_is_its_own_group()
+    assert_eq(divide_and_conquer_optimization(List([7]), 1), Split(49, List([1])))
+
+@test
+fn equal_values_split_into_equal_groups()
+    assert_eq(divide_and_conquer_optimization(List([2, 2, 2, 2]), 2), Split(32, List([2, 2])))
+
+@test
+fn a_tie_puts_the_longer_group_last()
+    // [1] [1, 1] and [1, 1] [1] both cost 5; the earlier last-group start wins.
+    assert_eq(divide_and_conquer_optimization(List([1, 1, 1]), 2), Split(5, List([1, 2])))
+
+@test
+fn zero_values_cost_nothing_whatever_the_groups()
+    let split = divide_and_conquer_optimization(List([0, 0, 0, 0]), 3)
+    assert_eq(split.cost, 0)
+    assert_eq(split.sizes.length(), 3)
+
+@test
+fn no_values_or_no_groups_stop_the_program()
+    assert_panics(fn(): divide_and_conquer_optimization(List<int>(), 1))
+    assert_panics(fn(): divide_and_conquer_optimization(List([1, 2]), 0))
+    assert_panics(fn(): divide_and_conquer_optimization(List([1, 2]), 3))
+
+@test
+fn a_negative_value_stops_the_program()
+    let values = List([1, -2, 3])
+    assert_panics(fn(): divide_and_conquer_optimization(values, 2))
+
+@test
+fn every_small_row_splits_for_the_cheapest_cost_of_every_split()
+    for count in 1..=6
+        for values in every_row(count, 3)
+            for groups in 1..=count
+                let split = divide_and_conquer_optimization(values, groups)
+                assert_eq(split.cost, cheapest_by_trying_every_split(values, 0, groups))
+                assert_eq(cost_of_sizes(values, split.sizes), split.cost)
+
+@test
+fn the_sizes_of_a_split_are_positive_and_cover_every_value()
+    let values = generated_values(40, 30, 8)
+    for groups in 1..=40
+        let split = divide_and_conquer_optimization(values, groups)
+        assert_eq(split.sizes.length(), groups)
+        var covered = 0
+        for size in split.sizes
+            assert(size >= 1)
+            covered += size
+        assert_eq(covered, 40)
+        assert_eq(cost_of_sizes(values, split.sizes), split.cost)
+
+@test
+fn a_generated_row_of_one_hundred_values_agrees_with_the_plain_layers()
+    let values = generated_values(100, 50, 13)
+    for groups in List([2, 5, 13])
+        let split = divide_and_conquer_optimization(values, groups)
+        assert_eq(split.cost, cheapest_by_plain_layers(values, groups))
+        assert_eq(cost_of_sizes(values, split.sizes), split.cost)
+
+@test
+fn the_values_are_left_as_they_were()
+    let values = List([1, 2, 3, 4])
+    let _split = divide_and_conquer_optimization(values, 2)
+    assert_eq(values, List([1, 2, 3, 4]))

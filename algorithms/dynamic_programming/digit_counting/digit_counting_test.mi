@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.digit_counting
+
+/// Returns the sum of the decimal digits of `number`, by repeated division.
+fn digit_sum_of(number int) int
+    var sum = 0
+    var rest = number
+    while rest > 0
+        sum += rest % 10
+        rest /= 10
+    sum
+
+/// Returns whether two digits next to each other of `number` are equal, by
+/// comparing its characters.
+fn has_repeated_neighbour(number int) bool
+    let text = f"{number}"
+    for position in 1..text.length()
+        if text.substring(position - 1, position) == text.substring(position, position + 1): return true
+    false
+
+/// Returns `n` choose `k`. Each step multiplies, then divides by the next
+/// count, which is exact at every step.
+fn binomial(n int, k int) int
+    var result = 1
+    for i in 0..k
+        result = result * (n - i) / (i + 1)
+    result
+
+/// Returns how many strings of `length` digits, leading zeros allowed, add up
+/// to `target`, by inclusion and exclusion: the strings with no digit over 9
+/// are the solutions of a sum of `length` digits, less the ones where some
+/// digit is 10 or more.
+fn strings_with_sum(length int, target int) int
+    var total = 0
+    for excess in 0..=length
+        let rest = target - 10 * excess
+        if rest >= 0
+            let term = binomial(length, excess) * binomial(rest + length - 1, length - 1)
+            if excess % 2 == 0: total += term
+            else: total -= term
+    total
+
+@test
+fn the_numbers_up_to_one_hundred_with_digit_sum_ten_are_nine()
+    assert_eq(count_with_digit_sum(100, 10), 9)
+
+@test
+fn one_is_the_digit_sum_of_four_numbers_up_to_a_thousand()
+    assert_eq(count_with_digit_sum(1000, 1), 4)
+
+@test
+fn zero_is_the_digit_sum_of_zero_alone()
+    assert_eq(count_with_digit_sum(999, 0), 1)
+    assert_eq(count_with_digit_sum(0, 0), 1)
+
+@test
+fn a_sum_that_no_number_reaches_counts_nothing()
+    assert_eq(count_with_digit_sum(50, 100), 0)
+    assert_eq(count_with_digit_sum(0, 1), 0)
+
+@test
+fn the_largest_int_has_nineteen_powers_of_ten_with_digit_sum_one()
+    assert_eq(count_with_digit_sum(9223372036854775807, 1), 19)
+
+@test
+fn all_nines_agree_with_inclusion_and_exclusion()
+    assert_eq(count_with_digit_sum(999999999999999999, 30), strings_with_sum(18, 30))
+    assert_eq(count_with_digit_sum(999999999999999999, 20), strings_with_sum(18, 20))
+
+@test
+fn the_numbers_up_to_thirty_without_repeated_neighbours_are_twenty_nine()
+    assert_eq(count_without_repeated_neighbours(30), 29)
+
+@test
+fn a_single_digit_number_always_qualifies()
+    assert_eq(count_without_repeated_neighbours(9), 10)
+
+@test
+fn eleven_is_the_first_number_with_a_repeated_neighbour()
+    assert_eq(count_without_repeated_neighbours(11), 11)
+    assert_eq(count_without_repeated_neighbours(10), 11)
+
+@test
+fn leading_zeros_are_not_digits()
+    assert_eq(count_without_repeated_neighbours(100), 91)
+    assert_eq(count_without_repeated_neighbours(101), 92)
+
+@test
+fn zero_limit_counts_zero_alone()
+    assert_eq(count_without_repeated_neighbours(0), 1)
+
+@test
+fn every_limit_up_to_two_thousand_agrees_with_a_direct_count()
+    var expected = 0
+    for limit in 0..=2000
+        if not has_repeated_neighbour(limit): expected += 1
+        assert_eq(count_without_repeated_neighbours(limit), expected)
+
+@test
+fn every_limit_up_to_fifteen_hundred_agrees_with_a_direct_sum_count()
+    for target in List([0, 1, 5, 9, 12, 20])
+        var expected = 0
+        for limit in 0..=1500
+            if digit_sum_of(limit) == target: expected += 1
+            assert_eq(count_with_digit_sum(limit, target), expected)
+
+@test
+fn a_negative_limit_or_target_stops_the_program()
+    for limit in List([-1, -7])
+        assert_panics(fn(): count_with_digit_sum(limit, 3))
+        assert_panics(fn(): count_without_repeated_neighbours(limit))
+    for target in List([-1, -7])
+        assert_panics(fn(): count_with_digit_sum(50, target))

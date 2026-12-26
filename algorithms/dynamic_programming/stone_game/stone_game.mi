@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+// Stone game in Miri: two players take turns to take a pile of stones from
+// either end of a row, and the game ends when the row is empty. Each player
+// scores the stones they take, and both play to win by as much as they can.
+// The game is zero-sum, so only the difference matters: the player to move
+// wins a pile and then faces the rest as the other player, so their best
+// difference is the better of taking the left pile or the right pile, each
+// less what the opponent then gets from what is left.
+//
+// Every position left in the game is a run of consecutive piles, so the best
+// difference for each run is computed from the runs one pile shorter, filling
+// the table by growing length. The first player's best opening is read from
+// the two runs left after taking either end.
+//
+// Time: O(n^2) for n piles.
+// Space: O(n^2) for the table of differences.
+
+use system.collections.list
+use system.math.{max}
+
+/// The best result the first player can force, and the opening that forces
+/// it.
+struct Opening
+    /// The first player's score less the second player's, when both play
+    /// their best from here on. Positive when the first player wins.
+    margin int
+    /// The position of the pile the first player takes first (counting from
+    /// 0): 0 for the leftmost pile, the last position for the rightmost. `None`
+    /// when there are no piles.
+    first_pile int?
+
+/// Returns the first player's best margin over the second player, and the
+/// pile to take first to reach it. Each entry of `piles` is a pile of stones
+/// and must be zero or more; a negative pile stops the program. With no piles
+/// the margin is 0 and there is no first pile. If taking either end gives the
+/// same margin, the left pile is taken. Every total must fit in an `int`.
+fn stone_game(piles [int]) Opening
+    for pile in piles
+        if pile < 0: panic("stone_game needs piles of zero or more stones")
+    let count = piles.length()
+    if count == 0: return Opening(0, None)
+    // margin[first][last] is the best margin for the player to move when only
+    // the piles from position first up to last - 1 remain.
+    var margin = List<[int]>()
+    for _ in 0..=count
+        var row = List<int>()
+        row.resize(count + 1, 0)
+        margin.push(row)
+    for span in 1..=count
+        for first in 0..=count - span
+            let last = first + span
+            // Taking the left pile leaves the opponent the piles after it, and
+            // taking the right pile the piles before it; the opponent's best
+            // margin on what is left is then subtracted.
+            let take_left = piles[first] - margin[first + 1][last]
+            let take_right = piles[last - 1] - margin[first][last - 1]
+            margin[first][last] = max(take_left, take_right)
+    let left = piles[0] - margin[1][count]
+    let right = piles[count - 1] - margin[0][count - 1]
+    if left >= right: return Opening(left, 0)
+    Opening(right, count - 1)

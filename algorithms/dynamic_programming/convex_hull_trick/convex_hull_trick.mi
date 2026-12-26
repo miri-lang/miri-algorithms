@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+
+// Convex hull trick in Miri, on splitting a sequence into segments. The numbers
+// are split into consecutive segments; a segment whose numbers add up to s costs
+// (s + offset) squared, and the answer is the least total cost. The table dp[i]
+// is the least cost of splitting the first i numbers. Let S[i] be the sum of
+// the first i numbers. The last segment, from j to i, costs
+//
+//     (S[i] - S[j] + offset)^2 = A^2 - 2 * A * S[j] + S[j]^2,  with A = S[i] + offset,
+//
+// so dp[i] = A^2 + min over j < i of (dp[j] + S[j]^2 - 2 * S[j] * A). Each j is
+// a line in A: slope -2 * S[j], intercept dp[j] + S[j]^2. The answer for i is
+// the least value of the lines at A.
+//
+// The numbers are not negative, so the sums S[j] never decrease: lines are
+// added with non-increasing slopes, and the queries A never decrease. Under
+// those two orders the lines that can still be least form a deque. A new line
+// pushes out the back lines it makes useless, and a query moves the front
+// forward past lines that are no longer least, so every line enters and leaves
+// once. This is the convex hull trick; the deque is the class LowerEnvelope.
+//
+// Time: O(n) for n numbers, the lines and queries being amortized constant.
+// Space: O(n) for the lines.
+
+use system.collections.list
+
+/// A line y = slope * x + intercept.
+struct Line
+    slope int
+    intercept int
+
+/// The least value, at each query, of the lines added so far. Lines must be
+/// added with slopes that do not increase, and queries must be made at points
+/// that do not decrease; both are what make the lines useful in order.
+class LowerEnvelope
+    private var lines [Line]
+    // The lines from `first` on are the ones that can still be least; the ones
+    // before it are behind every later query.
+    private var first int
+
+    fn init()
+        self.lines = List<Line>()
+        self.first = 0
+
+    /// Adds the line y = `slope` * x + `intercept`. Its slope must not be
+    /// greater than the slope of the line added before it, or the program
+    /// stops. A line with the same slope as the one before it replaces that
+    /// line when its intercept is lower, and is dropped when it is not.
+    public fn add_line(slope int, intercept int)
+        if self.lines.length() > 0 and slope > self.lines[self.lines.length() - 1].slope
+            panic("add_line needs slopes that do not increase")
+        if self.lines.length() > self.first
+            let last = self.lines[self.lines.length() - 1]
+            if last.slope == slope
+                if last.intercept <= intercept: return
+                self.lines.pop()
+        // The line before the last one, and the last one, are useless when the
+        // new line is below the last one before the old two cross.
+        while self.lines.length() - self.first >= 2
+            let before = self.lines[self.lines.length() - 2]
+            let last = self.lines[self.lines.length() - 1]
+            if (intercept - before.intercept) * (before.slope - last.slope) <= (last.intercept - before.intercept) * (before.slope - slope)
+                self.lines.pop()
+            else
+                break
+        self.lines.push(Line(slope, intercept))
+
+    /// Returns the least value at `x` of the lines added so far. The lines are
+    /// not changed by a query, but a query at `x` makes every later query
+    /// need an `x` of at least this value. With no lines added the program
+    /// stops.
+    public fn query(x int) int
+        if self.lines.length() == 0: panic("query needs at least one line")
+        while self.first + 1 < self.lines.length() and value_at(self.lines[self.first + 1], x) <= value_at(self.lines[self.first], x)
+            self.first += 1
+        value_at(self.lines[self.first], x)
+
+/// Returns the value of `line` at `x`.
+fn value_at(line Line, x int) int
+    line.slope * x + line.intercept
+
+/// Returns the least total cost of splitting `values` into consecutive
+/// segments, where a segment whose values add up to s costs (s + `offset`)
+/// squared. The values must not be negative and `offset` must not be negative,
+/// as the method relies on the sums never decreasing; the products must fit in
+/// an int. An empty list costs 0.
+fn minimum_segment_cost(values [int], offset int >= 0) int
+    for value in values
+        if value < 0: panic("minimum_segment_cost needs values that are not negative")
+    var envelope = LowerEnvelope()
+    // The first line is for the empty prefix: dp[0] = 0 and S[0] = 0.
+    envelope.add_line(0, 0)
+    var sum = 0
+    var cost = 0
+    for value in values
+        sum += value
+        let at = sum + offset
+        cost = at * at + envelope.query(at)
+        envelope.add_line(-2 * sum, cost + sum * sum)
+    cost

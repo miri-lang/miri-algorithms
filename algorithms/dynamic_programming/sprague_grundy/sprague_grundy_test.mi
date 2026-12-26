@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.sprague_grundy
+
+/// Returns the takes of every size from one stone up to `size`, which is the
+/// move set of a pile in Nim.
+fn take_any(size int) [int]
+    var takes = List<int>()
+    for take in 1..=size
+        takes.push(take)
+    takes
+
+/// Returns the piles for `stones`, where pile `index` allows the takes
+/// `moves[index]`.
+fn piles_of(moves [[int]], stones [int]) [Pile]
+    var piles = List<Pile>()
+    for index in 0..stones.length()
+        piles.push(Pile(stones[index], moves[index]))
+    piles
+
+/// Returns whether the player to move wins, by trying every move, each
+/// pile's takes being `moves[index]`: a position is won when some move leaves
+/// a lost one. A position with no move at all is lost.
+fn wins(moves [[int]], stones [int]) bool
+    for index in 0..stones.length()
+        for take in moves[index]
+            if take <= stones[index]
+                var next = stones
+                next.set(index, stones[index] - take)
+                if not wins(moves, next): return true
+    false
+
+/// Checks that `values` are the Grundy numbers of a pile under the takes
+/// `moves`, directly from the definition: no move reaches a pile of the same
+/// number, and every smaller number is reached by some move.
+fn assert_grundy_definition(moves [int], values [int])
+    for stones in 0..values.length()
+        var reached = List<int>()
+        for take in moves
+            if take <= stones: reached.push(values[stones - take])
+        assert(not reached.contains(values[stones]), "a move reaches a pile of the same number")
+        for smaller in 0..values[stones]
+            assert(reached.contains(smaller), "a smaller number is missing from the moves")
+
+/// Checks the solution on every position where each pile holds at most
+/// `largest` stones: a position has value zero exactly when the player to move
+/// loses, and a winning move, when one is returned, is allowed and leaves a
+/// lost position.
+fn assert_agrees_on_every_position(moves [[int]], largest int)
+    let count = moves.length()
+    var positions = 1
+    for _ in 0..count
+        positions *= largest + 1
+    for code in 0..positions
+        var rest = code
+        var stones = List<int>()
+        for _ in 0..count
+            stones.push(rest % (largest + 1))
+            rest /= largest + 1
+        let piles = piles_of(moves, stones)
+        let winning = wins(moves, stones)
+        assert_eq(game_value(piles) == 0, not winning)
+        match winning_move(piles)
+            None: assert(not winning, "a won position has no winning move")
+            Some(found)
+                assert(winning, "a lost position has a winning move")
+                assert(moves[found.pile].contains(found.take), "the move takes a number that is not allowed")
+                assert(found.take <= stones[found.pile], "the move takes more stones than the pile holds")
+                var after = stones
+                after.set(found.pile, stones[found.pile] - found.take)
+                assert(not wins(moves, after), "the winning move leaves a won position")
+
+@test
+fn the_takes_of_one_to_three_repeat_with_period_four()
+    assert_eq(grundy_values(List([1, 2, 3]), 9), List([0, 1, 2, 3, 0, 1, 2, 3, 0, 1]))
+
+@test
+fn the_takes_of_one_three_and_four_have_their_own_pattern()
+    assert_eq(grundy_values(List([1, 3, 4]), 14), List([0, 1, 0, 1, 2, 3, 2, 0, 1, 0, 1, 2, 3, 2, 0]))
+
+@test
+fn the_takes_of_two_and_five_have_their_own_pattern()
+    assert_eq(grundy_values(List([2, 5]), 12), List([0, 0, 1, 1, 0, 2, 1, 0, 0, 1, 1, 0, 2]))
+
+@test
+fn the_values_follow_the_definition_of_the_mex()
+    assert_grundy_definition(List([1, 3, 4]), grundy_values(List([1, 3, 4]), 60))
+    assert_grundy_definition(List([2, 5, 7]), grundy_values(List([2, 5, 7]), 60))
+
+@test
+fn a_pile_with_no_allowed_takes_has_value_zero()
+    assert_eq(grundy_values(List<int>(), 4), List([0, 0, 0, 0, 0]))
+    assert_eq(pile_value(Pile(4, List<int>())), 0)
+
+@test
+fn an_empty_pile_has_value_zero()
+    assert_eq(game_value(List([Pile(0, List([1, 2]))])), 0)
+
+@test
+fn a_nim_pile_has_a_value_equal_to_its_size()
+    assert_eq(grundy_values(take_any(8), 8), List([0, 1, 2, 3, 4, 5, 6, 7, 8]))
+
+@test
+fn the_value_of_nim_is_the_exclusive_or_of_the_piles()
+    assert_eq(nim_value(List([3, 4, 5])), 2)
+    assert_eq(nim_value(List([7, 7])), 0)
+    assert_eq(nim_value(List<int>()), 0)
+    assert_eq(nim_value(List([0])), 0)
+    assert_eq(nim_value(List([1, 2, 4, 8, 15])), 0)
+
+@test
+fn nim_value_agrees_with_the_game_value_of_nim_piles()
+    for seed in 1..=40
+        var sizes = List<int>()
+        var state = seed
+        for _ in 0..seed % 4 + 1
+            state = (state * 1103 + 12345) % 65536
+            sizes.push(state % 20)
+        var piles = List<Pile>()
+        for size in sizes
+            piles.push(Pile(size, take_any(size)))
+        assert_eq(game_value(piles), nim_value(sizes))
+
+@test
+fn the_value_of_a_sum_is_the_exclusive_or_of_its_parts()
+    let piles = List([Pile(12, List([1, 3, 4])), Pile(5, take_any(5))])
+    assert_eq(game_value(piles), 3 ^ 5)
+    assert_eq(game_value(piles), 6)
+
+@test
+fn a_winning_move_in_nim_leaves_a_zero_total()
+    let piles = List([Pile(3, take_any(3)), Pile(4, take_any(4)), Pile(5, take_any(5))])
+    assert_eq(winning_move(piles), Some(Move(0, 2)))
+
+@test
+fn a_lost_position_has_no_winning_move()
+    assert_eq(winning_move(List([Pile(1, take_any(1)), Pile(2, take_any(2)), Pile(3, take_any(3))])), None)
+    assert_eq(winning_move(List<Pile>()), None)
+
+@test
+fn the_piles_passed_in_are_left_as_they_were()
+    let piles = List([Pile(3, take_any(3)), Pile(4, take_any(4)), Pile(5, take_any(5))])
+    let _move = winning_move(piles)
+    assert_eq(piles, List([Pile(3, take_any(3)), Pile(4, take_any(4)), Pile(5, take_any(5))]))
+
+@test
+fn every_position_of_nim_agrees_with_a_search()
+    assert_agrees_on_every_position(List([take_any(6), take_any(6)]), 6)
+    assert_agrees_on_every_position(List([take_any(4), take_any(4), take_any(4)]), 4)
+
+@test
+fn every_position_of_a_subtraction_game_agrees_with_a_search()
+    assert_agrees_on_every_position(List([List([1, 2, 3])]), 9)
+    assert_agrees_on_every_position(List([List([1, 3, 4]), List([2, 5])]), 8)
+
+@test
+fn every_position_of_a_composite_game_agrees_with_a_search()
+    assert_agrees_on_every_position(List([List([1, 3, 4]), List([1, 2]), List([2, 5])]), 4)
+    assert_agrees_on_every_position(List([List([1, 3, 4]), take_any(4), List([2])]), 4)
+
+@test
+fn a_larger_nim_position_has_a_winning_move_that_zeroes_the_xor()
+    var sizes = List<int>()
+    var state = 99
+    for _ in 0..6
+        state = (state * 1103 + 12345) % 65536
+        sizes.push(state % 200 + 1)
+    var piles = List<Pile>()
+    for size in sizes
+        piles.push(Pile(size, take_any(size)))
+    match winning_move(piles)
+        None: assert_eq(nim_value(sizes), 0)
+        Some(found)
+            var after = sizes
+            after.set(found.pile, sizes[found.pile] - found.take)
+            assert_eq(nim_value(after), 0)
+
+@test
+fn a_move_that_takes_no_stones_stops_the_program()
+    assert_panics(fn(): grundy_values(List([0, 2]), 5))
+    assert_panics(fn(): grundy_values(List([-1]), 5))
+
+@test
+fn a_negative_pile_stops_the_program()
+    assert_panics(fn(): nim_value(List([3, -1])))
+    for largest in List([-1, -3])
+        assert_panics(fn(): grundy_values(List([1]), largest))

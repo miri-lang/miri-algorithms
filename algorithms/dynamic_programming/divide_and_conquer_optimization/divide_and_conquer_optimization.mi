@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: MIT
+
+// Divide and conquer optimization in Miri: splits a row of non-negative
+// values into a fixed number of contiguous, non-empty groups so that the sum
+// of the squared group totals is as small as possible. Squared totals favour
+// groups of similar size, which is what makes the problem worth solving.
+//
+// The groups are built one layer at a time: layer g holds, for every prefix
+// of the row, the least cost of cutting that prefix into g groups. Each prefix
+// of layer g picks the start of its last group from the layer before. Those
+// best starts never move left as the prefix grows, so the best start of the
+// middle prefix of a range splits the range into two halves that each search
+// only their own part of the starts. The recursion over prefixes is a binary
+// divide and conquer, and each level of it scans every start once.
+//
+// The cost of a group is the square of its total, which satisfies the
+// quadrangle inequality because the values are not negative; that is what
+// makes the best starts monotone.
+//
+// Time: O(k * n * log n) for n values and k groups.
+// Space: O(k * n) for the table of starts, O(n) for each layer of costs.
+
+use system.collections.list
+use system.math.{min}
+
+/// The least total cost of a split, and its group sizes.
+struct Split
+    /// The sum over the groups of the square of each group's total.
+    cost int
+    /// The number of values in each group, in order. Every size is at least 1
+    /// and the sizes add up to the number of values.
+    sizes [int]
+
+/// One layer of the split: for each prefix of the row, the least cost of
+/// splitting it into the layer's number of groups, and the start of the last
+/// group in that cheapest split.
+struct Layer
+    /// The cost of each prefix; the entries for prefixes shorter than the
+    /// layer's group count are not meaningful.
+    costs [int]
+    /// The start position of the last group of each prefix's cheapest split.
+    starts [int]
+
+/// Fills one layer from the layer before it, by divide and conquer over the
+/// prefix lengths. Holds the prefix sums and the costs of the layer before.
+class LayerSolver
+    private var prefix [int]
+    private var previous [int]
+    private var costs [int]
+    private var starts [int]
+
+    fn init(prefix [int], previous [int])
+        self.prefix = prefix
+        self.previous = previous
+        self.costs = List<int>()
+        self.starts = List<int>()
+        self.costs.resize(prefix.length(), 0)
+        self.starts.resize(prefix.length(), 0)
+
+    /// Returns the layer that splits every prefix of at least `groups` values
+    /// into `groups` groups.
+    public fn compute(groups int) Layer
+        let count = self.prefix.length() - 1
+        self.divide(groups, count, groups - 1, count - 1)
+        Layer(self.costs, self.starts)
+
+    /// Fills the prefixes from `low` to `high`, knowing that each one's last
+    /// group starts somewhere from `best_low` to `best_high`. The middle prefix
+    /// is tried against that window; its best start then bounds the prefixes
+    /// on either side of it.
+    fn divide(low int, high int, best_low int, best_high int)
+        if low > high: return
+        let middle = (low + high) / 2
+        var best_start = best_low
+        var best_cost = 0
+        // A start must leave at least one value for the group, and the window
+        // never reaches past middle - 1 because the best starts are monotone.
+        let last_start = min(middle - 1, best_high)
+        for start in best_low..=last_start
+            let total = self.prefix[middle] - self.prefix[start]
+            let candidate = self.previous[start] + total * total
+            if start == best_low or candidate < best_cost
+                best_cost = candidate
+                best_start = start
+        self.costs[middle] = best_cost
+        self.starts[middle] = best_start
+        self.divide(low, middle - 1, best_low, best_start)
+        self.divide(middle + 1, high, best_start, best_high)
+
+/// Returns the least sum of squared group totals when `values` is split into
+/// `groups` contiguous, non-empty groups, together with the group sizes that
+/// achieve it. Every value must be zero or more, and `groups` must be at least
+/// 1 and at most the number of values; anything else stops the program. Of
+/// several splits of equal cost, the one whose last group starts earliest is
+/// chosen, and the same for each group before it. Every total and every sum of
+/// squares must fit in an `int`.
+fn divide_and_conquer_optimization(values [int], groups int) Split
+    for value in values
+        if value < 0: panic("divide_and_conquer_optimization needs values that are zero or more")
+    let count = values.length()
+    if groups < 1 or groups > count
+        panic("divide_and_conquer_optimization needs at least one group and at most one group per value")
+    var prefix = List<int>()
+    var running = 0
+    for value in values
+        prefix.push(running)
+        running += value
+    prefix.push(running)
+    // Layer 1 is the whole prefix as one group, which starts at position 0.
+    var costs = List<int>()
+    var first_starts = List<int>()
+    for length in 0..=count
+        costs.push(prefix[length] * prefix[length])
+        first_starts.push(0)
+    var starts_of_layer = List<[int]>()
+    starts_of_layer.push(first_starts)
+    for layer_groups in 2..=groups
+        let layer = LayerSolver(prefix, costs).compute(layer_groups)
+        costs = layer.costs
+        starts_of_layer.push(layer.starts)
+    // Walk back from the whole row: the last group of layer g starts where the
+    // cheapest split of the prefix before it, into g - 1 groups, ends.
+    var sizes = List<int>()
+    var end = count
+    for step in 0..groups
+        let layer_groups = groups - step
+        let start = starts_of_layer[layer_groups - 1][end]
+        sizes.push(end - start)
+        end = start
+    sizes.reverse()
+    Split(costs[count], sizes)

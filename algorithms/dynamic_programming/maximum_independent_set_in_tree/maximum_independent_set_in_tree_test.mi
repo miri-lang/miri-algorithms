@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{max}
+use system.testing.{assert, assert_eq, assert_panics}
+use local.maximum_independent_set_in_tree
+
+/// Returns the next state of a linear congruential generator.
+fn next_state(state int) int
+    (state * 1103515245 + 12345) % 2147483648
+
+/// Returns `count` weights from -4 to 9, drawn from a generator seeded by `seed`.
+fn random_weights(count int, seed int) [int]
+    var weights = List<int>()
+    var state = seed
+    for _ in 0..count
+        state = next_state(state)
+        weights.push(state % 14 - 4)
+    weights
+
+/// Returns the parent of each vertex of a random tree on `count` vertices. Vertex
+/// `i` hangs below a vertex with a smaller number, so the parents form a tree
+/// rooted at vertex 0, whose own parent entry is ignored.
+fn random_parents(count int, seed int) [int]
+    var parents = List<int>()
+    var state = seed
+    for vertex in 0..count
+        state = next_state(state)
+        if vertex == 0: parents.push(0)
+        else: parents.push(state % vertex)
+    parents
+
+/// Returns the neighbor lists of the tree in which each vertex `child` hangs
+/// below `parents[child]`, with every edge listed at both of its ends.
+fn neighbors_of(parents [int]) [[int]]
+    var neighbors = List<[int]>()
+    for _ in parents
+        neighbors.push(List<int>())
+    for parent, child in parents
+        if child > 0
+            neighbors[parent].push(child)
+            neighbors[child].push(parent)
+    neighbors
+
+/// Returns whether no two of `vertices` are joined by an edge.
+fn is_independent(vertices [int], neighbors [[int]]) bool
+    var chosen = List<bool>()
+    chosen.resize(neighbors.length(), false)
+    for vertex in vertices
+        chosen[vertex] = true
+    for vertex in vertices
+        for next in neighbors[vertex]
+            if chosen[next]: return false
+    true
+
+/// Returns the total weight of `vertices`.
+fn weight_of(vertices [int], weights [int]) int
+    var total = 0
+    for vertex in vertices
+        total += weights[vertex]
+    total
+
+/// Returns the largest total weight of an independent set by trying every
+/// subset of vertices, each subset being the bits of a number below 2^n.
+fn best_by_search(weights [int], neighbors [[int]]) int
+    var subsets = 1
+    for _ in weights
+        subsets *= 2
+    var best = 0
+    for subset in 0..subsets
+        var bits = subset
+        var chosen = List<int>()
+        for vertex in 0..weights.length()
+            if bits % 2 == 1: chosen.push(vertex)
+            bits /= 2
+        if is_independent(chosen, neighbors) and weight_of(chosen, weights) > best
+            best = weight_of(chosen, weights)
+    best
+
+/// Returns the best weight of an independent set of a path whose vertices have
+/// `weights` in order, in one pass that keeps the best with the last vertex
+/// taken and the best with it left out.
+fn best_on_path(weights [int]) int
+    var taken = 0
+    var left = 0
+    for weight in weights
+        let taken_next = left + weight
+        left = max(taken, left)
+        taken = taken_next
+    max(taken, left)
+
+/// Checks that `answer` lists its vertices in ascending order, that they form
+/// an independent set whose weights add up to the stated weight, and that the
+/// weight is the best one.
+fn assert_answer(answer IndependentSet, weights [int], neighbors [[int]])
+    for vertex, index in answer.vertices
+        if index > 0: assert(answer.vertices[index - 1] < vertex, "the vertices are not ascending")
+    assert(is_independent(answer.vertices, neighbors), "two chosen vertices are joined by an edge")
+    assert_eq(answer.weight, weight_of(answer.vertices, weights))
+    assert_eq(answer.weight, best_by_search(weights, neighbors))
+
+@test
+fn a_path_takes_its_heaviest_alternate_vertices()
+    let weights = List([1, 3, 1, 3, 1])
+    let neighbors = neighbors_of(List([0, 0, 1, 2, 3]))
+    assert_eq(maximum_weight_independent_set(weights, neighbors, 0), IndependentSet(weight: 6, vertices: List([1, 3])))
+
+@test
+fn a_star_takes_its_leaves_when_they_outweigh_the_centre()
+    let weights = List([10, 3, 4, 5])
+    let neighbors = neighbors_of(List([0, 0, 0, 0]))
+    assert_eq(maximum_weight_independent_set(weights, neighbors, 0), IndependentSet(weight: 12, vertices: List([1, 2, 3])))
+
+@test
+fn a_star_takes_its_centre_when_it_outweighs_the_leaves()
+    let weights = List([20, 3, 4, 5])
+    let neighbors = neighbors_of(List([0, 0, 0, 0]))
+    assert_eq(maximum_weight_independent_set(weights, neighbors, 0), IndependentSet(weight: 20, vertices: List([0])))
+
+@test
+fn an_empty_tree_has_an_empty_set()
+    assert_eq(maximum_weight_independent_set(List<int>(), List<[int]>(), 0), IndependentSet(weight: 0, vertices: List<int>()))
+
+@test
+fn a_single_vertex_is_taken_when_its_weight_is_positive()
+    assert_eq(maximum_weight_independent_set(List([7]), List([List<int>()]), 0), IndependentSet(weight: 7, vertices: List([0])))
+
+@test
+fn a_single_vertex_is_left_out_when_its_weight_is_negative()
+    assert_eq(maximum_weight_independent_set(List([-7]), List([List<int>()]), 0), IndependentSet(weight: 0, vertices: List<int>()))
+
+@test
+fn negative_weights_are_never_taken()
+    let weights = List([-5, 4, -1])
+    let neighbors = neighbors_of(List([0, 0, 1]))
+    assert_eq(maximum_weight_independent_set(weights, neighbors, 0), IndependentSet(weight: 4, vertices: List([1])))
+
+@test
+fn a_tie_leaves_the_root_out()
+    let weights = List([2, 2])
+    let neighbors = neighbors_of(List([0, 0]))
+    assert_eq(maximum_weight_independent_set(weights, neighbors, 0), IndependentSet(weight: 2, vertices: List([1])))
+
+@test
+fn the_root_does_not_change_the_best_weight()
+    let parents = random_parents(40, 11)
+    let weights = random_weights(40, 5)
+    let neighbors = neighbors_of(parents)
+    let best = maximum_weight_independent_set(weights, neighbors, 0).weight
+    for root in List([0, 13, 39])
+        let answer = maximum_weight_independent_set(weights, neighbors, root)
+        assert_eq(answer.weight, best)
+        assert(is_independent(answer.vertices, neighbors), "two chosen vertices are joined by an edge")
+
+@test
+fn agrees_with_every_subset_on_small_random_trees()
+    for seed in 1..=60
+        let count = seed % 9 + 1
+        let weights = random_weights(count, seed)
+        let neighbors = neighbors_of(random_parents(count, seed * 7))
+        for root in List([0, count - 1])
+            assert_answer(maximum_weight_independent_set(weights, neighbors, root), weights, neighbors)
+
+@test
+fn a_path_of_two_thousand_vertices_matches_a_scan_along_the_path()
+    let count = 2000
+    let weights = random_weights(count, 7)
+    var parents = List<int>()
+    for vertex in 0..count
+        parents.push(max(vertex - 1, 0))
+    let neighbors = neighbors_of(parents)
+    let answer = maximum_weight_independent_set(weights, neighbors, 1000)
+    assert_eq(answer.weight, best_on_path(weights))
+    assert_eq(answer.weight, weight_of(answer.vertices, weights))
+    assert(is_independent(answer.vertices, neighbors), "two chosen vertices are joined by an edge")
+
+@test
+fn the_arguments_are_left_as_they_were()
+    let weights = List([1, 2, 3])
+    let neighbors = neighbors_of(List([0, 0, 0]))
+    let _answer = maximum_weight_independent_set(weights, neighbors, 0)
+    assert_eq(weights, List([1, 2, 3]))
+    assert_eq(neighbors, List([List([1, 2]), List([0]), List([0])]))
+
+@test
+fn a_neighbor_list_that_is_not_symmetric_stops_the_program()
+    assert_panics(fn(): maximum_weight_independent_set(List([1, 1]), List([List([1]), List<int>()]), 0))
+
+@test
+fn a_cycle_stops_the_program()
+    assert_panics(fn(): maximum_weight_independent_set(List([1, 1, 1]), List([List([1, 2]), List([0, 2]), List([0, 1])]), 0))
+
+@test
+fn a_forest_stops_the_program()
+    assert_panics(fn(): maximum_weight_independent_set(List([1, 1, 1, 1]), List([List([1]), List([0]), List([3, 3]), List([2, 2])]), 0))
+
+@test
+fn a_root_that_is_not_a_vertex_stops_the_program()
+    for root in List([-1, 2])
+        assert_panics(fn(): maximum_weight_independent_set(List([1, 1]), List([List([1]), List([0])]), root))
+
+@test
+fn a_neighbor_list_for_each_vertex_is_required()
+    assert_panics(fn(): maximum_weight_independent_set(List([1, 1]), List([List([1])]), 0))

@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+// Counting the longest increasing subsequences in Miri. For every element the
+// table keeps the length of the longest strictly increasing subsequence that
+// ends at it, and how many subsequences of that length end there. An earlier
+// smaller element extends each ending it can reach, so a longer length
+// replaces the count and an equal length adds to it; an element with no such
+// predecessor starts a single subsequence of length one. The answer adds up
+// the counts of the elements whose length is the greatest.
+//
+// Counts can grow exponentially (a list of k pairs of equal values has 2 to
+// the power k longest subsequences), so they are kept modulo 1000000007.
+//
+// Time: O(n^2) comparisons for n elements.
+// Space: O(n) for the lengths and counts.
+
+use system.collections.list
+
+/// The length of the longest strictly increasing subsequences of a list, and
+/// how many of them there are.
+struct LongestIncreasing
+    /// The number of elements in each longest subsequence.
+    length int
+    /// The number of longest subsequences, modulo 1000000007.
+    count int
+
+const MODULUS = 1000000007
+
+/// Returns the length of a longest strictly increasing subsequence of `items`
+/// and how many such subsequences there are. Subsequences are chosen by
+/// position, so equal values at different positions give different
+/// subsequences: [1, 1] has two of length one. The empty list has exactly one
+/// subsequence, the empty one, so it gives length 0 and count 1. The count is
+/// taken modulo 1000000007.
+fn count_longest_increasing_subsequences<T>(items [T]) LongestIncreasing
+    if items.is_empty(): return LongestIncreasing(0, 1)
+    // lengths[i] and counts[i] describe the subsequences ending at items[i].
+    var lengths = List<int>()
+    var counts = List<int>()
+    for item, i in items
+        var length = 1
+        var count = 1
+        for j in 0..i
+            if items[j] < item
+                // The count of length 1 set above is only a starting value: any
+                // predecessor makes the length at least 2, so it is replaced.
+                if lengths[j] + 1 > length
+                    length = lengths[j] + 1
+                    count = counts[j]
+                else if lengths[j] + 1 == length
+                    count = (count + counts[j]) % MODULUS
+        lengths.push(length)
+        counts.push(count)
+    var longest = 0
+    var total = 0
+    for length, i in lengths
+        if length > longest
+            longest = length
+            total = counts[i]
+        else if length == longest
+            total = (total + counts[i]) % MODULUS
+    LongestIncreasing(longest, total)

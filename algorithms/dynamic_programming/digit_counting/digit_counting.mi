@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+
+// Digit counting in Miri, by digit dynamic programming: how many whole numbers
+// from 0 up to a limit have a property of their digits, without visiting each
+// number. Two properties are counted: the digits add up to a target sum, and no
+// two digits next to each other are equal.
+//
+// The digits of the limit are read from the most significant. A number up to
+// the limit agrees with the limit on some leading digits, is smaller at the
+// next place, and is then free: any digits after it will do, as long as the
+// property is kept. Every such number is counted once, at the first place
+// where it falls below the limit, so the count is the free completions at each
+// place, plus the limit itself when it has the property. The free completions
+// are counted by a table over how many digits are left, built once.
+//
+// Time: O(d * s * 10) for a limit of d digits and digit sums up to s; and
+// O(d * 10 * 10) for counting numbers without repeated neighbours.
+// Space: O(d * s) and O(d * 10) for the tables of completions.
+
+use system.collections.list
+
+/// Returns the decimal digits of `number`, most significant first. Zero has
+/// the single digit 0.
+fn digits_of(number int >= 0) [int]
+    var digits = List<int>()
+    var rest = number
+    digits.push(rest % 10)
+    rest /= 10
+    while rest > 0
+        digits.push(rest % 10)
+        rest /= 10
+    digits.reversed()
+
+/// Returns how many whole numbers from 0 up to `limit`, both included, have
+/// digits that add up to `target`. The target must not be negative. A target
+/// larger than nine times the number of digits of `limit` is met by none.
+fn count_with_digit_sum(limit int >= 0, target int >= 0) int
+    let digits = digits_of(limit)
+    let length = digits.length()
+    if target > 9 * length: return 0
+    // ways[k][s] counts the strings of k digits, leading zeros allowed, whose
+    // digits add up to s, for every sum up to the target. Leading zeros add
+    // nothing to a sum, so every number of up to k digits is one such string.
+    var ways = List<[int]>()
+    var empty = List<int>()
+    empty.resize(target + 1, 0)
+    empty[0] = 1
+    ways.push(empty)
+    for k in 1..length
+        var row = List<int>()
+        for s in 0..=target
+            var total = 0
+            for digit in 0..10
+                if digit <= s: total += ways[k - 1][s - digit]
+            row.push(total)
+        ways.push(row)
+    // Walking the digits of the limit: at each place, a smaller digit leaves
+    // the rest free, and a number equal to the limit so far keeps following it.
+    var count = 0
+    var prefix = 0
+    for position in 0..length
+        let digit = digits[position]
+        let remaining = length - position - 1
+        for smaller in 0..digit
+            let needed = target - prefix - smaller
+            if needed >= 0: count += ways[remaining][needed]
+        prefix += digit
+    if prefix == target: count += 1
+    count
+
+/// Returns how many whole numbers from 0 up to `limit`, both included, have
+/// no two equal digits next to each other. Leading zeros are not digits, so
+/// 1 qualifies and 100 does not. The limit must not be negative.
+fn count_without_repeated_neighbours(limit int >= 0) int
+    let digits = digits_of(limit)
+    let length = digits.length()
+    // after[k][p] counts the strings of k digits with no two equal digits
+    // next to each other whose first digit differs from p, for every digit p.
+    // A string of no digits is complete, so after[0][p] is 1 for all p.
+    var after = List<[int]>()
+    var none_left = List<int>()
+    none_left.resize(10, 1)
+    after.push(none_left)
+    for k in 1..length
+        var row = List<int>()
+        for previous in 0..10
+            var total = 0
+            for digit in 0..10
+                if digit != previous: total += after[k - 1][digit]
+            row.push(total)
+        after.push(row)
+    var count = 0
+    // Numbers with fewer digits than the limit: the first digit is 1 to 9.
+    for k in 1..length
+        for first in 1..10
+            count += after[k - 1][first]
+    // Numbers with as many digits as the limit, up to it. Each place may take
+    // a smaller digit than the limit has there, and then the rest is free.
+    // Once the limit itself repeats a digit, nothing further up to it qualifies.
+    var limit_qualifies = true
+    for position in 0..length
+        let digit = digits[position]
+        let lowest = 1 if position == 0 else 0
+        for smaller in lowest..digit
+            if position == 0 or smaller != digits[position - 1]
+                count += after[length - position - 1][smaller]
+        if position > 0 and digit == digits[position - 1]
+            limit_qualifies = false
+            break
+    if limit_qualifies and limit > 0: count += 1
+    // Zero is the one number with no digits to repeat, and it is not counted above.
+    count + 1

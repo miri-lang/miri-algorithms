@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: MIT
+
+// Text justification in Miri, by least raggedness. Words are set on lines of
+// at most `width` characters, one space between the words of a line. The slack
+// of a line is what is left of the width after its words and their spaces. The
+// cost of a line is the square of its slack, except for the last line, which
+// is set without padding and costs nothing. The cheapest breaks are found from
+// the end of the text backwards: the cheapest setting of the words from some
+// word on is the cheapest first line that starts there, plus the cheapest
+// setting of the words after it, so each start is decided once, from the
+// starts after it.
+//
+// Once the breaks are known, each line but the last is justified: its slack is
+// spread over its gaps, the leftmost gaps taking the extra spaces first, and a
+// line of one word is padded on the right to the full width.
+//
+// Time: O(n * k) for n words, where k is the most words that fit on a line.
+// Space: O(n) for the costs and breaks, and for the lines produced.
+
+use system.collections.list
+
+/// The cheapest way to set a list of words on lines: its total cost, where each
+/// line begins, and the justified text of each line.
+struct Justification
+    /// The sum of the squared slacks of every line but the last.
+    cost int
+    /// The index of the first word of each line, in ascending order, starting
+    /// with 0. An empty list of words has no lines.
+    breaks [int]
+    /// The text of each line, in order: every line but the last is exactly
+    /// `width` characters long, and the last is set with single spaces.
+    lines [String]
+
+/// Returns the least-raggedness setting of `words` on lines of at most `width`
+/// characters, or an error naming the first word longer than `width`. The
+/// cost counts the squared slack of every line but the last, which is free.
+/// Among settings of equal cost, the first line takes as many words as it can
+/// with that cost. No words give no lines and cost 0.
+fn text_justification(words [String], width int >= 1) Result<Justification, String>
+    var lengths = List<int>()
+    for word in words
+        if word.length() > width: return Result.Err(f"the word {word} is {word.length()} characters long, more than the width {width}")
+        lengths.push(word.length())
+    let count = words.length()
+    // cheapest[start] is the least cost of setting the words from `start` on,
+    // and next_start[start] the first word of the line after the first one.
+    var cheapest = List<int>()
+    cheapest.resize(count + 1, 0)
+    var next_start = List<int>()
+    next_start.resize(count + 1, count)
+    var start = count - 1
+    while start >= 0
+        // The line holds the words start to end - 1 with their single spaces,
+        // so `used` grows with each word added; the first word always fits.
+        var used = 0
+        var best = 0
+        for end in start + 1..=count
+            used += lengths[end - 1]
+            if end - 1 > start: used += 1
+            if used > width: break
+            // The last line costs nothing, so a line reaching the end of the
+            // words is free; any other line pays for its slack and the cheapest
+            // setting of the words after it.
+            var cost = 0
+            if end < count
+                let slack = width - used
+                cost = slack * slack + cheapest[end]
+            if end == start + 1 or cost <= best
+                best = cost
+                next_start[start] = end
+        cheapest[start] = best
+        start -= 1
+    var breaks = List<int>()
+    var first_word = 0
+    while first_word < count
+        breaks.push(first_word)
+        first_word = next_start[first_word]
+    var lines = List<String>()
+    for start_of_line, k in breaks
+        let end_of_line = breaks[k + 1] if k + 1 < breaks.length() else count
+        lines.push(set_line(words, lengths, start_of_line, end_of_line, width, end_of_line == count))
+    Result.Ok(Justification(cheapest[0], breaks, lines))
+
+/// Returns the words `start` to `end` - 1 of `words` as one line: justified to
+/// `width` characters when it is not `last`, the slack shared out over its
+/// gaps, or set with single spaces when it is.
+fn set_line(words [String], lengths [int], start int, end int, width int, last bool) String
+    var letters = 0
+    for position in start..end
+        letters += lengths[position]
+    let gaps = end - start - 1
+    let slack = 0 if last else width - letters - gaps
+    if gaps == 0: return words[start] + " ".repeat(slack)
+    // Each gap takes one space and the slack is shared out evenly; the first
+    // `extra` gaps take one more, so the gaps differ by at most one.
+    let even = slack / gaps
+    let extra = slack % gaps
+    var line = ""
+    for gap in 0..gaps
+        var spaces = 1 + even
+        if gap < extra: spaces += 1
+        line += words[start + gap] + " ".repeat(spaces)
+    line + words[end - 1]

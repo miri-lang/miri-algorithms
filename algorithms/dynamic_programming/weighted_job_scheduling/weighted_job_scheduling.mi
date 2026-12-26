@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+
+// Weighted job scheduling in Miri: choose jobs that do not overlap so that the
+// sum of their weights is as large as possible. A job occupies the time from
+// its start up to its finish, and two jobs are compatible when one finishes no
+// later than the other starts; a zero-length job is compatible with a job that
+// ends exactly where it starts.
+//
+// The jobs are sorted by finish time, and by start time among equal finishes.
+// The best weight over the first i jobs is either the best over the first i - 1,
+// or the weight of job i plus the best over the jobs compatible with it. Those
+// are a prefix of the sorted list: every job that finishes by the start of job
+// i comes before it, and the rest finish after that start. So the length of
+// the prefix is found by a binary search, and the table is filled in order.
+// Following the choices back from the last job reads off the chosen jobs.
+//
+// Time: O(n log n) for n jobs, dominated by the sort and the searches.
+// Space: O(n) for the table and the sorted copy of the jobs.
+
+use system.collections.list
+use system.math.{max}
+
+/// A job that occupies the time from `start` up to `finish`, and is worth
+/// `weight` when it is done.
+struct Job
+    start int
+    finish int
+    weight int
+
+/// The best set of jobs found: the total weight of the jobs, and the jobs
+/// themselves in order of finish.
+struct Schedule
+    weight int
+    jobs [Job]
+
+/// Returns the chosen set of non-overlapping jobs of `jobs` with the largest
+/// total weight. Every job must start no later than it finishes, and no weight
+/// may be negative; either breaks the program. A job of weight zero is never
+/// chosen, since leaving it out gives the same total. When several sets reach
+/// the largest total, any one of them may be returned. No jobs give an empty
+/// schedule of weight 0.
+fn weighted_job_scheduling(jobs [Job]) Schedule
+    for job in jobs
+        if job.start > job.finish: panic("weighted_job_scheduling needs every job to start no later than it finishes")
+        if job.weight < 0: panic("weighted_job_scheduling needs weights that are not negative")
+    let sorted = jobs.sorted_by(fn(a Job, b Job) int: a.start - b.start if a.finish == b.finish else a.finish - b.finish)
+    let count = sorted.length()
+    // best[k] is the most weight the first k sorted jobs can give, and
+    // compatible_count[i] is how many of the jobs before job i finish by its
+    // start; those are the first compatible_count[i] jobs of the sorted list.
+    var best = List<int>()
+    best.resize(count + 1, 0)
+    var compatible_count = List<int>()
+    var taken = List<bool>()
+    for i in 0..count
+        let job = sorted[i]
+        // Only the jobs before i are searched: a zero-length job can finish at
+        // the same time as jobs after it, which must not be counted for it.
+        var low = 0
+        var high = i
+        while low < high
+            let middle = low + (high - low) / 2
+            if sorted[middle].finish <= job.start
+                low = middle + 1
+            else
+                high = middle
+        compatible_count.push(low)
+        let with_job = job.weight + best[low]
+        // Taking the job must strictly help, so ties leave it out.
+        taken.push(with_job > best[i])
+        best[i + 1] = max(best[i], with_job)
+    var chosen = List<Job>()
+    var position = count
+    while position > 0
+        if taken[position - 1]
+            chosen.push(sorted[position - 1])
+            position = compatible_count[position - 1]
+        else
+            position -= 1
+    chosen.reverse()
+    Schedule(best[count], chosen)

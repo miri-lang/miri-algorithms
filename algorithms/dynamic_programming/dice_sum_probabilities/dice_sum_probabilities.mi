@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+
+// Dice sum probabilities in Miri. Roll `count` fair dice, each with faces
+// numbered 1 to `faces`, and ask how likely each total is. The distribution
+// for k dice follows from the one for k - 1: the total of k dice is the total
+// of the first k - 1 dice plus the face of the last one, and every face is
+// equally likely, so each total's probability is the average of the k - 1
+// probabilities of the totals just below it, one for each face.
+//
+// Only the distribution for the dice rolled so far is kept, so the table is
+// rebuilt once per die. Probabilities are floats, so the sum of the
+// distribution is 1 up to rounding.
+//
+// Time: O(count^2 * faces^2) for `count` dice with `faces` faces.
+// Space: O(count * faces) for the distribution.
+
+use system.collections.list
+use system.math.{max}
+
+/// Returns the probability of each total when `count` fair dice with faces
+/// 1 to `faces` are rolled together. Entry `t` of the result is the probability
+/// that the total is `t`, for `t` from 0 to `count * faces`, so the list has
+/// `count * faces + 1` entries; the totals below `count` are impossible and
+/// hold zero. With no dice the total is 0 with certainty. Stops the program
+/// when `count` is negative or `faces` is less than 1.
+fn dice_sum_probabilities(count int, faces int) [float]
+    if count < 0: panic("the number of dice cannot be negative")
+    if faces < 1: panic("a die needs at least one face")
+    // distribution[t] is the probability of total t for the dice rolled so far,
+    // which starts as the single certain total of no dice.
+    var distribution = List<float>()
+    distribution.push(1.0)
+    let face_probability = 1.0 / faces as float
+    for _ in 0..count
+        var next = List<float>()
+        next.resize(distribution.length() + faces, 0.0)
+        for previous, total in distribution
+            for face in 1..=faces
+                next[total + face] += previous * face_probability
+        distribution = next
+    distribution
+
+/// Returns the probability that a total is `total` or more, given the
+/// probabilities of every total from `dice_sum_probabilities`. A threshold at or
+/// below zero is always reached, so its probability is 1.0.
+fn probability_of_sum_at_least(distribution [float], total int) float
+    var probability = 0.0
+    for outcome in max(total, 0)..distribution.length()
+        probability += distribution[outcome]
+    probability

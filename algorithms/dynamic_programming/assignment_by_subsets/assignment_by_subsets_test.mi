@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.assignment_by_subsets
+
+/// Returns the cheapest total of giving the workers from `worker` on, each a
+/// job not in `taken`, by trying every order of the jobs.
+fn cheapest_from(costs [[int]], worker int, taken [bool]) int
+    if worker == costs.length(): return 0
+    var best = 0
+    var found = false
+    for job in 0..costs.length()
+        if not taken[job]
+            var rest = taken
+            rest.set(job, true)
+            let total = costs[worker][job] + cheapest_from(costs, worker + 1, rest)
+            if not found or total < best
+                best = total
+                found = true
+    best
+
+/// Returns the cheapest total of any assignment, by trying every permutation of the jobs.
+fn cheapest_by_permutations(costs [[int]]) int
+    var none_taken = List<bool>()
+    none_taken.resize(costs.length(), false)
+    cheapest_from(costs, 0, none_taken)
+
+/// Checks that `assignment` gives every job to exactly one worker, that its
+/// cost is the sum of the costs it names, and that the cost is the cheapest.
+fn assert_answers(assignment Assignment, costs [[int]])
+    assert_eq(assignment.jobs.length(), costs.length())
+    var seen = List<bool>()
+    seen.resize(costs.length(), false)
+    var total = 0
+    for job, worker in assignment.jobs
+        assert(not seen[job], "a job is given to two workers")
+        seen.set(job, true)
+        total += costs[worker][job]
+    assert_eq(total, assignment.cost)
+    assert_eq(assignment.cost, cheapest_by_permutations(costs))
+
+/// Returns a square matrix of `size` rows of costs from -10 to 39, drawn from
+/// a linear congruential generator started at `seed`.
+fn pseudo_random_costs(size int, seed int) [[int]]
+    var state = seed
+    var rows = List<[int]>()
+    for _ in 0..size
+        var row = List<int>()
+        for _ in 0..size
+            state = (state * 1103 + 12345) % 65536
+            row.push(state % 50 - 10)
+        rows.push(row)
+    rows
+
+@test
+fn the_textbook_four_by_four_assignment_costs_thirteen()
+    let costs = List([List([9, 2, 7, 8]), List([6, 4, 3, 7]), List([5, 8, 1, 8]), List([7, 6, 9, 4])])
+    assert_eq(assignment_by_subsets(costs), Assignment(13, List([1, 0, 2, 3])))
+
+@test
+fn a_single_worker_takes_its_only_job()
+    assert_eq(assignment_by_subsets(List([List([7])])), Assignment(7, List([0])))
+
+@test
+fn no_workers_cost_nothing()
+    assert_eq(assignment_by_subsets(List<[int]>()), Assignment(0, List<int>()))
+
+@test
+fn the_greedy_cheapest_job_is_not_always_the_answer()
+    let costs = List([List([1, 2]), List([1, 100])])
+    assert_eq(assignment_by_subsets(costs), Assignment(3, List([1, 0])))
+
+@test
+fn negative_costs_are_allowed()
+    let costs = List([List([-1, 5]), List([3, -2])])
+    assert_eq(assignment_by_subsets(costs), Assignment(-3, List([0, 1])))
+
+@test
+fn equal_costs_give_a_complete_assignment()
+    let costs = List([List([3, 3, 3]), List([3, 3, 3]), List([3, 3, 3])])
+    assert_answers(assignment_by_subsets(costs), costs)
+    assert_eq(assignment_by_subsets(costs).cost, 9)
+
+@test
+fn the_argument_is_left_as_it_was()
+    let costs = List([List([1, 2]), List([1, 100])])
+    let _assignment = assignment_by_subsets(costs)
+    assert_eq(costs, List([List([1, 2]), List([1, 100])]))
+
+@test
+fn agrees_with_every_permutation_on_all_two_by_two_matrices_of_small_costs()
+    for a in 0..4
+        for b in 0..4
+            for c in 0..4
+                for d in 0..4
+                    let costs = List([List([a, b]), List([c, d])])
+                    assert_answers(assignment_by_subsets(costs), costs)
+
+@test
+fn agrees_with_every_permutation_on_all_three_by_three_matrices_of_signed_costs()
+    for code in 0..19683
+        var rest = code
+        var rows = List<[int]>()
+        for _ in 0..3
+            var row = List<int>()
+            for _ in 0..3
+                row.push(rest % 3 - 1)
+                rest /= 3
+            rows.push(row)
+        assert_answers(assignment_by_subsets(rows), rows)
+
+@test
+fn agrees_with_every_permutation_on_pseudo_random_four_by_four_matrices()
+    for seed in 1..=40
+        let costs = pseudo_random_costs(4, seed)
+        assert_answers(assignment_by_subsets(costs), costs)
+
+@test
+fn a_larger_matrix_agrees_with_every_permutation()
+    let costs = pseudo_random_costs(8, 2026)
+    assert_answers(assignment_by_subsets(costs), costs)
+
+@test
+fn a_matrix_that_is_not_square_stops_the_program()
+    assert_panics(fn(): assignment_by_subsets(List([List([1, 2]), List([3])])))
+    assert_panics(fn(): assignment_by_subsets(List([List([1, 2])])))

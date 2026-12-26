@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+
+// Optimal binary search tree in Miri (Knuth's dynamic programme): the search
+// tree over sorted keys that makes the expected search cost least when each
+// key is searched for with a known frequency. Between the keys lie gaps, and
+// a search for a value that is not a key ends in a gap, so each gap has a
+// miss frequency too. A key or gap at depth d (the root is at depth 1) costs
+// d comparisons, so the cost of a tree is the sum of every frequency times
+// its depth.
+//
+// The best tree over the keys from a to b - 1 has some root r; its left and
+// right parts are the best trees over a to r - 1 and r + 1 to b - 1, one
+// level deeper. Their costs are added to the weight of the whole range, since
+// every frequency in the range sits one level deeper than it did before. So
+// the table is filled for ever longer ranges, trying each key as the root.
+// Beside it the root of every range is kept, from which the tree is read.
+//
+// Time: O(n^3) for n keys.
+// Space: O(n^2) for the table of costs and the table of roots.
+
+use system.collections.list
+
+/// The cheapest search tree over the keys, and the tree itself.
+struct SearchTree
+    /// The total cost: the sum, over every key and gap, of its frequency times
+    /// its depth, where the root is at depth 1. Divide by the total frequency
+    /// for the expected cost of a search.
+    cost int
+    /// `roots[a][b]` is the key at the root of the best tree over keys a to
+    /// b - 1 (counting from 0). Only ranges with a < b have a root; the table
+    /// is square, with (n + 1) rows and columns.
+    roots [[int]]
+
+/// Returns the cheapest search tree over `count` sorted keys, where `hits`
+/// holds the frequency of each key and `misses` the frequency of a search
+/// that ends in each gap: `misses[i]` is the gap before key i, and the last
+/// one is the gap after the final key. So `misses` has one more entry than
+/// `hits`. Every frequency must be zero or more; any other lengths stop the
+/// program. With no keys the tree is the single gap, of cost `misses[0]`.
+/// Of several trees of equal cost, the one whose root is the earliest key is
+/// chosen, and the same inside each subtree. Every cost must fit in an `int`.
+fn optimal_binary_search_tree(hits [int], misses [int]) SearchTree
+    if misses.length() != hits.length() + 1
+        panic("optimal_binary_search_tree needs one more miss frequency than hit frequencies")
+    for frequency in hits
+        if frequency < 0: panic("optimal_binary_search_tree needs frequencies that are zero or more")
+    for frequency in misses
+        if frequency < 0: panic("optimal_binary_search_tree needs frequencies that are zero or more")
+    let count = hits.length()
+    // hit_prefix[i] is the hit frequency of the keys before key i, and
+    // miss_prefix[i] the miss frequency of the gaps before gap i, so that the
+    // weight of a range is a difference of two prefix sums.
+    var hit_prefix = List<int>()
+    var miss_prefix = List<int>()
+    var hit_total = 0
+    var miss_total = 0
+    for frequency in hits
+        hit_prefix.push(hit_total)
+        hit_total += frequency
+    hit_prefix.push(hit_total)
+    for frequency in misses
+        miss_prefix.push(miss_total)
+        miss_total += frequency
+    miss_prefix.push(miss_total)
+    var cost = List<[int]>()
+    var roots = List<[int]>()
+    for _ in 0..=count
+        var totals = List<int>()
+        totals.resize(count + 1, 0)
+        cost.push(totals)
+        var chosen = List<int>()
+        chosen.resize(count + 1, 0)
+        roots.push(chosen)
+    // An empty range of keys is a single gap, which costs its miss frequency
+    // at the depth where it sits; its weight is added by the ranges above it.
+    for gap in 0..=count
+        cost[gap][gap] = misses[gap]
+    for length in 1..=count
+        for first in 0..=count - length
+            let last = first + length
+            // Every frequency of the range is counted once per level it sits
+            // in, so the range's own weight is added to the cost of its parts.
+            let weight = hit_prefix[last] - hit_prefix[first] + miss_prefix[last + 1] - miss_prefix[first]
+            for root in first..last
+                let candidate = cost[first][root] + cost[root + 1][last] + weight
+                if root == first or candidate < cost[first][last]
+                    cost[first][last] = candidate
+                    roots[first][last] = root
+    SearchTree(cost[0][count], roots)
+
+/// Returns the keys (counting from 0) of the best tree over keys `first` to
+/// `last - 1`, in preorder: each root comes before the keys of its left part
+/// and then of its right part. `roots` is the table a `SearchTree` holds; an
+/// empty range has no keys.
+fn preorder_keys(roots [[int]], first int, last int) [int]
+    var order = List<int>()
+    if first >= last: return order
+    let root = roots[first][last]
+    order.push(root)
+    for key in preorder_keys(roots, first, root)
+        order.push(key)
+    for key in preorder_keys(roots, root + 1, last)
+        order.push(key)
+    order

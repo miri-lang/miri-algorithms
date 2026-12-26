@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT
+
+// Distinct subsequences in Miri, in two counts. The first counts the ways a
+// pattern occurs as a subsequence of a text: sets of positions in the text
+// whose characters, read in order, spell the pattern. The second counts the
+// distinct texts that are subsequences of one text, the empty one included.
+//
+// The first keeps one row, ways[k], for the first k characters of the pattern.
+// Each character of the text extends the occurrences of the prefix before it;
+// the row is walked from the longest prefix down, so that one text character
+// is used at most once per occurrence. The second keeps, for every prefix of
+// the text, how many distinct subsequences it has. Adding a character doubles
+// the count, since every subsequence can be followed by it or not; but when
+// the character occurred before, the subsequences that were followed by it
+// then are followed by it again, and those are taken away once.
+//
+// Both counts can grow exponentially, so they are kept modulo 1000000007.
+//
+// Time: O(n * m) for a text of n characters and a pattern of m characters; the
+// second count takes O(n) map operations.
+// Space: O(m) for the first row, O(n) for the second.
+
+use system.collections.list
+use system.collections.map
+
+const MODULUS = 1000000007
+
+/// Returns the number of ways `pattern` occurs as a subsequence of `text`: the
+/// number of sets of positions in `text` whose characters, in order, are the
+/// characters of `pattern`. Occurrences that share characters but use other
+/// positions are counted apart, so "aa" occurs in "aaa" three times. The empty
+/// pattern occurs once, and a pattern longer than the text occurs zero times.
+/// The count is taken modulo 1000000007.
+fn count_pattern_occurrences(text String, pattern String) int
+    let pattern_characters = characters_of(pattern)
+    let length = pattern_characters.length()
+    // ways[k] is the number of occurrences of the first k characters of the
+    // pattern in the text read so far. The empty prefix occurs once.
+    var ways = List<int>()
+    ways.resize(length + 1, 0)
+    ways[0] = 1
+    for character in text
+        var k = length
+        while k >= 1
+            if pattern_characters[k - 1] == character
+                ways[k] = (ways[k] + ways[k - 1]) % MODULUS
+            k -= 1
+    ways[length]
+
+/// Returns the number of distinct texts that are subsequences of `text`, the
+/// empty text included: "abc" has eight, namely the empty text and the seven
+/// non-empty texts "a", "b", "c", "ab", "ac", "bc" and "abc". A text that can
+/// be read in more than one way is counted once. The count is taken modulo
+/// 1000000007.
+fn count_distinct_subsequences(text String) int
+    let characters = characters_of(text)
+    // counts[i] is the number of distinct subsequences of the first i
+    // characters, the empty one included.
+    var counts = List<int>()
+    counts.resize(characters.length() + 1, 1)
+    // last_position maps a character to where it last occurred.
+    var last_position = Map<String, int>()
+    for character, i in characters
+        var next = 2 * counts[i] % MODULUS
+        // Extending by this character repeats the subsequences that were
+        // extended by it at its previous occurrence, which are the distinct
+        // subsequences of the text before that occurrence: taken away once.
+        if let Some(previous) = last_position.get(character)
+            next = (next - counts[previous] + MODULUS) % MODULUS
+        counts[i + 1] = next
+        last_position.set(character, i)
+    counts[characters.length()]
+
+/// Returns the characters of `text`, in order.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters

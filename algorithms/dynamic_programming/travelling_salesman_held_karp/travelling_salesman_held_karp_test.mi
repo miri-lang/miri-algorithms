@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{min}
+use system.testing.{assert, assert_eq, assert_panics}
+use local.travelling_salesman_held_karp
+
+/// Returns a row of legs that are all present, of the given lengths.
+fn present(lengths [int]) [int?]
+    var row = List<int?>()
+    for length in lengths
+        row.push(Some(length))
+    row
+
+/// Returns the shorter of `best` and `candidate`, where `best` is `None`
+/// before any tour has been found.
+fn shorter_of(best int?, candidate int) int
+    match best
+        Some(so_far): min(so_far, candidate)
+        None: candidate
+
+/// Returns the length of the shortest tour from city 0 through every other
+/// city in some order, by trying every order; `None` when no order uses only
+/// present legs.
+fn shortest_by_permutations(distances [[int?]]) int?
+    var unvisited = List<int>()
+    for city in 1..distances.length()
+        unvisited.push(city)
+    shortest_from(distances, 0, unvisited)
+
+/// Returns the shortest way from `city` through every city of `unvisited` and
+/// back to city 0, by trying every order of `unvisited`.
+fn shortest_from(distances [[int?]], city int, unvisited [int]) int?
+    if unvisited.is_empty(): return distances[city][0]
+    var shortest int? = None
+    for next, index in unvisited
+        var rest = List<int>()
+        for other, position in unvisited
+            if position != index: rest.push(other)
+        if let Some(leg) = distances[city][next]
+            if let Some(remaining) = shortest_from(distances, next, rest)
+                shortest = Some(shorter_of(shortest, leg + remaining))
+    shortest
+
+/// Checks that `tour` visits every city once, starting at city 0, and that
+/// its length is the sum of the legs it walks, the last leg back to city 0
+/// included. Every leg it walks must be present.
+fn assert_tour(tour Tour, distances [[int?]])
+    let count = distances.length()
+    assert_eq(tour.cities.length(), count)
+    assert_eq(tour.cities[0], 0)
+    var seen = List<bool>()
+    seen.resize(count, false)
+    var length = 0
+    for city, index in tour.cities
+        assert(not seen[city], "a city is visited twice")
+        seen.set(city, true)
+        let next = tour.cities[(index + 1) % count]
+        match distances[city][next]
+            Some(leg)
+                length += leg
+            None
+                assert(false, "the tour walks a missing leg")
+    assert_eq(length, tour.length)
+
+/// Checks the solution against `expected`, the answer from trying every order.
+fn assert_matches(tour Tour?, expected int?, distances [[int?]])
+    match tour
+        None: assert_eq(expected, None)
+        Some(found)
+            assert_eq(Some(found.length), expected)
+            assert_tour(found, distances)
+
+/// Returns a leg for a matrix built from a code: 0 is a missing leg, and any
+/// other code is a leg of that length.
+fn leg_from_code(code int) int?
+    if code == 0: return None
+    Some(code)
+
+/// Returns a square matrix of `size` cities with pseudo-random legs drawn from
+/// a linear congruential generator started at `seed`: about one leg in five is
+/// missing, and the diagonal is zero.
+fn pseudo_random_legs(size int, seed int) [[int?]]
+    var state = seed
+    var rows = List<[int?]>()
+    for origin in 0..size
+        var row = List<int?>()
+        for destination in 0..size
+            state = (state * 1103 + 12345) % 65536
+            if origin == destination
+                row.push(Some(0))
+            else if state % 5 == 0
+                row.push(None)
+            else
+                row.push(Some(state % 40 - 5))
+        rows.push(row)
+    rows
+
+@test
+fn the_textbook_four_city_tour_has_length_eighty()
+    let distances = List([present(List([0, 10, 15, 20])), present(List([10, 0, 35, 25])), present(List([15, 35, 0, 30])), present(List([20, 25, 30, 0]))])
+    match travelling_salesman_held_karp(distances)
+        None: assert(false, "a complete set of legs has a tour")
+        Some(tour)
+            assert_eq(tour.length, 80)
+            assert_tour(tour, distances)
+
+@test
+fn a_single_city_is_a_tour_of_length_zero()
+    assert_eq(travelling_salesman_held_karp(List([present(List([0]))])), Some(Tour(0, List([0]))))
+
+@test
+fn two_cities_go_out_and_back()
+    assert_eq(travelling_salesman_held_karp(List([present(List([0, 3])), present(List([4, 0]))])), Some(Tour(7, List([0, 1]))))
+
+@test
+fn a_tour_in_one_direction_is_shorter_than_the_other()
+    let distances = List([present(List([0, 1, 10])), present(List([10, 0, 1])), present(List([1, 10, 0]))])
+    assert_eq(travelling_salesman_held_karp(distances), Some(Tour(3, List([0, 1, 2]))))
+
+@test
+fn negative_legs_are_allowed()
+    let distances = List([present(List([0, -2, 1])), present(List([1, 0, -3])), present(List([10, 1, 0]))])
+    assert_eq(travelling_salesman_held_karp(distances), Some(Tour(3, List([0, 2, 1]))))
+
+@test
+fn a_missing_leg_on_every_tour_leaves_no_tour()
+    let distances = List([List<int?>([Some(0), Some(1), None]), present(List([1, 0, 2])), List<int?>([None, Some(2), Some(0)])])
+    assert_eq(travelling_salesman_held_karp(distances), None)
+
+@test
+fn the_shortest_tour_avoids_a_missing_leg()
+    let distances = List([List<int?>([Some(0), Some(1), None, Some(4)]), present(List([1, 0, 2, 9])), present(List([3, 2, 0, 1])), present(List([4, 9, 5, 0]))])
+    assert_eq(travelling_salesman_held_karp(distances), Some(Tour(8, List([0, 1, 2, 3]))))
+
+@test
+fn a_ring_of_one_way_legs_is_the_only_tour()
+    let distances = List([List<int?>([Some(0), Some(1), None, None]), List<int?>([None, Some(0), Some(1), None]), List<int?>([None, None, Some(0), Some(1)]), List<int?>([Some(1), None, None, Some(0)])])
+    assert_eq(travelling_salesman_held_karp(distances), Some(Tour(4, List([0, 1, 2, 3]))))
+
+@test
+fn the_diagonal_is_never_used()
+    let distances = List([List<int?>([None, Some(1), Some(5)]), List<int?>([Some(5), None, Some(1)]), List<int?>([Some(1), Some(5), None])])
+    assert_eq(travelling_salesman_held_karp(distances), Some(Tour(3, List([0, 1, 2]))))
+
+@test
+fn no_cities_stops_the_program()
+    assert_panics(fn(): travelling_salesman_held_karp(List<[int?]>()))
+
+@test
+fn a_matrix_that_is_not_square_stops_the_program()
+    assert_panics(fn(): travelling_salesman_held_karp(List([present(List([0, 1])), present(List([1, 0, 2]))])))
+    assert_panics(fn(): travelling_salesman_held_karp(List([present(List([0, 1, 2]))])))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let distances = List([present(List([0, 10, 15, 20])), present(List([10, 0, 35, 25])), present(List([15, 35, 0, 30])), present(List([20, 25, 30, 0]))])
+    let _tour = travelling_salesman_held_karp(distances)
+    assert_eq(distances, List([present(List([0, 10, 15, 20])), present(List([10, 0, 35, 25])), present(List([15, 35, 0, 30])), present(List([20, 25, 30, 0]))]))
+
+@test
+fn agrees_with_every_order_on_all_three_city_matrices_with_small_legs()
+    // Each of the six legs between different cities is missing, 1 or 2.
+    for code in 0..729
+        var rest = code
+        var distances = List<[int?]>()
+        for origin in 0..3
+            var row = List<int?>()
+            for destination in 0..3
+                if origin == destination
+                    row.push(Some(0))
+                else
+                    row.push(leg_from_code(rest % 3))
+                    rest /= 3
+            distances.push(row)
+        assert_matches(travelling_salesman_held_karp(distances), shortest_by_permutations(distances), distances)
+
+@test
+fn agrees_with_every_order_on_pseudo_random_matrices()
+    for seed in 1..=60
+        let distances = pseudo_random_legs(seed % 5 + 2, seed)
+        assert_matches(travelling_salesman_held_karp(distances), shortest_by_permutations(distances), distances)
+
+@test
+fn a_larger_complete_matrix_agrees_with_every_order()
+    let distances = pseudo_random_legs(9, 2026)
+    var complete = List<[int?]>()
+    for row in distances
+        var legs = List<int?>()
+        for leg in row
+            legs.push(leg ?? 1)
+        complete.push(legs)
+    assert_matches(travelling_salesman_held_karp(complete), shortest_by_permutations(complete), complete)
+
+@test
+fn a_larger_matrix_with_missing_legs_agrees_with_every_order()
+    let distances = pseudo_random_legs(8, 77)
+    assert_matches(travelling_salesman_held_karp(distances), shortest_by_permutations(distances), distances)

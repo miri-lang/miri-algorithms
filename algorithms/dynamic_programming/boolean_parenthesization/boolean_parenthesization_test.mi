@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert_eq, assert_panics}
+use local.boolean_parenthesization
+
+/// Returns the value of every grouping of the operands `first` to `last`,
+/// by building each grouping explicitly: every operator may be the one that
+/// joins the two parts it is applied to last.
+fn outcomes(values [bool], operators [String], first int, last int) [bool]
+    if first == last: return List([values[first]])
+    var results = List<bool>()
+    for split in first..last
+        for left in outcomes(values, operators, first, split)
+            for right in outcomes(values, operators, split + 1, last)
+                let operator = operators[split]
+                if operator == "&"
+                    results.push(left and right)
+                else if operator == "|"
+                    results.push(left or right)
+                else
+                    results.push(left != right)
+    results
+
+/// Returns how many groupings of the expression evaluate to true, found by
+/// trying every grouping, with no modulus.
+fn true_groupings_by_brute_force(values [bool], operators [String]) int
+    var count = 0
+    for outcome in outcomes(values, operators, 0, values.length() - 1)
+        if outcome: count += 1
+    count
+
+/// Returns the expression text for the operands and the operators between
+/// them, such as "T|T&F^T".
+fn expression_of(values [bool], operators [String]) String
+    var text = ""
+    for value, position in values
+        if value
+            text += "T"
+        else
+            text += "F"
+        if position < operators.length(): text += operators[position]
+    text
+
+/// Returns Catalan(n) modulo 1000000007, by the recurrence that counts how
+/// many groupings a chain of n + 1 operands has.
+fn catalan_modulo(n int) int
+    let modulus = 1000000007
+    var catalan = List<int>()
+    catalan.push(1)
+    for size in 1..=n
+        var total = 0
+        for split in 0..size
+            total = (total + catalan[split] * catalan[size - 1 - split]) % modulus
+        catalan.push(total)
+    catalan[n]
+
+/// Returns every row of `length` values, each from 0 to `largest`.
+fn every_row(length int, largest int) [[int]]
+    var rows = List<[int]>()
+    var count = 1
+    for _ in 0..length
+        count *= largest + 1
+    for code in 0..count
+        var row = List<int>()
+        var rest = code
+        for _ in 0..length
+            row.push(rest % (largest + 1))
+            rest = rest / (largest + 1)
+        rows.push(row)
+    rows
+
+/// Returns `count` operators drawn from the list `names`, chosen by the
+/// digits of `code` in base 3.
+fn operators_for(code int, count int) [String]
+    let names = List(["&", "|", "^"])
+    var operators = List<String>()
+    var rest = code
+    for _ in 0..count
+        operators.push(names[rest % 3])
+        rest = rest / 3
+    operators
+
+@test
+fn a_single_true_operand_has_one_grouping()
+    assert_eq(count_true_parenthesizations("T"), 1)
+
+@test
+fn a_single_false_operand_has_no_true_grouping()
+    assert_eq(count_true_parenthesizations("F"), 0)
+
+@test
+fn one_operator_has_one_grouping()
+    assert_eq(count_true_parenthesizations("T&F"), 0)
+    assert_eq(count_true_parenthesizations("T|F"), 1)
+    assert_eq(count_true_parenthesizations("F^T"), 1)
+    assert_eq(count_true_parenthesizations("T^T"), 0)
+
+@test
+fn the_textbook_expression_has_four_true_groupings()
+    assert_eq(count_true_parenthesizations("T|T&F^T"), 4)
+
+@test
+fn the_grouping_decides_the_value_of_a_mixed_chain()
+    // (F&T)|T is true, but F&(T|T) is false.
+    assert_eq(count_true_parenthesizations("F&T|T"), 1)
+
+@test
+fn an_and_chain_with_a_false_operand_is_never_true()
+    assert_eq(count_true_parenthesizations("T&F&T&T"), 0)
+
+@test
+fn an_or_chain_with_a_true_operand_is_always_true()
+    assert_eq(count_true_parenthesizations("F|F|T|F"), 5)
+
+@test
+fn an_xor_chain_counts_the_groupings_with_an_odd_number_of_trues()
+    // Every grouping of T^T^T evaluates to true, since it has three trues.
+    assert_eq(count_true_parenthesizations("T^T^T"), 2)
+
+@test
+fn all_groupings_of_a_true_and_chain_are_counted()
+    var expression = ""
+    for position in 0..40
+        if position > 0: expression += "&"
+        expression += "T"
+    assert_eq(count_true_parenthesizations(expression), catalan_modulo(39))
+
+@test
+fn the_count_is_reduced_by_the_modulus()
+    var expression = ""
+    for position in 0..40
+        if position > 0: expression += "|"
+        expression += "T"
+    assert_eq(count_true_parenthesizations(expression), catalan_modulo(39))
+
+@test
+fn every_expression_of_up_to_five_operands_is_counted_by_trying_every_grouping()
+    for count in 1..=5
+        for bits in every_row(count, 1)
+            var values = List<bool>()
+            for bit in bits
+                values.push(bit == 1)
+            for code in 0..pow_three(count - 1)
+                let operators = operators_for(code, count - 1)
+                let expression = expression_of(values, operators)
+                assert_eq(count_true_parenthesizations(expression), true_groupings_by_brute_force(values, operators))
+
+@test
+fn a_generated_expression_of_twelve_operands_is_counted_by_trying_every_grouping()
+    var values = List<bool>()
+    var operators = List<String>()
+    let names = List(["&", "|", "^"])
+    var state = 9
+    for position in 0..12
+        state = (state * 1103 + 12345) % 65536
+        values.push(state % 3 != 0)
+        if position < 11
+            state = (state * 1103 + 12345) % 65536
+            operators.push(names[state % 3])
+    assert_eq(count_true_parenthesizations(expression_of(values, operators)), true_groupings_by_brute_force(values, operators))
+
+@test
+fn an_empty_expression_stops_the_program()
+    assert_panics(fn(): count_true_parenthesizations(""))
+
+@test
+fn an_expression_with_a_missing_operand_stops_the_program()
+    assert_panics(fn(): count_true_parenthesizations("T&F|"))
+
+@test
+fn an_unknown_operand_stops_the_program()
+    assert_panics(fn(): count_true_parenthesizations("T&X"))
+
+@test
+fn an_unknown_operator_stops_the_program()
+    assert_panics(fn(): count_true_parenthesizations("T+F"))
+
+/// Returns 3 raised to `power`.
+fn pow_three(power int) int
+    var result = 1
+    for _ in 0..power
+        result *= 3
+    result

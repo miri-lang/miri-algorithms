@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+
+// Maximum sum rectangle in Miri. Given a grid of integers, find the rectangle
+// of adjacent cells whose values add up to the most. Fix the top and bottom
+// rows of the rectangle. Each column then contributes one number, the sum of
+// its cells between those rows, and the best rectangle between the two rows is
+// the best run of adjacent columns in that list of numbers, which Kadane's
+// method finds in one pass: a run that has dropped below zero never helps the
+// run after it, so it is abandoned and a new run starts.
+//
+// Every pair of top and bottom rows is tried, and the column sums for a pair
+// grow by one row at a time, so each pair costs one pass over the columns.
+//
+// Time: O(rows^2 * columns) for a grid of `rows` rows and `columns` columns.
+// Space: O(columns).
+
+use system.collections.list
+
+/// A rectangle of cells, with inclusive bounds: rows `top` to `bottom` and
+/// columns `left` to `right`, counted from zero, and the `sum` of its cells.
+struct Rectangle
+    sum int
+    top int
+    bottom int
+    left int
+    right int
+
+/// The best run of adjacent columns found in a list of column sums: its sum
+/// and its first and last column.
+struct Run
+    sum int
+    left int
+    right int
+
+/// Returns the run of adjacent entries of `sums` with the largest total, which
+/// is never empty, so `sums` must not be empty.
+fn best_run(sums [int]) Run
+    var best = Run(sum: sums[0], left: 0, right: 0)
+    var running = sums[0]
+    var start = 0
+    for right in 1..sums.length()
+        // A run with a negative total only lowers whatever follows it, so the
+        // next run starts at this column instead.
+        if running < 0
+            running = sums[right]
+            start = right
+        else
+            running += sums[right]
+        if running > best.sum: best = Run(sum: running, left: start, right: right)
+    best
+
+/// Returns the rectangle of a grid of integers with the largest sum, as a
+/// `Rectangle` with inclusive bounds. `grid[r][c]` is the cell in row `r` and
+/// column `c`, and every row must have the same length. When several
+/// rectangles share the largest sum, any one of them may be returned. A grid
+/// whose largest sum is in a single cell returns that cell, so an all-negative
+/// grid returns its largest value. Returns `None` when the grid has no cells,
+/// which is when it has no rows or its rows are empty. Stops the program when
+/// the rows differ in length.
+fn maximum_sum_rectangle(grid [[int]]) Rectangle?
+    if grid.is_empty() or grid[0].is_empty(): return None
+    let rows = grid.length()
+    let columns = grid[0].length()
+    for row in grid
+        if row.length() != columns: panic("every row of the grid must have the same length")
+    var best = Rectangle(sum: grid[0][0], top: 0, bottom: 0, left: 0, right: 0)
+    for top in 0..rows
+        // column_sums[c] is the sum of column c over the rows from `top` down to
+        // `bottom`; it grows by one row each time `bottom` moves down.
+        var column_sums = List<int>()
+        column_sums.resize(columns, 0)
+        for bottom in top..rows
+            for column in 0..columns
+                column_sums[column] += grid[bottom][column]
+            let run = best_run(column_sums)
+            if run.sum > best.sum
+                best = Rectangle(sum: run.sum, top: top, bottom: bottom, left: run.left, right: run.right)
+    Some(best)

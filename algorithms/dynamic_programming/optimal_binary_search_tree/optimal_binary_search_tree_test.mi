@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq, assert_panics}
+use local.optimal_binary_search_tree
+
+/// Returns the cost of the tree whose shape is `roots` over keys `first` to
+/// `last - 1`, placed at `depth`: each key costs its frequency times its
+/// depth, and each gap its miss frequency times the depth of the empty place
+/// it stands in.
+fn cost_of_shape(hits [int], misses [int], roots [[int]], first int, last int, depth int) int
+    if first == last: return misses[first] * depth
+    let root = roots[first][last]
+    hits[root] * depth + cost_of_shape(hits, misses, roots, first, root, depth + 1) + cost_of_shape(hits, misses, roots, root + 1, last, depth + 1)
+
+/// Returns the cost of every tree over keys `first` to `last - 1` placed at
+/// `depth`, one entry per tree, by building each tree explicitly: every key
+/// may be the root, and its two parts are all their own trees.
+fn every_tree_cost(hits [int], misses [int], first int, last int, depth int) [int]
+    if first == last: return List([misses[first] * depth])
+    var costs = List<int>()
+    for root in first..last
+        for left in every_tree_cost(hits, misses, first, root, depth + 1)
+            for right in every_tree_cost(hits, misses, root + 1, last, depth + 1)
+                costs.push(hits[root] * depth + left + right)
+    costs
+
+/// Returns the cost of the cheapest tree, found by trying every tree.
+fn cheapest_by_trying_every_tree(hits [int], misses [int]) int
+    let costs = every_tree_cost(hits, misses, 0, hits.length(), 1)
+    costs.min() ?? 0
+
+/// Returns the cost of the binary search tree made by inserting the keys in
+/// `order` into an empty tree, one after another, with no balancing.
+fn insertion_tree_cost(hits [int], misses [int], order [int]) int
+    let count = hits.length()
+    var left = List<int>()
+    var right = List<int>()
+    left.resize(count, -1)
+    right.resize(count, -1)
+    var root = -1
+    for key in order
+        if root < 0
+            root = key
+            continue
+        var node = root
+        var placed = false
+        while not placed
+            if key < node
+                if left[node] < 0
+                    left[node] = key
+                    placed = true
+                else
+                    node = left[node]
+            else
+                if right[node] < 0
+                    right[node] = key
+                    placed = true
+                else
+                    node = right[node]
+    cost_of_built_tree(hits, misses, left, right, root, 0, count, 1)
+
+/// Returns the cost of a tree given by child links, over keys `first` to
+/// `last - 1` placed at `depth`, where `node` is the key at its root or -1
+/// when the range is empty.
+fn cost_of_built_tree(hits [int], misses [int], left [int], right [int], node int, first int, last int, depth int) int
+    if node < 0: return misses[first] * depth
+    hits[node] * depth + cost_of_built_tree(hits, misses, left, right, left[node], first, node, depth + 1) + cost_of_built_tree(hits, misses, left, right, right[node], node + 1, last, depth + 1)
+
+/// Returns every row of `length` values, each from 0 to `largest`.
+fn every_row(length int, largest int) [[int]]
+    var rows = List<[int]>()
+    var count = 1
+    for _ in 0..length
+        count *= largest + 1
+    for code in 0..count
+        var row = List<int>()
+        var rest = code
+        for _ in 0..length
+            row.push(rest % (largest + 1))
+            rest = rest / (largest + 1)
+        rows.push(row)
+    rows
+
+/// Returns `count` values from a linear congruential generator, each from 0 to
+/// `largest`, starting from `seed`.
+fn generated_values(count int, largest int, seed int) [int]
+    var values = List<int>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103 + 12345) % 65536
+        values.push(state % (largest + 1))
+    values
+
+@test
+fn the_textbook_five_keys_cost_275_in_hundredths()
+    // Knuth's example with the frequencies scaled by 100: the expected cost
+    // 2.75 becomes 275.
+    let tree = optimal_binary_search_tree(List([15, 10, 5, 10, 20]), List([5, 10, 5, 5, 5, 10]))
+    assert_eq(tree.cost, 275)
+    assert_eq(tree.roots[0][5], 1)
+
+@test
+fn the_textbook_tree_has_the_textbook_shape()
+    let tree = optimal_binary_search_tree(List([15, 10, 5, 10, 20]), List([5, 10, 5, 5, 5, 10]))
+    assert_eq(preorder_keys(tree.roots, 0, 5), List([1, 0, 4, 3, 2]))
+
+@test
+fn a_single_key_is_the_root_of_its_own_tree()
+    let tree = optimal_binary_search_tree(List([4]), List([1, 2]))
+    assert_eq(tree.cost, 10)
+    assert_eq(preorder_keys(tree.roots, 0, 1), List([0]))
+
+@test
+fn no_keys_cost_the_one_gap_at_the_root()
+    let tree = optimal_binary_search_tree(List<int>(), List([7]))
+    assert_eq(tree.cost, 7)
+    assert_eq(preorder_keys(tree.roots, 0, 0), List<int>())
+
+@test
+fn zero_frequencies_cost_nothing()
+    assert_eq(optimal_binary_search_tree(List([0, 0, 0]), List([0, 0, 0, 0])).cost, 0)
+
+@test
+fn equal_frequencies_tie_to_the_earliest_root()
+    let tree = optimal_binary_search_tree(List([1, 1]), List([0, 0, 0]))
+    assert_eq(tree.cost, 3)
+    assert_eq(preorder_keys(tree.roots, 0, 2), List([0, 1]))
+
+@test
+fn the_hot_key_goes_to_the_root()
+    let tree = optimal_binary_search_tree(List([1, 1, 90]), List([0, 0, 0, 0]))
+    assert_eq(preorder_keys(tree.roots, 0, 3), List([2, 0, 1]))
+
+@test
+fn the_table_cost_is_the_cost_of_the_tree_it_describes()
+    let hits = List([15, 10, 5, 10, 20])
+    let misses = List([5, 10, 5, 5, 5, 10])
+    let tree = optimal_binary_search_tree(hits, misses)
+    assert_eq(cost_of_shape(hits, misses, tree.roots, 0, 5, 1), tree.cost)
+
+@test
+fn every_small_instance_costs_the_least_of_all_trees()
+    for count in 0..=4
+        for hits in every_row(count, 2)
+            for misses in every_row(count + 1, 1)
+                let tree = optimal_binary_search_tree(hits, misses)
+                assert_eq(tree.cost, cheapest_by_trying_every_tree(hits, misses))
+                assert_eq(cost_of_shape(hits, misses, tree.roots, 0, count, 1), tree.cost)
+
+@test
+fn a_generated_instance_of_thirty_keys_beats_random_trees()
+    let hits = generated_values(30, 20, 3)
+    let misses = generated_values(31, 9, 5)
+    let tree = optimal_binary_search_tree(hits, misses)
+    assert_eq(cost_of_shape(hits, misses, tree.roots, 0, 30, 1), tree.cost)
+    var seed = 17
+    for _ in 0..30
+        // A Fisher-Yates shuffle of the keys gives a random insertion order.
+        var order = List<int>()
+        for key in 0..30
+            order.push(key)
+        for slot in 0..29
+            seed = (seed * 1103 + 12345) % 65536
+            let swap = slot + seed % (30 - slot)
+            let held = order[slot]
+            order[slot] = order[swap]
+            order[swap] = held
+        assert(insertion_tree_cost(hits, misses, order) >= tree.cost)
+
+@test
+fn the_frequencies_are_left_as_they_were()
+    let hits = List([15, 10, 5])
+    let misses = List([5, 10, 5, 5])
+    let _tree = optimal_binary_search_tree(hits, misses)
+    assert_eq(hits, List([15, 10, 5]))
+    assert_eq(misses, List([5, 10, 5, 5]))
+
+@test
+fn a_miss_list_of_the_wrong_length_stops_the_program()
+    let hits = List([1, 2])
+    assert_panics(fn(): optimal_binary_search_tree(hits, List([1, 2])))
+
+@test
+fn a_negative_frequency_stops_the_program()
+    let hits = List([1, -2])
+    assert_panics(fn(): optimal_binary_search_tree(hits, List([1, 2, 3])))

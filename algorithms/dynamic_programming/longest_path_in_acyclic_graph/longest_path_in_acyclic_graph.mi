@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+
+// Longest path in an acyclic graph in Miri. Each edge has a weight, which may
+// be negative, and the length of a path is the sum of its edge weights. A path
+// may start at any vertex. The longest path that ends at a vertex is the best
+// of: starting there, which has length zero, or extending the longest path
+// that ends at an earlier vertex along an edge into this one. Visiting the
+// vertices in topological order means each earlier vertex is settled before it
+// is extended, so one pass over the edges computes every value.
+//
+// Kahn's algorithm gives the order: a vertex with no unvisited predecessor is
+// ready, and visiting it may make its successors ready. If some vertices are
+// never ready, they lie on a cycle or after one, and no longest path exists.
+//
+// Time: O(V + E) for V vertices and E edges.
+// Space: O(V + E) for the order, the lengths and the links back along the path.
+
+use system.collections.list
+use system.collections.queue
+
+/// An edge that leads to the vertex `to` and adds `weight` to a path.
+struct Edge
+    to int
+    weight int
+
+/// A path: its length, the sum of the weights of its edges, and the vertices it
+/// visits in order. A path through one vertex has length zero.
+struct Path
+    length int
+    vertices [int]
+
+/// Returns the vertices of the topological order of `edges`, where
+/// `edges[v]` holds the edges that leave vertex `v`, or the vertices that could
+/// not be placed when the edges form a cycle.
+fn topological_order(edges [[Edge]]) Result<[int], [int]>
+    var waiting = List<int>()
+    waiting.resize(edges.length(), 0)
+    for out_edges in edges
+        for edge in out_edges
+            waiting[edge.to] += 1
+    let ready = Queue<int>()
+    for vertex in 0..edges.length()
+        if waiting[vertex] == 0: ready.enqueue(vertex)
+    var order = List<int>()
+    while let Some(vertex) = ready.dequeue()
+        order.push(vertex)
+        for edge in edges[vertex]
+            waiting[edge.to] -= 1
+            if waiting[edge.to] == 0: ready.enqueue(edge.to)
+    // A vertex was placed exactly when all its incoming edges were visited.
+    var unplaced = List<int>()
+    for vertex in 0..edges.length()
+        if waiting[vertex] > 0: unplaced.push(vertex)
+    if unplaced.is_empty(): Result.Ok(order)
+    else: Result.Err(unplaced)
+
+/// Returns the longest path of a directed graph whose edges have weights, where
+/// `edges[v]` holds the edges that leave vertex `v`, and a path may start at any
+/// vertex. A path with no edges counts as length zero, so when every edge is
+/// negative the answer is a single vertex. When several paths share the longest
+/// length, any one of them may be returned. An empty graph has the empty path
+/// of length zero. When the edges form a cycle, no longest path exists, and the
+/// error holds, in increasing order, the vertices that could not be placed in a
+/// topological order: those on a cycle and those reached from one. Stops the
+/// program when an edge leads to a vertex that does not exist.
+fn longest_path_in_acyclic_graph(edges [[Edge]]) Result<Path, [int]>
+    for out_edges in edges
+        for edge in out_edges
+            if edge.to < 0 or edge.to >= edges.length(): panic("an edge must lead to a vertex")
+    if edges.is_empty(): return Result.Ok(Path(length: 0, vertices: List<int>()))
+    match topological_order(edges)
+        Result.Err(unplaced): Result.Err(unplaced)
+        Result.Ok(order): Result.Ok(longest_path_in_order(edges, order))
+
+/// Returns the longest path of a graph with at least one vertex, given a
+/// topological `order` of its vertices.
+fn longest_path_in_order(edges [[Edge]], order [int]) Path
+    let count = edges.length()
+    // best[v] is the length of the longest path that ends at v, and before[v]
+    // the vertex before v on it, or -1 when the path starts at v. Both begin
+    // as a path that starts at v.
+    var best = List<int>()
+    best.resize(count, 0)
+    var before = List<int>()
+    before.resize(count, -1)
+    for vertex in order
+        for edge in edges[vertex]
+            // Strictly longer only: on a tie, the path that starts at the head
+            // of the edge is kept, so a negative edge is never extended.
+            let extended = best[vertex] + edge.weight
+            if extended > best[edge.to]
+                best[edge.to] = extended
+                before[edge.to] = vertex
+    var end = 0
+    for vertex in 1..count
+        if best[vertex] > best[end]: end = vertex
+    // The links go back to earlier vertices in the order, so they end at a start.
+    var vertices = List<int>()
+    var vertex = end
+    vertices.push(vertex)
+    while before[vertex] >= 0
+        vertex = before[vertex]
+        vertices.push(vertex)
+    Path(length: best[end], vertices: vertices.reversed())

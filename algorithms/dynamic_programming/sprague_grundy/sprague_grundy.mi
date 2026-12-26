@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+
+// Sprague-Grundy theory in Miri: a number for every position of a game in
+// which both players have the same moves. The Grundy number of a position is
+// the smallest whole number that no move leads to: the mex of the numbers of
+// the positions one move away. A position with number zero is lost for the
+// player about to move, since every move leaves a position that wins for the
+// other player; any other position is won. The Sprague-Grundy theorem says that
+// a sum of independent games, where a move is a move in exactly one of them,
+// has the exclusive or of the numbers of its parts. So a position is lost
+// exactly when that exclusive or is zero, and a winning first move is one that
+// makes it zero.
+//
+// The games here are subtraction games: piles of stones, each with a set of
+// allowed takes, where a move takes an allowed number of stones from one pile.
+// The number of a pile of n stones is worked out from zero up, as the mex of
+// the numbers of the piles it can move to. In Nim every positive take is
+// allowed, and a pile of n stones then has number n, so a Nim position has the
+// exclusive or of its pile sizes.
+//
+// Time: O(s * m) for a pile of s stones with m allowed takes.
+// Space: O(s) for the numbers of one pile.
+
+use system.collections.list
+use system.collections.set
+
+/// A pile of stones and the numbers of stones a move may take from it.
+struct Pile
+    /// The stones in the pile.
+    stones int
+    /// The numbers of stones a single move may take, each at least one.
+    moves [int]
+
+/// A first move: take `take` stones from the pile at index `pile` of the list
+/// of piles, counting from 0.
+struct Move
+    /// The index of the pile to take from.
+    pile int
+    /// The number of stones taken.
+    take int
+
+/// Returns the smallest whole number that is not among `values`, so 0 for an
+/// empty list.
+fn mex(values [int]) int
+    var seen = Set<int>()
+    for value in values
+        seen.add(value)
+    var smallest = 0
+    while seen.contains(smallest)
+        smallest += 1
+    smallest
+
+/// Returns the Grundy numbers of piles of 0 up to `largest` stones, in a game
+/// where a move takes a number of stones listed in `moves`. Entry `n` is the
+/// number of a pile of n stones. A move may take only from a pile that holds
+/// enough stones. Every move must take at least one stone, or the program
+/// stops. With no moves, every pile has number zero.
+fn grundy_values(moves [int], largest int >= 0) [int]
+    for take in moves
+        if take < 1: panic("grundy_values needs moves that take at least one stone")
+    var values = List<int>()
+    for stones in 0..=largest
+        // The piles a move can reach are those with fewer stones, so their
+        // numbers are already in the list.
+        var reached = List<int>()
+        for take in moves
+            if take <= stones: reached.push(values[stones - take])
+        values.push(mex(reached))
+    values
+
+/// Returns the Grundy number of a single pile, the one for its stones under
+/// its own moves.
+fn pile_value(pile Pile) int
+    grundy_values(pile.moves, pile.stones)[pile.stones]
+
+/// Returns the Grundy number of a position made of independent piles: the
+/// exclusive or of the numbers of the piles. The position is lost for the
+/// player to move exactly when this is zero. An empty list of piles is zero.
+fn game_value(piles [Pile]) int
+    var total = 0
+    for pile in piles
+        total = total ^ pile_value(pile)
+    total
+
+/// Returns the Grundy number of a Nim position with piles of the given sizes:
+/// the exclusive or of the sizes. A pile of n stones has number n in Nim,
+/// since every number of stones may be taken. Sizes must not be negative.
+fn nim_value(sizes [int]) int
+    var total = 0
+    for size in sizes
+        if size < 0: panic("nim_value needs piles of zero or more stones")
+        total = total ^ size
+    total
+
+/// Returns a first move that leaves a position of value zero, or `None` when
+/// the position is already lost for the player to move. Of several winning
+/// moves, the first found is returned, scanning the piles in order and then
+/// the takes of each pile in the order given. The piles are not changed.
+fn winning_move(piles [Pile]) Move?
+    var tables = List<[int]>()
+    var total = 0
+    for pile in piles
+        let table = grundy_values(pile.moves, pile.stones)
+        tables.push(table)
+        total = total ^ table[pile.stones]
+    if total == 0: return None
+    // Moving pile `index` from `own` to a value `wanted` makes the whole
+    // position zero, since `own ^ total` is what the other piles need.
+    for pile, index in piles
+        let own = tables[index][pile.stones]
+        let wanted = total ^ own
+        for take in pile.moves
+            if take <= pile.stones and tables[index][pile.stones - take] == wanted
+                return Some(Move(index, take))
+    // The theorem guarantees a winning move whenever the total is not zero.
+    panic("the Sprague-Grundy theorem guarantees a winning move")

@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{max}
+use system.testing.{assert, assert_eq, assert_panics}
+use local.burst_balloons
+
+/// Returns the coins earned by bursting the balloons of `values` in `order`:
+/// each balloon earns its number times the numbers of its two neighbours
+/// still in the row, a missing neighbour counting as 1. Every balloon must be
+/// burst exactly once, so the order must be a permutation.
+fn coins_in_order(values [int], order [int]) int
+    var alive = List<int>()
+    for position in 0..values.length()
+        alive.push(position)
+    var coins = 0
+    for position in order
+        let index = alive.index_of(position) ?? -1
+        assert(index >= 0)
+        let left = values[alive[index - 1]] if index > 0 else 1
+        let right = values[alive[index + 1]] if index + 1 < alive.length() else 1
+        coins += left * values[position] * right
+        alive.remove_at(index)
+    assert_eq(alive.length(), 0)
+    coins
+
+/// Returns the most coins the balloons still in `alive` can earn, trying
+/// every order: each balloon in turn is the next to burst.
+fn most_coins_by_brute_force(values [int], alive [int]) int
+    if alive.length() == 0: return 0
+    var best = 0
+    for index in 0..alive.length()
+        let left = values[alive[index - 1]] if index > 0 else 1
+        let right = values[alive[index + 1]] if index + 1 < alive.length() else 1
+        var rest = List<int>()
+        for position, slot in alive
+            if slot != index: rest.push(position)
+        let coins = left * values[alive[index]] * right + most_coins_by_brute_force(values, rest)
+        best = max(best, coins)
+    best
+
+/// Returns every row of `length` values, each from 0 to `largest`.
+fn every_row(length int, largest int) [[int]]
+    var rows = List<[int]>()
+    var count = 1
+    for _ in 0..length
+        count *= largest + 1
+    for code in 0..count
+        var row = List<int>()
+        var rest = code
+        for _ in 0..length
+            row.push(rest % (largest + 1))
+            rest = rest / (largest + 1)
+        rows.push(row)
+    rows
+
+/// Returns `count` values from a linear congruential generator, each from 1 to
+/// `largest`, starting from `seed`.
+fn generated_values(count int, largest int, seed int) [int]
+    var values = List<int>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103 + 12345) % 65536
+        values.push(state % largest + 1)
+    values
+
+@test
+fn the_classic_row_of_four_balloons_earns_167_coins()
+    let order = burst_balloons(List([3, 1, 5, 8]))
+    assert_eq(order.coins, 167)
+    assert_eq(order.order, List([1, 2, 0, 3]))
+
+@test
+fn bursting_in_the_chosen_order_earns_the_reported_coins()
+    let values = List([3, 1, 5, 8])
+    let result = burst_balloons(values)
+    assert_eq(coins_in_order(values, result.order), result.coins)
+
+@test
+fn no_balloons_earn_nothing()
+    assert_eq(burst_balloons(List<int>()), Bursting(0, List<int>()))
+
+@test
+fn a_single_balloon_earns_its_own_number()
+    assert_eq(burst_balloons(List([7])), Bursting(7, List([0])))
+
+@test
+fn a_balloon_numbered_zero_earns_nothing_and_blocks_nothing()
+    assert_eq(burst_balloons(List([0, 0, 0])).coins, 0)
+    assert_eq(burst_balloons(List([0, 4, 0])).coins, 4)
+
+@test
+fn equal_balloons_tie_to_the_earliest_last_balloon()
+    assert_eq(burst_balloons(List([2, 2])), Bursting(6, List([1, 0])))
+
+@test
+fn the_argument_is_left_as_it_was()
+    let values = List([3, 1, 5, 8])
+    let _ = burst_balloons(values)
+    assert_eq(values, List([3, 1, 5, 8]))
+
+@test
+fn every_row_of_up_to_five_small_balloons_earns_the_most_coins()
+    for length in 0..=5
+        for values in every_row(length, 3)
+            let result = burst_balloons(values)
+            let positions = List<int>()
+            for position in 0..length
+                positions.push(position)
+            assert_eq(result.coins, most_coins_by_brute_force(values, positions))
+            assert_eq(coins_in_order(values, result.order), result.coins)
+
+@test
+fn a_generated_row_of_forty_balloons_beats_every_sampled_order()
+    let values = generated_values(40, 9, 7)
+    let result = burst_balloons(values)
+    assert_eq(coins_in_order(values, result.order), result.coins)
+    var seed = 11
+    for _ in 0..30
+        // A Fisher-Yates shuffle of the positions gives a random order.
+        var order = List<int>()
+        for position in 0..values.length()
+            order.push(position)
+        for slot in 0..values.length() - 1
+            seed = (seed * 1103 + 12345) % 65536
+            let swap = slot + seed % (values.length() - slot)
+            let held = order[slot]
+            order[slot] = order[swap]
+            order[swap] = held
+        assert(coins_in_order(values, order) <= result.coins)
+
+@test
+fn a_negative_balloon_stops_the_program()
+    let values = List([1, -2, 3])
+    assert_panics(fn(): burst_balloons(values))

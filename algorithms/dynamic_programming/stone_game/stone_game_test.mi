@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math.{max}
+use system.testing.{assert, assert_eq, assert_panics}
+use local.stone_game
+
+/// Returns the first player's best margin in the game over `piles`, found by
+/// searching the game tree: each move removes an end, and the opponent then
+/// moves from the piles left, so the margin for the player to move is the
+/// better end, less the margin the opponent can force on what is left.
+fn margin_by_search(piles [int]) int
+    if piles.length() == 0: return 0
+    let last = piles.length() - 1
+    max(piles[0] - margin_by_search(piles.skip(1)), piles[last] - margin_by_search(piles.take(last)))
+
+/// Returns every row of `length` values, each from 0 to `largest`.
+fn every_row(length int, largest int) [[int]]
+    var rows = List<[int]>()
+    var count = 1
+    for _ in 0..length
+        count *= largest + 1
+    for code in 0..count
+        var row = List<int>()
+        var rest = code
+        for _ in 0..length
+            row.push(rest % (largest + 1))
+            rest = rest / (largest + 1)
+        rows.push(row)
+    rows
+
+/// Returns `count` values from a linear congruential generator, each from 0 to
+/// `largest`, starting from `seed`.
+fn generated_values(count int, largest int, seed int) [int]
+    var values = List<int>()
+    var state = seed
+    for _ in 0..count
+        state = (state * 1103 + 12345) % 65536
+        values.push(state % (largest + 1))
+    values
+
+@test
+fn a_row_of_four_piles_is_a_tie_that_takes_the_left_pile()
+    assert_eq(stone_game(List([5, 3, 4, 5])), Opening(1, Some(0)))
+
+@test
+fn the_first_player_takes_the_larger_end_of_two_piles()
+    assert_eq(stone_game(List([3, 8])), Opening(5, Some(1)))
+
+@test
+fn a_row_of_three_piles_that_the_first_player_loses()
+    assert_eq(stone_game(List([1, 5, 2])), Opening(-2, Some(0)))
+
+@test
+fn a_single_pile_is_taken_whole()
+    assert_eq(stone_game(List([7])), Opening(7, Some(0)))
+
+@test
+fn no_piles_give_no_margin_and_no_move()
+    assert_eq(stone_game(List<int>()), Opening(0, None))
+
+@test
+fn equal_piles_tie_to_the_left_pile()
+    assert_eq(stone_game(List([4, 4])), Opening(0, Some(0)))
+
+@test
+fn piles_of_zero_stones_give_no_margin()
+    assert_eq(stone_game(List([0, 0, 0])), Opening(0, Some(0)))
+
+@test
+fn a_long_pile_on_the_right_is_taken_first()
+    assert_eq(stone_game(List([2, 7, 9, 3, 1])), Opening(2, Some(0)))
+
+@test
+fn every_row_of_up_to_five_piles_is_won_by_the_best_margin_of_the_game_tree()
+    for count in 0..=5
+        for piles in every_row(count, 3)
+            let opening = stone_game(piles)
+            assert_eq(opening.margin, margin_by_search(piles))
+            if count > 0
+                // The opening's pile, taken, leaves the rest for the opponent,
+                // who can force a margin of their own on it.
+                let taken = opening.first_pile ?? 0
+                let rest = piles.skip(1) if taken == 0 else piles.take(count - 1)
+                assert_eq(opening.margin, piles[taken] - margin_by_search(rest))
+
+@test
+fn a_generated_row_of_fourteen_piles_is_won_by_the_best_margin_of_the_game_tree()
+    let piles = generated_values(14, 99, 21)
+    let opening = stone_game(piles)
+    assert_eq(opening.margin, margin_by_search(piles))
+    let taken = opening.first_pile ?? 0
+    let rest = piles.skip(1) if taken == 0 else piles.take(13)
+    assert_eq(opening.margin, piles[taken] - margin_by_search(rest))
+
+@test
+fn the_margin_of_sixty_generated_piles_fits_the_stones_and_their_parity()
+    let piles = generated_values(60, 50, 4)
+    var total = 0
+    for pile in piles
+        total += pile
+    let opening = stone_game(piles)
+    // Each player's score is part of the total, so the margin is at most the
+    // total and has the same parity as it.
+    assert(opening.margin <= total)
+    assert(opening.margin >= -total)
+    assert_eq((total + opening.margin) % 2, 0)
+
+@test
+fn the_piles_are_left_as_they_were()
+    let piles = List([5, 3, 4, 5])
+    let _opening = stone_game(piles)
+    assert_eq(piles, List([5, 3, 4, 5]))
+
+@test
+fn a_negative_pile_stops_the_program()
+    let piles = List([1, -2, 3])
+    assert_panics(fn(): stone_game(piles))

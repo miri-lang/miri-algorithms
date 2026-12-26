@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.collections.set
+use system.math.{min}
+use system.testing.{assert_eq}
+use local.distinct_subsequences
+
+/// Returns the characters of `text`, in order.
+fn characters_of(text String) [String]
+    var characters = List<String>()
+    for character in text
+        characters.push(character)
+    characters
+
+/// Returns the text whose characters are the ones at the positions whose bits
+/// are set in `subset`, the lowest bit being the first position.
+fn text_at_positions(text String, subset int) String
+    let characters = characters_of(text)
+    var bits = subset
+    var chosen = List<String>()
+    for position in 0..characters.length()
+        if bits % 2 == 1: chosen.push(characters[position])
+        bits /= 2
+    "".join(chosen)
+
+/// Returns the number of ways `pattern` occurs in `text`, by trying every set
+/// of positions of `text`.
+fn occurrences_by_enumeration(text String, pattern String) int
+    var subsets = 1
+    for _ in text
+        subsets *= 2
+    var count = 0
+    for subset in 0..subsets
+        if text_at_positions(text, subset) == pattern: count += 1
+    count
+
+/// Returns the number of distinct subsequences of `text`, by collecting the
+/// text of every set of positions into a set.
+fn distinct_by_enumeration(text String) int
+    var subsets = 1
+    for _ in text
+        subsets *= 2
+    var found = Set<String>()
+    for subset in 0..subsets
+        found.add(text_at_positions(text, subset))
+    found.length()
+
+/// Returns the number of distinct subsequences of `text` by a different
+/// method: the greedy leftmost reading of each subsequence, a table of how many
+/// subsequences end at each position, with the count taken modulo 1000000007.
+fn distinct_by_leftmost_reading(text String) int
+    let characters = characters_of(text)
+    let length = characters.length()
+    let alphabet = List(["a", "b", "c", "d", "e", "f", "g", "h"])
+    // ends[s] counts the non-empty subsequences whose leftmost reading uses the
+    // first s characters; ends[0] is the empty subsequence, which is counted
+    // once and extended from the start.
+    var ends = List<int>()
+    ends.resize(length + 1, 0)
+    ends[0] = 1
+    for s in 0..=length
+        for letter in alphabet
+            var next = s
+            while next < length and characters[next] != letter
+                next += 1
+            if next < length: ends[next + 1] = (ends[next + 1] + ends[s]) % 1000000007
+    var total = 0
+    for count in ends
+        total = (total + count) % 1000000007
+    total
+
+/// Returns the number of ways `pattern` occurs in `text` by a different
+/// recurrence, from the end of both texts: the occurrences of the pattern's
+/// suffix in the text's suffix, with the count taken modulo 1000000007.
+fn occurrences_from_the_end(text String, pattern String) int
+    let text_characters = characters_of(text)
+    let pattern_characters = characters_of(pattern)
+    let text_length = text_characters.length()
+    let pattern_length = pattern_characters.length()
+    // ways[i][j] is the number of occurrences of pattern from j in text from i.
+    var ways = List<[int]>()
+    for _ in 0..=text_length
+        var row = List<int>()
+        row.resize(pattern_length + 1, 0)
+        ways.push(row)
+    for row in 0..=text_length
+        ways[row][pattern_length] = 1
+    var i = text_length - 1
+    while i >= 0
+        for j in 0..pattern_length
+            ways[i][j] = ways[i + 1][j]
+            if text_characters[i] == pattern_characters[j]
+                ways[i][j] = (ways[i][j] + ways[i + 1][j + 1]) % 1000000007
+        i -= 1
+    ways[0][0]
+
+/// Returns the number of ways to choose `choose` of `total` positions,
+/// modulo 1000000007, by Pascal's triangle.
+fn binomial_modulo(total int, choose int) int
+    var row = List<int>()
+    row.resize(choose + 1, 0)
+    row[0] = 1
+    for n in 1..=total
+        var k = min(n, choose)
+        while k >= 1
+            row[k] = (row[k] + row[k - 1]) % 1000000007
+            k -= 1
+    row[choose]
+
+/// Returns the text of `count` copies of `letter`.
+fn repeated(letter String, count int) String
+    var copies = List<String>()
+    for _ in 0..count
+        copies.push(letter)
+    "".join(copies)
+
+/// Returns a text of `count` characters from the alphabet abc, from a linear
+/// congruential generator started at `seed`.
+fn abc_text(seed int, count int) String
+    let letters = List(["a", "b", "c"])
+    var state = seed
+    var characters = List<String>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        characters.push(letters[state / 65536 % 3])
+    "".join(characters)
+
+@test
+fn the_classic_pattern_occurs_three_times_in_rabbbit()
+    assert_eq(count_pattern_occurrences("rabbbit", "rabbit"), 3)
+
+@test
+fn bag_occurs_five_times_in_babgbag()
+    assert_eq(count_pattern_occurrences("babgbag", "bag"), 5)
+
+@test
+fn an_empty_pattern_occurs_once()
+    assert_eq(count_pattern_occurrences("abc", ""), 1)
+    assert_eq(count_pattern_occurrences("", ""), 1)
+
+@test
+fn a_pattern_occurs_nowhere_in_an_empty_text()
+    assert_eq(count_pattern_occurrences("", "a"), 0)
+
+@test
+fn a_pattern_longer_than_the_text_occurs_nowhere()
+    assert_eq(count_pattern_occurrences("ab", "abc"), 0)
+
+@test
+fn identical_texts_occur_once()
+    assert_eq(count_pattern_occurrences("miri", "miri"), 1)
+
+@test
+fn overlapping_occurrences_are_counted_by_position()
+    assert_eq(count_pattern_occurrences("aaaa", "aa"), 6)
+
+@test
+fn a_pattern_in_the_wrong_order_occurs_nowhere()
+    assert_eq(count_pattern_occurrences("ab", "ba"), 0)
+
+@test
+fn an_empty_text_has_one_empty_subsequence()
+    assert_eq(count_distinct_subsequences(""), 1)
+
+@test
+fn a_single_character_has_two_subsequences()
+    assert_eq(count_distinct_subsequences("a"), 2)
+
+@test
+fn every_character_of_abc_gives_a_distinct_subsequence()
+    assert_eq(count_distinct_subsequences("abc"), 8)
+
+@test
+fn repeated_characters_give_one_subsequence_per_length()
+    assert_eq(count_distinct_subsequences("aaa"), 4)
+
+@test
+fn a_repeated_character_inside_the_text_is_counted_once()
+    assert_eq(count_distinct_subsequences("aba"), 7)
+
+@test
+fn occurrences_agree_with_enumeration_on_every_small_text()
+    for code in 0..16
+        let text = text_at_positions("abab", code)
+        assert_eq(count_pattern_occurrences(text, "ab"), occurrences_by_enumeration(text, "ab"))
+        assert_eq(count_pattern_occurrences("abbabaab", text), occurrences_by_enumeration("abbabaab", text))
+
+@test
+fn distinct_subsequences_agree_with_enumeration_on_every_small_text()
+    for code in 0..512
+        let text = text_at_positions("abaabbcab", code)
+        assert_eq(count_distinct_subsequences(text), distinct_by_enumeration(text))
+
+@test
+fn occurrences_of_a_long_pattern_are_reduced_modulo_the_modulus()
+    // Every choice of 150 of the 300 positions spells a^150, so the count is
+    // the binomial coefficient C(300, 150), reduced modulo 1000000007.
+    let text = repeated("a", 300)
+    let pattern = repeated("a", 150)
+    assert_eq(count_pattern_occurrences(text, pattern), binomial_modulo(300, 150))
+
+@test
+fn distinct_subsequences_of_a_long_text_are_reduced_modulo_the_modulus()
+    let text = abc_text(7, 300)
+    assert_eq(count_distinct_subsequences(text), distinct_by_leftmost_reading(text))
+
+@test
+fn a_long_text_agrees_with_the_recurrence_from_the_end()
+    let text = abc_text(99, 200)
+    let pattern = abc_text(5, 7)
+    assert_eq(count_pattern_occurrences(text, pattern), occurrences_from_the_end(text, pattern))
