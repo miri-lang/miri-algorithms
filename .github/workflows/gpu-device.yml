@@ -2,7 +2,7 @@ name: Device programs
 
 # A device program (one that declares `gpu` code) needs a real GPU to run its
 # tests, and GitHub's Linux runners have none. The main gate formats and checks
-# device programs on every change; this job runs their tests on a macos-14
+# device programs on every change; this job runs their tests on a macOS
 # runner, which has a Metal GPU, the way the compiler runs its own GPU tests.
 # macOS minutes cost more, so it runs nightly and on demand, against the newest
 # commit of the compiler and the tip of `main`.
@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   device:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       # This repository names its objects with SHA-256, which actions/checkout
