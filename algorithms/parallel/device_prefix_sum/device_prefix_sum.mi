@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+
+// GPU prefix sum (Hillis–Steele) in Miri. The doubling rounds of the host
+// version run on the device, one kernel launch per round. In the round with
+// offset d, every element adds the element d places before it, so after the
+// round each element holds the sum of the 2d elements ending at it, or of
+// everything before it when there are fewer. After ceil(log2 n) launches every
+// element holds its full prefix sum.
+//
+// A round reads the previous round's values from one buffer and writes the
+// other, so no thread reads an element that another thread writes in the same
+// launch; the two buffers swap roles after each round.
+//
+// Time: O(n log n) additions in total; ceil(log2 n) launches of n threads each.
+// Space: O(n) on the device for the second buffer.
+
+use system.collections.array
+
+/// Returns the inclusive prefix sums of `values`: element i of the result is the
+/// sum of elements 0 through i. An array of no elements gives an empty array.
+/// The array passed in is not changed. Integer overflow stops the program, as
+/// it does on the host.
+fn device_prefix_sum<Size>(values Array<i32, Size>) Array<i32, Size>
+    // Both buffers start as copies of the input. Each round overwrites every
+    // element of the buffer it writes, so the starting values of `next` are
+    // never read.
+    gpu var current = values
+    gpu var next = values
+    var offset = 1
+    while offset < Size
+        gpu forall i in 0..Size
+            // Elements before the offset have no partner to add, so they keep
+            // their value; reading `current[i - offset]` there would index before
+            // the start of the array.
+            if i < offset
+                next[i] = current[i]
+            else
+                next[i] = current[i] + current[i - offset]
+        let finished = next
+        next = current
+        current = finished
+        offset *= 2
+    let result = current
+    result

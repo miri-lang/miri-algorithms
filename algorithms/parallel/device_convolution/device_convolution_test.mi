@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert}
+use system.math
+use system.collections.list
+use local.device_convolution.{convolve}
+
+/// Whether two samples agree to within 1e-4.
+fn close(actual f32, expected float) bool
+    abs(actual as float - expected) < 0.0001
+
+/// The convolution computed the other way round, from each input sample
+/// outwards, as an independent answer to check the device against.
+fn sequential_convolution(signal [float], kernel [float]) [float]
+    let centre = (kernel.length() - 1) / 2
+    var output = List<float>()
+    output.resize(signal.length(), 0.0)
+    for m in 0..signal.length()
+        for j in 0..kernel.length()
+            let index = m - centre + j
+            if index >= 0 and index < signal.length()
+                output[index] += kernel[j] * signal[m]
+    output
+
+/// `count` samples from a linear congruential generator, each in [-1, 1).
+fn generated_signal(count int, seed int) [float]
+    var state = seed
+    var samples = List<float>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        samples.push((state % 2000) as float / 1000.0 - 1.0)
+    samples
+
+@test
+fn an_identity_kernel_gives_back_the_signal()
+    let signal Array<f32, 5> = [1.0, -2.0, 3.5, 0.0, 4.25]
+    let output = convolve(signal, [0.0, 1.0, 0.0])
+    assert(close(output[0], 1.0) and close(output[1], -2.0) and close(output[2], 3.5), "the first three samples changed")
+    assert(close(output[3], 0.0) and close(output[4], 4.25), "the last two samples changed")
+
+@test
+fn a_moving_average_averages_each_sample_with_its_neighbours()
+    let signal Array<f32, 4> = [3.0, 6.0, 9.0, 12.0]
+    let output = convolve(signal, [1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0])
+    assert(close(output[0], 3.0), f"first sample is {output[0]}")
+    assert(close(output[1], 6.0), f"second sample is {output[1]}")
+    assert(close(output[2], 9.0), f"third sample is {output[2]}")
+    assert(close(output[3], 7.0), f"last sample is {output[3]}")
+
+@test
+fn samples_past_the_ends_count_as_zero()
+    // The first sample is 1 and the kernel is [1, 1, 1]: the sample before it is zero.
+    let output = convolve([1.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+    assert(close(output[0], 1.0), f"got {output[0]}")
+    assert(close(output[1], 1.0), f"got {output[1]}")
+    assert(close(output[2], 0.0), f"got {output[2]}")
+
+@test
+fn an_impulse_at_the_start_gives_the_right_half_of_the_kernel()
+    // The centre of [1, 2, 1] is its middle tap, so the impulse at 0 is seen by
+    // samples 0 and 1 with weights 2 and 1; the left tap falls off the signal.
+    let output = convolve([1.0, 0.0, 0.0, 0.0, 0.0], [1.0, 2.0, 1.0])
+    assert(close(output[0], 2.0), f"got {output[0]}")
+    assert(close(output[1], 1.0), f"got {output[1]}")
+    assert(close(output[2], 0.0) and close(output[4], 0.0), "samples away from the impulse are not zero")
+
+@test
+fn an_asymmetric_kernel_shifts_the_signal_right()
+    // Weight 1 on the last tap, centred on sample i, reads sample i - 1.
+    let output = convolve([1.0, 2.0, 3.0, 4.0], [0.0, 0.0, 1.0])
+    assert(close(output[0], 0.0) and close(output[1], 1.0), "first two samples")
+    assert(close(output[2], 2.0) and close(output[3], 3.0), "last two samples")
+
+@test
+fn a_single_sample_is_scaled_by_the_centre_tap()
+    let output = convolve([2.0], [1.0, 2.0, 3.0])
+    assert(close(output[0], 4.0), f"got {output[0]}")
+
+@test
+fn a_kernel_longer_than_the_signal_still_convolves()
+    let output = convolve([1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0])
+    assert(close(output[0], 2.0) and close(output[1], 2.0), f"got {output[0]} and {output[1]}")
+
+@test
+fn an_even_length_kernel_is_centred_on_the_tap_before_the_middle()
+    // The centre of [1, 10] is its first tap, so each sample has weight 1 and the
+    // sample before it has weight 10; the first sample has no sample before it.
+    let output = convolve([1.0, 2.0, 3.0], [1.0, 10.0])
+    assert(close(output[0], 1.0), f"first sample is {output[0]}")
+    assert(close(output[1], 12.0) and close(output[2], 23.0), f"got {output[1]} and {output[2]}")
+
+@test
+fn a_generated_signal_matches_the_sequential_convolution()
+    let listed = generated_signal(37, 2026)
+    var signal = Array<f32, 37>()
+    for i in 0..37
+        signal[i] = listed[i] as f32
+    let expected = sequential_convolution(listed, List([0.1, 0.2, 0.4, 0.2, 0.1]))
+    let output = convolve(signal, [0.1, 0.2, 0.4, 0.2, 0.1])
+    for i in 0..37
+        assert(close(output[i], expected[i]), f"sample {i} is {output[i]}, expected {expected[i]}")
+
+@test
+fn the_signal_passed_in_is_not_changed()
+    let signal Array<f32, 4> = [1.0, 2.0, 3.0, 4.0]
+    let output = convolve(signal, [0.0, 0.0, 1.0])
+    assert(close(signal[0], 1.0) and close(signal[3], 4.0), "the input changed")
+    assert(close(output[3], 3.0), f"got {output[3]}")

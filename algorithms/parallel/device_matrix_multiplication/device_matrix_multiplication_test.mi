@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use system.collections.array
+use system.collections.list
+use system.math
+use local.device_matrix_multiplication
+
+/// A list of `count` small integers from a linear congruential generator, each
+/// in the range -5 to 5, so the larger products have exact expected values.
+fn generated(count int, seed int) [float]
+    var state = seed
+    var values = List<float>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push((state % 11 - 5) as float)
+    values
+
+/// The elements of a device array as a list, in the same flat order.
+fn as_list<Size>(values Array<f32, Size>) [float]
+    var items = List<float>()
+    for value in values
+        items.push(value as float)
+    items
+
+/// The product of two flat row-major matrices by the textbook triple loop: the
+/// independent answer.
+fn sequential_product(left [float], right [float], rows int, inner int, columns int) [float]
+    var product = List<float>()
+    for row in 0..rows
+        for column in 0..columns
+            var total = 0.0
+            for k in 0..inner
+                total += left[row * inner + k] * right[k * columns + column]
+            product.push(total)
+    product
+
+/// Checks that every entry of a device result is within a small tolerance of
+/// the expected entry at the same position.
+fn assert_entries_close<Size>(actual Array<f32, Size>, expected [float])
+    assert_eq(actual.length(), expected.length())
+    for i in 0..expected.length()
+        assert(abs(actual[i] - expected[i] as f32) <= 0.001, f"entry {i} differs")
+
+@test
+fn a_textbook_product_of_two_by_three_and_three_by_two()
+    let left Array<f32, 6> = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    let right Array<f32, 6> = [7.0, 8.0, 9.0, 10.0, 11.0, 12.0]
+    assert_eq(as_list(device_matrix_multiplication<2, 3, 2>(left, right)), List([58.0, 64.0, 139.0, 154.0]))
+
+@test
+fn multiplying_by_the_identity_gives_the_same_matrix()
+    let identity Array<f32, 9> = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    let right Array<f32, 6> = [2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+    assert_eq(as_list(device_matrix_multiplication<3, 3, 2>(identity, right)), List([2.0, 3.0, 4.0, 5.0, 6.0, 7.0]))
+
+@test
+fn a_row_times_a_column_is_a_single_entry()
+    let left Array<f32, 4> = [1.0, 2.0, 3.0, 4.0]
+    let right Array<f32, 4> = [5.0, 6.0, 7.0, 8.0]
+    assert_eq(as_list(device_matrix_multiplication<1, 4, 1>(left, right)), List([70.0]))
+
+@test
+fn a_column_times_a_row_is_an_outer_product()
+    let left Array<f32, 3> = [1.0, 2.0, 3.0]
+    let right Array<f32, 3> = [4.0, 5.0, 6.0]
+    assert_eq(as_list(device_matrix_multiplication<3, 1, 3>(left, right)), List([4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 12.0, 15.0, 18.0]))
+
+@test
+fn a_single_by_single_product_is_their_product()
+    let left Array<f32, 1> = [2.0]
+    let right Array<f32, 1> = [3.0]
+    assert_eq(as_list(device_matrix_multiplication<1, 1, 1>(left, right)), List([6.0]))
+
+@test
+fn an_inner_dimension_of_zero_gives_zero_entries()
+    let left Array<f32, 0> = []
+    let right Array<f32, 0> = []
+    assert_eq(as_list(device_matrix_multiplication<2, 0, 2>(left, right)), List([0.0, 0.0, 0.0, 0.0]))
+
+@test
+fn a_sixteen_by_sixteen_product_matches_the_triple_loop()
+    let items = generated(512, 41)
+    var left = Array<f32, 256>()
+    var right = Array<f32, 256>()
+    for i in 0..256
+        left[i] = items[i] as f32
+        right[i] = items[256 + i] as f32
+    let expected = sequential_product(as_list(left), as_list(right), 16, 16, 16)
+    assert_entries_close(device_matrix_multiplication<16, 16, 16>(left, right), expected)
+
+@test
+fn a_rectangular_product_matches_the_triple_loop()
+    let items = generated(56, 7)
+    var left = Array<f32, 35>()
+    var right = Array<f32, 21>()
+    for i in 0..35
+        left[i] = items[i] as f32
+    for i in 0..21
+        right[i] = items[35 + i] as f32
+    let expected = sequential_product(as_list(left), as_list(right), 5, 7, 3)
+    assert_entries_close(device_matrix_multiplication<5, 7, 3>(left, right), expected)
+
+@test
+fn the_arguments_are_left_unchanged()
+    let left Array<f32, 4> = [1.0, 2.0, 3.0, 4.0]
+    let right Array<f32, 4> = [5.0, 6.0, 7.0, 8.0]
+    let product = device_matrix_multiplication<2, 2, 2>(left, right)
+    assert_eq(as_list(left), List([1.0, 2.0, 3.0, 4.0]))
+    assert_eq(as_list(right), List([5.0, 6.0, 7.0, 8.0]))
+    assert_eq(as_list(product), List([19.0, 22.0, 43.0, 50.0]))

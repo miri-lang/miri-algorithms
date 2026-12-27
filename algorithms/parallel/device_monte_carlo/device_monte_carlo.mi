@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+
+// Monte Carlo estimation of pi on the GPU in Miri. Points are drawn uniformly
+// in the unit square; the fraction that lands inside the quarter circle of
+// radius 1 approaches pi / 4, so four times that fraction estimates pi.
+//
+// Coordinates are whole numbers of grid steps, 32768 to a side, so the test
+// x * x + y * y < radius squared is exact in 32-bit integers and the device
+// and a host replay agree on every point, not merely up to rounding.
+//
+// Every thread owns one stream of draws. Its key is a hash of the seed and the
+// thread index, and its k-th draw is a hash of that key and the counter k. No
+// state is carried from one draw to the next, so a draw depends only on the
+// seed, the thread and its position in the stream: the same seed always gives
+// the same hits, whatever order the threads run in. Each thread counts its own
+// hits and adds the count once to a single atomic counter, so the total does
+// not depend on the order either.
+//
+// Time: O(threads * samples_per_thread) draws, spread over the threads.
+// Space: O(1) on the device beyond the one counter.
+
+use system.collections.array
+use system.gpu.atomic
+use system.math
+
+/// Returns the stream key of thread `thread` for `seed`. Distinct threads get
+/// distinct keys, because the mixing function is a bijection on 32-bit values
+/// and the multiplier spreads consecutive thread indices apart.
+fn stream_key(seed u32, thread u32) u32
+    scramble(wrapping_add(seed, wrapping_mul(thread, 0x9E3779B9 as u32)))
+
+/// Returns draw number `counter` of the stream `key`: a coordinate in whole
+/// steps, from 0 up to 32767. It is the top 15 bits of the mixed bits.
+fn coordinate(key u32, counter u32) u32
+    let bits = scramble(wrapping_add(key, wrapping_mul(counter, 0x85EBCA6B as u32)))
+    bits / 131072
+
+/// Returns `value` with its bits thoroughly mixed: the 32-bit finaliser of
+/// Chris Wellons' "lowbias32" hash. Shifts are written as divisions by powers
+/// of two, since the language has no shift operator.
+fn scramble(value u32) u32
+    var bits = value
+    bits = bits ^ bits / 65536
+    bits = wrapping_mul(bits, 0x7FEB352D as u32)
+    bits = bits ^ bits / 32768
+    bits = wrapping_mul(bits, 0x846CA68B as u32)
+    bits ^ bits / 65536
+
+/// Returns how many of the points drawn for `seed` fall inside the quarter
+/// circle. There are `threads` streams of `samples_per_thread` points each, so
+/// the points drawn are `threads * samples_per_thread` in all. Both counts must
+/// be at least 1; otherwise the program stops.
+fn quarter_circle_hits(seed u32, threads int, samples_per_thread int) int
+    if threads < 1 or samples_per_thread < 1
+        panic(f"need at least one thread and one sample, not {threads} and {samples_per_thread}")
+    gpu var total = Array<Atomic<u32>, 1>()
+    gpu forall thread in 0..threads
+        let key = stream_key(seed, thread as u32)
+        var hits = 0
+        for sample in 0..samples_per_thread
+            let x = coordinate(key, (2 * sample) as u32)
+            let y = coordinate(key, (2 * sample + 1) as u32)
+            // 2^30 is the squared radius in steps: a point is inside when it is
+            // closer to the origin than 2^15 steps, and x * x + y * y < 2^31 fits.
+            if x * x + y * y < 1073741824 as u32
+                hits += 1
+        atomic_add(total, 0, hits as u32)
+    let host = total
+    host[0] as int
+
+/// Returns the Monte Carlo estimate of pi from `threads * samples_per_thread`
+/// points drawn for `seed`. The same arguments always give the same estimate.
+/// Both counts must be at least 1; otherwise the program stops.
+fn estimate_pi(seed u32, threads int, samples_per_thread int) float
+    let hits = quarter_circle_hits(seed, threads, samples_per_thread)
+    4.0 * hits as float / (threads * samples_per_thread) as float

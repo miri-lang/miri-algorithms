@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use system.math
+use system.collections.array
+use system.collections.list
+use local.device_radix_sort.{radix_sort}
+
+/// The keys of an array as a list, so that arrays can be compared with assert_eq.
+fn as_list<Count>(keys Array<u32, Count>) [u32]
+    var listed = List<u32>()
+    for key in keys
+        listed.push(key)
+    listed
+
+/// The keys in ascending order by the host's own sort: the independent answer.
+fn standard_sort<Count>(keys Array<u32, Count>) [u32]
+    let listed = as_list(keys)
+    var sorted = List<u32>()
+    for key in listed
+        sorted.push(key)
+    sorted.sort()
+    sorted
+
+/// Thirty-seven keys over the whole u32 range, from a linear congruential
+/// generator, so every byte of the keys takes many values.
+fn generated_37(seed u32) Array<u32, 37>
+    var keys = Array<u32, 37>()
+    var state = seed
+    for i in 0..37
+        state = wrapping_add(wrapping_mul(state, 1664525 as u32), 1013904223 as u32)
+        keys[i] = state
+    keys
+
+/// Sixty-four keys over the whole u32 range, from the same generator.
+fn generated_64(seed u32) Array<u32, 64>
+    var keys = Array<u32, 64>()
+    var state = seed
+    for i in 0..64
+        state = wrapping_add(wrapping_mul(state, 1664525 as u32), 1013904223 as u32)
+        keys[i] = state
+    keys
+
+@test
+fn the_textbook_example_sorts_to_ascending_order()
+    let keys Array<u32, 8> = [170, 45, 75, 90, 802, 24, 2, 66]
+    assert_eq(as_list(radix_sort(keys)), List([2 as u32, 24, 45, 66, 75, 90, 170, 802]))
+
+@test
+fn a_single_key_is_its_own_sorted_form()
+    let keys Array<u32, 1> = [7]
+    assert_eq(as_list(radix_sort(keys)), List([7 as u32]))
+
+@test
+fn duplicate_keys_end_up_next_to_each_other()
+    let keys Array<u32, 5> = [5, 1, 5, 1, 5]
+    assert_eq(as_list(radix_sort(keys)), List([1 as u32, 1, 5, 5, 5]))
+
+@test
+fn keys_already_in_order_stay_in_order()
+    let keys Array<u32, 7> = [1, 2, 3, 4, 5, 6, 7]
+    assert_eq(as_list(radix_sort(keys)), List([1 as u32, 2, 3, 4, 5, 6, 7]))
+
+@test
+fn keys_in_reverse_order_come_out_in_order()
+    let keys Array<u32, 7> = [9, 8, 7, 6, 5, 4, 3]
+    assert_eq(as_list(radix_sort(keys)), List([3 as u32, 4, 5, 6, 7, 8, 9]))
+
+@test
+fn the_extremes_of_the_key_type_sort_correctly()
+    let keys Array<u32, 4> = [4294967295, 0, 1, 4294967294]
+    assert_eq(as_list(radix_sort(keys)), List([0 as u32, 1, 4294967294, 4294967295]))
+
+@test
+fn keys_either_side_of_each_byte_boundary_sort_correctly()
+    let keys Array<u32, 8> = [256, 255, 65536, 65535, 16777216, 16777215, 1, 0]
+    assert_eq(as_list(radix_sort(keys)), List([0 as u32, 1, 255, 256, 65535, 65536, 16777215, 16777216]))
+
+@test
+fn keys_that_differ_only_in_the_top_byte_sort_by_that_byte()
+    let keys Array<u32, 3> = [3355443200, 16777216, 2550136832]
+    assert_eq(as_list(radix_sort(keys)), List([16777216 as u32, 2550136832, 3355443200]))
+
+@test
+fn a_generated_list_of_thirty_seven_keys_matches_the_standard_sort()
+    let keys = generated_37(2026 as u32)
+    assert_eq(as_list(radix_sort(keys)), standard_sort(keys))
+
+@test
+fn a_generated_list_of_sixty_four_keys_matches_the_standard_sort()
+    let keys = generated_64(7 as u32)
+    assert_eq(as_list(radix_sort(keys)), standard_sort(keys))
+
+@test
+fn the_keys_passed_in_are_not_changed()
+    let keys Array<u32, 5> = [9, 3, 7, 1, 5]
+    let sorted = radix_sort(keys)
+    assert_eq(as_list(keys), List([9 as u32, 3, 7, 1, 5]))
+    assert_eq(as_list(sorted), List([1 as u32, 3, 5, 7, 9]))

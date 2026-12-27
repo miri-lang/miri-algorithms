@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+
+// GPU histogram in Miri. Counts how many values fall into each of `Bins`
+// bins. Each thread takes one value and adds one to its bin's counter. Many
+// threads may hit the same bin at once, so the counters are atomic: each add
+// is indivisible and the order of the adds does not matter.
+//
+// Time: O(n) increments, one per thread; the adds to one bin are serialised
+// by the hardware, so a heavy bin takes longer than a light one.
+// Space: O(bins) on the device for the counters.
+
+use system.gpu.atomic
+use system.collections.array
+use system.collections.list
+
+/// Returns a list of `Bins` counts: element b is how many elements of `values`
+/// equal b. A value outside 0 through `Bins - 1` is not counted anywhere. An
+/// array of no elements gives all zeros. `Bins` is at least 1, and the array
+/// passed in is not changed.
+fn device_histogram<Size, Bins>(values Array<i32, Size>) [int]
+    gpu var source = values
+    gpu var counts = Array<Atomic<i32>, Bins>()
+    gpu forall i in 0..Size
+        let value = source[i] as int
+        if value >= 0 and value < Bins
+            atomic_add(counts, value, 1 as i32)
+    // The counters are read back as the integers they hold, one bin at a time.
+    let host = counts
+    var totals = List<int>()
+    for bin in 0..Bins
+        totals.push(host[bin] as int)
+    totals

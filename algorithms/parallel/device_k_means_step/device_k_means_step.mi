@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+
+// One Lloyd step of k-means clustering for 2-D f32 points on the GPU in Miri.
+// Each point is assigned to the nearest centre, and each centre moves to the
+// mean of the points assigned to it. Repeating the step lowers the total squared
+// distance from the points to their centres until the centres stop moving.
+//
+// The step is two launches. The assignment gives every point its own thread,
+// which finds the nearest centre and records its index. The update gives every
+// centre its own thread, which adds up the points recorded for it in input
+// order and divides by their count. A centre that no point chose keeps its
+// position: the update starts from the old centres and writes only the
+// clusters that are not empty. Ties in distance go to the lower centre index,
+// so one input always gives one output.
+//
+// Time: O(points * centres) for the assignment, and O(points * centres) for the
+// update, since each centre scans the points. Both are spread over the threads.
+// Space: O(points) for the assignment, beyond the centres.
+
+use system.collections.array
+
+/// Returns the squared distance between the points (x1, y1) and (x2, y2).
+fn squared_distance(x1 f32, y1 f32, x2 f32, y2 f32) f32
+    let dx = x1 - x2
+    let dy = y1 - y2
+    dx * dx + dy * dy
+
+/// Returns the new centres after one Lloyd step: each point is assigned to its
+/// nearest centre, and each centre becomes the mean of its points. Returns the x
+/// coordinates and the y coordinates of the centres, in the same order as given.
+/// A centre with no points keeps its position. The points and centres passed in
+/// are not changed. Both arrays of points must have the same length; the
+/// function needs at least one point and one centre, since a device array is
+/// never empty.
+fn k_means_step<Points, Centres>(xs Array<f32, Points>, ys Array<f32, Points>, centre_xs Array<f32, Centres>, centre_ys Array<f32, Centres>) (Array<f32, Centres>, Array<f32, Centres>)
+    gpu var px = xs
+    gpu var py = ys
+    gpu var cx = centre_xs
+    gpu var cy = centre_ys
+    gpu var labels = Array<u32, Points>()
+    gpu forall p in 0..Points
+        var best = 0
+        var best_distance = squared_distance(px[p], py[p], cx[0], cy[0])
+        for c in 1..Centres
+            let distance = squared_distance(px[p], py[p], cx[c], cy[c])
+            // Strictly closer only: a tie keeps the lower index found first.
+            if distance < best_distance
+                best_distance = distance
+                best = c
+        labels[p] = best as u32
+    gpu var next_x = centre_xs
+    gpu var next_y = centre_ys
+    gpu forall c in 0..Centres
+        var total_x = 0.0 as f32
+        var total_y = 0.0 as f32
+        var count = 0
+        for p in 0..Points
+            if labels[p] as int == c
+                total_x += px[p]
+                total_y += py[p]
+                count += 1
+        // An empty cluster keeps the position it already has.
+        if count > 0
+            next_x[c] = total_x / count as f32
+            next_y[c] = total_y / count as f32
+    let result_x = next_x
+    let result_y = next_y
+    (result_x, result_y)

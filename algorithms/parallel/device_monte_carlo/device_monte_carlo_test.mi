@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq, assert_ne, assert_panics}
+use system.math
+use local.device_monte_carlo.{estimate_pi, quarter_circle_hits}
+
+/// The stream key of the solution, written again so that the tests check the
+/// device against the specification rather than against the code under test.
+fn replay_mix(value u32) u32
+    var bits = value
+    bits = bits ^ bits / 65536
+    bits = wrapping_mul(bits, 0x7FEB352D as u32)
+    bits = bits ^ bits / 32768
+    bits = wrapping_mul(bits, 0x846CA68B as u32)
+    bits ^ bits / 65536
+
+/// The number of points inside the quarter circle among `threads * samples`
+/// points, computed on the host with the same generator and the same integer
+/// test. Only the host sees every draw, so this is the independent count.
+fn replayed_hits(seed u32, threads int, samples int) int
+    var hits = 0
+    for thread in 0..threads
+        let key = replay_mix(wrapping_add(seed, wrapping_mul(thread as u32, 0x9E3779B9 as u32)))
+        for sample in 0..samples
+            let x = replay_mix(wrapping_add(key, wrapping_mul((2 * sample) as u32, 0x85EBCA6B as u32))) / 131072
+            let y = replay_mix(wrapping_add(key, wrapping_mul((2 * sample + 1) as u32, 0x85EBCA6B as u32))) / 131072
+            if x * x + y * y < 1073741824 as u32
+                hits += 1
+    hits
+
+@test
+fn one_thread_one_sample_matches_the_replay()
+    assert_eq(quarter_circle_hits(1 as u32, 1, 1), replayed_hits(1 as u32, 1, 1))
+
+@test
+fn a_fixed_seed_matches_the_replay_on_a_small_grid()
+    assert_eq(quarter_circle_hits(2026 as u32, 3, 7), replayed_hits(2026 as u32, 3, 7))
+
+@test
+fn a_fixed_seed_matches_the_replay_on_a_larger_grid()
+    assert_eq(quarter_circle_hits(12345 as u32, 64, 1024), replayed_hits(12345 as u32, 64, 1024))
+
+@test
+fn a_thread_count_that_is_not_a_power_of_two_matches_the_replay()
+    assert_eq(quarter_circle_hits(77 as u32, 37, 50), replayed_hits(77 as u32, 37, 50))
+
+@test
+fn the_same_seed_gives_the_same_hits_on_every_run()
+    assert_eq(quarter_circle_hits(99 as u32, 16, 256), quarter_circle_hits(99 as u32, 16, 256))
+
+@test
+fn different_seeds_give_different_hits()
+    assert_ne(quarter_circle_hits(1 as u32, 64, 512), quarter_circle_hits(2 as u32, 64, 512))
+
+@test
+fn the_hits_never_exceed_the_points_drawn()
+    let hits = quarter_circle_hits(5 as u32, 8, 100)
+    assert(hits >= 0 and hits <= 800)
+
+@test
+fn the_estimate_is_close_to_pi_for_a_large_sample()
+    let estimate = estimate_pi(2026 as u32, 64, 4096)
+    assert(abs(estimate - 3.14159265358979) < 0.02, f"estimate {estimate} is not within 0.02 of pi")
+
+@test
+fn the_estimate_for_a_single_point_is_zero_or_four()
+    let estimate = estimate_pi(3 as u32, 1, 1)
+    assert(estimate == 0.0 or estimate == 4.0, f"one point gives {estimate}")
+
+@test
+fn no_threads_stops_the_program()
+    assert_panics(fn(): estimate_pi(1 as u32, 0, 10))
+
+@test
+fn no_samples_stops_the_program()
+    assert_panics(fn(): quarter_circle_hits(1 as u32, 10, 0))

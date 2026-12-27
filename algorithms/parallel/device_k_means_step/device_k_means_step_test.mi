@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert}
+use system.math
+use system.collections.list
+use local.device_k_means_step.{k_means_step}
+
+/// Whether a coordinate agrees with the expected value to within 1e-4.
+fn close(actual f32, expected float) bool
+    abs(actual as float - expected) < 0.0001
+
+/// `count` coordinates from a linear congruential generator, each a multiple of
+/// 1/8 between -8 and 8. Such values are exact in f32 and in float, so the
+/// device and the host choose the same nearest centre even on a tie.
+fn generated_coordinates(count int, seed int) [float]
+    var state = seed
+    var values = List<float>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push((state % 129) as float / 8.0 - 8.0)
+    values
+
+/// One Lloyd step computed on the host, point by point, as the independent answer.
+/// Returns the x and y coordinates of the new centres.
+fn sequential_step(xs [float], ys [float], centre_xs [float], centre_ys [float]) ([float], [float])
+    var sums_x = List<float>()
+    var sums_y = List<float>()
+    var counts = List<int>()
+    sums_x.resize(centre_xs.length(), 0.0)
+    sums_y.resize(centre_xs.length(), 0.0)
+    counts.resize(centre_xs.length(), 0)
+    for p in 0..xs.length()
+        var nearest = 0
+        var nearest_distance = 1.0e30
+        for c in 0..centre_xs.length()
+            let dx = xs[p] - centre_xs[c]
+            let dy = ys[p] - centre_ys[c]
+            let distance = dx * dx + dy * dy
+            if distance < nearest_distance
+                nearest_distance = distance
+                nearest = c
+        sums_x[nearest] += xs[p]
+        sums_y[nearest] += ys[p]
+        counts[nearest] += 1
+    var next_x = List<float>()
+    var next_y = List<float>()
+    for c in 0..centre_xs.length()
+        if counts[c] > 0
+            next_x.push(sums_x[c] / counts[c] as float)
+            next_y.push(sums_y[c] / counts[c] as float)
+        else
+            next_x.push(centre_xs[c])
+            next_y.push(centre_ys[c])
+    (next_x, next_y)
+
+@test
+fn two_clusters_move_their_centres_to_their_means()
+    let xs Array<f32, 4> = [0.0, 2.0, 10.0, 12.0]
+    let ys Array<f32, 4> = [0.0, 0.0, 10.0, 10.0]
+    let centres_x Array<f32, 2> = [1.0, 9.0]
+    let centres_y Array<f32, 2> = [1.0, 9.0]
+    let (next_x, next_y) = k_means_step(xs, ys, centres_x, centres_y)
+    assert(close(next_x[0], 1.0) and close(next_y[0], 0.0), f"first centre is ({next_x[0]}, {next_y[0]})")
+    assert(close(next_x[1], 11.0) and close(next_y[1], 10.0), f"second centre is ({next_x[1]}, {next_y[1]})")
+
+@test
+fn a_single_centre_moves_to_the_mean_of_all_the_points()
+    let xs Array<f32, 3> = [1.0, 2.0, 6.0]
+    let ys Array<f32, 3> = [0.0, 3.0, 3.0]
+    let (next_x, next_y) = k_means_step(xs, ys, [0.0], [0.0])
+    assert(close(next_x[0], 3.0) and close(next_y[0], 2.0), f"centre is ({next_x[0]}, {next_y[0]})")
+
+@test
+fn a_single_point_moves_its_centre_onto_it()
+    let (next_x, next_y) = k_means_step([4.0], [-2.0], [0.0], [0.0])
+    assert(close(next_x[0], 4.0) and close(next_y[0], -2.0), f"centre is ({next_x[0]}, {next_y[0]})")
+
+@test
+fn an_empty_cluster_keeps_its_centre()
+    // Both points are nearer the first centre, so the second centre has no points.
+    let xs Array<f32, 2> = [0.0, 1.0]
+    let ys Array<f32, 2> = [0.0, 1.0]
+    let (next_x, next_y) = k_means_step(xs, ys, [0.0, 100.0], [0.0, -100.0])
+    assert(close(next_x[1], 100.0) and close(next_y[1], -100.0), f"empty centre moved to ({next_x[1]}, {next_y[1]})")
+    assert(close(next_x[0], 0.5) and close(next_y[0], 0.5), f"first centre is ({next_x[0]}, {next_y[0]})")
+
+@test
+fn a_point_equidistant_from_two_centres_goes_to_the_lower_index()
+    // The point (5, 0) is 5 from both centres; it joins the first, so the first
+    // centre becomes (5, 0) and the second, with no points, stays at (10, 0).
+    let (next_x, next_y) = k_means_step([5.0], [0.0], [0.0, 10.0], [0.0, 0.0])
+    assert(close(next_x[0], 5.0) and close(next_y[0], 0.0), f"first centre is ({next_x[0]}, {next_y[0]})")
+    assert(close(next_x[1], 10.0) and close(next_y[1], 0.0), f"second centre is ({next_x[1]}, {next_y[1]})")
+
+@test
+fn centres_already_at_the_means_do_not_move()
+    let xs Array<f32, 4> = [0.0, 2.0, 10.0, 12.0]
+    let ys Array<f32, 4> = [0.0, 0.0, 10.0, 10.0]
+    let (next_x, next_y) = k_means_step(xs, ys, [1.0, 11.0], [0.0, 10.0])
+    assert(close(next_x[0], 1.0) and close(next_y[0], 0.0), "the first centre moved")
+    assert(close(next_x[1], 11.0) and close(next_y[1], 10.0), "the second centre moved")
+
+@test
+fn the_points_and_centres_passed_in_are_not_changed()
+    let xs Array<f32, 3> = [1.0, 2.0, 6.0]
+    let ys Array<f32, 3> = [0.0, 3.0, 3.0]
+    let centres_x Array<f32, 1> = [0.0]
+    let centres_y Array<f32, 1> = [0.0]
+    let (next_x, _) = k_means_step(xs, ys, centres_x, centres_y)
+    assert(close(xs[2], 6.0) and close(ys[1], 3.0), "a point changed")
+    assert(close(centres_x[0], 0.0) and close(centres_y[0], 0.0), "a centre changed")
+    assert(close(next_x[0], 3.0), f"centre is {next_x[0]}")
+
+@test
+fn a_generated_cloud_of_seven_points_matches_the_sequential_step()
+    let listed_xs = generated_coordinates(7, 11)
+    let listed_ys = generated_coordinates(7, 12)
+    let listed_cx = generated_coordinates(3, 13)
+    let listed_cy = generated_coordinates(3, 14)
+    var xs = Array<f32, 7>()
+    var ys = Array<f32, 7>()
+    for i in 0..7
+        xs[i] = listed_xs[i] as f32
+        ys[i] = listed_ys[i] as f32
+    var centres_x = Array<f32, 3>()
+    var centres_y = Array<f32, 3>()
+    for c in 0..3
+        centres_x[c] = listed_cx[c] as f32
+        centres_y[c] = listed_cy[c] as f32
+    let (expected_x, expected_y) = sequential_step(listed_xs, listed_ys, listed_cx, listed_cy)
+    let (next_x, next_y) = k_means_step(xs, ys, centres_x, centres_y)
+    for c in 0..3
+        assert(close(next_x[c], expected_x[c]), f"centre {c} x is {next_x[c]}, expected {expected_x[c]}")
+        assert(close(next_y[c], expected_y[c]), f"centre {c} y is {next_y[c]}, expected {expected_y[c]}")
+
+@test
+fn a_generated_cloud_of_sixty_four_points_matches_the_sequential_step()
+    let listed_xs = generated_coordinates(64, 21)
+    let listed_ys = generated_coordinates(64, 22)
+    let listed_cx = generated_coordinates(8, 23)
+    let listed_cy = generated_coordinates(8, 24)
+    var xs = Array<f32, 64>()
+    var ys = Array<f32, 64>()
+    for i in 0..64
+        xs[i] = listed_xs[i] as f32
+        ys[i] = listed_ys[i] as f32
+    var centres_x = Array<f32, 8>()
+    var centres_y = Array<f32, 8>()
+    for c in 0..8
+        centres_x[c] = listed_cx[c] as f32
+        centres_y[c] = listed_cy[c] as f32
+    let (expected_x, expected_y) = sequential_step(listed_xs, listed_ys, listed_cx, listed_cy)
+    let (next_x, next_y) = k_means_step(xs, ys, centres_x, centres_y)
+    for c in 0..8
+        assert(close(next_x[c], expected_x[c]), f"centre {c} x is {next_x[c]}, expected {expected_x[c]}")
+        assert(close(next_y[c], expected_y[c]), f"centre {c} y is {next_y[c]}, expected {expected_y[c]}")

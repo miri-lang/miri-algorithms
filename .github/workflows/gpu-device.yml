@@ -1,0 +1,67 @@
+name: Device programs
+
+# A device program (one that declares `gpu` code) needs a real GPU to run its
+# tests, and GitHub's Linux runners have none. The main gate formats and checks
+# device programs on every change; this job runs their tests on a macos-14
+# runner, which has a Metal GPU, the way the compiler runs its own GPU tests.
+# macOS minutes cost more, so it runs nightly and on demand, against the newest
+# commit of the compiler and the tip of `main`.
+on:
+  schedule:
+    - cron: "0 7 * * *" # 07:00 UTC daily, after the compiler's own GPU run
+  workflow_dispatch: {}
+
+concurrency:
+  group: device-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  device:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      # This repository names its objects with SHA-256, which actions/checkout
+      # cannot fetch, so the library is cloned with git itself, at `main`.
+      - name: Check out the library
+        run: |
+          git clone --quiet --depth 1 --branch main "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" .
+          git log -1 --format='%h %s'
+
+      - name: Find the compiler's newest commit
+        id: miri
+        run: |
+          sha="$(git ls-remote https://github.com/miri-lang/miri.git refs/heads/main | cut -f1)"
+          test -n "$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the compiler
+        uses: actions/checkout@v4
+        with:
+          repository: miri-lang/miri
+          ref: ${{ steps.miri.outputs.sha }}
+          path: miri
+
+      - name: Set up the build toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache build dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            miri -> target
+            miri/src/runtime/core -> target
+            miri/src/runtime/gpu -> target
+
+      # The compiler finds its standard library and its runtime libraries,
+      # the GPU runtime among them, beside its own binary.
+      - name: Build the compiler and its runtimes
+        run: make -C miri release
+
+      - name: Run the device gate
+        env:
+          MIRI: ${{ github.workspace }}/miri/target/release/miri
+          MIRI_REVISION: ${{ steps.miri.outputs.sha }}
+        run: python3 tools/library.py check --device

@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use system.collections.array
+use system.collections.list
+use local.device_prefix_sum
+
+/// The elements of a device result as a list, so that it can be compared with
+/// `assert_eq`.
+fn as_list<Size>(values Array<i32, Size>) [int]
+    var items = List<int>()
+    for value in values
+        items.push(value as int)
+    items
+
+/// A list of `count` integers from a linear congruential generator, each in the
+/// range -`bound` to `bound` - 1, so the larger tests need no data file.
+fn generated(count int, bound int, seed int) [int]
+    var state = seed
+    var values = List<int>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push(state % (2 * bound) - bound)
+    values
+
+/// The inclusive prefix sums computed by a plain running total, the independent answer.
+fn running_sums(items [int]) [int]
+    var sums = List<int>()
+    var total = 0
+    for item in items
+        total += item
+        sums.push(total)
+    sums
+
+@test
+fn a_typical_array_gives_its_running_totals()
+    let values Array<i32, 8> = [3, 1, 4, 1, 5, 9, 2, 6]
+    assert_eq(as_list(device_prefix_sum(values)), List([3, 4, 8, 9, 14, 23, 25, 31]))
+
+@test
+fn an_empty_array_gives_an_empty_array()
+    let values Array<i32, 0> = []
+    assert_eq(device_prefix_sum(values).length(), 0)
+
+@test
+fn a_single_element_is_its_own_prefix_sum()
+    let values Array<i32, 1> = [7]
+    assert_eq(as_list(device_prefix_sum(values)), List([7]))
+
+@test
+fn two_elements_are_summed_in_one_launch()
+    let values Array<i32, 2> = [5, 6]
+    assert_eq(as_list(device_prefix_sum(values)), List([5, 11]))
+
+@test
+fn negative_values_and_zeros_keep_their_signs()
+    let values Array<i32, 5> = [-4, 0, 3, -1, 0]
+    assert_eq(as_list(device_prefix_sum(values)), List([-4, -4, -1, -2, -2]))
+
+@test
+fn the_extremes_of_i32_sum_to_their_exact_total()
+    let values Array<i32, 3> = [2147483647, 0, -2147483648]
+    assert_eq(as_list(device_prefix_sum(values)), List([2147483647, 2147483647, -1]))
+
+@test
+fn a_length_that_is_not_a_power_of_two_matches_the_running_total()
+    let values Array<i32, 7> = [1, -2, 3, -4, 5, -6, 7]
+    assert_eq(as_list(device_prefix_sum(values)), running_sums(as_list(values)))
+
+@test
+fn a_thousand_generated_values_match_the_running_total()
+    let items = generated(1000, 1000, 7)
+    var values = Array<i32, 1000>()
+    for i in 0..1000
+        values[i] = items[i] as i32
+    assert_eq(as_list(device_prefix_sum(values)), running_sums(items))
+
+@test
+fn a_power_of_two_length_of_generated_values_matches_the_running_total()
+    let items = generated(1024, 50000, 99)
+    var values = Array<i32, 1024>()
+    for i in 0..1024
+        values[i] = items[i] as i32
+    assert_eq(as_list(device_prefix_sum(values)), running_sums(items))
+
+@test
+fn the_argument_is_left_unchanged()
+    let values Array<i32, 4> = [1, 2, 3, 4]
+    let sums = device_prefix_sum(values)
+    assert_eq(as_list(values), List([1, 2, 3, 4]))
+    assert_eq(as_list(sums), List([1, 3, 6, 10]))

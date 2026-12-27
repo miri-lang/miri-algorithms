@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+
+// One-dimensional convolution on the GPU in Miri. The signal is f32 and the
+// kernel is a short list of weights. Each output sample is a weighted sum of
+// the input samples around it: the kernel is laid over the signal centred on
+// the sample, each kernel weight
+// multiplies the signal sample under it, and the products are added. Kernels
+// with an odd number of taps are centred exactly; with an even number, the
+// centre is the tap just before the middle.
+//
+// Samples beyond either end of the signal count as zero (zero padding), so the
+// output has the same length as the signal. Every output sample is one thread,
+// and each thread reads only the signal and the kernel, which no thread
+// writes, so all the samples are computed in one launch.
+//
+// Time: O(samples * taps) multiplications and additions in all.
+// Space: O(samples) for the output, beyond the signal and kernel.
+
+use system.collections.array
+
+/// Returns the convolution of `signal` with `kernel`, with the kernel centred
+/// on each sample and zeros beyond the ends of the signal. The result has the
+/// same length as the signal. Its sample i is the sum over the taps j of
+/// `kernel[j] * signal[i + centre - j]`, where centre is (taps - 1) / 2 and a
+/// sample outside the signal is 0. The arguments are not changed.
+fn convolve<Samples, Taps>(signal Array<f32, Samples>, kernel Array<f32, Taps>) Array<f32, Samples>
+    gpu var samples = signal
+    gpu var weights = kernel
+    gpu var output = Array<f32, Samples>()
+    gpu forall i in 0..Samples
+        let centre = (Taps - 1) / 2
+        var total = 0.0
+        for j in 0..Taps
+            let index = i + centre - j
+            if index >= 0 and index < Samples
+                total += weights[j] * samples[index]
+        output[i] = total
+    let result = output
+    result

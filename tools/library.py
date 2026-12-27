@@ -3,6 +3,7 @@
 """The library's gate and its catalog generator.
 
     python3 tools/library.py check [PATH ...]   run the gate (all algorithms, or those under PATH)
+    python3 tools/library.py check --device     run the device programs, tests included, on a GPU
     python3 tools/library.py catalog            rewrite CATALOG.md from the tree
 
 An algorithm is a directory `algorithms/<topic>/<name>/` holding `README.md`
@@ -14,6 +15,11 @@ The gate runs the same steps on every algorithm: a structure check, then
 on, and again under the heap guard). A ready algorithm must pass every step. A blocked one must pass the
 structure check and fail at least one compiler step; when it passes them all
 the compiler has caught up, and the gate fails until `BLOCKED.md` is deleted.
+
+A device program (one that declares `gpu` code) needs a GPU to run its tests.
+The gate formats and checks it everywhere, and runs its tests only with
+`--device`, which judges the device programs alone; CI does that on a runner
+with a GPU, nightly, as the compiler's own GPU tests are run.
 
 The compiler is `--miri PATH`, else `$MIRI`, else `miri` on `PATH`.
 Only the Python standard library is used.
@@ -45,6 +51,7 @@ RUNTIME_DECLARATION = re.compile(r"^\s*(public\s+|private\s+)?runtime\b", re.MUL
 COST_LINE = re.compile(r"^// (Time|Space): (.+(?:\n// (?!Time:|Space:)\S.*)*)", re.MULTILINE)
 STDLIB_IMPORT = re.compile(r"^use (system(?:\.[a-z_0-9]+)+)", re.MULTILINE)
 MIN_TESTS = 5
+DEVICE_CODE = re.compile(r"^\s*gpu\s+(var|let|fn|forall|frame)\b", re.MULTILINE)
 BLOCKED_FILE = "BLOCKED.md"
 TASK_FILE = "README.md"
 TITLE_SUFFIX = " in Miri"
@@ -91,6 +98,13 @@ class Algorithm:
     @property
     def blocked(self) -> bool:
         return (self.directory / BLOCKED_FILE).exists()
+
+    @property
+    def device(self) -> bool:
+        """Whether the algorithm declares device code, so its tests need a GPU."""
+        return any(
+            path.exists() and DEVICE_CODE.search(read(path)) for path in (self.solution, self.tests)
+        )
 
 
 @dataclass
@@ -295,16 +309,19 @@ def step_test(compiler: Compiler, algorithm: Algorithm, name: str, env: dict[str
     return Step(name, True)
 
 
-def judge(compiler: Compiler, algorithm: Algorithm) -> Verdict:
+def judge(compiler: Compiler, algorithm: Algorithm, run_device: bool) -> Verdict:
     verdict = Verdict(algorithm, structure=check_structure(algorithm))
     if verdict.structure:
         return verdict
     verdict.structure, formatted = format_problems(compiler, algorithm)
     if verdict.structure:
         return verdict
-    verdict.steps = [
-        formatted,
-        step_check(compiler, algorithm),
+    verdict.steps = [formatted, step_check(compiler, algorithm)]
+    # Without a GPU, a device program is formatted and checked; its tests run
+    # in the device gate.
+    if algorithm.device and not run_device:
+        return verdict
+    verdict.steps += [
         step_test(compiler, algorithm, "test", {}),
         step_test(compiler, algorithm, "heap-guard", {"MIRI_HEAP_GUARD": "1"}),
     ]
@@ -414,25 +431,33 @@ def command_check(arguments: argparse.Namespace) -> int:
     compiler = Compiler(resolve_compiler(arguments.miri), arguments.timeout)
     version = compiler.version()
     algorithms = discover(arguments.paths)
+    if arguments.device:
+        algorithms = [algorithm for algorithm in algorithms if algorithm.device]
+        if not algorithms:
+            print("no device program to judge")
+            return 0
     if not algorithms:
         sys.exit("no algorithm found under the given paths")
+    whole_library = not arguments.paths and not arguments.device
     print(f"compiler: {version} ({compiler.binary})")
     print(f"checking {len(algorithms)} algorithms with {arguments.jobs} workers\n")
 
     with ThreadPoolExecutor(max_workers=arguments.jobs) as pool:
-        verdicts = list(pool.map(lambda algorithm: judge(compiler, algorithm), algorithms))
+        verdicts = list(pool.map(lambda algorithm: judge(compiler, algorithm, arguments.device), algorithms))
 
     for verdict in verdicts:
         failed = ", ".join(step.name for step in verdict.failed_steps)
         note = f" ({failed})" if failed and verdict.outcome == "blocked" else ""
+        if verdict.algorithm.device and not arguments.device and verdict.outcome != "invalid":
+            note += " (tests run in the device gate)"
         print(f"{MARKS[verdict.outcome]:>9}  {verdict.algorithm.label}{note}")
         for line in explain(verdict):
             print(line)
 
-    strays = stray_entries() if not arguments.paths else []
+    strays = stray_entries() if whole_library else []
     for problem in strays:
         print(f"  INVALID  {problem}")
-    stale_catalog = not arguments.paths and (not CATALOG.exists() or read(CATALOG) != render_catalog(algorithms))
+    stale_catalog = whole_library and (not CATALOG.exists() or read(CATALOG) != render_catalog(algorithms))
     if stale_catalog:
         print("\nCATALOG.md is stale: run `python3 tools/library.py catalog`")
 
@@ -455,6 +480,7 @@ def main() -> int:
     check.add_argument("--miri", help="the compiler to use (default: $MIRI, then `miri` on PATH)")
     check.add_argument("--jobs", type=int, default=os.cpu_count() or 4, help="algorithms judged at once")
     check.add_argument("--timeout", type=float, default=180.0, help="seconds one compiler command may take")
+    check.add_argument("--device", action="store_true", help="judge only the device programs, running their tests (needs a GPU)")
     check.set_defaults(run=command_check)
 
     catalog = commands.add_parser("catalog", help="rewrite CATALOG.md")

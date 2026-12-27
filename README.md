@@ -115,7 +115,9 @@ no warnings allowed, and tested with `miri test`, once normally and once
 under the heap guard, which catches leaks and double releases. CI does this on
 every change and several times a day, always against the newest commit of the
 [Miri compiler](https://github.com/miri-lang/miri) rather than a release, so
-the library always matches the language as it is today.
+the library always matches the language as it is today. Programs that run on
+the GPU are checked on every change too, and their tests run nightly on a
+machine with a GPU.
 
 Miri is a young language, and now and then a program written the natural way
 runs ahead of the compiler. Such a program is kept exactly as it should be

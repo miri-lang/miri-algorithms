@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+
+// GPU n-body step in Miri: one time step of the gravitational n-body problem
+// in the plane, with every body pulling on every other. Each body's
+// acceleration is a sum over all the bodies, so each body is one device
+// thread's work and all n of them run at once. Velocities are updated first,
+// from the accelerations at the current positions, and the positions then move
+// with the new velocities (semi-implicit Euler). The first launch writes each
+// body's velocity and reads the positions and masses, which it does not write;
+// the second writes the positions and reads the velocities, which it does not
+// write, so neither launch has a thread reading another thread's write.
+//
+// Softening keeps the force finite when two bodies come close, and it makes a
+// body's pull on itself exactly zero, so a body needs no check for `j == i`.
+//
+// Time: O(n^2) pair interactions per step, one thread per body in each launch.
+// Space: O(n) on the device for the state of the bodies.
+
+use system.math
+use system.collections.array
+
+/// Returns the positions and velocities of `Bodies` bodies after one step of
+/// `time_step`, as the tuple (position x, position y, velocity x, velocity y).
+/// Each body has a position (`position_x`, `position_y`), a velocity and a mass.
+/// Gravity has unit strength, and `softening` must be positive: it is added to
+/// the squared distance of every pair. The arrays passed in are not changed.
+fn device_n_body_step<Bodies>(position_x Array<f32, Bodies>, position_y Array<f32, Bodies>, velocity_x Array<f32, Bodies>, velocity_y Array<f32, Bodies>, mass Array<f32, Bodies>, time_step f32, softening f32) (Array<f32, Bodies>, Array<f32, Bodies>, Array<f32, Bodies>, Array<f32, Bodies>)
+    gpu var x = position_x
+    gpu var y = position_y
+    gpu var vx = velocity_x
+    gpu var vy = velocity_y
+    gpu var m = mass
+    let softening_squared = softening * softening
+    gpu forall i in 0..Bodies
+        var ax f32 = 0.0
+        var ay f32 = 0.0
+        for j in 0..Bodies
+            let dx = x[j] - x[i]
+            let dy = y[j] - y[i]
+            let distance_squared = dx * dx + dy * dy + softening_squared
+            // The pull of body j is m_j (dx, dy) / (r^2 + e^2)^(3/2). The
+            // denominator is written as a square times its square root, and
+            // (dx, dy) supplies the direction.
+            let inverse_cube = m[j] / (distance_squared * sqrt(distance_squared))
+            ax += dx * inverse_cube
+            ay += dy * inverse_cube
+        vx[i] = vx[i] + ax * time_step
+        vy[i] = vy[i] + ay * time_step
+    gpu forall i in 0..Bodies
+        x[i] = x[i] + vx[i] * time_step
+        y[i] = y[i] + vy[i] * time_step
+    let host_x = x
+    let host_y = y
+    let host_vx = vx
+    let host_vy = vy
+    (host_x, host_y, host_vx, host_vy)

@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use system.collections.array
+use system.collections.list
+use system.math
+use local.device_reduction
+
+/// A list of `count` integers from a linear congruential generator, each in the
+/// range -`bound` to `bound` - 1, so the larger tests need no data file.
+fn generated(count int, bound int, seed int) [int]
+    var state = seed
+    var values = List<int>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push(state % (2 * bound) - bound)
+    values
+
+/// The same generator, as floats in the range -1 to 1 with three decimals.
+fn generated_floats(count int, seed int) [f32]
+    var state = seed
+    var values = List<f32>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push((state % 2001 - 1000) as f32 / 1000.0)
+    values
+
+/// An i32 array holding the first `items.length()` values of `items`.
+fn to_device_values(items [int]) Array<i32, 1000>
+    var values = Array<i32, 1000>()
+    for i in 0..1000
+        values[i] = items[i] as i32
+    values
+
+/// The sum by a plain running total: the independent answer.
+fn sequential_sum(items [int]) int
+    var total = 0
+    for item in items
+        total += item
+    total
+
+/// Whether two floats agree to within `tolerance`.
+fn close(actual f32, expected f32, tolerance f32) bool
+    abs(actual - expected) <= tolerance
+
+@test
+fn the_sum_of_a_typical_array_is_its_total()
+    let values Array<i32, 8> = [3, 1, 4, 1, 5, 9, 2, 6]
+    assert_eq(device_sum(values), 31)
+
+@test
+fn the_sum_of_an_empty_array_is_zero()
+    let values Array<i32, 0> = []
+    assert_eq(device_sum(values), 0)
+
+@test
+fn the_sum_of_a_single_element_is_that_element()
+    let values Array<i32, 1> = [-9]
+    assert_eq(device_sum(values), -9)
+
+@test
+fn the_sum_keeps_the_signs_of_negative_values()
+    let values Array<i32, 5> = [-4, 10, -3, -1, 0]
+    assert_eq(device_sum(values), 2)
+
+@test
+fn the_sum_of_extremes_is_exact_when_the_pairs_stay_in_range()
+    let values Array<i32, 3> = [2147483647, -2147483648, 5]
+    assert_eq(device_sum(values), 4)
+
+@test
+fn the_sum_of_a_thousand_generated_values_matches_a_running_total()
+    let items = generated(1000, 1000, 5)
+    assert_eq(device_sum(to_device_values(items)), sequential_sum(items) as i32)
+
+@test
+fn the_minimum_of_a_typical_array_is_its_smallest_value()
+    let values Array<i32, 8> = [3, 1, 4, 1, 5, 9, 2, 6]
+    assert_eq(device_minimum(values), Some(1))
+
+@test
+fn the_minimum_of_an_empty_array_is_none()
+    let values Array<i32, 0> = []
+    assert_eq(device_minimum(values), None)
+
+@test
+fn the_minimum_at_the_last_position_is_found_across_an_odd_count()
+    let values Array<i32, 7> = [5, 4, 6, 3, 9, 8, -2]
+    assert_eq(device_minimum(values), Some(-2))
+
+@test
+fn the_minimum_of_extremes_is_the_smallest_i32()
+    let values Array<i32, 3> = [2147483647, -2147483648, 0]
+    assert_eq(device_minimum(values), Some(-2147483648))
+
+@test
+fn the_minimum_of_a_thousand_generated_values_matches_a_sequential_scan()
+    let items = generated(1000, 1000, 17)
+    var smallest = items[0]
+    for item in items
+        if item < smallest: smallest = item
+    assert_eq(device_minimum(to_device_values(items)), Some(smallest as i32))
+
+@test
+fn the_maximum_of_a_typical_array_is_its_largest_value()
+    let values Array<i32, 8> = [3, 1, 4, 1, 5, 9, 2, 6]
+    assert_eq(device_maximum(values), Some(9))
+
+@test
+fn the_maximum_of_an_empty_array_is_none()
+    let values Array<i32, 0> = []
+    assert_eq(device_maximum(values), None)
+
+@test
+fn the_maximum_at_the_first_position_is_found_across_an_even_count()
+    let values Array<i32, 4> = [9, 1, 2, 3]
+    assert_eq(device_maximum(values), Some(9))
+
+@test
+fn the_maximum_of_extremes_is_the_largest_i32()
+    let values Array<i32, 3> = [0, 2147483647, -2147483648]
+    assert_eq(device_maximum(values), Some(2147483647))
+
+@test
+fn the_maximum_of_a_thousand_generated_values_matches_a_sequential_scan()
+    let items = generated(1000, 1000, 23)
+    var largest = items[0]
+    for item in items
+        if item > largest: largest = item
+    assert_eq(device_maximum(to_device_values(items)), Some(largest as i32))
+
+@test
+fn the_float_sum_of_exact_halves_is_exact()
+    let values Array<f32, 4> = [0.5, 0.25, 0.125, 0.125]
+    assert_eq(device_float_sum(values), 1.0)
+
+@test
+fn the_float_sum_of_an_empty_array_is_zero()
+    let values Array<f32, 0> = []
+    assert_eq(device_float_sum(values), 0.0)
+
+@test
+fn the_float_sum_of_a_thousand_generated_values_is_within_a_tolerance()
+    let items = generated_floats(1000, 31)
+    var values = Array<f32, 1000>()
+    var expected f32 = 0.0
+    for i in 0..1000
+        values[i] = items[i]
+        expected += items[i]
+    assert(close(device_float_sum(values), expected, 0.001))
+
+@test
+fn the_reductions_leave_the_argument_unchanged()
+    let values Array<i32, 4> = [7, -3, 12, 5]
+    assert_eq(device_sum(values), 21)
+    assert_eq(device_minimum(values), Some(-3))
+    assert_eq(device_maximum(values), Some(12))
+    assert_eq(values[1], -3)

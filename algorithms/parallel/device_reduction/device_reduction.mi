@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+
+// GPU reduction in Miri: the sum, minimum and maximum of an array of 32-bit
+// integers, and the sum of an array of 32-bit floats, each computed as a tree
+// on the device. A launch combines neighbouring pairs of the current values
+// into the front of a second buffer, so n values shrink to one in ceil(log2 n)
+// launches instead of n - 1 combining steps in a row. Inside a launch every
+// pair is independent, which is what the device runs in parallel.
+//
+// Time: O(n) combining operations in total; ceil(log2 n) launches of up to n
+// threads each.
+// Space: O(n) on the device for the second buffer.
+
+use system.collections.array
+use system.math
+
+/// Returns the sum of `values` in i32 addition. Integer overflow stops the
+/// program, as it does on the host. The sum of an array of no elements is 0.
+fn device_sum<Size>(values Array<i32, Size>) i32
+    if Size == 0: return 0
+    gpu var current = values
+    gpu var next = values
+    var count = Size
+    while count > 1
+        let pairs = (count + 1) / 2
+        gpu forall i in 0..Size
+            // Only the first `pairs` slots of `next` are written; the rest keep
+            // stale values that no later launch reads, because the count shrinks.
+            if i < pairs
+                let right = 2 * i + 1
+                // An odd count leaves the last element without a partner, so it
+                // carries over unchanged.
+                if right < count
+                    next[i] = current[2 * i] + current[right]
+                else
+                    next[i] = current[2 * i]
+        let finished = next
+        next = current
+        current = finished
+        count = pairs
+    let host = current
+    host[0]
+
+/// Returns the smallest element of `values`, or `None` for an array of no
+/// elements. The array passed in is not changed.
+fn device_minimum<Size>(values Array<i32, Size>) i32?
+    if Size == 0: return None
+    gpu var current = values
+    gpu var next = values
+    var count = Size
+    while count > 1
+        let pairs = (count + 1) / 2
+        gpu forall i in 0..Size
+            if i < pairs
+                let right = 2 * i + 1
+                if right < count
+                    next[i] = min(current[2 * i], current[right])
+                else
+                    next[i] = current[2 * i]
+        let finished = next
+        next = current
+        current = finished
+        count = pairs
+    let host = current
+    Some(host[0])
+
+/// Returns the largest element of `values`, or `None` for an array of no
+/// elements. The array passed in is not changed.
+fn device_maximum<Size>(values Array<i32, Size>) i32?
+    if Size == 0: return None
+    gpu var current = values
+    gpu var next = values
+    var count = Size
+    while count > 1
+        let pairs = (count + 1) / 2
+        gpu forall i in 0..Size
+            if i < pairs
+                let right = 2 * i + 1
+                if right < count
+                    next[i] = max(current[2 * i], current[right])
+                else
+                    next[i] = current[2 * i]
+        let finished = next
+        next = current
+        current = finished
+        count = pairs
+    let host = current
+    Some(host[0])
+
+/// Returns the sum of `values` in f32 addition. The tree adds pairs of nearby
+/// elements first, so its rounding differs from a left-to-right running total;
+/// the sum of an array of no elements is 0.0. The array passed in is not changed.
+fn device_float_sum<Size>(values Array<f32, Size>) f32
+    if Size == 0: return 0.0
+    gpu var current = values
+    gpu var next = values
+    var count = Size
+    while count > 1
+        let pairs = (count + 1) / 2
+        gpu forall i in 0..Size
+            if i < pairs
+                let right = 2 * i + 1
+                if right < count
+                    next[i] = current[2 * i] + current[right]
+                else
+                    next[i] = current[2 * i]
+        let finished = next
+        next = current
+        current = finished
+        count = pairs
+    let host = current
+    host[0]

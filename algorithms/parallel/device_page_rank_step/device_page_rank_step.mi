@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+
+// PageRank power-iteration step on the GPU in Miri. The rank of a page is the
+// probability that a surfer who follows a random link lands on it. One step
+// gives every page the rank it receives from the pages that link to it, each
+// page passing on its rank divided by its number of out-links, mixed with the
+// teleport probability (1 - d) that a surfer jumps to a random page instead.
+// Pages with no out-links would lose their rank, so their total is shared
+// evenly over all pages.
+//
+// The graph is stored by incoming links: the sources of the links into page v
+// are sources[offsets[v]] up to, not including, sources[offsets[v + 1]], and
+// out_degrees[u] counts the links leaving u. A page's new rank reads only the
+// previous ranks, so every page is one thread and the step is one launch. The
+// threads do not race because each writes only its own rank and reads the
+// buffers of the previous step.
+//
+// Time: O(vertices + edges) for each thread's own work; the dangling total is
+// summed by every thread over the vertices, so one step is
+// O(vertices * (vertices + edges)) in all, spread over the threads.
+// Space: O(vertices + edges) for the graph and the two rank buffers.
+
+use system.collections.array
+
+/// Returns the ranks after one power-iteration step with damping `damping`.
+/// `ranks` holds one rank per vertex and should sum to 1. `offsets` has one
+/// entry more than there are vertices; the links into vertex v come from
+/// `sources[offsets[v]]` up to `sources[offsets[v + 1]]`, exclusive. `out_degrees`
+/// holds the number of links leaving each vertex, so a vertex with 0 is dangling,
+/// and every source named in `sources` must have a positive out-degree. The
+/// arguments are not changed. With ranks that sum to 1 the result sums to 1 too.
+fn page_rank_step<Vertices, Edges>(ranks Array<f32, Vertices>, offsets Array<u32, Vertices + 1>, sources Array<u32, Edges>, out_degrees Array<u32, Vertices>, damping f32) Array<f32, Vertices>
+    gpu var rank = ranks
+    gpu var starts = offsets
+    gpu var linked_from = sources
+    gpu var degree = out_degrees
+    gpu var next = Array<f32, Vertices>()
+    gpu forall v in 0..Vertices
+        // Every thread adds the dangling ranks in the same order, so all of them
+        // get the same total and the result does not depend on the thread count.
+        var dangling = 0.0
+        for u in 0..Vertices
+            if degree[u] == 0
+                dangling += rank[u]
+        var incoming = 0.0
+        for e in starts[v] as int..starts[v + 1] as int
+            let u = linked_from[e] as int
+            incoming += rank[u] / degree[u] as f32
+        let vertex_count = Vertices as f32
+        next[v] = (1.0 - damping) / vertex_count + damping * (incoming + dangling / vertex_count)
+    let result = next
+    result

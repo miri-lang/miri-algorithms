@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+
+// LSD radix sort of u32 keys on the GPU in Miri. The keys are sorted one byte
+// at a time, least significant byte first. Each pass is stable, so after the
+// pass for byte k the keys are in order by their low k + 1 bytes, and after the
+// four passes they are in ascending order.
+//
+// A pass has three launches. A histogram counts the keys with each byte value,
+// with one atomic add per key. An exclusive prefix sum over the 256 counts
+// gives the first output slot of each byte value. The scatter then gives every
+// output slot its key: the slot belongs to the byte value whose range of slots
+// contains it, and it takes the key that is that many places into the keys
+// with that byte, in input order. Each output slot is written by one thread,
+// and the placement keeps the keys with equal bytes in their input order, which
+// is what makes the pass stable.
+//
+// Time: per pass, O(n) for the histogram, O(256 * 256) for the prefix sums, and
+// O(n * (n + 256)) for the scatter, since each slot searches the input for its
+// key. Counts per block of the input would cut that search; it is left direct so
+// the placement stays visible.
+// Space: O(n) for the keys of each pass, plus 256 counts and offsets.
+
+use system.collections.array
+use system.gpu.atomic
+
+/// The number of byte values, and so of buckets in one pass.
+const BUCKETS = 256
+
+/// Returns `keys` in ascending order. The keys passed in are not changed. Any
+/// array of keys is sorted, including one of a single key.
+fn radix_sort<Count>(keys Array<u32, Count>) Array<u32, Count>
+    var sorted = keys
+    for pass in 0..4
+        sorted = sort_by_byte(sorted, place_value(pass))
+    sorted
+
+/// Returns the place value of byte number `exponent` of a u32 key: 256 to the
+/// power `exponent`. Passes run for exponents 0 to 3, so the value stays in u32.
+fn place_value(exponent int) u32
+    var value = 1 as u32
+    for _ in 0..exponent
+        value *= BUCKETS as u32
+    value
+
+/// Returns the byte of `key` whose place value is `place`, as a bucket number
+/// from 0 to 255. Division stands in for a shift, which the language does not have.
+fn digit_of(key u32, place u32) int
+    (key / place % BUCKETS as u32) as int
+
+/// Returns `keys` stably sorted by the byte whose place value is `place`: keys
+/// with a smaller byte come first, and keys with equal bytes keep their order.
+fn sort_by_byte<Count>(keys Array<u32, Count>, place u32) Array<u32, Count>
+    gpu var source = keys
+    gpu var counts = Array<Atomic<u32>, BUCKETS>()
+    gpu forall i in 0..Count
+        atomic_add(counts, digit_of(source[i], place), 1 as u32)
+    // Each byte value starts after all the keys with a smaller byte. Every
+    // thread sums the counts below its own byte value, so no thread waits on another.
+    gpu var starts = Array<u32, BUCKETS>()
+    gpu forall bucket in 0..BUCKETS
+        var before = 0 as u32
+        for lower in 0..bucket
+            before += atomic_add(counts, lower, 0 as u32)
+        starts[bucket] = before
+    gpu var target = Array<u32, Count>()
+    gpu forall slot in 0..Count
+        // The byte of this slot is the last one that starts at or before it. Empty
+        // byte values start where the next one does, so the last such is never empty.
+        var bucket = 0
+        for candidate in 0..BUCKETS
+            if starts[candidate] as int <= slot
+                bucket = candidate
+        let rank = slot - starts[bucket] as int
+        var chosen = 0 as u32
+        var seen = 0
+        for i in 0..Count
+            if digit_of(source[i], place) == bucket
+                if seen == rank
+                    chosen = source[i]
+                seen += 1
+        target[slot] = chosen
+    let result = target
+    result

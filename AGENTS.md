@@ -257,6 +257,14 @@ compiler from `--miri PATH`, then `$MIRI`, then `PATH`. Use a compiler built
 from the newest commit of the compiler's `main` branch: CI does, and an older
 compiler disagrees with it in both directions.
 
+A device program, one that declares `gpu` code (`gpu var`, `gpu fn`,
+`gpu forall`), needs a GPU to run its tests, and the main CI job has none. The
+gate formats and checks a device program everywhere and runs its tests only
+with `tools/library.py check --device`, which judges the device programs alone.
+A second CI job runs it nightly on a runner with a GPU, as the compiler runs
+its own GPU tests. Run it locally on a machine with a GPU before landing a
+device program.
+
 Work is done when the gate is green, the change is committed and pushed
 (§8), CI is green, and the task tracker says what shipped.
 

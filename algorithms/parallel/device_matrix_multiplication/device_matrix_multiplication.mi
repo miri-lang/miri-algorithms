@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+
+// GPU matrix multiplication in Miri: the product of a rows-by-inner matrix and
+// an inner-by-columns matrix, with one device thread for each entry of the
+// product. Entry (row, column) is the dot product of that row of the left
+// matrix with that column of the right one. The entries do not depend on each
+// other, so all rows * columns dot products run at once; each thread reads
+// only the two inputs and writes its own slot of the result.
+//
+// Time: O(rows * inner * columns) multiplications, the same count as the
+// sequential definition, spread over rows * columns threads.
+// Space: O(rows * columns) on the device for the product.
+
+use system.collections.array
+
+/// Returns the product of `left`, a rows-by-inner matrix, and `right`, an
+/// inner-by-columns matrix. Both are stored flat in row-major order: entry
+/// (row, column) of a matrix with `width` columns is at index
+/// `row * width + column`. An inner dimension of zero gives a product of zeros.
+/// The arrays passed in are not changed.
+fn device_matrix_multiplication<Rows, Inner, Columns>(left Array<f32, Rows * Inner>, right Array<f32, Inner * Columns>) Array<f32, Rows * Columns>
+    gpu var left_device = left
+    gpu var right_device = right
+    gpu var product = Array<f32, Rows * Columns>()
+    gpu forall column, row in 0..Columns, 0..Rows
+        var total f32 = 0.0
+        for k in 0..Inner
+            total += left_device[row * Inner + k] * right_device[k * Columns + column]
+        product[row * Columns + column] = total
+    let host = product
+    host
