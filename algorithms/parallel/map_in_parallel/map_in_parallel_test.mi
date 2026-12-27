@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.testing.{assert, assert_eq}
+use local.map_in_parallel
+
+// `count` integers from a linear congruential generator, so the larger tests
+// need no data file. Values lie between -500 and 499.
+fn generated(count int, seed int) [int]
+    var state = seed
+    var values = List<int>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push(state % 1000 - 500)
+    values
+
+// The map computed the sequential way, for comparison.
+fn map_with_loop(items [int]) [int]
+    var mapped = List<int>()
+    for item in items
+        mapped.push(item * 3 + 7)
+    mapped
+
+// The zip computed the sequential way, for comparison.
+fn zip_with_loop(left [int], right [int]) [int]
+    var zipped = List<int>()
+    for i in 0..left.length()
+        zipped.push(left[i] - right[i])
+    zipped
+
+// The difference of each pair, which the tests expect to be a success.
+fn differences(left [int], right [int]) [int]
+    match zip_with_in_parallel(left, right, fn(a int, b int) int: a - b)
+        Result.Ok(values): values
+        Result.Err(message): panic(message)
+
+@test
+fn mapping_squares_gives_each_square_in_order()
+    assert_eq(map_in_parallel(List([1, 2, 3, 4]), fn(x int) int: x * x), List([1, 4, 9, 16]))
+
+@test
+fn an_empty_list_maps_to_an_empty_list()
+    assert_eq(map_in_parallel(List<int>(), fn(x int) int: x * x), List<int>())
+
+@test
+fn a_single_element_is_mapped()
+    assert_eq(map_in_parallel(List([7]), fn(x int) int: x * 10 + 1), List([71]))
+
+@test
+fn zero_and_negative_elements_map_like_any_other()
+    assert_eq(map_in_parallel(List([0, -1, -20, 5]), fn(x int) int: x * x - 3), List([-3, -2, 397, 22]))
+
+@test
+fn the_output_type_may_differ_from_the_input_type()
+    assert_eq(map_in_parallel(List([1, 22, 333]), fn(x int) String: f"<{x}>"), List(["<1>", "<22>", "<333>"]))
+
+@test
+fn the_output_may_be_a_list_of_booleans()
+    assert_eq(map_in_parallel(List(["", "a", "bc"]), fn(s String) bool: s.length() > 0), List([false, true, true]))
+
+@test
+fn the_input_list_is_not_changed()
+    let items = List([4, 5, 6])
+    let mapped = map_in_parallel(items, fn(x int) int: x + 100)
+    assert_eq(items, List([4, 5, 6]))
+    assert_eq(mapped, List([104, 105, 106]))
+
+@test
+fn a_larger_list_matches_a_sequential_loop()
+    let items = generated(1000, 2024)
+    assert_eq(map_in_parallel(items, fn(x int) int: x * 3 + 7), map_with_loop(items))
+
+@test
+fn zipping_subtracts_each_pair_in_order()
+    assert_eq(differences(List([10, 20, 30]), List([1, 2, 3])), List([9, 18, 27]))
+
+@test
+fn zipping_lists_of_different_lengths_is_an_error()
+    match zip_with_in_parallel(List([1, 2]), List([1]), fn(a int, b int) int: a + b)
+        Result.Ok(_): assert(false, "lists of different lengths must not zip")
+        Result.Err(message): assert_eq(message, "cannot zip lists of 2 and 1 elements")
+
+@test
+fn zipping_two_empty_lists_gives_an_empty_list()
+    match zip_with_in_parallel(List<int>(), List<int>(), fn(a int, b int) int: a + b)
+        Result.Ok(values): assert_eq(values, List<int>())
+        Result.Err(message): panic(message)
+
+@test
+fn zipping_can_combine_different_element_types()
+    match zip_with_in_parallel(List(["a", "b"]), List([1, 2]), fn(s String, n int) String: f"{s}{n}")
+        Result.Ok(values): assert_eq(values, List(["a1", "b2"]))
+        Result.Err(message): panic(message)
+
+@test
+fn a_larger_zip_matches_a_sequential_loop()
+    let left = generated(777, 11)
+    let right = generated(777, 99)
+    assert_eq(differences(left, right), zip_with_loop(left, right))

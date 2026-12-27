@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use system.collections.list
+use local.mandelbrot_escape_counts
+
+/// The counts of a picture, stopping the program if the solution reports an
+/// error for a size or cap that is valid here.
+fn counts_of(width int, height int, region Region, cap int) [int]
+    match escape_counts(width, height, region, cap)
+        Result.Ok(counts): counts
+        Result.Err(message): panic(message)
+
+/// The escape count computed the plain way, for comparison: check the size
+/// first, then take one step at a time. Independent of the solution's loop.
+fn sequential_escape_count(real float, imaginary float, cap int) int
+    var z_real = 0.0
+    var z_imaginary = 0.0
+    for step in 0..cap
+        if z_real * z_real + z_imaginary * z_imaginary > 4.0: return step
+        let next_real = z_real * z_real - z_imaginary * z_imaginary + real
+        z_imaginary = 2.0 * z_real * z_imaginary + imaginary
+        z_real = next_real
+    cap
+
+/// The counts of a picture computed pixel by pixel with nested loops. The
+/// sample positions use the same arithmetic as the solution, so the results
+/// should agree exactly.
+fn sequential_picture(width int, height int, region Region, cap int) [int]
+    let real_step = (region.real_max - region.real_min) / width as float
+    let imaginary_step = (region.imaginary_max - region.imaginary_min) / height as float
+    var counts = List<int>()
+    for row in 0..height
+        for column in 0..width
+            let real = region.real_min + (column as float + 0.5) * real_step
+            let imaginary = region.imaginary_min + (row as float + 0.5) * imaginary_step
+            counts.push(sequential_escape_count(real, imaginary, cap))
+    counts
+
+@test
+fn the_origin_lies_inside_the_set()
+    assert_eq(escape_count(0.0, 0.0, 100), 100)
+
+@test
+fn minus_one_lies_inside_the_set()
+    assert_eq(escape_count(-1.0, 0.0, 100), 100)
+
+@test
+fn minus_half_lies_inside_the_set()
+    assert_eq(escape_count(-0.5, 0.0, 100), 100)
+
+@test
+fn two_plus_two_i_escapes_at_the_first_step()
+    assert_eq(escape_count(2.0, 2.0, 50), 1)
+
+@test
+fn a_real_point_beyond_one_quarter_escapes_after_a_few_steps()
+    // For c = 0.3 the real sequence 0, 0.3, 0.39, ... grows past 2 at step 12.
+    assert_eq(escape_count(0.3, 0.0, 1000), 12)
+
+@test
+fn a_single_pixel_samples_the_centre_of_its_region()
+    // The centre of [-1, 1] by [-1, 1] is the origin, which lies inside the set.
+    assert_eq(counts_of(1, 1, Region(-1.0, 1.0, -1.0, 1.0), 40), List([40]))
+
+@test
+fn a_single_pixel_far_outside_the_set_escapes_at_once()
+    assert_eq(counts_of(1, 1, Region(1.5, 2.5, 1.5, 2.5), 40), List([1]))
+
+@test
+fn a_picture_symmetric_about_the_real_axis_has_mirrored_rows()
+    // The region is symmetric about the real axis and both steps are exact in
+    // binary, so each pixel's sample point is the exact negation of its mirror's.
+    let width = 12
+    let height = 8
+    let counts = counts_of(width, height, Region(-2.0, 1.0, -1.0, 1.0), 64)
+    for row in 0..height
+        for column in 0..width
+            assert_eq(counts[row * width + column], counts[(height - 1 - row) * width + column])
+
+@test
+fn a_small_picture_matches_the_sequential_computation()
+    let region = Region(-2.0, 0.5, -1.2, 1.2)
+    assert_eq(counts_of(5, 4, region, 30), sequential_picture(5, 4, region, 30))
+
+@test
+fn a_picture_of_points_inside_the_set_is_all_at_the_cap()
+    // Every sample lies in the small region around the origin, which is inside
+    // the set, so every count reaches the cap.
+    let counts = counts_of(4, 3, Region(-0.1, 0.1, -0.1, 0.1), 25)
+    for count in counts
+        assert_eq(count, 25)
+
+@test
+fn a_larger_picture_matches_the_sequential_computation()
+    let region = Region(-2.0, 1.0, -1.2, 1.2)
+    assert_eq(counts_of(64, 48, region, 100), sequential_picture(64, 48, region, 100))
+
+@test
+fn every_count_lies_between_one_and_the_cap()
+    let cap = 60
+    for count in counts_of(40, 30, Region(-2.0, 1.0, -1.2, 1.2), cap)
+        assert(count >= 1 and count <= cap, f"count {count} is outside 1..={cap}")
+
+@test
+fn an_empty_picture_has_no_counts()
+    assert_eq(counts_of(0, 5, Region(-2.0, 1.0, -1.0, 1.0), 10).length(), 0)
+    assert_eq(counts_of(5, 0, Region(-2.0, 1.0, -1.0, 1.0), 10).length(), 0)
+
+@test
+fn a_negative_size_is_an_error()
+    match escape_counts(-1, 4, Region(-2.0, 1.0, -1.0, 1.0), 10)
+        Result.Ok(_): assert(false, "a negative width must not give counts")
+        Result.Err(message): assert_eq(message, "a picture cannot be -1 by 4 pixels")
+
+@test
+fn an_iteration_cap_below_one_is_an_error()
+    match escape_counts(2, 2, Region(-2.0, 1.0, -1.0, 1.0), 0)
+        Result.Ok(_): assert(false, "a cap of 0 must not give counts")
+        Result.Err(message): assert_eq(message, "the iteration cap must be at least 1, not 0")

@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+
+// Vector addition, scaling and dot product in Miri. Vectors are lists of
+// numbers, and every operation works position by position. Each position of
+// the sum, the scaled vector and the axpy update is computed from the inputs at
+// that position alone, so the positions are independent and may run at once.
+// The dot product adds one stage to that: the products are independent, but
+// their sum is a reduction, so it is a sequential loop over the products.
+//
+// Time: O(n) for each operation, n the length of the vectors; the parallel
+// passes have no dependence between positions.
+// Space: O(n) for each result, beyond the inputs; the dot product takes O(n)
+// for its products.
+
+use system.collections.list
+
+/// Returns the vector whose element i is `a[i] + b[i]`. Returns an error when
+/// the vectors differ in length. Two empty vectors add to an empty vector.
+fn add<T>(a [T], b [T]) Result<[T], String>
+    if a.length() != b.length(): return Result.Err(f"cannot add vectors of {a.length()} and {b.length()} elements")
+    if a.is_empty(): return Result.Ok(List<T>())
+    // The first sum fills the list and is also the answer at index 0; the pass
+    // from index 1 writes the rest.
+    var sums = List<T>()
+    sums.resize(a.length(), a[0] + b[0])
+    forall i in 1..a.length()
+        sums[i] = a[i] + b[i]
+    Result.Ok(sums)
+
+/// Returns the vector whose element i is `factor * items[i]`. An empty vector
+/// scales to an empty vector.
+fn scale<T>(factor T, items [T]) [T]
+    if items.is_empty(): return List<T>()
+    var scaled = List<T>()
+    scaled.resize(items.length(), factor * items[0])
+    forall i in 1..items.length()
+        scaled[i] = factor * items[i]
+    scaled
+
+/// Returns the vector whose element i is `alpha * x[i] + y[i]`, the axpy update.
+/// Returns an error when `x` and `y` differ in length. Two empty vectors give
+/// an empty vector.
+fn axpy<T>(alpha T, x [T], y [T]) Result<[T], String>
+    if x.length() != y.length(): return Result.Err(f"cannot combine vectors of {x.length()} and {y.length()} elements")
+    if x.is_empty(): return Result.Ok(List<T>())
+    var updated = List<T>()
+    updated.resize(x.length(), alpha * x[0] + y[0])
+    forall i in 1..x.length()
+        updated[i] = alpha * x[i] + y[i]
+    Result.Ok(updated)
+
+/// Returns the dot product of `a` and `b`: the sum of `a[i] * b[i]` over every
+/// position. `zero` is the additive identity of `T`, and is the result for two
+/// empty vectors. Returns an error when the vectors differ in length.
+fn dot<T>(a [T], b [T], zero T) Result<T, String>
+    if a.length() != b.length(): return Result.Err(f"cannot take the dot product of vectors of {a.length()} and {b.length()} elements")
+    // The products are computed in parallel, one per position, into a list that
+    // is filled with `zero` first so that every slot has a value to overwrite.
+    var products = List<T>()
+    products.resize(a.length(), zero)
+    forall i in 0..a.length()
+        products[i] = a[i] * b[i]
+    // Reductions are not supported inside `forall`, so the products are summed
+    // by a plain loop, in order.
+    var total = zero
+    for product in products
+        total += product
+    Result.Ok(total)

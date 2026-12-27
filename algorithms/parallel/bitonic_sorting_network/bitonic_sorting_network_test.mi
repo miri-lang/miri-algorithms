@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use system.collections.list
+use local.bitonic_sorting_network
+
+/// A list of `count` integers from a linear congruential generator, each in the
+/// range 0 to `modulus` - 1, so the larger tests need no data file.
+fn generated(count int, modulus int, seed int) [int]
+    var state = seed
+    var values = List<int>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push(state % modulus)
+    values
+
+/// The sorted copy of `items` from the standard library, the independent answer.
+fn library_sorted(items [int]) [int]
+    var copy = items.clone()
+    copy.sort()
+    copy
+
+/// The network's result for a length it accepts, stopping the program when it
+/// refuses the length.
+fn network_sorted(items [int]) [int]
+    match bitonic_sorting_network(items)
+        Result.Ok(sorted): sorted
+        Result.Err(message): panic(message)
+
+/// The `length` bits of `pattern`, lowest first, as a list of 0s and 1s.
+fn bits_of(pattern int, length int) [int]
+    var bits = List<int>()
+    var rest = pattern
+    for _ in 0..length
+        bits.push(rest % 2)
+        rest /= 2
+    bits
+
+@test
+fn a_typical_list_of_eight_is_sorted()
+    assert_eq(network_sorted(List([7, 3, 5, 1, 8, 2, 6, 4])), List([1, 2, 3, 4, 5, 6, 7, 8]))
+
+@test
+fn every_zero_one_list_of_length_eight_is_sorted()
+    // By the zero-one principle, a comparison network that sorts every 0/1 input
+    // sorts every input, so checking all 256 of them covers the network.
+    for pattern in 0..256
+        let bits = bits_of(pattern, 8)
+        assert_eq(network_sorted(bits), library_sorted(bits))
+
+@test
+fn an_empty_list_stays_empty()
+    assert_eq(network_sorted(List<int>()).length(), 0)
+
+@test
+fn a_single_element_is_unchanged()
+    assert_eq(network_sorted(List([9])), List([9]))
+
+@test
+fn two_elements_in_reverse_order_swap()
+    assert_eq(network_sorted(List([2, 1])), List([1, 2]))
+
+@test
+fn a_list_whose_length_is_not_a_power_of_two_is_an_error()
+    match bitonic_sorting_network(List([3, 1, 2]))
+        Result.Ok(_): assert(false, "a list of three must not be sorted by the network")
+        Result.Err(message): assert_eq(message, "3 is not a power of two")
+
+@test
+fn a_list_of_twelve_is_an_error_too()
+    match bitonic_sorting_network(generated(12, 50, 5))
+        Result.Ok(_): assert(false, "a list of twelve must not be sorted by the network")
+        Result.Err(message): assert_eq(message, "12 is not a power of two")
+
+@test
+fn duplicates_are_kept_and_grouped()
+    assert_eq(network_sorted(List([4, 1, 4, 1, 4, 1, 4, 1])), List([1, 1, 1, 1, 4, 4, 4, 4]))
+
+@test
+fn zero_and_negative_numbers_sort_first()
+    assert_eq(network_sorted(List([0, -5, 3, -1])), List([-5, -1, 0, 3]))
+
+@test
+fn a_reversed_list_of_sixteen_is_sorted()
+    var items = List<int>()
+    for value in 0..16
+        items.push(16 - value)
+    assert_eq(network_sorted(items), List([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]))
+
+@test
+fn a_list_already_in_order_is_unchanged()
+    assert_eq(network_sorted(List([1, 2, 3, 4, 5, 6, 7, 8])), List([1, 2, 3, 4, 5, 6, 7, 8]))
+
+@test
+fn strings_sort_alphabetically()
+    match bitonic_sorting_network(List(["delta", "bravo", "alpha", "charlie"]))
+        Result.Ok(sorted): assert_eq(sorted, List(["alpha", "bravo", "charlie", "delta"]))
+        Result.Err(message): panic(message)
+
+@test
+fn the_list_passed_in_is_not_changed()
+    let items = List([4, 3, 2, 1])
+    let sorted = network_sorted(items)
+    assert_eq(items, List([4, 3, 2, 1]))
+    assert_eq(sorted, List([1, 2, 3, 4]))
+
+@test
+fn a_generated_list_of_sixty_four_with_duplicates_matches_the_library_sort()
+    let items = generated(64, 25, 11)
+    assert_eq(network_sorted(items), library_sorted(items))
+
+@test
+fn a_generated_list_of_two_hundred_fifty_six_matches_the_library_sort()
+    let items = generated(256, 1000000, 77)
+    assert_eq(network_sorted(items), library_sorted(items))

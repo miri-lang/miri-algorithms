@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-548 algorithms: 548 ready, 0 waiting on a compiler fix.
+558 algorithms: 558 ready, 0 waiting on a compiler fix.
 
 ## Arrays
 
@@ -442,6 +442,21 @@ Every algorithm and data structure in this library, written in the
 | [Secant method](algorithms/numerical/secant_method) | O(log(1 / tolerance)) steps near a simple root, each evaluating f once. | O(1). | 12 | ready |
 | [Simpson's rule](algorithms/numerical/simpsons_rule) | O(n) evaluations of f for n intervals. | O(1). | 14 | ready |
 | [Trapezoidal rule](algorithms/numerical/trapezoidal_rule) | O(n) evaluations of f for n intervals. | O(1). | 13 | ready |
+
+## Parallel
+
+| Algorithm | Time | Space | Tests | Status |
+|---|---|---|---|---|
+| [Bitonic sorting network](algorithms/parallel/bitonic_sorting_network) | O(n log^2 n) comparisons, and about log^2 n / 2 steps one after another. | O(n) for the second buffer, beyond the returned list. | 15 | ready |
+| [Game of Life on a wrapping grid](algorithms/parallel/game_of_life_step) | O(h * w) per generation for a grid of h rows and w columns. | O(h * w) for the two buffers. | 17 | ready |
+| [Jacobi iteration for heat diffusion](algorithms/parallel/jacobi_iteration) | O(w * h) for each sweep. The number of sweeps grows with the grid size and with the precision asked for. | O(w * h) for the grid and the one being written. | 18 | ready |
+| [Mandelbrot escape counts](algorithms/parallel/mandelbrot_escape_counts) | O(width * height * max_iterations) in the worst case. | O(width * height) for the counts. | 15 | ready |
+| [Parallel map](algorithms/parallel/map_in_parallel) | O(n) calls to the function, one for each element, all independent. | O(n) for the result, beyond the input. | 13 | ready |
+| [Parallel matrix multiplication](algorithms/parallel/matrix_multiplication) | O(m * n * p) multiplications, the same count as the sequential definition; the m * p entries are independent and run at once. | O(m * p) for the product. | 15 | ready |
+| [Odd-even transposition sort](algorithms/parallel/odd_even_transposition_sort) | O(n^2) comparisons. With one pass per element each phase, the list is sorted in n rounds. | O(n) for the second buffer, beyond the returned list. | 14 | ready |
+| [Parallel prefix sum (Hillis–Steele)](algorithms/parallel/prefix_sum_by_doubling) | O(n log n) additions in total; ceil(log2 n) rounds, each a parallel pass. | O(n) for the second buffer, beyond the returned list. | 14 | ready |
+| [Stencil blur](algorithms/parallel/stencil_blur) | O(n) for a line of n values; O(w * h) for a grid of w by h values, each output summing nine neighbours. | O(n) and O(w * h) for the output, beyond the input. | 18 | ready |
+| [Vector addition, scaling and dot product](algorithms/parallel/vector_addition_and_scaling) | O(n) for each operation, n the length of the vectors; the parallel passes have no dependence between positions. | O(n) for each result, beyond the inputs; the dot product takes O(n) for its products. | 24 | ready |
 
 ## Range queries
 

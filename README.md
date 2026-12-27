@@ -78,6 +78,7 @@ memory use and its tests. The library is organised by topic:
 | [Geometry](algorithms/geometry) | convex hull, point in polygon, closest pair of points |
 | [Matrices](algorithms/matrices) | Strassen multiplication, spiral order, maximal rectangle |
 | [Simulations and interpreters](algorithms/simulation) | Game of Life, expression parser, stack machine, Turing machine |
+| [Parallel algorithms](algorithms/parallel) | parallel prefix sum, Jacobi iteration, bitonic sorting network |
 
 Every algorithm lives in its own directory:
 

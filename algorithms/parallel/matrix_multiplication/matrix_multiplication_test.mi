@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.matrix_multiplication
+
+// A matrix of `height` rows and `width` columns of small floats from a linear
+// congruential generator, so the larger tests need no data file.
+fn generated(height int, width int, seed int) [[float]]
+    var state = seed
+    var rows = List<[float]>()
+    for row in 0..height
+        var entries = List<float>()
+        for column in 0..width
+            state = (state * 1103515245 + 12345) % 2147483648
+            entries.push((state % 201 - 100) as float / 10.0)
+        rows.push(entries)
+    rows
+
+// The identity matrix of `size` rows.
+fn identity(size int) [[float]]
+    var rows = List<[float]>()
+    for row in 0..size
+        var entries = List<float>()
+        for column in 0..size
+            entries.push(1.0 if row == column else 0.0)
+        rows.push(entries)
+    rows
+
+// The transpose of a matrix with at least one row.
+fn transposed(matrix [[float]]) [[float]]
+    var rows = List<[float]>()
+    for column in 0..matrix[0].length()
+        var entries = List<float>()
+        for row in 0..matrix.length()
+            entries.push(matrix[row][column])
+        rows.push(entries)
+    rows
+
+// The product, which the tests expect to be a success.
+fn product(left [[float]], right [[float]]) [[float]]
+    match multiply(left, right)
+        Result.Ok(result): result
+        Result.Err(message): panic(message)
+
+// The product computed with three nested loops, straight from the definition.
+fn product_with_loops(left [[float]], right [[float]]) [[float]]
+    var rows = List<[float]>()
+    for row in 0..left.length()
+        var entries = List<float>()
+        for column in 0..right[0].length()
+            var total = 0.0
+            for k in 0..right.length()
+                total += left[row][k] * right[k][column]
+            entries.push(total)
+        rows.push(entries)
+    rows
+
+// Checks that two matrices have the same shape and agree at every entry to
+// within a small tolerance.
+fn assert_close(actual [[float]], expected [[float]])
+    assert_eq(actual.length(), expected.length())
+    for row in 0..expected.length()
+        assert_eq(actual[row].length(), expected[row].length())
+        for column in 0..expected[row].length()
+            assert(abs(actual[row][column] - expected[row][column]) < 0.000001, f"entry ({row}, {column}): {actual[row][column]} is not {expected[row][column]}")
+
+@test
+fn a_two_by_three_times_a_three_by_two_is_the_textbook_product()
+    assert_close(product(List([List([1.0, 2.0, 3.0]), List([4.0, 5.0, 6.0])]), List([List([7.0, 8.0]), List([9.0, 10.0]), List([11.0, 12.0])])), List([List([58.0, 64.0]), List([139.0, 154.0])]))
+
+@test
+fn multiplying_by_the_identity_leaves_a_matrix_unchanged()
+    let matrix = List([List([2.0, -3.0, 5.0]), List([0.0, 7.0, 1.0])])
+    assert_close(product(matrix, identity(3)), matrix)
+    assert_close(product(identity(2), matrix), matrix)
+
+@test
+fn a_one_by_one_product_is_the_product_of_the_two_numbers()
+    assert_close(product(List([List([2.5])]), List([List([-4.0])])), List([List([-10.0])]))
+
+@test
+fn a_column_times_a_row_is_an_outer_product()
+    assert_close(product(List([List([1.0]), List([2.0]), List([3.0])]), List([List([4.0, 5.0])])), List([List([4.0, 5.0]), List([8.0, 10.0]), List([12.0, 15.0])]))
+
+@test
+fn a_row_times_a_column_is_a_single_entry()
+    assert_close(product(List([List([1.0, 2.0, 3.0])]), List([List([4.0]), List([5.0]), List([6.0])])), List([List([32.0])]))
+
+@test
+fn the_product_is_not_commutative()
+    let a = List([List([0.0, 1.0]), List([0.0, 0.0])])
+    let b = List([List([0.0, 0.0]), List([1.0, 0.0])])
+    assert_close(product(a, b), List([List([1.0, 0.0]), List([0.0, 0.0])]))
+    assert_close(product(b, a), List([List([0.0, 0.0]), List([0.0, 1.0])]))
+
+@test
+fn zero_entries_give_a_zero_product()
+    assert_close(product(List([List([0.0, 0.0]), List([0.0, 0.0])]), List([List([3.0]), List([-2.0])])), List([List([0.0]), List([0.0])]))
+
+@test
+fn multiplying_two_empty_matrices_gives_an_empty_matrix()
+    assert_eq(product(List<[float]>(), List<[float]>()).length(), 0)
+
+@test
+fn an_empty_matrix_times_a_matrix_with_rows_is_an_error()
+    match multiply(List<[float]>(), List([List([1.0])]))
+        Result.Ok(_): assert(false, "an empty matrix has no columns and must not multiply a matrix with rows")
+        Result.Err(message): assert_eq(message, "cannot multiply a matrix with 0 columns by a matrix with 1 rows")
+
+@test
+fn mismatched_shapes_are_an_error()
+    match multiply(List([List([1.0, 2.0]), List([3.0, 4.0])]), List([List([1.0, 2.0])]))
+        Result.Ok(_): assert(false, "a 2 by 2 matrix must not multiply a 1 by 2 matrix")
+        Result.Err(message): assert_eq(message, "cannot multiply a matrix with 2 columns by a matrix with 1 rows")
+
+@test
+fn the_shape_of_the_product_follows_the_outer_dimensions()
+    let product_shape = product(generated(4, 2, 1), generated(2, 6, 2))
+    assert_eq(product_shape.length(), 4)
+    for row in 0..4
+        assert_eq(product_shape[row].length(), 6)
+
+@test
+fn a_larger_non_square_product_matches_three_nested_loops()
+    let left = generated(37, 23, 5)
+    let right = generated(23, 41, 9)
+    assert_close(product(left, right), product_with_loops(left, right))
+
+@test
+fn the_product_is_associative_on_generated_matrices()
+    let a = generated(5, 7, 3)
+    let b = generated(7, 4, 4)
+    let c = generated(4, 6, 6)
+    assert_close(product(product(a, b), c), product(a, product(b, c)))
+
+@test
+fn the_transpose_of_a_product_is_the_product_of_the_transposes_in_reverse()
+    let a = generated(6, 9, 12)
+    let b = generated(9, 5, 13)
+    assert_close(transposed(product(a, b)), product(transposed(b), transposed(a)))
+
+@test
+fn the_matrices_passed_in_are_not_changed()
+    let left = List([List([1.0, 2.0]), List([3.0, 4.0])])
+    let right = List([List([5.0, 6.0]), List([7.0, 8.0])])
+    let result = product(left, right)
+    assert_close(left, List([List([1.0, 2.0]), List([3.0, 4.0])]))
+    assert_close(right, List([List([5.0, 6.0]), List([7.0, 8.0])]))
+    assert_close(result, List([List([19.0, 22.0]), List([43.0, 50.0])]))

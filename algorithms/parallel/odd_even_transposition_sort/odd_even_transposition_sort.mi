@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+
+// Odd-even transposition sort in Miri. The list is sorted in phases, and in
+// each phase the elements are paired with a neighbour: in even phases the pairs
+// are (0, 1), (2, 3), ..., in odd phases (1, 2), (3, 4), ... Each pair leaves
+// its smaller element on the left. The pairs of one phase are disjoint, so
+// every pair can be compared at once. Running as many phases as there are
+// elements is enough to sort any list, which is a known result for this
+// network.
+//
+// Each element's value after a phase depends only on the values before the phase, so
+// a phase is one forall pass that reads the previous buffer and writes the next.
+//
+// Time: O(n^2) comparisons. With one pass per element each phase, the list is
+// sorted in n rounds.
+// Space: O(n) for the second buffer, beyond the returned list.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order. The list passed in is
+/// not changed, and an empty list gives an empty list.
+fn odd_even_transposition_sort<T>(items [T]) [T]
+    let length = items.length()
+    var current = items
+    var next = items
+    // Each phase reads `current` and writes `next`, then the two swap, so no
+    // element is read after another pass has written it.
+    for phase in 0..length
+        forall i in 0..length
+            next[i] = exchanged(current, i, phase)
+        let finished = next
+        next = current
+        current = finished
+    current
+
+/// Returns the value that element `index` takes in phase `phase`, given the
+/// values `current` before that phase. An element whose index has the same
+/// parity as the phase is the left end of its pair and takes the smaller of the
+/// two; any other element is the right end and takes the larger. An element
+/// with no partner in this phase keeps its value.
+fn exchanged<T>(current [T], index int, phase int) T
+    let length = current.length()
+    if index % 2 == phase % 2
+        if index + 1 < length and current[index + 1] < current[index]: return current[index + 1]
+        return current[index]
+    // Index 0 is a right end only in odd phases, and then it has no partner on
+    // its left.
+    if index > 0 and current[index - 1] > current[index]: return current[index - 1]
+    current[index]

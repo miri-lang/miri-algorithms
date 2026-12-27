@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.stencil_blur
+
+// `count` floats in [0, 100) from a linear congruential generator, so the
+// larger tests need no data file.
+fn generated(count int, seed int) [float]
+    var state = seed
+    var values = List<float>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push((state % 10000) as float / 100.0)
+    values
+
+// Checks that two float lists have the same length and agree to within a small
+// tolerance at every position.
+fn assert_close(actual [float], expected [float])
+    assert_eq(actual.length(), expected.length())
+    for i in 0..expected.length()
+        assert(abs(actual[i] - expected[i]) < 0.000001, f"position {i}: {actual[i]} is not {expected[i]}")
+
+// The blurred grid, which the tests expect to be a success.
+fn blurred(pixels [float], width int, height int) [float]
+    match box_blur(pixels, width, height)
+        Result.Ok(grid): grid
+        Result.Err(message): panic(message)
+
+// The line blur computed with explicit edge tests, for comparison.
+fn line_blur_by_hand(values [float]) [float]
+    let last = values.length() - 1
+    var blurred = List<float>()
+    for i in 0..values.length()
+        var before = values[i]
+        var after = values[i]
+        if i > 0: before = values[i - 1]
+        if i < last: after = values[i + 1]
+        blurred.push((before + values[i] + after) / 3.0)
+    blurred
+
+// The grid blur computed with explicit edge tests and a nine-term sum, for
+// comparison.
+fn grid_blur_by_hand(pixels [float], width int, height int) [float]
+    var blurred = List<float>()
+    for y in 0..height
+        for x in 0..width
+            var total = 0.0
+            for dy in -1..=1
+                for dx in -1..=1
+                    var row = y + dy
+                    var column = x + dx
+                    if row < 0: row = 0
+                    if row >= height: row = height - 1
+                    if column < 0: column = 0
+                    if column >= width: column = width - 1
+                    total += pixels[row * width + column]
+            blurred.push(total / 9.0)
+    blurred
+
+@test
+fn the_three_point_blur_averages_each_value_with_its_neighbours()
+    assert_close(three_point_blur(List([0.0, 3.0, 6.0, 9.0])), List([1.0, 3.0, 6.0, 8.0]))
+
+@test
+fn a_single_spike_spreads_over_its_neighbours()
+    assert_close(three_point_blur(List([0.0, 0.0, 9.0, 0.0, 0.0])), List([0.0, 3.0, 3.0, 3.0, 0.0]))
+
+@test
+fn a_constant_line_stays_constant_at_the_ends()
+    assert_close(three_point_blur(List([4.0, 4.0, 4.0, 4.0])), List([4.0, 4.0, 4.0, 4.0]))
+
+@test
+fn a_line_of_one_value_is_unchanged()
+    assert_close(three_point_blur(List([5.0])), List([5.0]))
+
+@test
+fn an_empty_line_stays_empty()
+    assert_eq(three_point_blur(List<float>()).length(), 0)
+
+@test
+fn a_non_decreasing_line_stays_non_decreasing()
+    let ramp = three_point_blur(List([0.0, 1.0, 1.0, 4.0, 9.0, 9.0, 12.0]))
+    for i in 1..ramp.length()
+        assert(ramp[i - 1] <= ramp[i], f"blur decreases at {i}: {ramp[i - 1]} > {ramp[i]}")
+
+@test
+fn a_larger_line_matches_a_blur_written_with_edge_tests()
+    let values = generated(500, 21)
+    assert_close(three_point_blur(values), line_blur_by_hand(values))
+
+@test
+fn the_line_passed_in_is_not_changed()
+    let values = List([1.0, 2.0, 6.0])
+    let blurred_values = three_point_blur(values)
+    assert_close(values, List([1.0, 2.0, 6.0]))
+    assert_close(blurred_values, List([4.0 / 3.0, 3.0, 14.0 / 3.0]))
+
+@test
+fn a_single_bright_pixel_lights_its_three_by_three_square()
+    var pixels = List<float>()
+    for _ in 0..25
+        pixels.push(0.0)
+    pixels[12] = 9.0
+    var expected = List<float>()
+    for index in 0..25
+        let row = index / 5
+        let column = index % 5
+        let inside = row >= 1 and row <= 3 and column >= 1 and column <= 3
+        expected.push(1.0 if inside else 0.0)
+    assert_close(blurred(pixels, 5, 5), expected)
+
+@test
+fn corner_and_edge_pixels_repeat_their_edge_values()
+    // Each corner's square reaches past two edges, so it repeats the corner
+    // value; the edge pixels repeat their edge values along one side.
+    assert_close(blurred(List([9.0, 0.0, 0.0, 0.0]), 2, 2), List([4.0, 2.0, 2.0, 1.0]))
+
+@test
+fn a_constant_grid_stays_constant_at_the_borders()
+    var pixels = List<float>()
+    for _ in 0..12
+        pixels.push(7.5)
+    assert_close(blurred(pixels, 4, 3), pixels)
+
+@test
+fn a_single_pixel_is_unchanged()
+    assert_close(blurred(List([3.0]), 1, 1), List([3.0]))
+
+@test
+fn a_one_row_grid_blurs_as_a_line_of_three_point_averages()
+    assert_close(blurred(List([0.0, 3.0, 6.0, 9.0]), 4, 1), List([1.0, 3.0, 6.0, 8.0]))
+
+@test
+fn an_empty_grid_stays_empty()
+    assert_eq(blurred(List<float>(), 0, 0).length(), 0)
+    assert_eq(blurred(List<float>(), 0, 4).length(), 0)
+
+@test
+fn a_grid_with_the_wrong_number_of_values_is_an_error()
+    match box_blur(List([1.0, 2.0, 3.0]), 2, 2)
+        Result.Ok(_): assert(false, "three values must not fill a two by two grid")
+        Result.Err(message): assert_eq(message, "a 2 by 2 grid needs 4 values, not 3")
+
+@test
+fn a_grid_with_a_negative_side_is_an_error()
+    match box_blur(List<float>(), -1, 0)
+        Result.Ok(_): assert(false, "a negative side must not give a grid")
+        Result.Err(message): assert_eq(message, "a grid cannot have sides of -1 by 0")
+
+@test
+fn a_larger_non_square_grid_matches_a_blur_written_with_edge_tests()
+    let pixels = generated(23 * 17, 8)
+    assert_close(blurred(pixels, 23, 17), grid_blur_by_hand(pixels, 23, 17))
+
+@test
+fn the_grid_passed_in_is_not_changed()
+    let pixels = List([1.0, 2.0, 3.0, 4.0])
+    let result = blurred(pixels, 2, 2)
+    assert_close(pixels, List([1.0, 2.0, 3.0, 4.0]))
+    assert_close(result, List([2.0, 7.0 / 3.0, 8.0 / 3.0, 3.0]))

@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+
+// Parallel matrix multiplication in Miri: the product of an m-by-n matrix and
+// an n-by-p matrix, which is m-by-p. Entry (row, column) of the product is the
+// dot product of that row of the left matrix with that column of the right
+// one. Every entry depends only on its row and column of the inputs, so all
+// m * p entries are computed by independent passes of one two-dimensional
+// loop. Each pass writes its own slot of a flat, row-major buffer and reads
+// only the inputs.
+//
+// Time: O(m * n * p) multiplications, the same count as the sequential
+// definition; the m * p entries are independent and run at once.
+// Space: O(m * p) for the product.
+
+use system.collections.list
+
+/// Returns the product of `left` and `right`, both lists of rows. The result
+/// has one row for each row of `left`, and each row has one entry for each
+/// column of `right`. Returns an error when the number of columns of `left`
+/// differs from the number of rows of `right`. A matrix with no rows has no
+/// columns, so the empty matrix multiplies only another matrix with no rows.
+/// Every row of a matrix must have the same length: a ragged matrix stops the
+/// program. Neither argument is changed.
+fn multiply(left [[float]], right [[float]]) Result<[[float]], String>
+    let inner = columns_of(left)
+    if inner != right.length(): return Result.Err(f"cannot multiply a matrix with {inner} columns by a matrix with {right.length()} rows")
+    let rows = left.length()
+    let columns = columns_of(right)
+    let flat = flat_product(left, right, rows, columns)
+    // The flat buffer is row-major, so row `row` starts at `row * columns`.
+    var product = List<[float]>()
+    for row in 0..rows
+        var entries = List<float>()
+        for column in 0..columns
+            entries.push(flat[row * columns + column])
+        product.push(entries)
+    Result.Ok(product)
+
+/// Returns the entries of the product of `left` and `right`, computed in one
+/// parallel pass per entry, as a flat list in row-major order: entry (row,
+/// column) is at index `row * columns + column`.
+fn flat_product(left [[float]], right [[float]], rows int, columns int) [float]
+    // Every slot is overwritten by its own pass, so the list only needs a
+    // filler of the right type.
+    var flat = List<float>()
+    flat.resize(rows * columns, 0.0)
+    forall column, row in 0..columns, 0..rows
+        flat[row * columns + column] = entry_of_product(left, right, row, column)
+    flat
+
+/// Returns the dot product of row `row` of `left` with column `column` of
+/// `right`. The sum is a loop-carried accumulation, which a `forall` pass cannot
+/// contain, so each pass calls this function instead of summing inline.
+fn entry_of_product(left [[float]], right [[float]], row int, column int) float
+    var total = 0.0
+    for k in 0..right.length()
+        total += left[row][k] * right[k][column]
+    total
+
+// The number of columns of a rectangular matrix, zero when it has no rows.
+// Stops the program when the rows differ in length.
+fn columns_of(matrix [[float]]) int
+    if matrix.length() == 0: return 0
+    let width = matrix[0].length()
+    for row, index in matrix
+        if row.length() != width: panic(f"row {index} has {row.length()} entries, expected {width}")
+    width

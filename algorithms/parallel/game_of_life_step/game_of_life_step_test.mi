@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert, assert_eq}
+use system.collections.list
+use local.game_of_life_step
+
+/// Builds a grid from text rows, where '#' is a live cell and any other
+/// character is dead.
+fn picture(lines [String]) Grid
+    var rows = List<[bool]>()
+    for line in lines
+        var row = List<bool>()
+        for character in line
+            row.push(character == "#")
+        rows.push(row)
+    match grid_from_rows(rows)
+        Result.Ok(grid): grid
+        Result.Err(message): panic(message)
+
+/// Returns the cells of `grid` as nested rows of booleans, independent of the
+/// solution's storage.
+fn rows_of(grid Grid) [[bool]]
+    var rows = List<[bool]>()
+    for row in 0..grid.height
+        var cells = List<bool>()
+        for column in 0..grid.width
+            cells.push(grid.alive[row * grid.width + column])
+        rows.push(cells)
+    rows
+
+/// Renders nested rows of booleans as text rows, '#' for a live cell.
+fn lines_of_rows(rows [[bool]]) [String]
+    var lines = List<String>()
+    for row in rows
+        var line = ""
+        for cell in row
+            line = line + ("#" if cell else ".")
+        lines.push(line)
+    lines
+
+/// Renders `grid` as text rows.
+fn lines_of(grid Grid) [String]
+    lines_of_rows(rows_of(grid))
+
+/// Returns the grid `steps` generations after `grid`, stopping the program if
+/// the count is negative, which these tests never pass.
+fn after(grid Grid, steps int) Grid
+    match generations(grid, steps)
+        Result.Ok(result): result
+        Result.Err(message): panic(message)
+
+/// One generation computed the slow way, for comparison: each cell counts its
+/// eight neighbours one by one, with the wrap written out as modular arithmetic,
+/// and the rules are a single either-or on the cell's state. Independent of the
+/// code under test.
+fn naive_generation(rows [[bool]]) [[bool]]
+    let height = rows.length()
+    let width = rows[0].length()
+    var next = List<[bool]>()
+    for row in 0..height
+        var next_row = List<bool>()
+        for column in 0..width
+            var neighbours = 0
+            for row_offset in -1..=1
+                for column_offset in -1..=1
+                    if row_offset == 0 and column_offset == 0: continue
+                    let r = (row + row_offset + height) % height
+                    let c = (column + column_offset + width) % width
+                    if rows[r][c]: neighbours += 1
+            let alive_now = rows[row][column]
+            next_row.push(neighbours == 3 or alive_now and neighbours == 2)
+        next.push(next_row)
+    next
+
+@test
+fn a_blinker_turns_from_vertical_to_horizontal_in_one_step()
+    let vertical = picture(List([".....", "..#..", "..#..", "..#..", "....."]))
+    let horizontal = picture(List([".....", ".....", ".###.", ".....", "....."]))
+    assert_eq(lines_of(next_generation(vertical)), lines_of(horizontal))
+
+@test
+fn a_blinker_returns_to_its_first_shape_after_two_generations()
+    let vertical = picture(List([".....", "..#..", "..#..", "..#..", "....."]))
+    assert_eq(lines_of(after(vertical, 2)), lines_of(vertical))
+    assert_eq(lines_of(after(vertical, 3)), lines_of(after(vertical, 1)))
+
+@test
+fn a_block_is_a_still_life()
+    let block = picture(List(["......", "......", "..##..", "..##..", "......", "......"]))
+    assert_eq(lines_of(next_generation(block)), lines_of(block))
+    assert_eq(lines_of(after(block, 10)), lines_of(block))
+
+@test
+fn a_glider_moves_one_cell_down_and_right_after_four_generations()
+    let glider = picture(List(["..#.....", "...#....", ".###....", "........", "........", "........", "........", "........"]))
+    let moved = picture(List(["........", "...#....", "....#...", "..###...", "........", "........", "........", "........"]))
+    assert_eq(lines_of(after(glider, 4)), lines_of(moved))
+
+@test
+fn a_glider_returns_to_its_first_shape_after_thirty_two_generations_on_an_eight_by_eight_grid()
+    // Four generations move the glider one cell down and one right, so eight such
+    // moves carry it once all the way round the wrapping grid.
+    let glider = picture(List(["..#.....", "...#....", ".###....", "........", "........", "........", "........", "........"]))
+    assert_eq(lines_of(after(glider, 32)), lines_of(glider))
+
+@test
+fn a_glider_keeps_five_live_cells_in_every_generation()
+    let glider = picture(List(["..#.....", "...#....", ".###....", "........", "........", "........", "........", "........"]))
+    var current = glider
+    for _ in 0..12
+        assert_eq(population(current), 5)
+        current = next_generation(current)
+
+@test
+fn a_lone_live_cell_dies()
+    assert_eq(population(next_generation(picture(List(["...", ".#.", "..."])))), 0)
+
+@test
+fn a_cell_with_eight_live_neighbours_dies_of_overcrowding()
+    // On a three by three wrapping grid every cell is a neighbour of all the
+    // others, so each of the nine cells has eight live neighbours and dies.
+    assert_eq(population(next_generation(picture(List(["###", "###", "###"])))), 0)
+
+@test
+fn a_dead_cell_with_three_live_neighbours_is_born()
+    // On a three by three wrapping grid all six dead cells see the same three live
+    // cells, so all six are born. The three live cells each see two live
+    // neighbours and survive, so every cell is alive.
+    assert_eq(lines_of(next_generation(picture(List(["#..", "##.", "..."])))), List(["###", "###", "###"]))
+
+@test
+fn cells_across_the_left_and_right_edges_are_neighbours()
+    // Row 2 holds live cells in columns 0, 1 and 4. Through the wrap, column 4 is
+    // next to column 0, so the three form a row across the edge. The cell at column
+    // 0 has two live neighbours and survives; the cells at columns 1 and 4 have one
+    // each and die. The cells above and below column 0 have three live neighbours
+    // and are born, giving a vertical blinker in column 0.
+    assert_eq(lines_of(next_generation(picture(List([".....", ".....", "##..#", ".....", "....."])))), List([".....", "#....", "#....", "#....", "....."]))
+
+@test
+fn cells_across_the_top_and_bottom_edges_are_neighbours()
+    // The same pattern turned on its side: column 2 holds live cells in rows 4, 0
+    // and 1, which are contiguous through the wrap. The result is the transpose of
+    // the left-right case: a horizontal blinker in row 0, columns 1 to 3.
+    let standing = picture(List(["..#..", "..#..", ".....", ".....", "..#.."]))
+    assert_eq(lines_of(next_generation(standing)), List([".###.", ".....", ".....", ".....", "....."]))
+
+@test
+fn zero_generations_returns_the_grid_unchanged()
+    let glider = picture(List(["#..", ".#.", "###"]))
+    assert_eq(lines_of(after(glider, 0)), lines_of(glider))
+
+@test
+fn a_negative_generation_count_is_an_error()
+    match generations(picture(List(["#"])), -1)
+        Result.Ok(_): assert(false, "a negative count must not give a grid")
+        Result.Err(message): assert_eq(message, "cannot run -1 generations; the count must not be negative")
+
+@test
+fn rows_of_unequal_length_are_an_error()
+    var rows = List<[bool]>()
+    rows.push(List([true, false]))
+    rows.push(List([true]))
+    match grid_from_rows(rows)
+        Result.Ok(_): assert(false, "ragged rows must not give a grid")
+        Result.Err(message): assert_eq(message, "row 1 has 1 cells, but row 0 has 2")
+
+@test
+fn an_empty_grid_stays_empty()
+    match grid_from_rows(List<[bool]>())
+        Result.Ok(empty): assert_eq(lines_of(next_generation(empty)).length(), 0)
+        Result.Err(message): panic(message)
+
+@test
+fn the_grid_passed_in_is_not_changed()
+    // Three generations of a blinker leave it horizontal, the same as one.
+    let blinker = picture(List([".....", "..#..", "..#..", "..#..", "....."]))
+    let before = lines_of(blinker)
+    let later = after(blinker, 3)
+    assert_eq(lines_of(blinker), before)
+    assert_eq(lines_of(later), lines_of(next_generation(blinker)))
+
+@test
+fn a_larger_grid_matches_a_naive_count_for_twenty_generations()
+    // A deterministic scatter of cells on a 12 by 10 grid, compared with the naive
+    // generation at every step.
+    var seed = 2024
+    var rows = List<[bool]>()
+    for row in 0..12
+        var cells = List<bool>()
+        for column in 0..10
+            seed = (seed * 75 + 74) % 65537
+            cells.push(seed % 3 == 0)
+        rows.push(cells)
+    var expected = rows
+    var current = picture(lines_of_rows(rows))
+    for _ in 0..20
+        expected = naive_generation(expected)
+        current = next_generation(current)
+    assert_eq(lines_of(current), lines_of_rows(expected))

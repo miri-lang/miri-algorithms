@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.vector_addition_and_scaling
+
+// `count` integers from a linear congruential generator, so the larger tests
+// need no data file. Values lie between -500 and 499.
+fn generated_ints(count int, seed int) [int]
+    var state = seed
+    var values = List<int>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push(state % 1000 - 500)
+    values
+
+// `count` floats in [-5, 5), from the same generator.
+fn generated_floats(count int, seed int) [float]
+    var state = seed
+    var values = List<float>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push((state % 10000) as float / 1000.0 - 5.0)
+    values
+
+// Checks that two float vectors have the same length and agree to within a
+// small tolerance at every position.
+fn assert_close(actual [float], expected [float])
+    assert_eq(actual.length(), expected.length())
+    for i in 0..expected.length()
+        assert(abs(actual[i] - expected[i]) < 0.000001, f"position {i}: {actual[i]} is not {expected[i]}")
+
+// The sum result, which the tests expect to be a success.
+fn sums(a [int], b [int]) [int]
+    match add(a, b)
+        Result.Ok(values): values
+        Result.Err(message): panic(message)
+
+// The sequential sum, for comparison.
+fn sum_with_loop(a [int], b [int]) [int]
+    var values = List<int>()
+    for i in 0..a.length()
+        values.push(a[i] + b[i])
+    values
+
+// The sequential axpy, for comparison.
+fn axpy_with_loop(alpha int, x [int], y [int]) [int]
+    var values = List<int>()
+    for i in 0..x.length()
+        values.push(alpha * x[i] + y[i])
+    values
+
+// The sequential dot product, for comparison.
+fn dot_with_loop(a [int], b [int]) int
+    var total = 0
+    for i in 0..a.length()
+        total += a[i] * b[i]
+    total
+
+@test
+fn adding_two_int_vectors_is_elementwise()
+    assert_eq(sums(List([1, 2, 3]), List([10, 20, 30])), List([11, 22, 33]))
+
+@test
+fn adding_two_float_vectors_is_elementwise()
+    match add(List([1.5, 2.0, -0.25]), List([0.25, -1.0, 0.25]))
+        Result.Ok(values): assert_close(values, List([1.75, 1.0, 0.0]))
+        Result.Err(message): panic(message)
+
+@test
+fn adding_empty_vectors_gives_an_empty_vector()
+    match add(List<int>(), List<int>())
+        Result.Ok(values): assert_eq(values, List<int>())
+        Result.Err(message): panic(message)
+
+@test
+fn adding_a_single_element_gives_its_sum()
+    assert_eq(sums(List([-4]), List([9])), List([5]))
+
+@test
+fn adding_vectors_of_different_lengths_is_an_error()
+    match add(List([1, 2]), List([1]))
+        Result.Ok(_): assert(false, "vectors of different lengths must not add")
+        Result.Err(message): assert_eq(message, "cannot add vectors of 2 and 1 elements")
+
+@test
+fn adding_a_larger_vector_matches_a_sequential_loop()
+    let a = generated_ints(1500, 3)
+    let b = generated_ints(1500, 17)
+    assert_eq(sums(a, b), sum_with_loop(a, b))
+
+@test
+fn scaling_an_int_vector_multiplies_every_element()
+    assert_eq(scale(3, List([1, -2, 0, 7])), List([3, -6, 0, 21]))
+
+@test
+fn scaling_a_float_vector_by_a_half_halves_every_element()
+    assert_close(scale(0.5, List([4.0, -3.0, 0.25])), List([2.0, -1.5, 0.125]))
+
+@test
+fn scaling_by_zero_gives_a_vector_of_zeros()
+    assert_eq(scale(0, List([5, -8, 13])), List([0, 0, 0]))
+
+@test
+fn scaling_by_minus_one_negates_the_vector()
+    assert_eq(scale(-1, List([5, -8, 13])), List([-5, 8, -13]))
+
+@test
+fn scaling_an_empty_vector_gives_an_empty_vector()
+    assert_eq(scale(7, List<int>()), List<int>())
+
+@test
+fn axpy_is_alpha_times_x_plus_y()
+    match axpy(2, List([1, 2, 3]), List([10, 20, 30]))
+        Result.Ok(values): assert_eq(values, List([12, 24, 36]))
+        Result.Err(message): panic(message)
+
+@test
+fn axpy_on_float_vectors_is_alpha_times_x_plus_y()
+    match axpy(-0.5, List([4.0, 1.0]), List([1.0, 0.25]))
+        Result.Ok(values): assert_close(values, List([-1.0, -0.25]))
+        Result.Err(message): panic(message)
+
+@test
+fn axpy_with_a_zero_factor_returns_y()
+    match axpy(0, List([9, 9, 9]), List([1, -2, 3]))
+        Result.Ok(values): assert_eq(values, List([1, -2, 3]))
+        Result.Err(message): panic(message)
+
+@test
+fn axpy_of_vectors_of_different_lengths_is_an_error()
+    match axpy(1, List([1, 2, 3]), List([1, 2]))
+        Result.Ok(_): assert(false, "vectors of different lengths must not combine")
+        Result.Err(message): assert_eq(message, "cannot combine vectors of 3 and 2 elements")
+
+@test
+fn axpy_of_a_larger_vector_matches_a_sequential_loop()
+    let x = generated_ints(1200, 5)
+    let y = generated_ints(1200, 23)
+    match axpy(-7, x, y)
+        Result.Ok(values): assert_eq(values, axpy_with_loop(-7, x, y))
+        Result.Err(message): panic(message)
+
+@test
+fn the_dot_product_of_the_textbook_vectors_is_32()
+    match dot(List([1, 2, 3]), List([4, 5, 6]), 0)
+        Result.Ok(total): assert_eq(total, 32)
+        Result.Err(message): panic(message)
+
+@test
+fn the_dot_product_of_perpendicular_vectors_is_zero()
+    match dot(List([1, 0, -2]), List([0, 5, 0]), 0)
+        Result.Ok(total): assert_eq(total, 0)
+        Result.Err(message): panic(message)
+
+@test
+fn the_dot_product_of_empty_vectors_is_the_zero_given()
+    match dot(List<int>(), List<int>(), 0)
+        Result.Ok(total): assert_eq(total, 0)
+        Result.Err(message): panic(message)
+
+@test
+fn the_dot_product_of_float_vectors_is_the_sum_of_products()
+    match dot(List([0.5, 1.5, -2.0]), List([4.0, 2.0, 0.25]), 0.0)
+        Result.Ok(total): assert(abs(total - 4.5) < 0.000001, f"got {total}")
+        Result.Err(message): panic(message)
+
+@test
+fn the_dot_product_of_vectors_of_different_lengths_is_an_error()
+    match dot(List([1, 2]), List([1, 2, 3]), 0)
+        Result.Ok(_): assert(false, "vectors of different lengths must not give a dot product")
+        Result.Err(message): assert_eq(message, "cannot take the dot product of vectors of 2 and 3 elements")
+
+@test
+fn the_dot_product_of_a_larger_vector_matches_a_sequential_loop()
+    let a = generated_ints(2000, 41)
+    let b = generated_ints(2000, 77)
+    match dot(a, b, 0)
+        Result.Ok(total): assert_eq(total, dot_with_loop(a, b))
+        Result.Err(message): panic(message)
+
+@test
+fn the_dot_product_of_larger_float_vectors_matches_a_sequential_loop()
+    let a = generated_floats(800, 9)
+    let b = generated_floats(800, 31)
+    var expected = 0.0
+    for i in 0..800
+        expected += a[i] * b[i]
+    match dot(a, b, 0.0)
+        Result.Ok(total): assert(abs(total - expected) < 0.000001, f"got {total}, expected {expected}")
+        Result.Err(message): panic(message)
+
+@test
+fn the_input_vectors_are_not_changed()
+    let a = List([1, 2, 3])
+    let b = List([4, 5, 6])
+    let total = sums(a, b)
+    let scaled = scale(10, a)
+    assert_eq(a, List([1, 2, 3]))
+    assert_eq(b, List([4, 5, 6]))
+    assert_eq(total, List([5, 7, 9]))
+    assert_eq(scaled, List([10, 20, 30]))

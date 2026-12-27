@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+
+// Bitonic sorting network in Miri, written as data-parallel steps. The network
+// is a fixed schedule of compare-exchange steps that depends only on the length
+// of the list, never on its values. The steps come in stages k = 2, 4, ..., n;
+// stage k merges blocks of k elements, and within it the steps j = k/2, k/4,
+// ..., 1 each pair every element i with i XOR j. The lower index of a pair takes
+// the smaller value and the upper index the larger, except in a block whose
+// index has bit k set: there the order is reversed, so that neighbouring blocks
+// hold bitonic sequences, which the later steps sort.
+//
+// In a step every element computes its own new value from the list before the
+// step: it is the smaller or the larger of itself and its partner. No element
+// is written by two passes, so one forall covers a whole step.
+//
+// The length must be a power of two; any other length is refused with an error.
+//
+// Time: O(n log^2 n) comparisons, and about log^2 n / 2 steps one after another.
+// Space: O(n) for the second buffer, beyond the returned list.
+
+use system.collections.list
+
+/// Returns the elements of `items` in ascending order. Returns an error when the
+/// length is neither 0 nor a power of two. The list passed in is not changed.
+fn bitonic_sorting_network<T>(items [T]) Result<[T], String>
+    let length = items.length()
+    // A power of two has a single bit set, so clearing its lowest set bit leaves 0.
+    if length > 1 and length & (length - 1) != 0: return Result.Err(f"{length} is not a power of two")
+    var current = items
+    var next = items
+    var stage = 2
+    while stage <= length
+        var step = stage / 2
+        while step > 0
+            // Each pass reads `current` and writes its own element of `next`; the
+            // buffers then swap, so the next step reads what this one wrote.
+            forall i in 0..length
+                next[i] = exchanged(current, i, stage, step)
+            let finished = next
+            next = current
+            current = finished
+            step /= 2
+        stage *= 2
+    Result.Ok(current)
+
+/// Returns the value that element `index` takes in the step with block size
+/// `stage` and partner distance `step`, given the values `current` before the
+/// step. Element `index` is paired with `index ^ step`. The lower element of a
+/// pair takes the smaller value when its block sorts upward and the larger when
+/// it sorts downward; the upper element does the opposite.
+fn exchanged<T>(current [T], index int, stage int, step int) T
+    let partner = index ^ step
+    let is_lower = index & step == 0
+    // Bit `stage` of the index is clear in the blocks that sort upward.
+    let ascending = index & stage == 0
+    let takes_smaller = is_lower == ascending
+    let own = current[index]
+    let other = current[partner]
+    if takes_smaller
+        if other < own: return other
+        return own
+    if other > own: return other
+    own

@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+
+// Game of Life on a wrapping grid in Miri. Every cell of a generation is
+// decided from the generation before it, so all the cells can be computed at
+// once: a live cell with two or three live neighbours stays alive, a dead cell
+// with exactly three comes alive, and every other cell is dead in the next
+// generation. The grid wraps at its edges, like the surface of a torus, so the
+// neighbours of a cell in the top row include the cells of the bottom row.
+//
+// Each pass of the forall reads only the current generation and writes its own
+// cell of the next one. Generations alternate between two buffers, which swap
+// after each pass, so no pass ever reads a cell another pass has written.
+//
+// Time: O(h * w) per generation for a grid of h rows and w columns.
+// Space: O(h * w) for the two buffers.
+
+use system.collections.list
+
+/// A grid of cells, `height` rows by `width` columns, stored row by row: the
+/// cell at (row, column) is `alive[row * width + column]`.
+struct Grid
+    height int
+    width int
+    alive [bool]
+
+/// Returns the grid whose rows are `rows`, with `true` for a live cell. Returns
+/// an error when the rows do not all have the same length. A list with no rows
+/// gives an empty grid.
+fn grid_from_rows(rows [[bool]]) Result<Grid, String>
+    if rows.is_empty(): return Result.Ok(Grid(0, 0, List<bool>()))
+    let width = rows[0].length()
+    var alive = List<bool>()
+    for row, index in rows
+        if row.length() != width: return Result.Err(f"row {index} has {row.length()} cells, but row 0 has {width}")
+        for cell in row
+            alive.push(cell)
+    Result.Ok(Grid(rows.length(), width, alive))
+
+/// Returns how many of the eight cells around (`row`, `column`) are alive. The
+/// grid wraps at its edges, so the neighbours of a cell in the first row are in
+/// the last row, and so on. Each of the eight offsets is counted once; on a grid
+/// only one or two cells wide, two offsets can land on the same cell and count
+/// it twice. The cell itself is not counted.
+fn live_neighbours(alive [bool], height int, width int, row int, column int) int
+    var count = 0
+    for row_offset in -1..=1
+        // Adding the size before the modulo keeps the index non-negative for an
+        // offset of -1.
+        let neighbour_row = (row + row_offset + height) % height
+        for column_offset in -1..=1
+            if row_offset == 0 and column_offset == 0: continue
+            let neighbour_column = (column + column_offset + width) % width
+            if alive[neighbour_row * width + neighbour_column]: count += 1
+    count
+
+/// Returns whether a cell is alive in the next generation, given whether it is
+/// alive now and how many of its neighbours are alive.
+fn next_state(alive bool, neighbours int) bool
+    if alive: return neighbours == 2 or neighbours == 3
+    neighbours == 3
+
+/// Returns the generation that follows `grid`.
+fn next_generation(grid Grid) Grid
+    evolve(grid, 1)
+
+/// Returns the generation that is `steps` generations after `grid`. Zero steps
+/// returns `grid` unchanged. Returns an error when `steps` is negative.
+fn generations(grid Grid, steps int) Result<Grid, String>
+    if steps < 0: return Result.Err(f"cannot run {steps} generations; the count must not be negative")
+    Result.Ok(evolve(grid, steps))
+
+/// Runs `steps` generations and returns the last one. Each generation is one
+/// forall over the cells: every pass reads `current` and writes only its own
+/// cell of `next`. The two buffers then swap, so the next generation reads what
+/// this one wrote. `grid` is only read, and the first generation copies it.
+fn evolve(grid Grid, steps int) Grid
+    let height = grid.height
+    let width = grid.width
+    var current = grid.alive
+    var next = grid.alive
+    for _ in 0..steps
+        forall column, row in 0..width, 0..height
+            next[row * width + column] = next_state(current[row * width + column], live_neighbours(current, height, width, row, column))
+        let finished = next
+        next = current
+        current = finished
+    Grid(height, width, current)
+
+/// Returns how many cells of `grid` are alive.
+fn population(grid Grid) int
+    var count = 0
+    for cell in grid.alive
+        if cell: count += 1
+    count

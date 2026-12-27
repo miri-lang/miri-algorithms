@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+// Parallel prefix sum (Hillis–Steele) in Miri. The inclusive prefix sum of a
+// list holds, at each position, the sum of the elements up to and including
+// it. Hillis and Steele compute all of them in rounds of doubling reach: in the
+// round with offset d, every element adds the element d places before it, so
+// after the round each element holds the sum of the 2d elements ending at it,
+// or of everything before it when there are fewer. After ceil(log2 n)
+// rounds every element holds its full prefix sum.
+//
+// Within a round every element reads only the previous round's values and
+// writes only its own new value, so each round is one forall pass. The
+// exclusive prefix sum, where element i holds the sum of the elements before i,
+// is derived from the inclusive one in one more pass.
+//
+// Time: O(n log n) additions in total; ceil(log2 n) rounds, each a parallel pass.
+// Space: O(n) for the second buffer, beyond the returned list.
+
+use system.collections.list
+
+/// Returns the inclusive prefix sums of `items`: element i of the result is the
+/// sum of elements 0 through i. An empty list gives an empty list. The list
+/// passed in is not changed. Integer overflow stops the program.
+fn inclusive_prefix_sums(items [int]) [int]
+    let length = items.length()
+    var current = items
+    var next = items
+    var offset = 1
+    while offset < length
+        forall i in 0..length
+            next[i] = combined(current, i, offset)
+        let finished = next
+        next = current
+        current = finished
+        offset *= 2
+    current
+
+/// Returns the exclusive prefix sums of `items`: element i of the result is the
+/// sum of elements 0 through i - 1, so element 0 is 0. An empty list gives an
+/// empty list. The list passed in is not changed.
+fn exclusive_prefix_sums(items [int]) [int]
+    let inclusive = inclusive_prefix_sums(items)
+    var exclusive = inclusive
+    forall i in 0..inclusive.length()
+        exclusive[i] = before(inclusive, i)
+    exclusive
+
+/// Returns element `index` after a round with offset `offset`, given the values
+/// `current` before the round. It is the element's own value plus the one
+/// `offset` places before it. Where that place lies before the start of the
+/// list, the element keeps its own value.
+fn combined(current [int], index int, offset int) int
+    if index < offset: return current[index]
+    current[index] + current[index - offset]
+
+/// Returns the sum of all the elements before `index` in an inclusive prefix sum:
+/// the element just before it, or 0 for the first element.
+fn before(inclusive [int], index int) int
+    if index == 0: return 0
+    inclusive[index - 1]

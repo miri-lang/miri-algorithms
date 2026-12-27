@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: MIT
+
+// Parallel map in Miri (also called an element-wise transform). Each output
+// element is computed from one input element alone, so the passes that fill
+// the output are independent: each pass writes only its own slot and reads
+// only the input, and they may run at the same time. The output is a fresh
+// list; the input is never changed.
+//
+// Time: O(n) calls to the function, one for each element, all independent.
+// Space: O(n) for the result, beyond the input.
+
+use system.collections.list
+
+/// Returns a list whose element i is `transform(items[i])`, in the same order
+/// and with the same length as `items`. The input and output types may differ.
+/// An empty list maps to an empty list. `transform` is called once for each
+/// element, in no particular order.
+fn map_in_parallel<T, U>(items [T], transform fn(T) U) [U]
+    if items.is_empty(): return List<U>()
+    // `resize` fills every slot with a value, so the first result is computed
+    // up front and serves as the filler; the parallel pass overwrites the rest.
+    var mapped = List<U>()
+    mapped.resize(items.length(), transform(items[0]))
+    forall i in 1..items.length()
+        mapped[i] = transform(items[i])
+    mapped
+
+/// Returns a list whose element i is `combine(left[i], right[i])`. Returns an
+/// error when the lists differ in length, because the longer one would have
+/// elements with no partner. Two empty lists zip to an empty list.
+fn zip_with_in_parallel<T, U, V>(left [T], right [U], combine fn(T, U) V) Result<[V], String>
+    if left.length() != right.length(): return Result.Err(f"cannot zip lists of {left.length()} and {right.length()} elements")
+    if left.is_empty(): return Result.Ok(List<V>())
+    // As in `map_in_parallel`, the first result fills the list and the pass
+    // from index 1 writes the others.
+    var zipped = List<V>()
+    zipped.resize(left.length(), combine(left[0], right[0]))
+    forall i in 1..left.length()
+        zipped[i] = combine(left[i], right[i])
+    Result.Ok(zipped)

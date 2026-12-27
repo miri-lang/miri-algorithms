@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: MIT
+
+use system.collections.list
+use system.math
+use system.testing.{assert, assert_eq}
+use local.jacobi_iteration
+
+// A grid of `width` by `height` values from a linear congruential generator,
+// so the larger tests need no data file. Values lie in [0, 100).
+fn generated(width int, height int, seed int) [float]
+    var state = seed
+    var values = List<float>()
+    for _ in 0..width * height
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push((state % 10000) as float / 100.0)
+    values
+
+// Checks that two grids have the same length and agree to within a small
+// tolerance at every position.
+fn assert_close(actual [float], expected [float], tolerance float)
+    assert_eq(actual.length(), expected.length())
+    for i in 0..expected.length()
+        assert(abs(actual[i] - expected[i]) <= tolerance, f"position {i}: {actual[i]} is not {expected[i]}")
+
+// The grid that `relax` settles to, which the tests expect to be a success.
+fn settled(initial [float], width int, height int, tolerance float) [float]
+    match relax(initial, width, height, tolerance, 1000000)
+        Result.Ok(grid): grid
+        Result.Err(message): panic(message)
+
+// One sweep computed with explicit neighbour lookups and a fixed order of
+// summing, for comparison.
+fn sweep_by_hand(current [float], width int, height int) [float]
+    var next = List<float>()
+    for y in 0..height
+        for x in 0..width
+            if x == 0 or y == 0 or x == width - 1 or y == height - 1
+                next.push(current[y * width + x])
+            else
+                var total = 0.0
+                total += current[(y - 1) * width + x]
+                total += current[(y + 1) * width + x]
+                total += current[y * width + x - 1]
+                total += current[y * width + x + 1]
+                next.push(total / 4.0)
+    next
+
+// The largest change between two grids, summed up by a plain loop.
+fn change_by_hand(before [float], after [float]) float
+    var largest = 0.0
+    for i in 0..before.length()
+        let difference = after[i] - before[i]
+        if difference > largest: largest = difference
+        if -difference > largest: largest = -difference
+    largest
+
+// Relaxes `initial` the sequential way: the same sweeps, stopped by the same
+// largest-change rule, computed with `sweep_by_hand`.
+fn relaxed_by_hand(initial [float], width int, height int, tolerance float) [float]
+    var current = initial
+    var sweeps = 0
+    var change = tolerance + 1.0
+    while change > tolerance and sweeps < 1000000
+        let next = sweep_by_hand(current, width, height)
+        change = change_by_hand(current, next)
+        current = next
+        sweeps += 1
+    current
+
+// A 5 by 5 plate whose edges hold the linear profile 2 * x, from 0 on the left
+// to 8 on the right, and whose interior starts at 0.
+fn linear_plate() [float]
+    var cells = List<float>()
+    for y in 0..5
+        for x in 0..5
+            let on_edge = x == 0 or y == 0 or x == 4 or y == 4
+            cells.push(2.0 * x as float if on_edge else 0.0)
+    cells
+
+@test
+fn a_linear_profile_between_fixed_edges_is_the_steady_state()
+    // Every cell of a linear profile is the average of its neighbours, so the
+    // relaxed plate must return to 2 * x everywhere, edges included.
+    var steady = List<float>()
+    for y in 0..5
+        for x in 0..5
+            steady.push(2.0 * x as float)
+    assert_close(settled(linear_plate(), 5, 5, 0.0000000001), steady, 0.000001)
+
+@test
+fn a_sweep_sets_an_interior_cell_to_the_average_of_its_neighbours()
+    // The top middle edge is 8; the centre's neighbours are 8, 0, 0 and 0.
+    assert_close(sweep(List([0.0, 8.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]), 3, 3), List([0.0, 8.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0]), 0.0)
+
+@test
+fn a_sweep_leaves_the_edge_cells_unchanged()
+    let edges = List([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0])
+    let swept = sweep(edges, 3, 3)
+    assert_eq(swept[0], 1.0)
+    assert_eq(swept[2], 3.0)
+    assert_eq(swept[6], 7.0)
+    assert_eq(swept[8], 9.0)
+
+@test
+fn a_grid_with_no_interior_is_unchanged_by_a_sweep()
+    assert_eq(sweep(List([1.0, 2.0, 3.0, 4.0]), 1, 4), List([1.0, 2.0, 3.0, 4.0]))
+    assert_eq(sweep(List([1.0, 2.0, 3.0, 4.0]), 4, 1), List([1.0, 2.0, 3.0, 4.0]))
+
+@test
+fn a_uniform_grid_is_already_steady_after_one_sweep()
+    match relax(List([3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0]), 3, 3, 0.0, 1)
+        Result.Ok(grid): assert_close(grid, List([3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0]), 0.0)
+        Result.Err(message): panic(message)
+
+@test
+fn the_fixed_edges_keep_their_values_when_the_plate_settles()
+    let plate = linear_plate()
+    let relaxed = settled(plate, 5, 5, 0.000001)
+    for y in 0..5
+        for x in 0..5
+            if x == 0 or y == 0 or x == 4 or y == 4: assert_eq(relaxed[y * 5 + x], plate[y * 5 + x])
+
+// The starting temperature of the plate with a hot top edge, a cold bottom
+// edge and warm side edges; the interior starts cold.
+fn symmetric_plate_value(x int, y int, width int, height int) float
+    if y == 0: return 10.0
+    if y == height - 1: return 0.0
+    if x == 0 or x == width - 1: return 5.0
+    0.0
+
+@test
+fn a_symmetric_plate_settles_to_a_symmetric_grid()
+    // The plate is mirror-symmetric from left to right, so its steady state must be too.
+    var plate = List<float>()
+    for y in 0..5
+        for x in 0..7
+            plate.push(symmetric_plate_value(x, y, 7, 5))
+    let relaxed = settled(plate, 7, 5, 0.0000001)
+    for y in 0..5
+        for x in 0..7
+            let mirror = abs(relaxed[y * 7 + x] - relaxed[y * 7 + 6 - x])
+            assert(mirror <= 0.000001, f"cell ({x}, {y}) differs from its mirror by {mirror}")
+
+@test
+fn the_steady_state_stays_between_the_hottest_and_coldest_edges()
+    // No cell can rise above the hottest edge or fall below the coldest one,
+    // since each is an average of values already in that range.
+    let relaxed = settled(generated(9, 7, 4), 9, 7, 0.000001)
+    for value in relaxed
+        assert(value >= 0.0 and value < 100.0, f"{value} is outside the range of the starting values")
+
+@test
+fn a_plate_with_no_interior_settles_at_once()
+    assert_eq(settled(List([1.0, 2.0, 3.0]), 3, 1, 0.0), List([1.0, 2.0, 3.0]))
+
+@test
+fn an_empty_plate_stays_empty()
+    assert_eq(settled(List<float>(), 0, 0, 0.0).length(), 0)
+
+@test
+fn a_larger_plate_settles_to_the_same_grid_as_a_sequential_relaxation()
+    let width = 16
+    let height = 12
+    let plate = generated(width, height, 13)
+    assert_close(settled(plate, width, height, 0.0000000001), relaxed_by_hand(plate, width, height, 0.0000000001), 0.000001)
+
+@test
+fn sweeping_a_larger_plate_matches_the_sequential_sweep()
+    var stepped = generated(21, 14, 6)
+    var sequential = stepped
+    for _ in 0..25
+        stepped = sweep(stepped, 21, 14)
+        sequential = sweep_by_hand(sequential, 21, 14)
+    assert_close(stepped, sequential, 0.000001)
+
+@test
+fn a_settled_plate_is_a_fixed_point_of_a_sweep()
+    let plate = generated(10, 8, 77)
+    let relaxed = settled(plate, 10, 8, 0.0000000001)
+    assert_close(sweep(relaxed, 10, 8), relaxed, 0.000001)
+
+@test
+fn a_plate_that_has_not_settled_is_an_error()
+    match relax(linear_plate(), 5, 5, 0.0000000001, 1)
+        Result.Ok(_): assert(false, "one sweep must not settle a plate with a gradient")
+        Result.Err(message): assert_eq(message, "the grid had not settled after 1 sweeps")
+
+@test
+fn a_grid_with_the_wrong_number_of_values_is_an_error()
+    match relax(List([1.0, 2.0, 3.0]), 2, 2, 0.1, 10)
+        Result.Ok(_): assert(false, "three values must not fill a two by two grid")
+        Result.Err(message): assert_eq(message, "a 2 by 2 grid needs 4 values, not 3")
+
+@test
+fn a_negative_tolerance_is_an_error()
+    match relax(List([1.0, 2.0, 3.0, 4.0]), 2, 2, -0.5, 10)
+        Result.Ok(_): assert(false, "a negative tolerance must not settle a grid")
+        Result.Err(message): assert_eq(message, "the tolerance must not be negative")
+
+@test
+fn a_limit_below_one_is_an_error()
+    match relax(List([1.0, 2.0, 3.0, 4.0]), 2, 2, 0.1, 0)
+        Result.Ok(_): assert(false, "a limit of zero sweeps must not settle a grid")
+        Result.Err(message): assert_eq(message, "the limit must be at least 1 sweep, not 0")
+
+@test
+fn relaxing_does_not_change_the_plate_passed_in()
+    // The centre starts at 0 and settles to the profile's middle value, 4.
+    let plate = linear_plate()
+    let relaxed = settled(plate, 5, 5, 0.0000000001)
+    assert_eq(plate, linear_plate())
+    assert_eq(plate[12], 0.0)
+    assert(abs(relaxed[12] - 4.0) <= 0.000001, f"the settled centre is {relaxed[12]}, not 4.0")

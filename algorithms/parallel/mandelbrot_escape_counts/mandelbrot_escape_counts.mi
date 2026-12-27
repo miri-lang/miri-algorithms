@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+
+// Mandelbrot escape counts in Miri. For a point c of the complex plane, the
+// sequence z = 0, then z = z * z + c again and again either stays bounded or
+// grows past 2 in magnitude, and the number of steps taken before it does is
+// the point's escape count. Points whose sequence never escapes within the cap
+// are taken to lie inside the Mandelbrot set. A picture samples a rectangle of
+// the plane on a grid of pixels, and no pixel depends on another, so one forall
+// pass computes every count.
+//
+// Time: O(width * height * max_iterations) in the worst case.
+// Space: O(width * height) for the counts.
+
+use system.collections.list
+
+/// The rectangle of the complex plane a picture samples: real parts run from
+/// `real_min` to `real_max` and imaginary parts from `imaginary_min` to
+/// `imaginary_max`.
+struct Region
+    real_min float
+    real_max float
+    imaginary_min float
+    imaginary_max float
+
+/// Returns the escape count of the point `real + imaginary * i`: the number of
+/// steps of z = z * z + c, starting from z = 0, taken while |z| stays at most 2,
+/// up to `max_iterations`. A count equal to `max_iterations` means the point did
+/// not escape within the cap, so it is taken to be inside the set.
+fn escape_count(real float, imaginary float, max_iterations int) int
+    var z_real = 0.0
+    var z_imaginary = 0.0
+    var steps = 0
+    // Comparing squared magnitudes against 4 avoids a square root, and is the
+    // same test as |z| > 2.
+    while steps < max_iterations and z_real * z_real + z_imaginary * z_imaginary <= 4.0
+        let next_real = z_real * z_real - z_imaginary * z_imaginary + real
+        z_imaginary = 2.0 * z_real * z_imaginary + imaginary
+        z_real = next_real
+        steps += 1
+    steps
+
+/// Returns the escape counts of a `width` by `height` picture of `region`, stored
+/// row by row: the count of the pixel in column `x` and row `y` is at index
+/// `y * width + x`. Each pixel samples the point at its centre. Returns an error
+/// when the width or height is negative or `max_iterations` is below 1. A width
+/// or height of 0 gives an empty list.
+fn escape_counts(width int, height int, region Region, max_iterations int) Result<[int], String>
+    if width < 0 or height < 0: return Result.Err(f"a picture cannot be {width} by {height} pixels")
+    if max_iterations < 1: return Result.Err(f"the iteration cap must be at least 1, not {max_iterations}")
+    var counts = List<int>()
+    if width == 0 or height == 0: return Result.Ok(counts)
+    let real_step = (region.real_max - region.real_min) / width as float
+    let imaginary_step = (region.imaginary_max - region.imaginary_min) / height as float
+    counts.resize(width * height, 0)
+    // Every pixel is one pass that reads only the region and writes only its own
+    // count, so the passes are independent of one another.
+    forall x, y in 0..width, 0..height
+        // The half-pixel offset samples the centre of the pixel, so a region
+        // symmetric about the real axis gives a picture symmetric about it too.
+        let real = region.real_min + (x as float + 0.5) * real_step
+        let imaginary = region.imaginary_min + (y as float + 0.5) * imaginary_step
+        counts[y * width + x] = escape_count(real, imaginary, max_iterations)
+    Result.Ok(counts)

@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+// Stencil blur in Miri (also called a box blur, or a moving average). A
+// stencil computes each output value from a fixed pattern of inputs around
+// the same position. Here the pattern is the neighbourhood: three values in a
+// line, or a 3 by 3 square of a grid. Every output reads only the input buffer
+// and writes only its own slot of a separate output buffer, so all outputs are
+// independent and may be computed at once. Positions past an edge are clamped
+// to the nearest edge, which keeps a constant signal constant at the border.
+//
+// Time: O(n) for a line of n values; O(w * h) for a grid of w by h values, each
+// output summing nine neighbours.
+// Space: O(n) and O(w * h) for the output, beyond the input.
+
+use system.collections.list
+
+/// Returns the line where element i is the average of `values[i - 1]`,
+/// `values[i]` and `values[i + 1]`. A neighbour beyond either end is the nearest
+/// end element. The result has the length of `values`; an empty list gives an
+/// empty list.
+fn three_point_blur(values [float]) [float]
+    var blurred = List<float>()
+    blurred.resize(values.length(), 0.0)
+    forall i in 0..values.length()
+        let before = values[clamped(i - 1, values.length())]
+        let after = values[clamped(i + 1, values.length())]
+        blurred[i] = (before + values[i] + after) / 3.0
+    blurred
+
+/// Returns the grid where each value is the average of the nine values in the
+/// 3 by 3 square around it, with the edges clamped as in `three_point_blur`. The
+/// grid is `pixels` read row by row, so the value at (x, y) is at index
+/// `y * width + x`, and the result has the same layout. Returns an error when
+/// `pixels` does not hold `width * height` values, or when a side is negative.
+fn box_blur(pixels [float], width int, height int) Result<[float], String>
+    if width < 0 or height < 0: return Result.Err(f"a grid cannot have sides of {width} by {height}")
+    if pixels.length() != width * height: return Result.Err(f"a {width} by {height} grid needs {width * height} values, not {pixels.length()}")
+    var blurred = List<float>()
+    blurred.resize(width * height, 0.0)
+    forall x, y in 0..width, 0..height
+        blurred[y * width + x] = square_average(pixels, width, height, x, y)
+    Result.Ok(blurred)
+
+/// Returns the average of the nine values in the square around (`x`, `y`) in a
+/// grid of `width` by `height` values stored row by row. The square is summed
+/// by a loop, which a `forall` pass cannot contain, so each pass calls this
+/// function.
+fn square_average(pixels [float], width int, height int, x int, y int) float
+    var total = 0.0
+    for dy in -1..=1
+        let row = clamped(y + dy, height)
+        for dx in -1..=1
+            total += pixels[row * width + clamped(x + dx, width)]
+    total / 9.0
+
+/// Returns `index` moved to the nearest position in 0 up to `length`, so that a
+/// read past either end of a line of `length` values gets the end value. The
+/// length must be at least one.
+fn clamped(index int, length int) int
+    if index < 0: return 0
+    if index >= length: return length - 1
+    index

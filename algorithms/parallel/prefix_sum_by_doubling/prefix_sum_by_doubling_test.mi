@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use system.collections.list
+use local.prefix_sum_by_doubling
+
+/// A list of `count` integers from a linear congruential generator, each in the
+/// range -`bound` to `bound` - 1, so the larger tests need no data file.
+fn generated(count int, bound int, seed int) [int]
+    var state = seed
+    var values = List<int>()
+    for _ in 0..count
+        state = (state * 1103515245 + 12345) % 2147483648
+        values.push(state % (2 * bound) - bound)
+    values
+
+/// The inclusive prefix sums computed by a plain running total, the independent answer.
+fn running_sums(items [int]) [int]
+    var sums = List<int>()
+    var total = 0
+    for item in items
+        total += item
+        sums.push(total)
+    sums
+
+/// The exclusive prefix sums computed by a plain running total: each element is
+/// the total of the elements before it.
+fn running_sums_before(items [int]) [int]
+    var sums = List<int>()
+    var total = 0
+    for item in items
+        sums.push(total)
+        total += item
+    sums
+
+@test
+fn a_typical_list_gives_its_running_totals()
+    assert_eq(inclusive_prefix_sums(List([3, 1, 4, 1, 5, 9, 2, 6])), List([3, 4, 8, 9, 14, 23, 25, 31]))
+
+@test
+fn an_empty_list_gives_an_empty_list()
+    assert_eq(inclusive_prefix_sums(List<int>()).length(), 0)
+    assert_eq(exclusive_prefix_sums(List<int>()).length(), 0)
+
+@test
+fn a_single_element_is_its_own_prefix_sum()
+    assert_eq(inclusive_prefix_sums(List([7])), List([7]))
+    assert_eq(exclusive_prefix_sums(List([7])), List([0]))
+
+@test
+fn two_elements_are_summed_in_one_round()
+    assert_eq(inclusive_prefix_sums(List([5, 6])), List([5, 11]))
+
+@test
+fn lengths_that_are_not_powers_of_two_match_the_running_total()
+    for length in [3, 5, 7, 10, 33]
+        let items = generated(length, 20, length)
+        assert_eq(inclusive_prefix_sums(items), running_sums(items))
+
+@test
+fn negative_numbers_are_summed_with_their_signs()
+    assert_eq(inclusive_prefix_sums(List([-2, 5, -1, -4, 3])), List([-2, 3, 2, -2, 1]))
+
+@test
+fn zeros_give_zeros()
+    assert_eq(inclusive_prefix_sums(List([0, 0, 0, 0, 0])), List([0, 0, 0, 0, 0]))
+
+@test
+fn ones_give_the_counting_numbers()
+    assert_eq(inclusive_prefix_sums(List([1, 1, 1, 1, 1, 1, 1, 1, 1])), List([1, 2, 3, 4, 5, 6, 7, 8, 9]))
+
+@test
+fn the_exclusive_sums_of_a_short_list_start_at_zero()
+    assert_eq(exclusive_prefix_sums(List([3, 1, 4])), List([0, 3, 4]))
+
+@test
+fn the_exclusive_sums_of_negative_numbers_follow_the_running_total()
+    assert_eq(exclusive_prefix_sums(List([-2, 5, -1, -4, 3])), List([0, -2, 3, 2, -2]))
+
+@test
+fn a_list_passed_in_is_not_changed()
+    let items = List([4, 3, 2, 1])
+    let sums = inclusive_prefix_sums(items)
+    assert_eq(items, List([4, 3, 2, 1]))
+    assert_eq(sums, List([4, 7, 9, 10]))
+
+@test
+fn a_generated_list_of_length_one_thousand_and_twenty_five_matches_the_running_total()
+    // 1025 is one more than a power of two, so the doubling runs eleven rounds.
+    let items = generated(1025, 1000, 42)
+    assert_eq(inclusive_prefix_sums(items), running_sums(items))
+
+@test
+fn a_generated_list_gives_exclusive_sums_that_match_the_running_total()
+    let items = generated(300, 50, 9)
+    assert_eq(exclusive_prefix_sums(items), running_sums_before(items))
+
+@test
+fn the_last_exclusive_sum_plus_the_last_element_is_the_last_inclusive_sum()
+    let items = generated(77, 30, 5)
+    let exclusive = exclusive_prefix_sums(items)
+    let inclusive = inclusive_prefix_sums(items)
+    assert_eq(exclusive[76] + items[76], inclusive[76])

@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+
+// Jacobi iteration for heat diffusion in Miri. The plate is a grid of cells
+// stored row by row. Its outer edge holds fixed temperatures. Each sweep sets
+// every interior cell to the average of its four neighbours, reading only the
+// grid from before the sweep and writing a new grid, so that all interior
+// cells are independent within a sweep. The sweeps repeat until the largest
+// change in one sweep is within the tolerance: the grid is then steady, and
+// the largest change is what decides when to stop.
+//
+// The grid is replaced by the one just written after each sweep, so a sweep
+// always reads the previous generation. A kernel would keep two buffers and
+// swap them; here assignment does the swap.
+//
+// Time: O(w * h) for each sweep. The number of sweeps grows with the grid
+// size and with the precision asked for.
+// Space: O(w * h) for the grid and the one being written.
+
+use system.collections.list
+use system.math
+
+/// Returns the grid after one Jacobi sweep of `current`, a grid of `width` by
+/// `height` values stored row by row. Each interior cell becomes the average of
+/// its four neighbours in `current`; an edge cell keeps its value. Grids with no
+/// interior (one row or column high or wide) come back unchanged.
+fn sweep(current [float], width int, height int) [float]
+    var next = List<float>()
+    next.resize(width * height, 0.0)
+    forall x, y in 0..width, 0..height
+        let index = y * width + x
+        if x == 0 or y == 0 or x == width - 1 or y == height - 1
+            next[index] = current[index]
+        else
+            next[index] = (current[index - 1] + current[index + 1] + current[index - width] + current[index + width]) / 4.0
+    next
+
+/// Returns the largest absolute difference between the values at the same
+/// position in `before` and `after`, which must have the same length. Two empty
+/// lists differ by 0.
+fn largest_change(before [float], after [float]) float
+    var largest = 0.0
+    for i in 0..before.length()
+        largest = max(largest, abs(after[i] - before[i]))
+    largest
+
+/// Returns the grid that `initial` relaxes to: sweeps run until the largest
+/// change in a sweep is at most `tolerance`, and the grid after that sweep is
+/// returned. `initial` holds `width * height` values stored row by row, and its
+/// outer edge is held fixed. Returns an error when the size does not match the
+/// values, a side is negative, `tolerance` is negative, `limit` is below 1, or
+/// the grid has not settled within `limit` sweeps. `initial` is not changed.
+fn relax(initial [float], width int, height int, tolerance float, limit int) Result<[float], String>
+    if width < 0 or height < 0: return Result.Err(f"a grid cannot have sides of {width} by {height}")
+    if initial.length() != width * height: return Result.Err(f"a {width} by {height} grid needs {width * height} values, not {initial.length()}")
+    if tolerance < 0.0: return Result.Err("the tolerance must not be negative")
+    if limit < 1: return Result.Err(f"the limit must be at least 1 sweep, not {limit}")
+    var current = initial
+    for _ in 0..limit
+        let next = sweep(current, width, height)
+        let change = largest_change(current, next)
+        current = next
+        if change <= tolerance: return Result.Ok(current)
+    Result.Err(f"the grid had not settled after {limit} sweeps")
