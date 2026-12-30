@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use system.collections.array
+use system.collections.list
+use local.device_quoted_field_boundaries
+
+/// The bytes of `text`, in an array of the size of `blank`, which is as long as
+/// the text.
+fn written<Size>(blank Array<u8, Size>, text String) Array<u8, Size>
+    assert_eq(text.length(), Size)
+    var bytes = blank
+    for i in 0..Size
+        bytes[i] = (text.code_at(i) ?? 0) as u8
+    bytes
+
+/// `blank` filled with characters of `alphabet`, chosen by a linear
+/// congruential generator, so the larger tests need no data file.
+fn generated<Size>(blank Array<u8, Size>, alphabet String, seed int) Array<u8, Size>
+    var bytes = blank
+    var state = seed
+    for i in 0..Size
+        state = (state * 1103515245 + 12345) % 2147483648
+        bytes[i] = (alphabet.code_at(state / 65536 % alphabet.length()) ?? 0) as u8
+    bytes
+
+/// The separators found by one loop over the bytes, the independent answer.
+fn separators_by_a_loop<Size>(record Array<u8, Size>) [int]
+    var separators = List<int>()
+    var in_quotes = false
+    for byte, position in record
+        if byte == 34
+            in_quotes = not in_quotes
+        else if byte == 44 and not in_quotes
+            separators.push(position)
+    separators
+
+@test
+fn plain_fields_are_separated_at_every_comma()
+    let record = written(Array<u8, 11>(), "red,green,b")
+    assert_eq(device_quoted_field_boundaries(record), List([3, 9]))
+
+@test
+fn a_comma_inside_quotes_separates_nothing()
+    let record = written(Array<u8, 11>(), "1,\"a,b,c\",2")
+    assert_eq(device_quoted_field_boundaries(record), List([1, 9]))
+
+@test
+fn a_record_of_no_bytes_has_no_separators()
+    let bytes Array<u8, 0> = []
+    assert_eq(device_quoted_field_boundaries(bytes).length(), 0)
+
+@test
+fn a_record_without_commas_is_one_field()
+    assert_eq(device_quoted_field_boundaries(written(Array<u8, 5>(), "field")).length(), 0)
+
+@test
+fn a_record_of_only_commas_has_a_separator_at_every_byte()
+    assert_eq(device_quoted_field_boundaries(written(Array<u8, 5>(), ",,,,,")), List([0, 1, 2, 3, 4]))
+
+@test
+fn a_doubled_quote_mark_does_not_close_the_field()
+    let record = written(Array<u8, 13>(), "\"say \"\",\"\"\",x")
+    assert_eq(device_quoted_field_boundaries(record), List([11]))
+
+@test
+fn an_empty_quoted_field_ends_where_it_starts()
+    assert_eq(device_quoted_field_boundaries(written(Array<u8, 6>(), "\"\",\"\",")), List([2, 5]))
+
+@test
+fn an_unclosed_quote_hides_every_later_comma()
+    assert_eq(device_quoted_field_boundaries(written(Array<u8, 8>(), "a,\"b,c,d")), List([1]))
+
+@test
+fn a_quote_on_the_first_byte_hides_the_next_comma()
+    assert_eq(device_quoted_field_boundaries(written(Array<u8, 4>(), "\",\",")), List([3]))
+
+@test
+fn a_newline_inside_quotes_is_part_of_the_field()
+    assert_eq(device_quoted_field_boundaries(written(Array<u8, 7>(), "\"a\n,\",b")), List([5]))
+
+@test
+fn a_thousand_generated_bytes_match_a_host_loop()
+    let record = generated(Array<u8, 1000>(), "abcd,,\"", 7)
+    assert_eq(device_quoted_field_boundaries(record), separators_by_a_loop(record))
+
+@test
+fn a_power_of_two_length_matches_a_host_loop()
+    let record = generated(Array<u8, 512>(), "a,\"", 23)
+    assert_eq(device_quoted_field_boundaries(record), separators_by_a_loop(record))

@@ -119,6 +119,7 @@ class Verdict:
     algorithm: Algorithm
     structure: list[str] = field(default_factory=list)
     steps: list[Step] = field(default_factory=list)
+    tests_deferred: bool = False
 
     @property
     def failed_steps(self) -> list[Step]:
@@ -129,7 +130,9 @@ class Verdict:
         if self.structure:
             return "invalid"
         if self.algorithm.blocked:
-            return "blocked" if self.failed_steps else "unblocked"
+            # A device program may be blocked only by what its kernels do when they
+            # run, so without a GPU a clean check does not show it is unblocked.
+            return "blocked" if self.failed_steps or self.tests_deferred else "unblocked"
         return "failed" if self.failed_steps else "ready"
 
 
@@ -320,6 +323,7 @@ def judge(compiler: Compiler, algorithm: Algorithm, run_device: bool) -> Verdict
     # Without a GPU, a device program is formatted and checked; its tests run
     # in the device gate.
     if algorithm.device and not run_device:
+        verdict.tests_deferred = True
         return verdict
     verdict.steps += [
         step_test(compiler, algorithm, "test", {}),
@@ -448,7 +452,7 @@ def command_check(arguments: argparse.Namespace) -> int:
     for verdict in verdicts:
         failed = ", ".join(step.name for step in verdict.failed_steps)
         note = f" ({failed})" if failed and verdict.outcome == "blocked" else ""
-        if verdict.algorithm.device and not arguments.device and verdict.outcome != "invalid":
+        if verdict.tests_deferred:
             note += " (tests run in the device gate)"
         print(f"{MARKS[verdict.outcome]:>9}  {verdict.algorithm.label}{note}")
         for line in explain(verdict):

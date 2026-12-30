@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+
+// GPU lexer state by scan in Miri. Finds the state of a small automaton after
+// every byte of a text, although each state depends on the one before it. The
+// automaton tells code, strings, escapes and comments apart, which is what a
+// lexer must know before it can say what a byte means.
+//
+// A byte is not run through the automaton. It is turned into a transition: a
+// table that says, for each state the automaton may be in before the byte, the
+// state it is in after it. Two transitions in a row compose into one, by
+// looking up the outcome of the first in the second, and composition is
+// associative. So the transitions of all bytes up to each position are found by
+// doubling, as a prefix sum is: in the round with offset d every table is
+// composed with the one d places before it. The automaton starts in code, so
+// the state after a byte is the entry for code in its final table.
+//
+// Time: O(n log n) compositions in total; ceil(log2 n) + 1 launches of n
+// threads each.
+// Space: O(n) on the device: two buffers of one table, four states, per byte.
+
+use system.collections.array
+use system.collections.list
+
+const NEWLINE u8 = 10
+const QUOTE u8 = 34
+const HASH u8 = 35
+const BACKSLASH u8 = 92
+
+/// What the automaton is in the middle of.
+enum State
+    /// Outside strings and comments.
+    Code
+    /// Inside a string, after its opening quote.
+    Text
+    /// Inside a string, just after a backslash: the next byte is taken as it
+    /// is.
+    Escape
+    /// Inside a comment, which runs to the end of the line.
+    Comment
+
+/// What some run of bytes does to the automaton: for each state it may be in
+/// before them, the state it is in after them.
+struct Transition
+    code State
+    text State
+    escape State
+    comment State
+
+/// Returns the state of the automaton after each byte of `bytes`, in order. It
+/// starts in code. A quote opens a string and the next quote closes it, unless
+/// a backslash stands before that quote; a hash in code opens a comment, and
+/// the newline that ends the comment is already code. A text of no bytes gives
+/// an empty list.
+fn device_lexer_state_by_scan<Size>(bytes Array<u8, Size>) [State]
+    gpu let text = bytes
+    gpu var current = Array<Transition, Size>()
+    gpu var next = Array<Transition, Size>()
+    gpu forall i in 0..Size
+        current[i] = transition_of(text[i])
+    var offset = 1
+    while offset < Size
+        gpu forall i in 0..Size
+            next[i] = current[i] if i < offset else composed(current[i - offset], current[i])
+        gpu var finished = next
+        next = current
+        current = finished
+        offset *= 2
+    let transitions = current
+    var states = List<State>()
+    for transition in transitions
+        states.push(transition.code)
+    states
+
+/// Returns what a single byte does to the automaton.
+fn transition_of(byte u8) Transition
+    match byte
+        QUOTE: Transition(State.Text, State.Code, State.Text, State.Comment)
+        BACKSLASH: Transition(State.Code, State.Escape, State.Text, State.Comment)
+        HASH: Transition(State.Comment, State.Text, State.Text, State.Comment)
+        NEWLINE: Transition(State.Code, State.Text, State.Text, State.Code)
+        _: Transition(State.Code, State.Text, State.Text, State.Comment)
+
+/// Returns the transition that does what `first` does and then what `second`
+/// does.
+fn composed(first Transition, second Transition) Transition
+    Transition(state_after(second, first.code), state_after(second, first.text), state_after(second, first.escape), state_after(second, first.comment))
+
+/// Returns the state that `transition` leads to from `state`.
+fn state_after(transition Transition, state State) State
+    match state
+        State.Code: transition.code
+        State.Text: transition.text
+        State.Escape: transition.escape
+        State.Comment: transition.comment

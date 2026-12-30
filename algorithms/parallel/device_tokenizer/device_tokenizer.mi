@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: MIT
+
+// GPU tokenizer in Miri. Splits a text into tokens with every byte looked at by
+// its own thread, in three stages.
+//
+// The first stage finds the state of a small automaton after every byte: code,
+// string, escape or comment. Each byte becomes a transition, a table from the
+// state before it to the state after it, and doubling rounds compose the tables
+// of all bytes up to each position. The second stage marks the bytes that start
+// a token. With the state known, a thread decides that from its byte and the
+// one before it: a quote inside a string starts nothing, and a letter in code
+// starts a word only when no letter or digit comes before it. The third stage
+// numbers the starts with a prefix sum, moves their positions together, and
+// builds one token from each.
+//
+// The number of tokens is known only when the text has been read. The buffers
+// are made for the longest answer, one token per byte, and the last number of
+// the prefix sum says how many of their places hold a token.
+//
+// Time: O(n log n) operations in total; 2 ceil(log2 n) + 4 launches of at most
+// n threads each.
+// Space: O(n) on the device: two buffers of one table, four states, per byte,
+// and the ranks, the starts and the tokens.
+
+use system.gpu.atomic
+use system.collections.array
+use system.collections.list
+
+const NEWLINE u8 = 10
+const SPACE u8 = 32
+const QUOTE u8 = 34
+const HASH u8 = 35
+const BACKSLASH u8 = 92
+
+/// What a token is. Its first byte alone decides that.
+enum TokenKind
+    /// A run of letters, digits and underscores that starts with no digit.
+    Word
+    /// A run of letters, digits and underscores that starts with a digit.
+    Number
+    /// A string, from its opening quote to its closing one.
+    Quotation
+    /// A comment, from its hash to the end of the line.
+    Remark
+    /// Any other byte that is not white space, on its own.
+    Symbol
+
+/// One token: the position of its first byte, and what it is.
+struct Token
+    start i32
+    kind TokenKind
+
+/// What the automaton is in the middle of.
+enum State
+    /// Outside strings and comments.
+    Code
+    /// Inside a string, after its opening quote.
+    Text
+    /// Inside a string, just after a backslash: the next byte is taken as it
+    /// is.
+    Escape
+    /// Inside a comment, which runs to the end of the line.
+    Comment
+
+/// What some run of bytes does to the automaton: for each state it may be in
+/// before them, the state it is in after them.
+struct Transition
+    code State
+    text State
+    escape State
+    comment State
+
+/// Returns the tokens of `bytes` in the order they start. White space separates
+/// tokens and is none itself. A quote opens a string and the next quote closes
+/// it, unless a backslash stands before that quote; a hash outside a string
+/// opens a comment, which ends before the next newline. A string that is never
+/// closed is one token to the end of the text. A text of no bytes, or of white
+/// space alone, has no tokens.
+fn device_tokenizer<Size>(bytes Array<u8, Size>) [Token]
+    if Size == 0
+        return List<Token>()
+    gpu let text = bytes
+    gpu var current = Array<Transition, Size>()
+    gpu var next = Array<Transition, Size>()
+    gpu forall i in 0..Size
+        current[i] = transition_of(text[i])
+    var offset = 1
+    while offset < Size
+        gpu forall i in 0..Size
+            next[i] = current[i] if i < offset else composed(current[i - offset], current[i])
+        gpu var finished = next
+        next = current
+        current = finished
+        offset *= 2
+
+    gpu var marks = Array<i32, Size>()
+    gpu forall i in 0..Size
+        // The automaton starts in code, and the text starts as if after a
+        // space.
+        let state = State.Code if i == 0 else current[i - 1].code
+        let previous = SPACE if i == 0 else text[i - 1]
+        marks[i] = 1 if starts_token(state, previous, text[i]) else 0
+    gpu var ranks = Array<i32, Size>()
+    gpu var next_ranks = Array<i32, Size>()
+    gpu forall i in 0..Size
+        ranks[i] = marks[i]
+    offset = 1
+    while offset < Size
+        gpu forall i in 0..Size
+            next_ranks[i] = ranks[i] if i < offset else ranks[i] + ranks[i - offset]
+        gpu var finished = next_ranks
+        next_ranks = ranks
+        ranks = finished
+        offset *= 2
+
+    gpu var starts = Array<Atomic<i32>, Size>()
+    gpu forall i in 0..Size
+        // The place is not the thread's own index, so the write is atomic. No
+        // two starts have the same rank, so no place is written twice.
+        if marks[i] == 1
+            atomic_exchange(starts, ranks[i] - 1, i as i32)
+    let totals = ranks
+    let count = totals[Size - 1] as int
+    gpu var tokens = Array<Token, Size>()
+    gpu forall slot in 0..count
+        let start = atomic_add(starts, slot, 0 as i32)
+        tokens[slot] = Token(start, kind_of(text[start]))
+    let host = tokens
+    var found = List<Token>()
+    for slot in 0..count
+        found.push(host[slot])
+    found
+
+/// Whether `byte` starts a token, when the automaton is in `state` before it
+/// and `previous` is the byte before it.
+fn starts_token(state State, previous u8, byte u8) bool
+    state == State.Code and not is_space(byte) and not (is_word_byte(byte) and is_word_byte(previous))
+
+/// Returns the kind of the token that starts with `byte`, which is not white
+/// space.
+fn kind_of(byte u8) TokenKind
+    if byte == QUOTE
+        return TokenKind.Quotation
+    if byte == HASH
+        return TokenKind.Remark
+    if is_digit(byte)
+        return TokenKind.Number
+    TokenKind.Word if is_word_byte(byte) else TokenKind.Symbol
+
+/// Whether `byte` is a space, a tab or a line ending.
+fn is_space(byte u8) bool
+    byte == SPACE or byte >= 9 and byte <= 13
+
+fn is_digit(byte u8) bool
+    byte >= 48 and byte <= 57
+
+/// Whether `byte` is an ASCII letter, a digit or an underscore.
+fn is_word_byte(byte u8) bool
+    is_digit(byte) or byte >= 65 and byte <= 90 or byte >= 97 and byte <= 122 or byte == 95
+
+/// Returns what a single byte does to the automaton.
+fn transition_of(byte u8) Transition
+    match byte
+        QUOTE: Transition(State.Text, State.Code, State.Text, State.Comment)
+        BACKSLASH: Transition(State.Code, State.Escape, State.Text, State.Comment)
+        HASH: Transition(State.Comment, State.Text, State.Text, State.Comment)
+        NEWLINE: Transition(State.Code, State.Text, State.Text, State.Code)
+        _: Transition(State.Code, State.Text, State.Text, State.Comment)
+
+/// Returns the transition that does what `first` does and then what `second`
+/// does.
+fn composed(first Transition, second Transition) Transition
+    Transition(state_after(second, first.code), state_after(second, first.text), state_after(second, first.escape), state_after(second, first.comment))
+
+/// Returns the state that `transition` leads to from `state`.
+fn state_after(transition Transition, state State) State
+    match state
+        State.Code: transition.code
+        State.Text: transition.text
+        State.Escape: transition.escape
+        State.Comment: transition.comment

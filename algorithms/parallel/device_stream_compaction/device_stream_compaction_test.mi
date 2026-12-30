@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use system.collections.array
+use system.collections.list
+use local.device_stream_compaction
+
+/// `blank` filled with integers in the range -`bound` to `bound` - 1 from a
+/// linear congruential generator, so the larger tests need no data file.
+fn generated<Size>(blank Array<i32, Size>, bound int, seed int) Array<i32, Size>
+    var values = blank
+    var state = seed
+    for i in 0..Size
+        state = (state * 1103515245 + 12345) % 2147483648
+        values[i] = (state / 65536 % (2 * bound) - bound) as i32
+    values
+
+/// The kept elements found by one loop on the host, the independent answer.
+fn kept_by_a_loop<Size>(values Array<i32, Size>, keep fn(i32) bool) [int]
+    var kept = List<int>()
+    for value in values
+        if keep(value)
+            kept.push(value as int)
+    kept
+
+@test
+fn the_accepted_elements_are_kept_in_order()
+    let values Array<i32, 8> = [3, 1, 4, 1, 5, 9, 2, 6]
+    assert_eq(device_stream_compaction(values, fn(value i32) bool: value > 2), List([3, 4, 5, 9, 6]))
+
+@test
+fn an_empty_array_gives_an_empty_list()
+    let values Array<i32, 0> = []
+    assert_eq(device_stream_compaction(values, fn(value i32) bool: value > 2).length(), 0)
+
+@test
+fn no_accepted_element_gives_an_empty_list()
+    let values Array<i32, 5> = [1, 2, 3, 4, 5]
+    assert_eq(device_stream_compaction(values, fn(value i32) bool: value > 100).length(), 0)
+
+@test
+fn every_element_accepted_gives_all_of_them()
+    let values Array<i32, 5> = [5, 4, 3, 2, 1]
+    assert_eq(device_stream_compaction(values, fn(value i32) bool: value > 0), List([5, 4, 3, 2, 1]))
+
+@test
+fn a_single_accepted_element_is_kept()
+    let values Array<i32, 1> = [7]
+    assert_eq(device_stream_compaction(values, fn(value i32) bool: value == 7), List([7]))
+
+@test
+fn a_single_refused_element_is_dropped()
+    let values Array<i32, 1> = [7]
+    assert_eq(device_stream_compaction(values, fn(value i32) bool: value != 7).length(), 0)
+
+@test
+fn only_the_first_and_the_last_element_can_be_kept()
+    let values Array<i32, 6> = [9, 0, 0, 0, 0, 8]
+    assert_eq(device_stream_compaction(values, fn(value i32) bool: value != 0), List([9, 8]))
+
+@test
+fn duplicates_are_all_kept()
+    let values Array<i32, 7> = [2, 5, 2, 2, 5, 2, 5]
+    assert_eq(device_stream_compaction(values, fn(value i32) bool: value == 2), List([2, 2, 2, 2]))
+
+@test
+fn zeros_and_negative_values_are_kept_as_they_are()
+    let values Array<i32, 6> = [-3, 0, 4, -2147483648, 0, 2147483647]
+    assert_eq(device_stream_compaction(values, fn(value i32) bool: value <= 0), List([-3, 0, -2147483648, 0]))
+
+@test
+fn a_thousand_generated_values_match_a_host_loop()
+    let values = generated(Array<i32, 1000>(), 500, 7)
+    let kept = device_stream_compaction(values, fn(value i32) bool: value % 3 == 0)
+    assert_eq(kept, kept_by_a_loop(values, fn(value i32) bool: value % 3 == 0))
+
+@test
+fn a_power_of_two_length_matches_a_host_loop()
+    let values = generated(Array<i32, 1024>(), 50, 99)
+    let kept = device_stream_compaction(values, fn(value i32) bool: value > 10)
+    assert_eq(kept, kept_by_a_loop(values, fn(value i32) bool: value > 10))
+
+@test
+fn the_argument_is_left_unchanged()
+    let values Array<i32, 4> = [1, 2, 3, 4]
+    let kept = device_stream_compaction(values, fn(value i32) bool: value % 2 == 0)
+    assert_eq(kept, List([2, 4]))
+    assert_eq(kept_by_a_loop(values, fn(_ i32) bool: true), List([1, 2, 3, 4]))

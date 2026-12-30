@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: MIT
+
+// GPU bracket matching in Miri. Pairs every opening bracket of a text with the
+// bracket that closes it, without a stack. A prefix sum that counts each
+// opening bracket as +1 and each closing one as -1 gives the nesting depth at
+// every byte. A bracket and its partner have the same depth, and between them
+// there is no other bracket of that depth. So when the bytes are sorted by
+// depth, and bytes of equal depth keep their order, every opening bracket
+// stands right before its partner.
+//
+// The sort is a radix sort on the binary digits of the depth, least significant
+// digit first. One pass moves the bytes with digit 0 before those with digit 1
+// and changes nothing else about their order: a prefix sum over the zeros gives
+// every byte its new place. The place is not the thread's own index, so the
+// write is an atomic exchange.
+//
+// Time: O(n log n log d) operations in total for a deepest nesting of d, in
+// O(log n log d) launches of n threads each.
+// Space: O(n) on the device for the depths, the order and the prefix sums.
+
+use system.gpu.atomic
+use system.collections.array
+use system.collections.list
+use system.math.{max}
+
+/// What a byte is to the nesting: which kind of bracket, or none.
+enum Bracket
+    Absent
+    Round
+    Square
+    Curly
+
+/// Returns the pairs of matching brackets of `bytes` as (opening position,
+/// closing position), in ascending order of the opening one, or `None` when the
+/// brackets are not balanced: one is never closed, one closes nothing, or a
+/// bracket is closed by another kind. The brackets are `()`, `[]` and `{}`, and
+/// every other byte is ignored. A text with no brackets has no pairs, which is
+/// balanced.
+fn device_bracket_matching<Size>(bytes Array<u8, Size>) [(int, int)]?
+    if Size == 0
+        return Some(List<(int, int)>())
+    gpu let text = bytes
+    gpu var steps = Array<i32, Size>()
+    gpu forall i in 0..Size
+        steps[i] = step_of(text[i])
+    let step_at = steps
+    let levels = running_totals(step_at)
+    var deepest = 0
+    for level in levels
+        if level < 0
+            return None
+        deepest = max(deepest, level as int)
+    if levels[Size - 1] != 0
+        return None
+
+    gpu let level_after = levels
+    gpu var depths = Array<i32, Size>()
+    gpu forall i in 0..Size
+        // The level counts a closing bracket as already closed, so its own
+        // depth is one more. A byte that is no bracket keeps depth 0, which no
+        // bracket has.
+        if step_of(text[i]) == 1
+            depths[i] = level_after[i]
+        if step_of(text[i]) == -1
+            depths[i] = level_after[i] + 1
+    let measured = depths
+    gpu let order = sorted_by_depth(measured, deepest)
+    gpu var partners = Array<Atomic<i32>, Size>()
+    gpu var mismatches = Array<Atomic<i32>, 1>()
+    gpu forall slot in 0..Size
+        let opening = order[slot] as int
+        if step_of(text[opening]) == 1
+            let closing = order[slot + 1] as int
+            atomic_exchange(partners, opening, closing as i32)
+            if kind_of(text[opening]) != kind_of(text[closing])
+                atomic_add(mismatches, 0, 1 as i32)
+    let mismatched = mismatches
+    if mismatched[0] > 0
+        return None
+    let host = partners
+    var pairs = List<(int, int)>()
+    for byte, position in bytes
+        if step_of(byte) == 1
+            pairs.push((position, host[position] as int))
+    Some(pairs)
+
+/// Returns the positions of `depths` in ascending order of the depth they hold;
+/// positions of equal depth stay in ascending order. `deepest` is the largest
+/// depth, and no depth is negative.
+fn sorted_by_depth<Size>(depths Array<i32, Size>, deepest int) Array<i32, Size>
+    var order = Array<i32, Size>()
+    for i in 0..Size
+        order[i] = i as i32
+    var place = 1
+    while place <= deepest
+        order = split_by_digit(order, depths, place)
+        place *= 2
+    order
+
+/// Returns `order` with the positions whose depth has a 0 in the binary digit
+/// of value `place` moved before those that have a 1, each group in the order
+/// it had.
+fn split_by_digit<Size>(order Array<i32, Size>, depths Array<i32, Size>, place int) Array<i32, Size>
+    gpu let unsplit = order
+    gpu let keys = depths
+    gpu var zeros = Array<i32, Size>()
+    gpu forall slot in 0..Size
+        zeros[slot] = 1 if keys[unsplit[slot]] / place % 2 == 0 else 0
+    let marks = zeros
+    let totals = running_totals(marks)
+    let zero_count = totals[Size - 1]
+    gpu let zeros_up_to = totals
+    gpu var moved = Array<Atomic<i32>, Size>()
+    gpu forall slot in 0..Size
+        // A 1 goes after all the zeros and after the ones before it, which are
+        // the earlier slots that hold no zero.
+        let target = if zeros[slot] == 1
+            zeros_up_to[slot] - 1
+        else
+            zero_count + slot - zeros_up_to[slot]
+        atomic_exchange(moved, target, unsplit[slot])
+    gpu var split = Array<i32, Size>()
+    gpu forall slot in 0..Size
+        split[slot] = atomic_add(moved, slot, 0 as i32)
+    let host = split
+    host
+
+/// Returns the sum of the elements of `values` up to and including each one.
+fn running_totals<Size>(values Array<i32, Size>) Array<i32, Size>
+    gpu var totals = values
+    gpu var next = values
+    var offset = 1
+    while offset < Size
+        gpu forall i in 0..Size
+            next[i] = totals[i] if i < offset else totals[i] + totals[i - offset]
+        gpu var finished = next
+        next = totals
+        totals = finished
+        offset *= 2
+    let host = totals
+    host
+
+/// Returns how a byte changes the nesting level: 1 for an opening bracket, -1
+/// for a closing one, 0 for any other byte.
+fn step_of(byte u8) i32
+    match byte
+        40 | 91 | 123: 1
+        41 | 93 | 125: -1
+        _: 0
+
+/// Returns which kind of bracket a byte is, the same for both of a pair.
+fn kind_of(byte u8) Bracket
+    match byte
+        40 | 41: Bracket.Round
+        91 | 93: Bracket.Square
+        123 | 125: Bracket.Curly
+        _: Bracket.Absent

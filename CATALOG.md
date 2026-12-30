@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-568 algorithms: 562 ready, 6 waiting on a compiler fix.
+574 algorithms: 562 ready, 12 waiting on a compiler fix.
 
 ## Arrays
 
@@ -448,16 +448,22 @@ Every algorithm and data structure in this library, written in the
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
 | [Bitonic sorting network](algorithms/parallel/bitonic_sorting_network) | O(n log^2 n) comparisons, and about log^2 n / 2 steps one after another. | O(n) for the second buffer, beyond the returned list. | 15 | ready |
+| [GPU bracket matching](algorithms/parallel/device_bracket_matching) | O(n log n log d) operations in total for a deepest nesting of d, in O(log n log d) launches of n threads each. | O(n) on the device for the depths, the order and the prefix sums. | 13 | [blocked](algorithms/parallel/device_bracket_matching/BLOCKED.md) |
 | [One-dimensional convolution on the GPU](algorithms/parallel/device_convolution) | O(samples * taps) multiplications and additions in all. | O(samples) for the output, beyond the signal and kernel. | 10 | [blocked](algorithms/parallel/device_convolution/BLOCKED.md) |
 | [GPU histogram](algorithms/parallel/device_histogram) | O(n) increments, one per thread; the adds to one bin are serialised by the hardware, so a heavy bin takes longer than a light one. | O(bins) on the device for the counters. | 7 | [blocked](algorithms/parallel/device_histogram/BLOCKED.md) |
 | [One k-means step on the GPU](algorithms/parallel/device_k_means_step) | O(points * centres) for the assignment, and O(points * centres) for the update, since each centre scans the points. Both are spread over the threads. | O(points) for the assignment, beyond the centres. | 9 | [blocked](algorithms/parallel/device_k_means_step/BLOCKED.md) |
+| [GPU lexer state by scan](algorithms/parallel/device_lexer_state_by_scan) | O(n log n) compositions in total; ceil(log2 n) + 1 launches of n threads each. | O(n) on the device: two buffers of one table, four states, per byte. | 13 | [blocked](algorithms/parallel/device_lexer_state_by_scan/BLOCKED.md) |
+| [GPU line index](algorithms/parallel/device_line_index) | O(n log n) additions in total; ceil(log2 n) + 2 launches of n threads each. | O(n) on the device for the line numbers, their second buffer and the index. | 12 | [blocked](algorithms/parallel/device_line_index/BLOCKED.md) |
 | [GPU matrix multiplication](algorithms/parallel/device_matrix_multiplication) | O(rows * inner * columns) multiplications, the same count as the sequential definition, spread over rows * columns threads. | O(rows * columns) on the device for the product. | 9 | [blocked](algorithms/parallel/device_matrix_multiplication/BLOCKED.md) |
 | [Monte Carlo estimate of pi on the GPU](algorithms/parallel/device_monte_carlo) | O(threads * samples_per_thread) draws, spread over the threads. | O(1) on the device beyond the one counter. | 11 | ready |
 | [GPU n-body step](algorithms/parallel/device_n_body_step) | O(n^2) pair interactions per step, one thread per body in each launch. | O(n) on the device for the state of the bodies. | 8 | ready |
 | [PageRank step on the GPU](algorithms/parallel/device_page_rank_step) | O(vertices + edges) for each thread's own work; the dangling total is summed by every thread over the vertices, so one step is O(vertices * (vertices + edges)) in all, spread over the threads. | O(vertices + edges) for the graph and the two rank buffers. | 9 | [blocked](algorithms/parallel/device_page_rank_step/BLOCKED.md) |
 | [GPU prefix sum (Hillis–Steele)](algorithms/parallel/device_prefix_sum) | O(n log n) additions in total; ceil(log2 n) launches of n threads each. | O(n) on the device for the second buffer. | 10 | ready |
+| [GPU quoted field boundaries](algorithms/parallel/device_quoted_field_boundaries) | O(n log n) operations in total; 2 ceil(log2 n) + 3 launches of n threads each. | O(n) on the device for the parities, the ranks, their second buffers and the output. | 12 | [blocked](algorithms/parallel/device_quoted_field_boundaries/BLOCKED.md) |
 | [Radix sort of u32 keys on the GPU](algorithms/parallel/device_radix_sort) | per pass, O(n) for the histogram, O(256 * 256) for the prefix sums, and O(n * (n + 256)) for the scatter, since each slot searches the input for its key. Counts per block of the input would cut that search; it is left direct so the placement stays visible. | O(n) for the keys of each pass, plus 256 counts and offsets. | 11 | [blocked](algorithms/parallel/device_radix_sort/BLOCKED.md) |
 | [GPU reduction](algorithms/parallel/device_reduction) | O(n) combining operations in total; ceil(log2 n) launches of up to n threads each. | O(n) on the device for the second buffer. | 20 | ready |
+| [GPU stream compaction](algorithms/parallel/device_stream_compaction) | O(n log n) additions in total; ceil(log2 n) + 2 launches of n threads each. | O(n) on the device for the ranks, their second buffer and the output. | 12 | [blocked](algorithms/parallel/device_stream_compaction/BLOCKED.md) |
+| [GPU tokenizer](algorithms/parallel/device_tokenizer) | O(n log n) operations in total; 2 ceil(log2 n) + 4 launches of at most n threads each. | O(n) on the device: two buffers of one table, four states, per byte, and the ranks, the starts and the tokens. | 14 | [blocked](algorithms/parallel/device_tokenizer/BLOCKED.md) |
 | [Game of Life on a wrapping grid](algorithms/parallel/game_of_life_step) | O(h * w) per generation for a grid of h rows and w columns. | O(h * w) for the two buffers. | 17 | ready |
 | [Jacobi iteration for heat diffusion](algorithms/parallel/jacobi_iteration) | O(w * h) for each sweep. The number of sweeps grows with the grid size and with the precision asked for. | O(w * h) for the grid and the one being written. | 18 | ready |
 | [Mandelbrot escape counts](algorithms/parallel/mandelbrot_escape_counts) | O(width * height * max_iterations) in the worst case. | O(width * height) for the counts. | 15 | ready |

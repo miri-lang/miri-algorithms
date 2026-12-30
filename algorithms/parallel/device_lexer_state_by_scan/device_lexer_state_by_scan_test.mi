@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use system.collections.array
+use system.collections.list
+use local.device_lexer_state_by_scan
+
+/// The bytes of `text`, in an array of the size of `blank`, which is as long as
+/// the text.
+fn written<Size>(blank Array<u8, Size>, text String) Array<u8, Size>
+    assert_eq(text.length(), Size)
+    var bytes = blank
+    for i in 0..Size
+        bytes[i] = (text.code_at(i) ?? 0) as u8
+    bytes
+
+/// `blank` filled with characters of `alphabet`, chosen by a linear
+/// congruential generator, so the larger tests need no data file.
+fn generated<Size>(blank Array<u8, Size>, alphabet String, seed int) Array<u8, Size>
+    var bytes = blank
+    var state = seed
+    for i in 0..Size
+        state = (state * 1103515245 + 12345) % 2147483648
+        bytes[i] = (alphabet.code_at(state / 65536 % alphabet.length()) ?? 0) as u8
+    bytes
+
+/// The states found by running the automaton one byte at a time, the
+/// independent answer.
+fn states_by_a_loop<Size>(bytes Array<u8, Size>) [State]
+    var states = List<State>()
+    var state = State.Code
+    for byte in bytes
+        state = match state
+            State.Code: State.Text if byte == 34 else State.Comment if byte == 35 else State.Code
+            State.Text: State.Code if byte == 34 else State.Escape if byte == 92 else State.Text
+            State.Escape: State.Text
+            State.Comment: State.Code if byte == 10 else State.Comment
+        states.push(state)
+    states
+
+/// One letter for each state, so that a whole text's states can be read at a
+/// glance: `c` for code, `t` for text, `e` for an escape and `#` for a comment.
+fn spelled(states [State]) String
+    var letters = ""
+    for state in states
+        letters += match state
+            State.Code: "c"
+            State.Text: "t"
+            State.Escape: "e"
+            State.Comment: "#"
+    letters
+
+@test
+fn code_strings_and_comments_are_told_apart()
+    let text = written(Array<u8, 14>(), "a = \"hi\" # end")
+    assert_eq(spelled(device_lexer_state_by_scan(text)), "cccctttcc#####")
+
+@test
+fn a_text_of_no_bytes_has_no_states()
+    let bytes Array<u8, 0> = []
+    assert_eq(device_lexer_state_by_scan(bytes).length(), 0)
+
+@test
+fn a_text_of_plain_code_stays_in_code()
+    assert_eq(spelled(device_lexer_state_by_scan(written(Array<u8, 7>(), "x = y+1"))), "ccccccc")
+
+@test
+fn an_escaped_quote_does_not_close_the_string()
+    let text = written(Array<u8, 7>(), "\"a\\\"b\"c")
+    assert_eq(spelled(device_lexer_state_by_scan(text)), "ttettcc")
+
+@test
+fn an_escaped_backslash_lets_the_next_quote_close_the_string()
+    assert_eq(spelled(device_lexer_state_by_scan(written(Array<u8, 5>(), "\"\\\\\"c"))), "tetcc")
+
+@test
+fn a_hash_inside_a_string_opens_no_comment()
+    assert_eq(spelled(device_lexer_state_by_scan(written(Array<u8, 5>(), "\"#a\"b"))), "tttcc")
+
+@test
+fn a_quote_inside_a_comment_opens_no_string()
+    assert_eq(spelled(device_lexer_state_by_scan(written(Array<u8, 6>(), "#\"a\nbc"))), "###ccc")
+
+@test
+fn a_backslash_in_code_or_in_a_comment_is_a_plain_byte()
+    assert_eq(spelled(device_lexer_state_by_scan(written(Array<u8, 5>(), "\\a#\\\""))), "cc###")
+
+@test
+fn a_string_left_open_runs_across_lines_to_the_end()
+    assert_eq(spelled(device_lexer_state_by_scan(written(Array<u8, 5>(), "\"a\nb#"))), "ttttt")
+
+@test
+fn a_single_quote_mark_is_in_a_string()
+    assert_eq(device_lexer_state_by_scan(written(Array<u8, 1>(), "\"")), List([State.Text]))
+
+@test
+fn a_text_of_only_quotes_opens_and_closes_at_every_byte()
+    let text = written(Array<u8, 6>(), "\"\"\"\"\"\"")
+    assert_eq(spelled(device_lexer_state_by_scan(text)), "tctctc")
+
+@test
+fn a_thousand_generated_bytes_match_the_automaton()
+    let text = generated(Array<u8, 1000>(), "abc \"\\#\n", 7)
+    assert_eq(device_lexer_state_by_scan(text), states_by_a_loop(text))
+
+@test
+fn a_power_of_two_length_matches_the_automaton()
+    let text = generated(Array<u8, 512>(), "a\"\\#\n", 23)
+    assert_eq(device_lexer_state_by_scan(text), states_by_a_loop(text))

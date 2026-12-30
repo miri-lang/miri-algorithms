@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use system.collections.array
+use system.collections.list
+use local.device_bracket_matching
+
+/// The bytes of `text`, in an array of the size of `blank`, which is as long as
+/// the text.
+fn written<Size>(blank Array<u8, Size>, text String) Array<u8, Size>
+    assert_eq(text.length(), Size)
+    var bytes = blank
+    for i in 0..Size
+        bytes[i] = (text.code_at(i) ?? 0) as u8
+    bytes
+
+/// `blank` filled with characters of `alphabet`, chosen by a linear
+/// congruential generator, so the larger tests need no data file.
+fn generated<Size>(blank Array<u8, Size>, alphabet String, seed int) Array<u8, Size>
+    var bytes = blank
+    var state = seed
+    for i in 0..Size
+        state = (state * 1103515245 + 12345) % 2147483648
+        bytes[i] = (alphabet.code_at(state / 65536 % alphabet.length()) ?? 0) as u8
+    bytes
+
+/// The pairs found with a stack, the independent answer.
+fn pairs_by_a_stack<Size>(bytes Array<u8, Size>) [(int, int)]?
+    var open = List<int>()
+    var partners = List<int>()
+    for byte, position in bytes
+        partners.push(-1)
+        if byte == 40 or byte == 91 or byte == 123
+            open.push(position)
+        else if byte == 41 or byte == 93 or byte == 125
+            if open.is_empty()
+                return None
+            let opening = open[open.length() - 1]
+            // The closing byte of a pair is one or two above its opening byte.
+            let gap = byte as int - bytes[opening] as int
+            if gap != 1 and gap != 2
+                return None
+            partners[opening] = position
+            open.remove_at(open.length() - 1)
+    if not open.is_empty()
+        return None
+    var pairs = List<(int, int)>()
+    for partner, position in partners
+        if partner >= 0
+            pairs.push((position, partner))
+    Some(pairs)
+
+/// `blank` filled with a balanced text: at each byte a linear congruential
+/// generator chooses to open a bracket, to close the innermost one or to write
+/// a letter, and the brackets still open are closed at the end.
+fn balanced<Size>(blank Array<u8, Size>, seed int) Array<u8, Size>
+    var bytes = blank
+    var closers = List<int>()
+    var state = seed
+    for i in 0..Size
+        state = (state * 1103515245 + 12345) % 2147483648
+        let choice = state / 65536 % 7
+        if closers.length() == Size - i or choice >= 3 and choice <= 5 and closers.length() > 0
+            bytes[i] = closers[closers.length() - 1] as u8
+            closers.remove_at(closers.length() - 1)
+        else if choice < 3 and closers.length() + 2 <= Size - i
+            bytes[i] = ("([{".code_at(choice) ?? 0) as u8
+            closers.push(")]}".code_at(choice) ?? 0)
+        else
+            bytes[i] = 97
+    bytes
+
+@test
+fn nested_and_neighbouring_brackets_are_paired()
+    let text = written(Array<u8, 10>(), "f(a[1])(b)")
+    assert_eq(device_bracket_matching(text), Some(List([(1, 6), (3, 5), (7, 9)])))
+
+@test
+fn a_text_of_no_bytes_is_balanced()
+    let bytes Array<u8, 0> = []
+    assert_eq(device_bracket_matching(bytes), Some(List<(int, int)>()))
+
+@test
+fn a_text_without_brackets_has_no_pairs()
+    assert_eq(device_bracket_matching(written(Array<u8, 5>(), "a + b")), Some(List<(int, int)>()))
+
+@test
+fn a_text_of_only_brackets_pairs_every_byte()
+    let text = written(Array<u8, 6>(), "([{}])")
+    assert_eq(device_bracket_matching(text), Some(List([(0, 5), (1, 4), (2, 3)])))
+
+@test
+fn neighbours_at_one_depth_pair_in_order()
+    let text = written(Array<u8, 6>(), "()[]{}")
+    assert_eq(device_bracket_matching(text), Some(List([(0, 1), (2, 3), (4, 5)])))
+
+@test
+fn a_bracket_that_is_never_closed_is_unbalanced()
+    assert_eq(device_bracket_matching(written(Array<u8, 4>(), "(()a")), None)
+
+@test
+fn a_bracket_that_closes_nothing_is_unbalanced()
+    assert_eq(device_bracket_matching(written(Array<u8, 4>(), "())(")), None)
+
+@test
+fn a_bracket_closed_by_another_kind_is_unbalanced()
+    assert_eq(device_bracket_matching(written(Array<u8, 4>(), "([)]")), None)
+
+@test
+fn a_single_opening_bracket_is_unbalanced()
+    assert_eq(device_bracket_matching(written(Array<u8, 1>(), "{")), None)
+
+@test
+fn a_deep_nesting_pairs_the_ends_inwards()
+    let text = written(Array<u8, 20>(), "(((((((((())))))))))")
+    var expected = List<(int, int)>()
+    for position in 0..10
+        expected.push((position, 19 - position))
+    assert_eq(device_bracket_matching(text), Some(expected))
+
+@test
+fn a_generated_balanced_text_matches_a_stack()
+    let text = balanced(Array<u8, 1000>(), 7)
+    let pairs = device_bracket_matching(text)
+    assert_eq(pairs, pairs_by_a_stack(text))
+    assert_eq(pairs == None, false)
+
+@test
+fn a_power_of_two_length_matches_a_stack()
+    let text = balanced(Array<u8, 512>(), 41)
+    let pairs = device_bracket_matching(text)
+    assert_eq(pairs, pairs_by_a_stack(text))
+    assert_eq(pairs == None, false)
+
+@test
+fn a_generated_text_of_loose_brackets_is_unbalanced()
+    let text = generated(Array<u8, 300>(), "ab()[]{}", 5)
+    assert_eq(pairs_by_a_stack(text), None)
+    assert_eq(device_bracket_matching(text), None)

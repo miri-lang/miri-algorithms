@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+
+// GPU stream compaction in Miri. Keeps the elements a predicate accepts and
+// closes the gaps the others leave, in three stages. First every element is
+// marked 1 when it is kept and 0 when it is not. Then a prefix sum turns the
+// marks into ranks: the rank of a kept element is how many kept elements there
+// are up to and including it, so its place in the output is one less. Last,
+// every kept element is written to its place.
+//
+// No thread can know from its own index where its element goes, so the last
+// stage writes to a place the ranks decide. Two kept elements never share a
+// rank, but the compiler cannot see that from the code, so the write is an
+// atomic exchange, which is safe whatever the ranks hold.
+//
+// Time: O(n log n) additions in total; ceil(log2 n) + 2 launches of n threads
+// each.
+// Space: O(n) on the device for the ranks, their second buffer and the output.
+
+use system.gpu.atomic
+use system.collections.array
+use system.collections.list
+
+/// Returns the elements of `values` for which `keep` is true, in the order they
+/// have in `values`. When none is kept, or there are no elements, the list is
+/// empty. `keep` is called more than once for an element, so it must depend on
+/// nothing but its argument. The array passed in is not changed.
+fn device_stream_compaction<Size>(values Array<i32, Size>, keep fn(i32) bool) [int]
+    if Size == 0
+        return List<int>()
+    gpu let source = values
+    gpu var ranks = Array<i32, Size>()
+    gpu var next = Array<i32, Size>()
+    gpu forall i in 0..Size
+        ranks[i] = 1 if keep(source[i]) else 0
+    var offset = 1
+    while offset < Size
+        gpu forall i in 0..Size
+            next[i] = ranks[i] if i < offset else ranks[i] + ranks[i - offset]
+        gpu var finished = next
+        next = ranks
+        ranks = finished
+        offset *= 2
+    gpu var kept = Array<Atomic<i32>, Size>()
+    gpu forall i in 0..Size
+        if keep(source[i])
+            atomic_exchange(kept, ranks[i] - 1, source[i])
+    // The last rank counts every kept element, which is how the host learns how
+    // much of the output buffer was written.
+    let totals = ranks
+    let host = kept
+    var compacted = List<int>()
+    for slot in 0..totals[Size - 1]
+        compacted.push(host[slot] as int)
+    compacted

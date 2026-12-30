@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: MIT
+
+use system.testing.{assert_eq}
+use system.collections.array
+use system.collections.list
+use local.device_tokenizer
+
+/// The bytes of `text`, in an array of the size of `blank`, which is as long as
+/// the text.
+fn written<Size>(blank Array<u8, Size>, text String) Array<u8, Size>
+    assert_eq(text.length(), Size)
+    var bytes = blank
+    for i in 0..Size
+        bytes[i] = (text.code_at(i) ?? 0) as u8
+    bytes
+
+/// `blank` filled with characters of `alphabet`, chosen by a linear
+/// congruential generator, so the larger tests need no data file.
+fn generated<Size>(blank Array<u8, Size>, alphabet String, seed int) Array<u8, Size>
+    var bytes = blank
+    var state = seed
+    for i in 0..Size
+        state = (state * 1103515245 + 12345) % 2147483648
+        bytes[i] = (alphabet.code_at(state / 65536 % alphabet.length()) ?? 0) as u8
+    bytes
+
+/// The tokens found by one pass over the bytes that skips to the end of each
+/// token, the independent answer.
+fn tokens_by_a_loop<Size>(bytes Array<u8, Size>) [Token]
+    var tokens = List<Token>()
+    var position = 0
+    while position < Size
+        let start = position
+        let byte = bytes[start]
+        position += 1
+        if byte == 34
+            while position < Size and bytes[position] != 34
+                position += 2 if bytes[position] == 92 else 1
+            position += 1
+            tokens.push(Token(start as i32, TokenKind.Quotation))
+        else if byte == 35
+            while position < Size and bytes[position] != 10
+                position += 1
+            tokens.push(Token(start as i32, TokenKind.Remark))
+        else if in_a_word(byte)
+            while position < Size and in_a_word(bytes[position])
+                position += 1
+            let is_number = byte >= 48 and byte <= 57
+            tokens.push(Token(start as i32, TokenKind.Number if is_number else TokenKind.Word))
+        else if byte != 32 and byte != 10
+            tokens.push(Token(start as i32, TokenKind.Symbol))
+    tokens
+
+/// Whether `byte` is one of the word characters the tests use.
+fn in_a_word(byte u8) bool
+    byte >= 97 and byte <= 122 or byte >= 48 and byte <= 57 or byte == 95
+
+@test
+fn words_numbers_and_symbols_are_told_apart()
+    let text = written(Array<u8, 13>(), "total = x1+42")
+    let expected = List([Token(0, TokenKind.Word), Token(6, TokenKind.Symbol), Token(8, TokenKind.Word), Token(10, TokenKind.Symbol), Token(11, TokenKind.Number)])
+    assert_eq(device_tokenizer(text), expected)
+
+@test
+fn a_text_of_no_bytes_has_no_tokens()
+    let bytes Array<u8, 0> = []
+    assert_eq(device_tokenizer(bytes).length(), 0)
+
+@test
+fn a_text_of_white_space_has_no_tokens()
+    assert_eq(device_tokenizer(written(Array<u8, 6>(), " \t \r\n ")).length(), 0)
+
+@test
+fn a_text_of_only_symbols_has_a_token_at_every_byte()
+    let expected = List([Token(0, TokenKind.Symbol), Token(1, TokenKind.Symbol), Token(2, TokenKind.Symbol), Token(3, TokenKind.Symbol)])
+    assert_eq(device_tokenizer(written(Array<u8, 4>(), "+(-)")), expected)
+
+@test
+fn a_string_is_one_token_whatever_it_holds()
+    let text = written(Array<u8, 12>(), "\"a # 1 + b\";")
+    assert_eq(device_tokenizer(text), List([Token(0, TokenKind.Quotation), Token(11, TokenKind.Symbol)]))
+
+@test
+fn an_escaped_quote_stays_inside_its_string()
+    let text = written(Array<u8, 8>(), "\"a\\\"b\" c")
+    assert_eq(device_tokenizer(text), List([Token(0, TokenKind.Quotation), Token(7, TokenKind.Word)]))
+
+@test
+fn a_comment_runs_to_the_end_of_its_line()
+    let text = written(Array<u8, 11>(), "a # \"b c\nde")
+    let expected = List([Token(0, TokenKind.Word), Token(2, TokenKind.Remark), Token(9, TokenKind.Word)])
+    assert_eq(device_tokenizer(text), expected)
+
+@test
+fn a_word_right_after_a_string_is_its_own_token()
+    let text = written(Array<u8, 5>(), "\"a\"bc")
+    assert_eq(device_tokenizer(text), List([Token(0, TokenKind.Quotation), Token(3, TokenKind.Word)]))
+
+@test
+fn neighbouring_strings_are_two_tokens()
+    let text = written(Array<u8, 5>(), "\"\"\"a\"")
+    assert_eq(device_tokenizer(text), List([Token(0, TokenKind.Quotation), Token(2, TokenKind.Quotation)]))
+
+@test
+fn a_string_that_is_never_closed_runs_to_the_end()
+    assert_eq(device_tokenizer(written(Array<u8, 6>(), "\"a b\nc")), List([Token(0, TokenKind.Quotation)]))
+
+@test
+fn letters_after_a_digit_belong_to_the_number()
+    assert_eq(device_tokenizer(written(Array<u8, 4>(), "12ab")), List([Token(0, TokenKind.Number)]))
+
+@test
+fn a_single_byte_is_one_token()
+    assert_eq(device_tokenizer(written(Array<u8, 1>(), "_")), List([Token(0, TokenKind.Word)]))
+
+@test
+fn a_thousand_generated_bytes_match_a_host_loop()
+    let text = generated(Array<u8, 1000>(), "ab1_ +\"\\#\n", 7)
+    assert_eq(device_tokenizer(text), tokens_by_a_loop(text))
+
+@test
+fn a_power_of_two_length_matches_a_host_loop()
+    let text = generated(Array<u8, 512>(), "a1 +\"\\#\n", 23)
+    assert_eq(device_tokenizer(text), tokens_by_a_loop(text))

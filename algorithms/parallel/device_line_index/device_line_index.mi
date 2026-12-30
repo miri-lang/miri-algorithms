@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+// GPU line index in Miri. Finds where every line of a text starts, so that any
+// line can be reached without reading the ones before it. A byte starts a line
+// when it is the first byte or follows a newline, which each thread decides by
+// looking at one neighbour. A prefix sum over those marks numbers the lines:
+// after it, every byte holds the number of the line it is in, counting from 1.
+// The byte that starts line k then writes its position to place k - 1.
+//
+// The place comes from the line number and not from the thread's own index, so
+// the write is an atomic exchange. Every line has one first byte, so no place
+// is written twice.
+//
+// Time: O(n log n) additions in total; ceil(log2 n) + 2 launches of n threads
+// each.
+// Space: O(n) on the device for the line numbers, their second buffer and the
+// index.
+
+use system.gpu.atomic
+use system.collections.array
+use system.collections.list
+
+/// The byte that ends a line.
+const NEWLINE u8 = 10
+
+/// Returns the position of the first byte of every line of `bytes`, in
+/// ascending order. A line ends with its newline, so a newline at the very end
+/// starts no further line, and an empty line starts at its own newline. A text
+/// of no bytes has no lines.
+fn device_line_index<Size>(bytes Array<u8, Size>) [int]
+    if Size == 0
+        return List<int>()
+    gpu let text = bytes
+    gpu var lines = Array<i32, Size>()
+    gpu var next = Array<i32, Size>()
+    gpu forall i in 0..Size
+        lines[i] = 1 if starts_line(text, i) else 0
+    var offset = 1
+    while offset < Size
+        gpu forall i in 0..Size
+            next[i] = lines[i] if i < offset else lines[i] + lines[i - offset]
+        gpu var finished = next
+        next = lines
+        lines = finished
+        offset *= 2
+    gpu var starts = Array<Atomic<i32>, Size>()
+    gpu forall i in 0..Size
+        if starts_line(text, i)
+            atomic_exchange(starts, lines[i] - 1, i as i32)
+    // The last byte is in the last line, so its line number is the line count.
+    let numbered = lines
+    let host = starts
+    var index = List<int>()
+    for line in 0..numbered[Size - 1]
+        index.push(host[line] as int)
+    index
+
+/// Whether the byte at `position` is the first of a line.
+fn starts_line<Size>(text Array<u8, Size>, position int) bool
+    position == 0 or text[position - 1] == NEWLINE

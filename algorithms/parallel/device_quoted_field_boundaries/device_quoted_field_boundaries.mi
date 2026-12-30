@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+
+// GPU quoted field boundaries in Miri. Finds the commas that separate the
+// fields of a comma-separated record, leaving out the commas inside quotes.
+// Whether a comma is inside quotes depends on every byte before it: it is when
+// the number of quote marks so far is odd. A running exclusive-or over the
+// quote marks gives that parity at every byte. Exclusive-or is associative, so
+// the running value is found by doubling, as a prefix sum is.
+//
+// A quote mark written twice inside a quoted field stands for one quote mark.
+// It needs no rule of its own: the pair turns the parity over and back.
+//
+// The separators are then compacted: a prefix sum numbers them, and each one
+// writes its position to the place its number gives. That place is not the
+// thread's own index, so the write is an atomic exchange.
+//
+// Time: O(n log n) operations in total; 2 ceil(log2 n) + 3 launches of n
+// threads each.
+// Space: O(n) on the device for the parities, the ranks, their second buffers
+// and the output.
+
+use system.gpu.atomic
+use system.collections.array
+use system.collections.list
+
+const QUOTE u8 = 34
+const COMMA u8 = 44
+
+/// Returns the positions of the commas of `bytes` that are outside quotes, in
+/// ascending order. `bytes` is one record: a newline in it is a byte like any
+/// other. When a quote is never closed, everything after it is inside quotes. A
+/// record of one field, or of no bytes, has no separators.
+fn device_quoted_field_boundaries<Size>(bytes Array<u8, Size>) [int]
+    if Size == 0
+        return List<int>()
+    gpu let record = bytes
+    gpu var quoted = Array<i32, Size>()
+    gpu var next_quoted = Array<i32, Size>()
+    gpu forall i in 0..Size
+        quoted[i] = 1 if record[i] == QUOTE else 0
+    var offset = 1
+    while offset < Size
+        gpu forall i in 0..Size
+            next_quoted[i] = quoted[i] if i < offset else quoted[i] ^ quoted[i - offset]
+        gpu var finished = next_quoted
+        next_quoted = quoted
+        quoted = finished
+        offset *= 2
+
+    gpu var ranks = Array<i32, Size>()
+    gpu var next_ranks = Array<i32, Size>()
+    gpu forall i in 0..Size
+        ranks[i] = 1 if record[i] == COMMA and quoted[i] == 0 else 0
+    offset = 1
+    while offset < Size
+        gpu forall i in 0..Size
+            next_ranks[i] = ranks[i] if i < offset else ranks[i] + ranks[i - offset]
+        gpu var finished = next_ranks
+        next_ranks = ranks
+        ranks = finished
+        offset *= 2
+
+    gpu var separators = Array<Atomic<i32>, Size>()
+    gpu forall i in 0..Size
+        if record[i] == COMMA and quoted[i] == 0
+            atomic_exchange(separators, ranks[i] - 1, i as i32)
+    // The last rank counts every separator, which is how the host learns how
+    // much of the output buffer was written.
+    let totals = ranks
+    let host = separators
+    var boundaries = List<int>()
+    for slot in 0..totals[Size - 1]
+        boundaries.push(host[slot] as int)
+    boundaries
