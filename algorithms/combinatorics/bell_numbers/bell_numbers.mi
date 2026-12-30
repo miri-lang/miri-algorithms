@@ -36,12 +36,12 @@ const LARGEST = 9223372036854775807
 fn bell_numbers(last int >= 0) [int]?
     var numbers = List([1])
     var row = List([1])
-    for n in 1..=last
-        // B(n) is the last entry of row n - 1.
+    for n in 0..last
+        // B(n + 1) is the last entry of row n.
         numbers.push(row[row.length() - 1])
-        // Row n is needed only to produce B(n + 1), so the row after the last
-        // one asked for is never built.
-        if n < last
+        // Row n + 1 is needed only to produce B(n + 2), so the row after the
+        // last one asked for is never built.
+        if n + 1 < last
             match next_row(row)
                 Some(next): row = next
                 None: return None

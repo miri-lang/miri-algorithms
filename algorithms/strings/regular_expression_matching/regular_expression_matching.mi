@@ -50,9 +50,6 @@ fn parse_pattern(pattern String) Result<[Element], String>
 
 /// Returns whether the whole of `text` is matched by `elements`, in order.
 fn matches_elements(text String, elements [Element]) bool
-    var characters = List<String>()
-    for character in text
-        characters.push(character)
     let count = elements.length()
     // With no character read, the elements match only when each one can repeat
     // zero times, so a `*` lets the element before it be skipped.
@@ -60,8 +57,7 @@ fn matches_elements(text String, elements [Element]) bool
     row.push(true)
     for j in 0..count
         row.push(elements[j].repeats and row[j])
-    for i in 1..=characters.length()
-        let character = characters[i - 1]
+    for character in text
         var next = List<bool>()
         next.push(false)
         for j in 0..count

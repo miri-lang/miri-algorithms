@@ -15,7 +15,6 @@
 // Space: O(count * faces) for the distribution.
 
 use system.collections.list
-use system.math.{max}
 
 /// Returns the probability of each total when `count` fair dice with faces
 /// 1 to `faces` are rolled together. Entry `t` of the result is the probability
@@ -45,6 +44,6 @@ fn dice_sum_probabilities(count int, faces int) [float]
 /// below zero is always reached, so its probability is 1.0.
 fn probability_of_sum_at_least(distribution [float], total int) float
     var probability = 0.0
-    for outcome in max(total, 0)..distribution.length()
-        probability += distribution[outcome]
+    for chance, outcome in distribution
+        if outcome >= total: probability += chance
     probability

@@ -25,6 +25,7 @@ use system.math.{max}
 /// points, and positions count characters. The empty text is cut into no
 /// words. When several splits exist, any one of them may be returned.
 fn word_break(text String, dictionary {String}) [String]?
+    if text.is_empty(): return Some(List<String>())
     var longest = 0
     for word in dictionary
         longest = max(longest, word.length())

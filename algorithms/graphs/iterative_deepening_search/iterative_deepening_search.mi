@@ -26,6 +26,7 @@ use system.collections.list
 /// vertex's edges in the order they are listed. A vertex is its own path of
 /// no edges.
 fn iterative_deepening_search(graph [[int]], start int, target int, max_depth int) [int]?
+    if max_depth < 0: return None
     for depth in 0..=max_depth
         if let Some(path) = path_backwards(graph, start, target, depth): return Some(path.reversed())
     None

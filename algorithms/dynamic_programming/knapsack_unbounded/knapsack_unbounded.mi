@@ -43,8 +43,9 @@ fn knapsack_unbounded(items [Item], capacity int >= 0) Packing
     // item that ends that packing, or None when its last unit is unused.
     var best = List([0])
     var last_item = List<int?>([None])
-    for room in 1..=capacity
-        var most = best[room - 1]
+    for smaller in 0..capacity
+        let room = smaller + 1
+        var most = best[smaller]
         var ending int? = None
         for item, position in items
             if item.weight <= room and item.value + best[room - item.weight] > most

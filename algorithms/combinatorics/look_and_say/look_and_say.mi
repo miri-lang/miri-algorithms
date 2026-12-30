@@ -32,6 +32,7 @@ fn next_term(term String) String?
 fn look_and_say_terms(count int, seed String = "1") [String]?
     if not is_digit_string(seed): return None
     var terms = List<String>()
+    if count < 1: return Some(terms)
     var term = seed
     for _ in 0..count
         terms.push(term)

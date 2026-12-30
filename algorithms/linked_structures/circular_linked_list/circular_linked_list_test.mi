@@ -270,7 +270,7 @@ fn last_standing(people int, step int) int
 /// positions.
 fn josephus_survivor(people int, step int) int
     var position = 0
-    for size in 2..=people
+    for size in 2..people + 1
         position = (position + step) % size
     position + 1
 

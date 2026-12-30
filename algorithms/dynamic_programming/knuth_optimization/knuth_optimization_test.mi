@@ -25,6 +25,7 @@ fn cheapest_by_merging_neighbours(piles [int]) int
 /// tries every split point of every run: O(n^3), with no speedup.
 fn cheapest_by_every_split(piles [int]) int
     let count = piles.length()
+    if count < 2: return 0
     var sums = List<int>()
     var running = 0
     for pile in piles

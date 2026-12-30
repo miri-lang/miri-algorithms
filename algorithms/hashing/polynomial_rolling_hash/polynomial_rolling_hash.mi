@@ -46,9 +46,9 @@ fn rolling_hashes(values [int], window int) [int]
     for index in 0..window
         hash = (hash * BASE + values[index] % MODULUS) % MODULUS
     hashes.push(hash)
-    for start in 1..=values.length() - window
-        let leaving = values[start - 1] % MODULUS * leaving_weight % MODULUS
+    for start in 0..values.length() - window
+        let leaving = values[start] % MODULUS * leaving_weight % MODULUS
         let remaining = (hash - leaving + MODULUS) % MODULUS
-        hash = (remaining * BASE + values[start + window - 1] % MODULUS) % MODULUS
+        hash = (remaining * BASE + values[start + window] % MODULUS) % MODULUS
         hashes.push(hash)
     hashes

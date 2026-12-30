@@ -16,6 +16,7 @@ use system.math
 
 /// Returns the elements of `items` in ascending order.
 fn comb_sort<T>(items [T]) [T]
+    if items.is_empty(): return items
     var sorted = items
     var gap = sorted.length()
     var swapped = true

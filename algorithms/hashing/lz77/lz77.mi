@@ -35,7 +35,8 @@ fn lz77_compress<T>(items [T], window_size int >= 0, look_ahead_size int >= 0) [
         var best_offset = 0
         var best_length = 0
         // Nearer offsets come first, so on a tie the nearer run is kept.
-        for offset in 1..=min(window_size, position)
+        for nearer in 0..min(window_size, position)
+            let offset = nearer + 1
             var length = 0
             // The run must stop before the final symbol, which is left for `next`.
             while length < look_ahead_size and position + length < items.length() - 1 and items[position - offset + length] == items[position + length]

@@ -61,6 +61,7 @@ class ColoringSearch
 /// its own neighbour can never be colored. A graph with no vertices has the
 /// empty coloring, whatever the palette.
 fn graph_coloring(graph [[int]], palette int) [int]?
+    if palette < 0 and not graph.is_empty(): return None
     var search = ColoringSearch(graph, palette)
     if not search.color_from(0, -1): return None
     Some(search.colors)

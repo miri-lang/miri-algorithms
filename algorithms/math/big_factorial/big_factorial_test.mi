@@ -34,8 +34,8 @@ fn residue_of_text(text String, modulus int) int
 /// The value of n! modulo `modulus`, multiplied one factor at a time.
 fn factorial_residue(n int, modulus int) int
     var product = 1 % modulus
-    for factor in 2..=n
-        product = product * factor % modulus
+    for smaller in 0..n
+        product = product * (smaller + 1) % modulus
     product
 
 @test

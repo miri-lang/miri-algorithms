@@ -21,8 +21,8 @@ fn power_of(base int, exponent int) int
 /// Returns n factorial, for n up to 20.
 fn factorial(n int) int
     var product = 1
-    for i in 1..=n
-        product *= i
+    for smaller in 0..n
+        product *= smaller + 1
     product
 
 /// Returns the sum of the entries of `row`.

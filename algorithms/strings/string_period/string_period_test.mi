@@ -13,6 +13,7 @@ fn is_period(text String, period int) bool
 
 /// Returns the least period of `text` found by testing each length in turn.
 fn brute_smallest_period(text String) int
+    if text.is_empty(): return 0
     for period in 1..=text.length()
         if is_period(text, period): return period
     0
@@ -20,6 +21,7 @@ fn brute_smallest_period(text String) int
 /// Returns every period of `text` found by testing each length in turn.
 fn brute_all_periods(text String) [int]
     var periods = List<int>()
+    if text.is_empty(): return periods
     for period in 1..=text.length()
         if is_period(text, period): periods.push(period)
     periods
@@ -28,6 +30,7 @@ fn brute_all_periods(text String) [int]
 /// each length that divides the text.
 fn brute_repeated_block(text String) String?
     let length = text.length()
+    if length == 0: return None
     for block_length in 1..length
         if length % block_length == 0
             let block = text.substring(0, block_length)

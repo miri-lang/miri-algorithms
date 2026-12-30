@@ -38,15 +38,15 @@ fn longest_common_substring(first String, second String) CommonSubstring
     var best_length = 0
     var best_end_first = 0
     var best_end_second = 0
-    for i in 1..=left.length()
+    for i in 0..left.length()
         var current = List([0])
-        for j in 1..=right.length()
-            let run = previous[j - 1] + 1 if left[i - 1] == right[j - 1] else 0
+        for j in 0..right.length()
+            let run = previous[j] + 1 if left[i] == right[j] else 0
             current.push(run)
             if run > best_length
                 best_length = run
-                best_end_first = i
-                best_end_second = j
+                best_end_first = i + 1
+                best_end_second = j + 1
         previous = current
     let first_start = best_end_first - best_length
     CommonSubstring(text: first.substring(first_start, best_end_first), first_start: first_start, second_start: best_end_second - best_length)

@@ -87,6 +87,6 @@ fn paths_avoiding(columns int >= 0, rows int >= 0, blocked [(int, int)]) int?
 fn paths_below_diagonal(right int >= 0, up int >= 0) int?
     var above = List<(int, int)>()
     for column in 0..=right
-        for row in column + 1..=up
-            above.push((column, row))
+        for row in 0..=up
+            if row > column: above.push((column, row))
     paths_avoiding(right, up, above)

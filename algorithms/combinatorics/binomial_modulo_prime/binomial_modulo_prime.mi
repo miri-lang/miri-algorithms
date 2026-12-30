@@ -36,7 +36,7 @@ class BinomialTable
         self.prime = prime
         self.bound = bound
         var factorials = List([1])
-        for i in 1..=bound
+        for i in 1..bound + 1
             factorials.push(multiply_modulo(factorials[i - 1], i, prime))
         // One slot per factorial, filled from the top down.
         var inverses = List<int>()

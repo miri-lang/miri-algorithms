@@ -19,8 +19,8 @@ fn count_by_search(coins [int], start int, amount int) int
 /// Returns the list 1, 2, ..., n.
 fn one_to(n int) [int]
     var numbers = List<int>()
-    for number in 1..=n
-        numbers.push(number)
+    for smaller in 0..n
+        numbers.push(smaller + 1)
     numbers
 
 @test

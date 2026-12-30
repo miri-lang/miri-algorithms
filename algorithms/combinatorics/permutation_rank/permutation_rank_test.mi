@@ -12,8 +12,8 @@ fn identity(length int) [int]
 
 fn factorial(n int) int
     var product = 1
-    for k in 2..=n
-        product *= k
+    for smaller in 0..n
+        product *= smaller + 1
     product
 
 // Every permutation of `items` in lexicographic order: the smallest first

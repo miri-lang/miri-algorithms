@@ -24,7 +24,7 @@ fn most_parts_by_search(text String) int
         var parts = 1
         var valid = true
         var rest = subset
-        for position in 1..=positions
+        for position in 1..positions + 1
             if rest % 2 == 1
                 parts += 1
                 valid = valid and is_valid_cut(text, position)

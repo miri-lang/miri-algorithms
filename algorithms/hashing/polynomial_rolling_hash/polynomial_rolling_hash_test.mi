@@ -36,6 +36,7 @@ fn weighted_window_hash(values [int], start int, length int) int
 /// no rolling. It is the reference the rolling version is checked against.
 fn hashes_of_each_window(values [int], length int) [int]
     var hashes = List<int>()
+    if length > values.length(): return hashes
     for start in 0..=values.length() - length
         hashes.push(polynomial_hash(window_of(values, start, length)))
     hashes

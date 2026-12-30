@@ -67,8 +67,8 @@ fn a_countdown_of_one_hundred_writes_every_value_in_order()
 fn factorial_of_each_small_number_is_written()
     for n in 0..=12
         var expected = 1
-        for factor in 2..=n
-            expected *= factor
+        for smaller in 0..n
+            expected *= smaller + 1
         assert_eq(output_of(factorial_program(n)), List([expected]))
 
 @test

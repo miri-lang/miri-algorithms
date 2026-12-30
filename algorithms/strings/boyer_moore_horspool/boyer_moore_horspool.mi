@@ -24,6 +24,7 @@ use system.collections.map
 fn bad_character_shifts(pattern String) {String: int}
     let characters = characters_of(pattern)
     var shifts = Map<String, int>()
+    if characters.is_empty(): return shifts
     for index in 0..characters.length() - 1
         shifts[characters[index]] = characters.length() - 1 - index
     shifts

@@ -151,3 +151,8 @@ fn the_graph_is_left_as_it_was()
     let graph = petersen()
     graph_coloring(graph, 3)
     assert_eq(graph, petersen())
+
+@test
+fn a_negative_palette_colors_nothing_but_the_empty_graph()
+    assert_eq(graph_coloring(complete(1), -1), None)
+    assert_eq(graph_coloring(List<[int]>(), -1), Some(List<int>()))

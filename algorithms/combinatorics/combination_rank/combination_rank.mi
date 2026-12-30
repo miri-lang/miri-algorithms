@@ -84,9 +84,9 @@ fn binomial_table(size int) [[int]]
     for _ in 0..size
         first.push(0)
     table.push(first)
-    for m in 1..=size
+    for m in 0..size
         var row = List([1])
-        for j in 1..=size
-            row.push(table[m - 1][j - 1] + table[m - 1][j])
+        for j in 0..size
+            row.push(table[m][j] + table[m][j + 1])
         table.push(row)
     table

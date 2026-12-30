@@ -24,6 +24,7 @@ fn mobius_up_to(limit int >= 0) [int]
     composite.resize(limit + 1, false)
     var primes = List<int>()
     if limit >= 1: values[1] = 1
+    if limit < 2: return values
     for number in 2..=limit
         if not composite[number]
             primes.push(number)

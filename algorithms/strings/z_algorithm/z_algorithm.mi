@@ -29,6 +29,7 @@ fn z_array(text String) [int]
     let length = characters.length()
     var z = List<int>()
     z.resize(length, 0)
+    if length == 0: return z
     var left = 0
     var right = 0
     for index in 1..length
@@ -41,7 +42,7 @@ fn z_array(text String) [int]
         if index + reach > right
             left = index
             right = index + reach
-    if length > 0: z[0] = length
+    z[0] = length
     z
 
 /// Returns the character positions, in ascending order, at which `pattern`
@@ -55,6 +56,7 @@ fn z_search(pattern String, text String) [int]
             found.push(position)
         return found
     let pattern_length = pattern.length()
+    if pattern_length > text.length(): return found
     let z = z_array(pattern + text)
     for position in 0..=text.length() - pattern_length
         if z[pattern_length + position] >= pattern_length: found.push(position)

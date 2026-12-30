@@ -57,6 +57,7 @@ class DAryHeap<T>
         var parent = 0
         forever
             let first_child = self.arity * parent + 1
+            if first_child >= self.items.length(): break
             let past_last_child = min(first_child + self.arity, self.items.length())
             var least = parent
             for child in first_child..past_last_child

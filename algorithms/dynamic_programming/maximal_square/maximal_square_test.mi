@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use system.collections.list
+use system.math.{min}
 use system.testing.{assert_eq}
 use local.maximal_square
 
@@ -21,7 +22,8 @@ fn largest_by_search(grid [[bool]]) Square
     if grid.is_empty(): return largest
     let rows = grid.length()
     let columns = grid[0].length()
-    for size in 1..=rows
+    for smaller in 0..min(rows, columns)
+        let size = smaller + 1
         for top in 0..rows - size + 1
             for left in 0..columns - size + 1
                 if largest.size < size and is_filled_square(grid, top, left, size): largest = Square(row: top, column: left, size: size)

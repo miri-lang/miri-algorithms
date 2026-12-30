@@ -20,6 +20,7 @@ use system.collections.list
 /// each of those is equally likely. It is called `items.length() - 1` times,
 /// with the bounds n, n - 1, ..., 2 in that order.
 fn fisher_yates_shuffle<T>(items [T], random_below fn(int) int) [T]
+    if items.is_empty(): return items
     var shuffled = items
     for i in 0..shuffled.length() - 1
         let chosen = i + random_below(shuffled.length() - i)

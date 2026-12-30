@@ -103,6 +103,12 @@ fn the_bound_is_answered_and_the_next_n_stops_the_program()
     assert_panics(fn(): table.choose(13, 6))
 
 @test
+fn a_bound_of_zero_answers_only_the_empty_choice()
+    let table = BinomialTable(2, 0)
+    assert_eq(table.choose(0, 0), 1)
+    assert_eq(table.choose(0, 1), 0)
+
+@test
 fn a_bound_at_or_above_the_prime_stops_the_program()
     assert_panics(fn(): BinomialTable(7, 7))
     assert_panics(fn(): BinomialTable(5, 9))

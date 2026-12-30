@@ -114,8 +114,8 @@ fn divide_and_conquer_optimization(values [int], groups int) Split
         first_starts.push(0)
     var starts_of_layer = List<[int]>()
     starts_of_layer.push(first_starts)
-    for layer_groups in 2..=groups
-        let layer = LayerSolver(prefix, costs).compute(layer_groups)
+    for finished_layers in 1..groups
+        let layer = LayerSolver(prefix, costs).compute(finished_layers + 1)
         costs = layer.costs
         starts_of_layer.push(layer.starts)
     // Walk back from the whole row: the last group of layer g starts where the

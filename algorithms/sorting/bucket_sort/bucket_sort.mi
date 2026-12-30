@@ -49,7 +49,7 @@ fn bucket_index(value float, count int) int
 /// small there.
 fn insertion_sort(items [float]) [float]
     var sorted = items
-    for i in 1..sorted.length()
+    for i in 0..sorted.length()
         let key = sorted[i]
         var slot = i
         while slot > 0 and sorted[slot - 1] > key

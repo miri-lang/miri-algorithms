@@ -7,8 +7,8 @@ use local.legendre_formula
 /// Counts the factors `prime` in each of 1 to `n` and adds them up.
 fn exponent_by_counting_each_factor(n int, prime int) int
     var exponent = 0
-    for number in 1..=n
-        var remaining = number
+    for smaller in 0..n
+        var remaining = smaller + 1
         while remaining % prime == 0
             remaining /= prime
             exponent += 1
@@ -18,8 +18,8 @@ fn exponent_by_counting_each_factor(n int, prime int) int
 /// at most 33.
 fn trailing_zeros_by_multiplying(n int) int
     var factorial u128 = 1
-    for number in 2..=n
-        factorial *= number as u128
+    for smaller in 0..n
+        factorial *= (smaller + 1) as u128
     var zeros = 0
     while factorial % 10 as u128 == 0 as u128
         factorial /= 10 as u128

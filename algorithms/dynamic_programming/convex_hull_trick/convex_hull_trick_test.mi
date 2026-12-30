@@ -8,6 +8,7 @@ use local.convex_hull_trick
 /// Returns the least total cost of splitting `values` into segments, by the
 /// plain quadratic recurrence: the last segment is tried from every start.
 fn cost_by_quadratic_table(values [int], offset int) int
+    if values.is_empty(): return 0
     let count = values.length()
     var sums = List<int>()
     sums.push(0)

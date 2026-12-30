@@ -6,6 +6,7 @@ use local.wiggle_sort
 
 /// Returns true when a[0] <= a[1] >= a[2] <= a[3] and so on.
 fn is_weak_zigzag(values [int]) bool
+    if values.is_empty(): return true
     for index in 0..values.length() - 1
         let first = values[index]
         let second = values[index + 1]
@@ -15,6 +16,7 @@ fn is_weak_zigzag(values [int]) bool
 
 /// Returns true when a[0] < a[1] > a[2] < a[3] and so on.
 fn is_strict_zigzag(values [int]) bool
+    if values.is_empty(): return true
     for index in 0..values.length() - 1
         let first = values[index]
         let second = values[index + 1]

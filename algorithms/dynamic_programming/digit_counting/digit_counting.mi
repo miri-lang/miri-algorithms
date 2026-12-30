@@ -100,10 +100,11 @@ fn count_without_repeated_neighbours(limit int >= 0) int
     var limit_qualifies = true
     for position in 0..length
         let digit = digits[position]
-        let lowest = 1 if position == 0 else 0
-        for smaller in lowest..digit
-            if position == 0 or smaller != digits[position - 1]
-                count += after[length - position - 1][smaller]
+        for smaller in 0..digit
+            // A zero in the first place would make a shorter number, already
+            // counted above.
+            let is_allowed = smaller != 0 if position == 0 else smaller != digits[position - 1]
+            if is_allowed: count += after[length - position - 1][smaller]
         if position > 0 and digit == digits[position - 1]
             limit_qualifies = false
             break

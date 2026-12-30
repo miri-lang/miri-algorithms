@@ -20,8 +20,8 @@ fn by_enumeration<T>(items [T]) LongestIncreasing
             if bits % 2 == 1: chosen.push(items[position])
             bits /= 2
         var increasing = true
-        for k in 1..chosen.length()
-            if not (chosen[k - 1] < chosen[k]): increasing = false
+        for item, k in chosen
+            if k > 0 and not (chosen[k - 1] < item): increasing = false
         if not increasing: continue
         if chosen.length() > longest
             longest = chosen.length()

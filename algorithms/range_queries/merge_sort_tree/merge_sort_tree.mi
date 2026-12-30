@@ -69,6 +69,7 @@ class MergeSortTree<T>
             self.nodes.push(List<T>())
         for position in 0..count
             self.nodes.set(count + position, List([items[position]]))
+        if count == 0: return
         // A node's children have larger indices, so filling the inner nodes from
         // the highest down finds both children already merged.
         for offset in 1..count

@@ -31,7 +31,7 @@ fn fewest_coins(coins [int], amount int >= 0) [int]?
     // made, and first_coin[a] the largest coin that starts such a sum.
     var fewest = List<int?>([Some(0)])
     var first_coin = List([0])
-    for total in 1..=amount
+    for total in 1..amount + 1
         var best int? = None
         var best_coin = 0
         for coin in coins

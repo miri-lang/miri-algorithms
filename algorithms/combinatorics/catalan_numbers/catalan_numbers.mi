@@ -27,16 +27,16 @@ const LARGEST_EXACT_INDEX = 35
 const LARGEST = 9223372036854775807
 
 /// Returns the `n`-th Catalan number, C(0) = 1, C(1) = 1, C(2) = 2, from the
-/// recurrence C(m) = sum over i < m of C(i) * C(m - 1 - i). Returns `None`
+/// recurrence C(m + 1) = sum over i <= m of C(i) * C(m - i). Returns `None`
 /// when the value does not fit in an `int`, which first happens at n = 36.
 fn catalan_by_recurrence(n int >= 0) int?
     var catalans = List([1])
-    for m in 1..=n
-        // Each term is at most C(m), so the sum needs no more than 128 bits
+    for m in 0..n
+        // Each term is at most C(m + 1), so the sum needs no more than 128 bits
         // before it is refused.
         var sum = 0 as u128
-        for i in 0..m
-            sum += catalans[i] as u128 * catalans[m - 1 - i] as u128
+        for i in 0..=m
+            sum += catalans[i] as u128 * catalans[m - i] as u128
         if sum > LARGEST as u128: return None
         catalans.push(sum as int)
     Some(catalans[n])
@@ -54,16 +54,16 @@ fn catalan_by_binomial(n int >= 0) int?
     Some((central / (n + 1) as u128) as int)
 
 /// Returns the `n`-th Catalan number modulo `prime`, for any `n` below the
-/// prime minus one. Each step is C(k) = C(k - 1) * 2 * (2k - 1) / (k + 1),
-/// exact over the integers, with the division done by the inverse of k + 1.
+/// prime minus one. Each step is C(k + 1) = C(k) * 2 * (2k + 1) / (k + 2),
+/// exact over the integers, with the division done by the inverse of k + 2.
 /// The program stops when `prime` is not above `n + 1`, since then some
 /// divisor is a multiple of the prime and has no inverse.
 fn catalan_modulo_prime(n int >= 0, prime int >= 2) int
     if prime <= n + 1: panic("the prime must exceed n + 1, so that every divisor has an inverse")
     var catalan = 1
-    for k in 1..=n
-        let factor = 2 * (2 * k - 1) % prime
-        let inverse = power_modulo(k + 1, prime - 2, prime)
+    for k in 0..n
+        let factor = 2 * (2 * k + 1) % prime
+        let inverse = power_modulo(k + 2, prime - 2, prime)
         catalan = multiply_modulo(multiply_modulo(catalan, factor, prime), inverse, prime)
     catalan
 

@@ -24,6 +24,7 @@ fn totients_up_to(limit int) [int]
     totients.reserve(limit + 1)
     for number in 0..=limit
         totients.push(number)
+    if limit < 2: return totients
     for candidate in 2..=limit
         if totients[candidate] != candidate: continue
         var multiple = candidate

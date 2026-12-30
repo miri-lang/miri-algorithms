@@ -39,6 +39,7 @@ fn good_suffix_shifts(pattern String) [int]
     let suffix = suffix_lengths(characters)
     var shifts = List<int>()
     shifts.resize(length, length)
+    if length == 0: return shifts
     // Shifts where the matched part reappears elsewhere in the pattern.
     var position = 0
     var index = length - 1

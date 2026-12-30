@@ -31,7 +31,8 @@ fn generated_text(seed int, length int, alphabet String) String
 fn brute_odd_radius(text String, centre int) int
     let limit = min(centre + 1, text.length() - centre)
     var radius = 1
-    for candidate in 1..=limit
+    for smaller in 0..limit
+        let candidate = smaller + 1
         if is_palindrome(text.substring(centre - candidate + 1, centre + candidate)): radius = candidate
     radius
 
@@ -40,7 +41,8 @@ fn brute_odd_radius(text String, centre int) int
 fn brute_even_radius(text String, position int) int
     let limit = min(position, text.length() - position)
     var radius = 0
-    for candidate in 1..=limit
+    for smaller in 0..limit
+        let candidate = smaller + 1
         if is_palindrome(text.substring(position - candidate, position + candidate)): radius = candidate
     radius
 

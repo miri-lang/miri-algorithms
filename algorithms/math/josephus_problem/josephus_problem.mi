@@ -19,7 +19,7 @@
 /// `step`-th person still standing leaves. Both must be positive.
 fn josephus_survivor(people int > 0, step int > 0) int
     var survivor = 0
-    for circle in 2..=people
+    for circle in 2..people + 1
         // Reducing `step` first keeps the sum below twice the circle's size.
         survivor = (survivor + step % circle) % circle
     survivor + 1

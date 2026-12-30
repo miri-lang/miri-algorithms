@@ -13,7 +13,8 @@ fn term_by_iteration(coefficients [int], initial [int], index int, modulus int) 
     var terms = List<int>()
     for term in initial
         terms.push((term % modulus + modulus) % modulus)
-    for position in terms.length()..=index
+    while terms.length() <= index
+        let position = terms.length()
         var total = 0
         for offset in 0..coefficients.length()
             let coefficient = (coefficients[offset] % modulus + modulus) % modulus

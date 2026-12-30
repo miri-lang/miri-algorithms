@@ -75,6 +75,7 @@ fn numerical_recipes(seed int) LinearCongruentialGenerator
 /// from the positions up to and including it, so that every order is equally
 /// likely, to within the bias of `next_in_range`.
 fn shuffled_order<T>(items [T], seed int) [T]
+    if items.is_empty(): return items
     let generator = numerical_recipes(seed)
     var shuffled = items
     for offset in 1..shuffled.length()

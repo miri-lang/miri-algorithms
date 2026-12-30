@@ -6,8 +6,8 @@ use local.permutations
 
 fn factorial(n int) int
     var product = 1
-    for k in 2..=n
-        product *= k
+    for smaller in 0..n
+        product *= smaller + 1
     product
 
 // The number of places at which two lists of the same length differ.

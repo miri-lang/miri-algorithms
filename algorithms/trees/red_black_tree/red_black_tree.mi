@@ -82,8 +82,8 @@ fn height<T>(tree RedBlackTree<T>) int
 fn is_valid<T>(tree RedBlackTree<T>) bool
     let keys = in_order(tree)
     var ascending = true
-    for index in 1..keys.length()
-        if keys[index - 1] >= keys[index]: ascending = false
+    for key, index in keys
+        if index > 0 and keys[index - 1] >= key: ascending = false
     ascending and not is_red(tree) and no_red_child_of_red(tree) and equal_black_depths(tree)
 
 /// Returns the node with `color` over `left` and `right`, rebalanced. A black

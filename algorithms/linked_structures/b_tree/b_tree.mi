@@ -103,8 +103,8 @@ class BTree<K>
     public fn is_valid() bool
         let sorted = self.keys()
         if sorted.length() != self.count: return false
-        for i in 1..sorted.length()
-            if sorted[i - 1] >= sorted[i]: return false
+        for key, i in sorted
+            if i > 0 and sorted[i - 1] >= key: return false
         self.shape_is_valid(self.root, true, 0, self.height() - 1)
 
     private fn node(handle Handle<BTreeNode<K>>) BTreeNode<K>

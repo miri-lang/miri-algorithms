@@ -30,18 +30,17 @@ class PalindromeSearch
             characters.push(character)
         self.length = characters.length()
         // is_palindrome[start][end] says whether the characters from `start`
-        // up to, not including, `end` read the same both ways. Shorter
-        // stretches are settled before the longer ones that hold them.
+        // up to, not including, `end` read the same both ways. A stretch is
+        // settled after the one inside it, which ends one character earlier.
         self.is_palindrome = List<[bool]>()
         for _ in 0..=self.length
             var row = List<bool>()
             row.resize(self.length + 1, false)
             self.is_palindrome.push(row)
-        for span in 1..=self.length
-            for start in 0..=self.length - span
-                let end = start + span
-                let ends_match = characters[start] == characters[end - 1]
-                self.is_palindrome[start][end] = ends_match and (span <= 2 or self.is_palindrome[start + 1][end - 1])
+        for last in 0..self.length
+            for start in 0..=last
+                let ends_match = characters[start] == characters[last]
+                self.is_palindrome[start][last + 1] = ends_match and (last - start < 2 or self.is_palindrome[start + 1][last])
         self.pieces = List<String>()
         self.found = List<[String]>()
 

@@ -30,6 +30,7 @@ fn knuth_optimization(piles [int]) int
     for pile in piles
         if pile < 0: panic("knuth_optimization needs piles of zero or more stones")
     let count = piles.length()
+    if count < 2: return 0
     // sums[i] is the total of the piles before position i, so the piles from
     // first to last - 1 weigh sums[last] - sums[first].
     var sums = List<int>()

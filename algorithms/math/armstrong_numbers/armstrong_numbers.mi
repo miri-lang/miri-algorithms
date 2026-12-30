@@ -43,6 +43,7 @@ fn is_armstrong(n int) bool
 /// order; none when `limit` is negative.
 fn armstrong_numbers_up_to(limit int) [int]
     var found = List<int>()
+    if limit < 0: return found
     for n in 0..=limit
         if is_armstrong(n): found.push(n)
     found

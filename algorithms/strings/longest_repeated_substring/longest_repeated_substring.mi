@@ -89,6 +89,7 @@ fn shared_lengths(characters [String], order [int]) [int]
 /// result is `None` when no character of the text occurs twice, which includes
 /// every text of fewer than two characters.
 fn longest_repeated_substring(text String) String?
+    if text.is_empty(): return None
     var characters = List<String>()
     for character in text
         characters.push(character)

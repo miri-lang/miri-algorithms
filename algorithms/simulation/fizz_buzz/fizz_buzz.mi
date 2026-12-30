@@ -35,6 +35,7 @@ fn fizz_buzz_with(count int, rules [Rule]) Result<[String], String>
 /// divisors have already been checked.
 fn lines_for(count int, rules [Rule]) [String]
     var lines = List<String>()
+    if count < 1: return lines
     for number in 1..=count
         lines.push(line_for(number, rules))
     lines

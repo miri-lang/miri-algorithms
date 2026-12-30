@@ -48,7 +48,8 @@ fn cheapest_by_plain_layers(values [int], groups int) int
     var previous = List<int>()
     for length in 0..=count
         previous.push(prefix[length] * prefix[length])
-    for layer_groups in 2..=groups
+    for finished_layers in 1..groups
+        let layer_groups = finished_layers + 1
         var current = List<int>()
         current.resize(count + 1, 0)
         for length in layer_groups..=count

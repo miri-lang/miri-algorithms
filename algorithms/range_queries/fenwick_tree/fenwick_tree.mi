@@ -30,7 +30,7 @@ class FenwickTree
         for value in values
             self.sums.push(value)
         let count = values.length()
-        for position in 1..=count
+        for position in 1..count + 1
             // A position's sum is complete once all its children, which sit
             // below it, have been added, so it can be passed up to its parent.
             let parent = position + (position & -position)

@@ -30,7 +30,7 @@ fn spiral_order<T>(matrix [[T]]) [T]
         for column in left..=right
             order.push(matrix[top][column])
         top += 1
-        for row in top..=bottom
+        for row in top..bottom + 1
             order.push(matrix[row][right])
         right -= 1
         // The bottom row and the left column are read only if the bounds have

@@ -48,10 +48,10 @@ fn catalan_modulo(n int) int
     let modulus = 1000000007
     var catalan = List<int>()
     catalan.push(1)
-    for size in 1..=n
+    for size in 0..n
         var total = 0
-        for split in 0..size
-            total = (total + catalan[split] * catalan[size - 1 - split]) % modulus
+        for split in 0..=size
+            total = (total + catalan[split] * catalan[size - split]) % modulus
         catalan.push(total)
     catalan[n]
 

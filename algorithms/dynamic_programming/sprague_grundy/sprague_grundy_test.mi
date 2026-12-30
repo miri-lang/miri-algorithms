@@ -8,8 +8,8 @@ use local.sprague_grundy
 /// move set of a pile in Nim.
 fn take_any(size int) [int]
     var takes = List<int>()
-    for take in 1..=size
-        takes.push(take)
+    for smaller in 0..size
+        takes.push(smaller + 1)
     takes
 
 /// Returns the piles for `stones`, where pile `index` allows the takes

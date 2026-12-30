@@ -75,6 +75,7 @@ fn optimal_binary_search_tree(hits [int], misses [int]) SearchTree
     // at the depth where it sits; its weight is added by the ranges above it.
     for gap in 0..=count
         cost[gap][gap] = misses[gap]
+    if count == 0: return SearchTree(misses[0], roots)
     for length in 1..=count
         for first in 0..=count - length
             let last = first + length

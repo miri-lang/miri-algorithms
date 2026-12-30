@@ -77,8 +77,8 @@ fn append_in_order<T>(tree AvlTree<T>, keys [T]) [T]
 fn is_balanced<T>(tree AvlTree<T>) bool
     let keys = in_order(tree)
     var ascending = true
-    for index in 1..keys.length()
-        if keys[index - 1] >= keys[index]: ascending = false
+    for key, index in keys
+        if index > 0 and keys[index - 1] >= key: ascending = false
     ascending and heights_are_balanced(tree)
 
 /// Returns whether every node of `tree` stores its true height and has

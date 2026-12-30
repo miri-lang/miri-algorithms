@@ -24,7 +24,7 @@ fn brute_force_repeated(text String) String?
     while length >= 1
         for start in 0..=count - length
             let candidate = text.substring(start, start + length)
-            for later in start + 1..=count - length
+            for later in start + 1..count - length + 1
                 if text.substring(later, later + length) == candidate
                     return Some(candidate)
         length -= 1

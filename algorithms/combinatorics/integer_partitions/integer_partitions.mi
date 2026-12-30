@@ -24,6 +24,7 @@ const LARGEST_COUNTED = 405
 /// fit in an `int`, which is the case from `n` = 406 on. p(0) is 1. `n` must
 /// not be negative.
 fn partition_count(n int >= 0) int?
+    if n == 0: return Some(1)
     if n > LARGEST_COUNTED: return None
     // Every entry the table holds is the count for a smaller total, so it is at
     // most p(n) <= p(405), and no addition can overflow below 406.

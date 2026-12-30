@@ -83,7 +83,8 @@ fn add_coin_type(fewest [int?], coin Coin) ([int?], [int])
     for s in 0..fewest.length()
         var best = fewest[s]
         var best_taken = 0
-        for j in 1..=coin.count
+        for fewer_coins in 0..coin.count
+            let j = fewer_coins + 1
             // Taking j coins of this type needs j * value cents, so the amount must cover them.
             if j * coin.value > s: break
             let candidate = plus(fewest[s - j * coin.value], j)

@@ -16,8 +16,8 @@ use system.collections.list
 /// and one factorial are both "1". The argument must not be negative.
 fn factorial_text(n int >= 0) String
     var digits = List([1])
-    for factor in 2..=n
-        digits = times(digits, factor)
+    for smaller in 0..n
+        digits = times(digits, smaller + 1)
     var characters = List<String>()
     for digit in digits.reversed()
         characters.push(f"{digit}")

@@ -16,6 +16,6 @@ const LARGEST_FACTORIAL_ARGUMENT = 20
 /// stops the program.
 fn factorial(n int >= 0) int
     var product = 1
-    for factor in 2..=n
-        product *= factor
+    for smaller in 0..n
+        product *= smaller + 1
     product

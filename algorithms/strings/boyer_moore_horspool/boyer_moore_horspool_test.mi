@@ -9,6 +9,7 @@ use local.boyer_moore_horspool
 /// comparing whole substrings. This shares no code with the search under test.
 fn occurrences_by_substring(pattern String, text String) [int]
     var found = List<int>()
+    if pattern.length() > text.length(): return found
     for start in 0..=text.length() - pattern.length()
         if text.substring(start, start + pattern.length()) == pattern: found.push(start)
     found

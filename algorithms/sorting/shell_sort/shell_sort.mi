@@ -17,13 +17,14 @@ fn shell_sort<T>(items [T]) [T]
     var sorted = items
     let length = sorted.length()
     var gaps = List([1, 4, 10, 23, 57, 132, 301, 701])
-    // Gaps at or above the length leave the loop over `gap..length` empty, so
-    // the table can run past the list without changing the result.
+    // Gaps at or above the length are skipped below, so the table can run past
+    // the list without changing the result.
     var largest = 701
     while largest * 9 / 4 < length
         largest = largest * 9 / 4
         gaps.push(largest)
     for gap in gaps.reversed()
+        if gap >= length: continue
         for i in gap..length
             let key = sorted[i]
             var slot = i

@@ -33,6 +33,7 @@ struct Cutting
 /// rod of length zero: it earns nothing and has no pieces. The best revenue
 /// must fit in an int.
 fn rod_cutting(prices [int]) Cutting
+    if prices.is_empty(): return Cutting(revenue: 0, pieces: List<int>())
     let length = prices.length()
     // best[k] is the most a rod of length k earns, and first_piece[k] the
     // longest first piece that earns it.

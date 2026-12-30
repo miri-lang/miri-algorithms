@@ -82,9 +82,9 @@ fn count_true_parenthesizations(expression String) int
         counts.push(row)
     for first in 0..count
         counts[first][first] = operands[first]
-    for span in 2..=count
-        for first in 0..=count - span
-            let last = first + span - 1
+    for distance in 1..count
+        for first in 0..count - distance
+            let last = first + distance
             var total = Counts(0, 0)
             for split in first..last
                 let paired = combine(operators[split], counts[first][split], counts[split + 1][last])

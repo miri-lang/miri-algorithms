@@ -23,6 +23,7 @@
 /// Returns a copy of `items` arranged so that a[0] <= a[1] >= a[2] <= a[3] and
 /// so on. Every list has such an arrangement, and equal values are allowed.
 fn wiggle_sort(items [int]) [int]
+    if items.is_empty(): return items
     var arranged = items
     for index in 0..arranged.length() - 1
         let out_of_order = if index % 2 == 0
@@ -40,6 +41,7 @@ fn wiggle_sort(items [int]) [int]
 /// make it impossible: two equal items cannot stand on either side of a
 /// comparison that must be strict.
 fn strict_wiggle_sort(items [int]) [int]?
+    if items.is_empty(): return Some(items)
     var sorted = items
     sorted.sort()
     let count = sorted.length()

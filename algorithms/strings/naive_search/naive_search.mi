@@ -21,6 +21,7 @@ fn naive_search(pattern String, text String) [int]
     let pattern_characters = characters_of(pattern)
     let text_characters = characters_of(text)
     var found = List<int>()
+    if pattern_characters.length() > text_characters.length(): return found
     for start in 0..=text_characters.length() - pattern_characters.length()
         if occurs_at(pattern_characters, text_characters, start): found.push(start)
     found

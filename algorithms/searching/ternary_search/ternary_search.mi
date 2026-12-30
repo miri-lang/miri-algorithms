@@ -27,6 +27,6 @@ fn ternary_search<T>(low int, high int, objective fn(int) T) int?
         else
             right = upper_probe - 1
     var best = left
-    for argument in left + 1..=right
+    for argument in left..=right
         if objective(argument) > objective(best): best = argument
     Some(best)

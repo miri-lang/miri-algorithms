@@ -24,7 +24,7 @@ use system.collections.list
 /// Returns the elements of `items` in ascending order.
 fn insertion_sort<T>(items [T]) [T]
     var sorted = items
-    for i in 1..sorted.length()
+    for i in 0..sorted.length()
         let key = sorted[i]
         var slot = i
         while slot > 0 and sorted[slot - 1] > key

@@ -12,6 +12,7 @@ fn count_of_combinations(candidates [int], target int) int
     ways.resize(target + 1, 0)
     ways[0] = 1
     for candidate in candidates.unique()
+        if candidate > target: continue
         for total in candidate..=target
             ways[total] += ways[total - candidate]
     ways[target]

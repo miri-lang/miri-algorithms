@@ -14,7 +14,7 @@ use system.collections.list
 /// Returns the elements of `items` in ascending order.
 fn binary_insertion_sort<T>(items [T]) [T]
     var sorted = items
-    for i in 1..sorted.length()
+    for i in 0..sorted.length()
         let key = sorted[i]
         // The search covers the sorted prefix `sorted[0..i)`; `high` starts at
         // `i` because `key` itself is not yet part of the prefix.

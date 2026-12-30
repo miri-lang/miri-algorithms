@@ -77,8 +77,8 @@ fn height<T>(tree Treap<T>) int
 fn is_valid<T>(tree Treap<T>) bool
     let keys = in_order(tree)
     var ascending = true
-    for index in 1..keys.length()
-        if keys[index - 1] >= keys[index]: ascending = false
+    for key, index in keys
+        if index > 0 and keys[index - 1] >= key: ascending = false
     ascending and is_heap_ordered(tree)
 
 /// Returns whether no node of `tree` has a priority higher than its parent's.

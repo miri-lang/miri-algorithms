@@ -13,7 +13,8 @@ fn fewest_by_trying_every_jump(jumps [int]) int?
         fewest.push(None)
     for start in 0..jumps.length()
         if let Some(count) = fewest[start]
-            for landing in start + 1..=start + jumps[start]
+            for distance in 0..jumps[start]
+                let landing = start + distance + 1
                 if landing >= jumps.length(): break
                 if fewest[landing] == None or count + 1 < (fewest[landing] ?? 0): fewest[landing] = Some(count + 1)
     fewest[jumps.length() - 1]

@@ -47,11 +47,11 @@ fn pascal_triangle(rows int >= 0) [[int]]?
 /// 67 on. `n` must not be negative.
 fn pascal_row(n int >= 0) [int]?
     var row = List([1])
-    for m in 1..=n
+    for m in 0..n
         row.push(1)
         // Going down from the old last entry, so that row[k - 1] still holds
         // the entry of the row before.
-        var k = m - 1
+        var k = m
         while k > 0
             let sum = row[k] as u128 + row[k - 1] as u128
             if sum > LARGEST as u128: return None

@@ -52,7 +52,7 @@ Every algorithm and data structure in this library, written in the
 | [Combinations](algorithms/backtracking/combinations) | O(k * C(n, k)) to build the C(n, k) combinations of k items each. | O(k * C(n, k)) for the returned combinations, plus O(k) for the path and the call stack. | 12 | ready |
 | [Eight puzzle solver](algorithms/backtracking/eight_puzzle_solvability_and_solution) | O(b^d) for a shortest solution of d moves, where b is the effective branching factor, about 1.4 for this estimate; every position needs at most 31 moves. | O(d) for the path and the call stack. | 11 | ready |
 | [Generate parentheses](algorithms/backtracking/generate_parentheses) | O(n * C(n)) for the C(n) balanced strings of n pairs, C(n) being the n-th Catalan number, each 2n characters long. | O(n * C(n)) for the returned strings, plus O(n) of call stack and O(n^2) for the prefixes it holds. | 9 | ready |
-| [Graph coloring](algorithms/backtracking/graph_coloring) | O(m^V * (V + E)) in the worst case for V vertices, E edges and m colors; the problem is NP-complete for m >= 3. | O(V) for the partial coloring, plus O(V) of call stack. | 13 | ready |
+| [Graph coloring](algorithms/backtracking/graph_coloring) | O(m^V * (V + E)) in the worst case for V vertices, E edges and m colors; the problem is NP-complete for m >= 3. | O(V) for the partial coloring, plus O(V) of call stack. | 14 | ready |
 | [Hamiltonian path](algorithms/backtracking/hamiltonian_path) | O(V!) in the worst case for V vertices; the problem is NP-complete. | O(V) for the path and the marks, plus O(V) of call stack. | 13 | ready |
 | [Knight's tour](algorithms/backtracking/knights_tour) | O(8^(n^2)) in the worst case, the exhaustive search a board without a tour may need; with the rule, a board with a tour is usually finished in O(n^2) steps of O(1) each. | O(n^2) for the board and a call stack as deep as the tour is long. | 10 | ready |
 | [Letter combinations of a phone number](algorithms/backtracking/letter_combinations) | O(n * 4^n) for n digits: at most 4^n words of n letters each. | O(n * 4^n) for the returned words, plus O(n) of call stack and O(n^2) for the prefixes it holds. | 11 | ready |
@@ -87,7 +87,7 @@ Every algorithm and data structure in this library, written in the
 | Algorithm | Time | Space | Tests | Status |
 |---|---|---|---|---|
 | [Bell numbers](algorithms/combinatorics/bell_numbers) | O(n^2) additions to build the triangle up to row n - 1. | O(n) for the numbers returned and the one row kept. | 7 | ready |
-| [Binomial coefficients modulo a prime](algorithms/combinatorics/binomial_modulo_prime) | O(bound + log p) to build the tables; O(1) for each query. | O(bound). | 10 | ready |
+| [Binomial coefficients modulo a prime](algorithms/combinatorics/binomial_modulo_prime) | O(bound + log p) to build the tables; O(1) for each query. | O(bound). | 11 | ready |
 | [Catalan numbers](algorithms/combinatorics/catalan_numbers) | O(n^2) for the recurrence; O(n) for the binomial formula; O(n log p) modulo a prime. | O(n) for the recurrence's table of earlier values; O(1) otherwise. | 12 | ready |
 | [Combination rank](algorithms/combinatorics/combination_rank) | O(n^2) to build the triangle, then O(n) to rank or unrank a subset. | O(n^2) for the triangle. | 12 | ready |
 | [de Bruijn sequence](algorithms/combinatorics/de_bruijn_sequence) | O(k^n) symbols are produced, each in amortized constant time. | O(n) for the word and the recursion, plus O(k^n) for the sequence. | 12 | ready |
@@ -247,7 +247,7 @@ Every algorithm and data structure in this library, written in the
 | [Hopcroft-Karp maximum bipartite matching](algorithms/graphs/hopcroft_karp) | O(E sqrt V). | O(V + E) for the matching, the labels and the search. | 10 | ready |
 | [Hungarian algorithm](algorithms/graphs/hungarian_algorithm) | O(n^3) for an n by n matrix. | O(n^2) for the matrix, O(n) beyond it. | 11 | ready |
 | [Tree check](algorithms/graphs/is_tree) | O(V + E). | O(V) for the queue and the visited marks. | 10 | ready |
-| [Iterative deepening search](algorithms/graphs/iterative_deepening_search) | O(b^d) for a branching factor b and a shortest path of d edges; up to O(b^m) when the target is not within the depth limit m. | O(d) for the recursion and the path. | 10 | ready |
+| [Iterative deepening search](algorithms/graphs/iterative_deepening_search) | O(b^d) for a branching factor b and a shortest path of d edges; up to O(b^m) when the target is not within the depth limit m. | O(d) for the recursion and the path. | 11 | ready |
 | [Johnson's all-pairs shortest paths](algorithms/graphs/johnson) | O(V E) for the potentials and O(V (V + E) log V) for the searches. | O(V^2) for the table of distances. | 13 | ready |
 | [Kruskal's minimum spanning tree](algorithms/graphs/kruskal) | O(E log E) to sort the edges, then O(E alpha(V)) to scan them, where alpha is the inverse Ackermann function and grows too slowly to matter. | O(V + E). | 12 | ready |
 | [Minimum-cost maximum flow](algorithms/graphs/minimum_cost_maximum_flow) | O(F V E) in the worst case, where F is the largest flow, V the vertices and E the pipes; the queue-based search is usually far faster. | O(V + E). | 10 | ready |

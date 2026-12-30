@@ -47,9 +47,9 @@ fn matrix_chain_multiplication(dimensions [int]) ChainOrder
         row.resize(count, 0)
         cost.push(row)
         split.push(row)
-    for length in 2..=count
-        for first in 0..=count - length
-            let last = first + length - 1
+    for distance in 1..count
+        for first in 0..count - distance
+            let last = first + distance
             for middle in first..last
                 let candidate = cost[first][middle] + cost[middle + 1][last] + dimensions[first] * dimensions[middle + 1] * dimensions[last + 1]
                 if middle == first or candidate < cost[first][last]

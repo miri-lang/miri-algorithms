@@ -33,6 +33,7 @@ fn is_happy(n int) bool
 /// none when `limit` is less than 1.
 fn happy_numbers_up_to(limit int) [int]
     var found = List<int>()
+    if limit < 1: return found
     for n in 1..=limit
         if is_happy(n): found.push(n)
     found

@@ -30,12 +30,12 @@ fn longest_common_subsequence(first String, second String) String
         var row = List<int>()
         row.resize(right.length() + 1, 0)
         lengths.push(row)
-    for i in 1..=left.length()
-        for j in 1..=right.length()
-            if left[i - 1] == right[j - 1]
-                lengths[i][j] = lengths[i - 1][j - 1] + 1
+    for i in 0..left.length()
+        for j in 0..right.length()
+            if left[i] == right[j]
+                lengths[i + 1][j + 1] = lengths[i][j] + 1
             else
-                lengths[i][j] = max(lengths[i - 1][j], lengths[i][j - 1])
+                lengths[i + 1][j + 1] = max(lengths[i][j + 1], lengths[i + 1][j])
     var common = List<String>()
     common.resize(lengths[left.length()][right.length()], "")
     var slot = common.length() - 1

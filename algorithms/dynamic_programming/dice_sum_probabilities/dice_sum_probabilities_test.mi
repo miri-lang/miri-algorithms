@@ -141,6 +141,7 @@ fn a_threshold_at_or_below_the_least_total_is_certain()
 @test
 fn a_threshold_above_the_greatest_total_is_impossible()
     assert_close(probability_of_sum_at_least(dice_sum_probabilities(2, 6), 13), 0.0)
+    assert_close(probability_of_sum_at_least(dice_sum_probabilities(2, 6), 100), 0.0)
 
 @test
 fn negative_dice_stop_the_program()

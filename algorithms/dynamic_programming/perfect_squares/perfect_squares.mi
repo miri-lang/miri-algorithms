@@ -27,6 +27,7 @@ use system.collections.list
 /// earliest is returned: 50 is 49 + 1, not 25 + 25. Zero is the sum of no
 /// squares, so it gives an empty list.
 fn perfect_squares(n int >= 0) [int]
+    if n == 0: return List<int>()
     // fewest[k] is the fewest squares adding up to k, and chosen[k] the
     // largest square that starts a shortest sum for k.
     var fewest = List([0])

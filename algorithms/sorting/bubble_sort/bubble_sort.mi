@@ -13,6 +13,7 @@ use system.collections.list
 
 /// Returns the elements of `items` in ascending order.
 fn bubble_sort<T>(items [T]) [T]
+    if items.is_empty(): return items
     var sorted = items
     // Everything from `unsorted_end` on is already in its final place.
     var unsorted_end = sorted.length()

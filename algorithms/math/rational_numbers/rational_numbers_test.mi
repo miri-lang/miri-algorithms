@@ -22,7 +22,7 @@ fn divided(first Rational, second Rational) Rational
 /// candidate, so the test does not use the solution's own method.
 fn common_divisor_by_search(first int, second int) int
     var found = 1
-    for candidate in 2..=first
+    for candidate in 2..first + 1
         if first % candidate == 0 and second % candidate == 0: found = candidate
     found
 

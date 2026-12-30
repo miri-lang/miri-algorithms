@@ -134,8 +134,8 @@ class BPlusTree<K, V>
     public fn is_valid() bool
         let sorted = self.chain_keys()
         if sorted.length() != self.count: return false
-        for i in 1..sorted.length()
-            if sorted[i - 1] >= sorted[i]: return false
+        for key, i in sorted
+            if i > 0 and sorted[i - 1] >= key: return false
         self.shape_is_valid(self.root, true, 0, self.height() - 1, None, None)
 
     private fn node(handle Handle<BPlusNode<K, V>>) BPlusNode<K, V>
@@ -395,9 +395,8 @@ class BPlusTree<K, V>
         let size = node.keys.length()
         if size > self.order - 1: return false
         if not is_root and size < self.min_keys(): return false
-        for i in 1..size
-            if node.keys[i - 1] >= node.keys[i]: return false
-        for key in node.keys
+        for key, i in node.keys
+            if i > 0 and node.keys[i - 1] >= key: return false
             if let Some(low) = lower
                 if key < low: return false
             if let Some(high) = upper

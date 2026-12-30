@@ -89,8 +89,7 @@ fn every_factor_is_lyndon_and_the_factors_never_increase_on_generated_text()
     for seed in 0..80
         let text = generated_text(seed, seed % 30)
         let factors = lyndon_factorization(text)
-        for factor in factors
+        for factor, index in factors
             assert(is_lyndon_word(factor))
-        for index in 1..factors.length()
-            assert(factors[index - 1] >= factors[index])
+            if index > 0: assert(factors[index - 1] >= factor)
         assert_eq("".join(factors), text)

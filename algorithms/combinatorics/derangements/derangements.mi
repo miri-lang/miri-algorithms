@@ -23,6 +23,7 @@ use system.collections.list
 /// answer is `None` for every `n` from 21 on. `n` must not be negative.
 fn derangement_count(n int >= 0) int?
     if n == 0: return Some(1)
+    if n == 1: return Some(0)
     // The two most recent counts, !(k - 2) and !(k - 1), start at !0 and !1.
     var two_before = 1 as u128
     var one_before = 0 as u128

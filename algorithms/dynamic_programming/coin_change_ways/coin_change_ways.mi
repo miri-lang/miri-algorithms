@@ -36,7 +36,7 @@ fn coin_change_ways(coins [int], amount int >= 0) int?
     ways[0] = 1 as i128
     var seen = List<int>()
     for coin in coins
-        if seen.contains(coin): continue
+        if coin > amount or seen.contains(coin): continue
         seen.push(coin)
         for total in coin..=amount
             // Saturating at one past the largest int keeps every entry

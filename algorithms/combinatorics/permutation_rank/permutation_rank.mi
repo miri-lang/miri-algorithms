@@ -62,8 +62,8 @@ fn permutation_unrank(length int, rank int) [int]?
 /// Returns n!, for n from 0 to `LARGEST_LENGTH`.
 fn factorial(n int) int
     var product = 1
-    for k in 2..=n
-        product *= k
+    for smaller in 0..n
+        product *= smaller + 1
     product
 
 /// Whether `items` holds each of 0..length-1 exactly once.

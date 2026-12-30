@@ -53,6 +53,9 @@ What this library uses most, and what is easiest to get wrong:
 - A closure is written `fn(a Activity, b Activity) int: a.finish - b.finish`.
 - `for item in items`, `for item, index in items`, `for i in 0..n`,
   `for i in 0..=n`.
+- A `for` range counts down when its start is past its end: `1..n` with `n` at
+  zero visits 1, and `0..=n` with `n` at -1 visits 0 and -1. Start at 0, or
+  guard the empty case first.
 - An optional is `Some(value)` or `None`; read it with `value ?? fallback`,
   `if let Some(inner) = value`, `while let Some(next) = queue.dequeue()` or
   `match`. `Result` patterns carry the prefix: `Result.Ok(v)`, `Result.Err(e)`.
@@ -135,7 +138,7 @@ use system.collections.list
 /// Returns the elements of `items` in ascending order.
 fn insertion_sort<T>(items [T]) [T]
     var sorted = items
-    for i in 1..sorted.length()
+    for i in 0..sorted.length()
         let key = sorted[i]
         var slot = i
         while slot > 0 and sorted[slot - 1] > key

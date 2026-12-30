@@ -19,7 +19,7 @@ fn cocktail_shaker_sort<T>(items [T]) [T]
     var low = 0
     var high = sorted.length() - 1
     var swapped = true
-    while swapped
+    while swapped and low < high
         swapped = false
         for i in low..high
             if sorted[i] > sorted[i + 1]
