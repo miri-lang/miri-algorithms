@@ -5,7 +5,7 @@
 Every algorithm and data structure in this library, written in the
 [Miri programming language](https://miri-lang.org), with its cost and the number of tests that pin it.
 
-574 algorithms: 561 ready, 13 waiting on a compiler fix.
+574 algorithms: 562 ready, 12 waiting on a compiler fix.
 
 ## Arrays
 
@@ -595,7 +595,7 @@ Every algorithm and data structure in this library, written in the
 | [Strand sort](algorithms/sorting/strand_sort) | O(n) for a list that is already in order, since one strand is the whole list; O(n^2) in the worst case, when every strand holds one item. | O(n) for the strands and the result. | 18 | ready |
 | [Three-way quicksort](algorithms/sorting/three_way_quick_sort) | O(n log n) on average, and O(n log d) on average when the list holds d distinct values; O(n^2) in the worst case. | O(n) beyond the returned list in the worst case, for the stack of pending ranges. Not stable: equal elements may leave their original order. | 15 | ready |
 | [Timsort](algorithms/sorting/tim_sort) | O(n log n) in every case; O(n) when the input is one ascending or one strictly descending run. | O(n) for the runs and their merges, O(log n) for the run stack. | 17 | ready |
-| [Tree sort](algorithms/sorting/tree_sort) | O(n log n) when the elements arrive in random order; O(n^2) when they arrive already sorted or reversed, since the tree is then a single path. | O(n) for the tree; the recursion is as deep as the tree is tall. | 13 | [blocked](algorithms/sorting/tree_sort/BLOCKED.md) |
+| [Tree sort](algorithms/sorting/tree_sort) | O(n log n) when the elements arrive in random order; O(n^2) when they arrive already sorted or reversed, since the tree is then a single path. | O(n) for the tree; the recursion is as deep as the tree is tall. | 13 | ready |
 | [Wiggle sort](algorithms/sorting/wiggle_sort) | O(n) for the weak form; O(n log n) for the strict form, which sorts. | O(n) for the copy each form returns. | 22 | ready |
 
 ## Strings
