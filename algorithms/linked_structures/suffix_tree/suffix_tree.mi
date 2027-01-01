@@ -107,8 +107,7 @@ class SuffixTree
             if depth > best_depth
                 best_depth = depth
                 best_node = current
-            for index in 0..node.children.length()
-                let child = node.children.value_at(index)
+            for _, child in node.children
                 stack.push((child, depth + self.edge_length(child, self.symbols.length())))
         if best_depth == 0: return None
         // Any leaf below the deepest internal node spells the substring after its start.
@@ -124,8 +123,7 @@ class SuffixTree
         while let Some(current) = stack.pop()
             let node = self.node(current)
             if node.children.length() == 0: leaves += 1
-            for index in 0..node.children.length()
-                let child = node.children.value_at(index)
+            for _, child in node.children
                 total += self.edge_length(child, self.symbols.length())
                 stack.push(child)
         // Every leaf edge ends with the terminator, which is no substring of the
@@ -252,16 +250,18 @@ class SuffixTree
         while let Some(current) = stack.pop()
             let node = self.node(current)
             if node.children.length() == 0: leaves += 1
-            for index in 0..node.children.length()
-                stack.push(node.children.value_at(index))
+            for _, child in node.children
+                stack.push(child)
         leaves
 
     /// The suffix start of some leaf at or below `handle`, found by following
-    /// the first child at each node.
+    /// any one child at each node.
     fn leaf_below(handle Handle<Node>) int
         var current = handle
         while self.node(current).children.length() > 0
-            current = self.node(current).children.value_at(0)
+            for _, child in self.node(current).children
+                current = child
+                break
         self.node(current).suffix
 
     /// The character codes of `text`, one per character.
