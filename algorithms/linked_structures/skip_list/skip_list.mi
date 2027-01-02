@@ -159,7 +159,7 @@ public class SkipSet<T implements Comparable and Equatable>
     private fn set_forward(previous Handle<Node<T>>?, level int, target Handle<Node<T>>?)
         match previous
             Some(handle)
-                let _ = self.nodes.update(handle, fn(node Node<T>) Node<T>: Node(value: node.value, forward: with_link(node.forward, level, target)))
+                let _ = self.nodes.update(handle, fn(node out Node<T>): node.forward[level] = target)
             None: self.head[level] = target
 
     /// Takes the element `handle` names out of every level it is on. Its
@@ -178,9 +178,3 @@ public class SkipSet<T implements Comparable and Equatable>
         match self.nodes.get(handle)
             Some(node): node
             None: panic("a link names a removed node")
-
-/// Returns `links` with its entry at `level` replaced by `target`.
-private fn with_link<T>(links [Handle<Node<T>>?], level int, target Handle<Node<T>>?) [Handle<Node<T>>?]
-    var replaced = links
-    replaced[level] = target
-    replaced

@@ -28,8 +28,9 @@ fn exact_counts(words [String]) {String: int}
 fn start_with(width int, depth int)
     let _sketch = CountMinSketch(width, depth)
 
-/// Adds a negative count, which must be refused.
-fn add_negative(sketch CountMinSketch)
+/// Adds a negative count to a new sketch, which must be refused.
+fn add_negative()
+    let sketch = CountMinSketch(100, 4)
     sketch.add("key", -1)
 
 @test
@@ -62,7 +63,7 @@ fn adding_zero_leaves_the_count_unchanged()
 
 @test
 fn a_negative_count_stops_the_program()
-    assert_panics(fn(): add_negative(CountMinSketch(100, 4)))
+    assert_panics(fn(): add_negative())
 
 @test
 fn a_sketch_needs_at_least_one_column_and_one_row()

@@ -4,7 +4,7 @@ use system.collections.list
 use system.testing.{assert, assert_eq, assert_panics}
 use local.ring_buffer_queue
 
-fn drain(queue RingBufferQueue<int>) [int]
+fn drain(queue out RingBufferQueue<int>) [int]
     var drained = List<int>()
     while let Some(item) = queue.dequeue()
         drained.push(item)
@@ -27,26 +27,26 @@ fn dequeuing_an_empty_queue_gives_none()
 
 @test
 fn elements_come_out_in_the_order_they_went_in()
-    let queue = RingBufferQueue<int>(5)
+    var queue = RingBufferQueue<int>(5)
     for item in [3, 1, 4, 1, 5]
         assert(queue.enqueue(item))
     assert_eq(queue.peek(), Some(3))
-    assert_eq(drain(queue), List([3, 1, 4, 1, 5]))
+    assert_eq(drain(out queue), List([3, 1, 4, 1, 5]))
 
 @test
 fn a_full_queue_refuses_a_new_element_and_keeps_its_own()
-    let queue = RingBufferQueue<int>(3)
+    var queue = RingBufferQueue<int>(3)
     assert(queue.enqueue(1))
     assert(queue.enqueue(2))
     assert(queue.enqueue(3))
     assert(queue.is_full())
     assert(not queue.enqueue(4))
     assert_eq(queue.length(), 3)
-    assert_eq(drain(queue), List([1, 2, 3]))
+    assert_eq(drain(out queue), List([1, 2, 3]))
 
 @test
 fn the_back_wraps_around_into_freed_slots()
-    let queue = RingBufferQueue<int>(3)
+    var queue = RingBufferQueue<int>(3)
     queue.enqueue(10)
     queue.enqueue(20)
     queue.enqueue(30)
@@ -56,7 +56,7 @@ fn the_back_wraps_around_into_freed_slots()
     assert(queue.enqueue(50))
     assert(queue.is_full())
     assert_eq(queue.peek(), Some(30))
-    assert_eq(drain(queue), List([30, 40, 50]))
+    assert_eq(drain(out queue), List([30, 40, 50]))
 
 @test
 fn a_queue_of_capacity_one_alternates()
