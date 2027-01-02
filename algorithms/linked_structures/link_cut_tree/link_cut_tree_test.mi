@@ -21,7 +21,8 @@ fn oracle_path_sum(parents List<int>, values List<int>, vertex int) int
     total
 
 /// Checks every vertex of `forest` against the explicit forest after one step.
-fn agrees(forest LinkCutForest, parents List<int>, values List<int>) bool
+/// The forest is `out` because a query rearranges its splay trees.
+fn agrees(forest out LinkCutForest, parents List<int>, values List<int>) bool
     for vertex in 0..parents.length()
         if forest.find_root(vertex) != oracle_root(parents, vertex): return false
         if forest.path_sum(vertex) != oracle_path_sum(parents, values, vertex): return false
@@ -180,4 +181,4 @@ fn a_long_generated_sequence_agrees_with_an_explicit_forest_at_every_step()
             let value = state / 16 % 201 - 100
             forest.set_value(first, value)
             values[first] = value
-        assert(agrees(forest, parents, values))
+        assert(agrees(out forest, parents, values))

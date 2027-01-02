@@ -38,7 +38,7 @@ fn assert_matches(queue FibonacciHeap<int>, oracle [int])
     assert(queue.is_valid())
 
 // Removes every key in turn, checking each one against the sorted list.
-fn drain(queue FibonacciHeap<int>, oracle [int])
+fn drain(queue out FibonacciHeap<int>, oracle [int])
     var remaining = oracle
     remaining.sort()
     while remaining.length() > 0
@@ -70,14 +70,14 @@ fn keys_come_back_in_ascending_order()
     for key in List([17, 3, 11, 20, 1, 8, 14, 5, 19, 2, 10, 16, 7, 13, 4, 18, 9, 6, 15, 12])
         queue.insert(key)
     assert_eq(queue.minimum(), Some(1))
-    drain(queue, List([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]))
+    drain(out queue, List([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]))
 
 @test
 fn keys_inserted_in_descending_order_come_back_ascending()
     var queue = FibonacciHeap<int>()
     for key in 1..=12
         queue.insert(13 - key)
-    drain(queue, List([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))
+    drain(out queue, List([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))
 
 @test
 fn duplicate_keys_all_come_back()
@@ -85,7 +85,7 @@ fn duplicate_keys_all_come_back()
     for key in List([3, 1, 3, 2, 1])
         queue.insert(key)
     assert_eq(queue.length(), 5)
-    drain(queue, List([1, 1, 2, 3, 3]))
+    drain(out queue, List([1, 1, 2, 3, 3]))
 
 @test
 fn negative_and_zero_keys_come_back_in_order()
@@ -93,7 +93,7 @@ fn negative_and_zero_keys_come_back_in_order()
     for key in List([4, -2, 0, -9, 7, -2])
         queue.insert(key)
     assert_eq(queue.minimum(), Some(-9))
-    drain(queue, List([-9, -2, -2, 0, 4, 7]))
+    drain(out queue, List([-9, -2, -2, 0, 4, 7]))
 
 @test
 fn string_keys_come_back_in_alphabetical_order()
@@ -126,7 +126,7 @@ fn decrease_key_brings_a_key_to_the_front()
         handles.push(queue.insert(key))
     assert(queue.decrease_key(handles[5], 1))
     assert_eq(queue.minimum(), Some(1))
-    drain(queue, List([1, 10, 11, 12, 13, 14]))
+    drain(out queue, List([1, 10, 11, 12, 13, 14]))
 
 @test
 fn decrease_key_to_the_same_key_changes_nothing()
@@ -165,7 +165,7 @@ fn repeated_decreases_cut_nodes_from_their_parents_and_stay_valid()
         oracle.remove(index * 100 + 100)
         oracle.push(new_key)
         assert_matches(queue, oracle)
-    drain(queue, oracle)
+    drain(out queue, oracle)
 
 @test
 fn raising_a_key_with_decrease_key_stops_the_program()
@@ -179,7 +179,7 @@ fn delete_removes_the_key_its_handle_names()
         handles.push(queue.insert(key))
     assert_eq(queue.delete(handles[4]), Some(5))
     assert_eq(queue.length(), 7)
-    drain(queue, List([1, 2, 3, 4, 6, 7, 8]))
+    drain(out queue, List([1, 2, 3, 4, 6, 7, 8]))
 
 @test
 fn delete_removes_the_least_key()
@@ -189,7 +189,7 @@ fn delete_removes_the_least_key()
     queue.insert(3)
     assert_eq(queue.delete(least), Some(1))
     assert_eq(queue.minimum(), Some(2))
-    drain(queue, List([2, 3]))
+    drain(out queue, List([2, 3]))
 
 @test
 fn delete_removes_a_key_that_sits_deep_in_a_tree()
@@ -200,7 +200,7 @@ fn delete_removes_a_key_that_sits_deep_in_a_tree()
     assert_eq(queue.extract_min(), Some(1))
     assert_eq(queue.delete(handles[6]), Some(7))
     assert_matches(queue, List([2, 3, 4, 5, 6, 8, 9, 10]))
-    drain(queue, List([2, 3, 4, 5, 6, 8, 9, 10]))
+    drain(out queue, List([2, 3, 4, 5, 6, 8, 9, 10]))
 
 @test
 fn a_stale_handle_is_refused_and_changes_nothing()

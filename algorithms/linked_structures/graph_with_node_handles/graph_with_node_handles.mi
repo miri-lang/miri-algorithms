@@ -18,7 +18,6 @@ use system.collections.arena
 use system.collections.list
 use system.collections.queue
 use system.collections.set
-use system.ops
 
 /// A vertex: its label and the handles of the vertices its edges lead to and
 /// come from. Each neighbour appears in a list at most once.
@@ -56,9 +55,9 @@ public class Graph<T>
             Some(vertex)
                 self.count -= 1
                 for target in vertex.outgoing
-                    self.edit(target, fn(current Vertex<T>) Vertex<T>: Vertex(label: current.label, outgoing: current.outgoing, incoming: without(current.incoming, handle)))
+                    self.edit(target, fn(current out Vertex<T>): current.incoming.remove(handle))
                 for source in vertex.incoming
-                    self.edit(source, fn(current Vertex<T>) Vertex<T>: Vertex(label: current.label, outgoing: without(current.outgoing, handle), incoming: current.incoming))
+                    self.edit(source, fn(current out Vertex<T>): current.outgoing.remove(handle))
                 Some(vertex.label)
             None: None
 
@@ -89,16 +88,16 @@ public class Graph<T>
     public fn add_edge(origin Handle<Vertex<T>>, destination Handle<Vertex<T>>) bool
         if not self.vertices.contains(origin) or not self.vertices.contains(destination): return false
         if self.has_edge(origin, destination): return false
-        self.edit(origin, fn(current Vertex<T>) Vertex<T>: Vertex(label: current.label, outgoing: appended(current.outgoing, destination), incoming: current.incoming))
-        self.edit(destination, fn(current Vertex<T>) Vertex<T>: Vertex(label: current.label, outgoing: current.outgoing, incoming: appended(current.incoming, origin)))
+        self.edit(origin, fn(current out Vertex<T>): current.outgoing.push(destination))
+        self.edit(destination, fn(current out Vertex<T>): current.incoming.push(origin))
         true
 
     /// Removes the edge from `origin` to `destination` and answers `true`, or
     /// answers `false` and changes nothing when there is no such edge.
     public fn remove_edge(origin Handle<Vertex<T>>, destination Handle<Vertex<T>>) bool
         if not self.has_edge(origin, destination): return false
-        self.edit(origin, fn(current Vertex<T>) Vertex<T>: Vertex(label: current.label, outgoing: without(current.outgoing, destination), incoming: current.incoming))
-        self.edit(destination, fn(current Vertex<T>) Vertex<T>: Vertex(label: current.label, outgoing: current.outgoing, incoming: without(current.incoming, origin)))
+        self.edit(origin, fn(current out Vertex<T>): current.outgoing.remove(destination))
+        self.edit(destination, fn(current out Vertex<T>): current.incoming.remove(origin))
         true
 
     /// Returns the labels of every vertex reachable from `start` by following
@@ -121,7 +120,7 @@ public class Graph<T>
     /// Applies `change` to the vertex `handle` names. A stale handle is left
     /// alone: the only one this meets is a self-loop of the vertex just
     /// removed, which has no vertex left to change.
-    private fn edit(handle Handle<Vertex<T>>, change fn(Vertex<T>) Vertex<T>)
+    private fn edit(handle Handle<Vertex<T>>, change fn(out Vertex<T>))
         let _ = self.vertices.update(handle, change)
 
     /// Returns the vertex `handle` names. Only called with handles the graph
@@ -130,15 +129,3 @@ public class Graph<T>
         match self.vertices.get(handle)
             Some(vertex): vertex
             None: panic("an edge names a removed vertex")
-
-/// Returns `items` with `item` added at the end.
-private fn appended<E>(items [E], item E) [E]
-    var grown = items
-    grown.push(item)
-    grown
-
-/// Returns `items` with the first occurrence of `item` removed.
-private fn without<E implements Equatable>(items [E], item E) [E]
-    var kept = items
-    kept.remove(item)
-    kept

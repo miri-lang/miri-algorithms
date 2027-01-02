@@ -162,7 +162,7 @@ public class CircularList<T>
     /// Points the node `handle` names at `next`. The node is live, so the
     /// update always lands and its answer is not needed.
     private fn set_next(handle Handle<Node<T>>, next Handle<Node<T>>?)
-        let _ = self.nodes.update(handle, fn(node Node<T>) Node<T>: Node(value: node.value, next: next))
+        let _ = self.nodes.update(handle, fn(node out Node<T>): node.next = next)
 
     /// Returns the node `handle` names. Only called with links the ring holds,
     /// which are live by its invariant.

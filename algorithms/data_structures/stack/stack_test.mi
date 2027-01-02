@@ -4,7 +4,7 @@ use system.collections.list
 use system.testing.{assert, assert_eq}
 use local.stack
 
-fn drain(stack Stack<int>) [int]
+fn drain(stack out Stack<int>) [int]
     var drained = List<int>()
     while let Some(item) = stack.pop()
         drained.push(item)
@@ -25,10 +25,10 @@ fn popping_an_empty_stack_gives_none()
 
 @test
 fn the_last_element_pushed_comes_out_first()
-    let stack = Stack<int>()
+    var stack = Stack<int>()
     for item in [1, 2, 3, 4]
         stack.push(item)
-    assert_eq(drain(stack), List([4, 3, 2, 1]))
+    assert_eq(drain(out stack), List([4, 3, 2, 1]))
     assert(stack.is_empty())
 
 @test
@@ -50,11 +50,11 @@ fn a_single_element_is_pushed_and_popped()
 
 @test
 fn duplicates_and_zero_are_all_kept()
-    let stack = Stack<int>()
+    var stack = Stack<int>()
     for item in [0, 3, 3, 0]
         stack.push(item)
     assert_eq(stack.length(), 4)
-    assert_eq(drain(stack), List([0, 3, 3, 0]))
+    assert_eq(drain(out stack), List([0, 3, 3, 0]))
 
 @test
 fn pushes_and_pops_can_interleave()

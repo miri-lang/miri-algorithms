@@ -136,7 +136,7 @@ class LruCache<K implements Hashable and Equatable, V>
 
     /// Replaces the value of the entry `handle` names, keeping its links.
     private fn store(handle Handle<Entry<K, V>>, value V)
-        let _ = self.entries.update(handle, fn(entry Entry<K, V>) Entry<K, V>: Entry(key: entry.key, value: value, newer: entry.newer, older: entry.older))
+        let _ = self.entries.update(handle, fn(entry out Entry<K, V>): entry.value = value)
 
     /// Sets the link to the entry used just after `handle`. The entry is live
     /// by the cache's invariant, so the update always lands.
@@ -151,7 +151,10 @@ class LruCache<K implements Hashable and Equatable, V>
 
     /// Writes both recency links of the entry `handle` names.
     private fn set_links(handle Handle<Entry<K, V>>, newer Handle<Entry<K, V>>?, older Handle<Entry<K, V>>?)
-        let _ = self.entries.update(handle, fn(entry Entry<K, V>) Entry<K, V>: Entry(key: entry.key, value: entry.value, newer: newer, older: older))
+        let _ = self.entries.update(handle, fn(entry out Entry<K, V>)
+            entry.newer = newer
+            entry.older = older
+        )
 
     /// Returns the entry `handle` names. Only called with handles the cache
     /// holds, which are live by its invariant.

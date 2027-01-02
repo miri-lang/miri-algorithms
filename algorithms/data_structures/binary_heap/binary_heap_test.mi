@@ -4,7 +4,7 @@ use system.collections.list
 use system.testing.{assert, assert_eq}
 use local.binary_heap
 
-fn drain(heap MinHeap<int>) [int]
+fn drain(heap out MinHeap<int>) [int]
     var drained = List<int>()
     while not heap.is_empty()
         drained.push(heap.pop() ?? 0)
@@ -34,17 +34,17 @@ fn peek_shows_the_smallest_element_and_keeps_it()
 
 @test
 fn elements_come_out_in_ascending_order()
-    let heap = MinHeap<int>()
+    var heap = MinHeap<int>()
     for item in [5, 2, 8, 1, 9, 3]
         heap.push(item)
-    assert_eq(drain(heap), List([1, 2, 3, 5, 8, 9]))
+    assert_eq(drain(out heap), List([1, 2, 3, 5, 8, 9]))
 
 @test
 fn duplicates_are_all_kept()
-    let heap = MinHeap<int>()
+    var heap = MinHeap<int>()
     for item in [4, 1, 4, 1, 4]
         heap.push(item)
-    assert_eq(drain(heap), List([1, 1, 4, 4, 4]))
+    assert_eq(drain(out heap), List([1, 1, 4, 4, 4]))
 
 @test
 fn pushes_and_pops_can_interleave()
@@ -68,10 +68,10 @@ fn a_single_element_is_pushed_and_popped()
 
 @test
 fn negative_numbers_come_out_first()
-    let heap = MinHeap<int>()
+    var heap = MinHeap<int>()
     for item in [0, -7, 3, -2]
         heap.push(item)
-    assert_eq(drain(heap), List([-7, -2, 0, 3]))
+    assert_eq(drain(out heap), List([-7, -2, 0, 3]))
 
 @test
 fn strings_come_out_alphabetically()
@@ -84,7 +84,7 @@ fn strings_come_out_alphabetically()
 
 @test
 fn a_thousand_elements_come_out_sorted()
-    let heap = MinHeap<int>()
+    var heap = MinHeap<int>()
     var items = List<int>()
     var value = 29
     for _ in 0..1000
@@ -93,4 +93,4 @@ fn a_thousand_elements_come_out_sorted()
         heap.push(value)
     items.sort()
     assert_eq(heap.length(), 1000)
-    assert_eq(drain(heap), items)
+    assert_eq(drain(out heap), items)
